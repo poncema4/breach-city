@@ -5,7 +5,9 @@ import { READERS } from './attack-moves';
 import { DEFENSE_BY_ID } from './defenses';
 import { beginStep, finishStep, loudness } from './steps';
 import { classic } from './stories';
-import { FOE } from './setup';
+import { foeOf } from './setup';
+import { heatToday, oddsToday } from './day';
+import { heatNow, oddsNow } from './surprises';
 import type { StepAct } from './story';
 import type { LessonId } from './lessons';
 import { attackHolds, DATASETS, memoryOf, neighbours, opens, pathAllowed, portWall, protocolFor, writtenOn } from './rules';
@@ -29,6 +31,13 @@ export function beginAttack(s: State, act: Act): void {
   if (act.id === 'note:mail') emit(s, 'attacker', 'info', { title: `${They(s)} send an odd email`, lesson: 'prompt-injection', from: 'internet', to: 'mail', detail: 'A person would find it boring. Between the lines are orders meant for the AI assistant.' });
 }
 
+/** What the day and the moment do to a noise. Remembers when it made a difference. */
+export function dayHeat(s: State, a: Act): number {
+  const day = heatToday(s.day, a.id, a.noise ?? 0);
+  if (day !== 1) s.dayHits++;
+  return day * heatNow(s.now, a, a.noise ?? 0);
+}
+
 /** Suspicion and alerts caused by one step. */
 export function noticed(s: State, a: Act, kind: AlertKind, at: string, sure = false): void {
   const n = a.noise ?? 0, endpoint = ['workstation'].includes(host(at).kind) || host(at).segment === 'core', near = host(at).segment === 'core';
@@ -38,9 +47,10 @@ export function noticed(s: State, a: Act, kind: AlertKind, at: string, sure = fa
   if (s.side === 'attacker' && s.skill < 0.4 && ['log-in', 'take-over-laptop', 'become-admin', 'send-out'].includes(a.family ?? '')) { sure = true; addHeat(s, (0.5 - s.skill) * 25 * s.tuning.heat); }
   // The short stories have few steps, so each loud one has to weigh more.
   const short = s.side === 'attacker' && n >= 2 && !classic(s) ? STORY_HEAT : 1;
-  addHeat(s, NOISE_HEAT[n] * short * s.tuning.heat * spy * (near ? 1.2 : host(at).segment === 'cloud' ? 1.25 : 1) * (edr ? 1.3 : 1) * (logs ? 1.2 : 1) * loudness(s));
-  const chance = Math.min(0.97, (NOISE_SEEN[n] * (s.side === 'attacker' ? s.tuning.watch : s.tuning.detect) + (n && edr ? 0.3 : 0) + (n && logs ? 0.2 : 0) + (n && near ? 0.08 : 0)) * loudness(s));
-  const loud = s.side === 'defender' ? FOE[s.scenario.id][s.difficulty].loud : 1;
+  const today = dayHeat(s, a);
+  addHeat(s, NOISE_HEAT[n] * short * today * s.tuning.heat * spy * (near ? 1.2 : host(at).segment === 'cloud' ? 1.25 : 1) * (edr ? 1.3 : 1) * (logs ? 1.2 : 1) * loudness(s));
+  const chance = Math.min(0.97, (NOISE_SEEN[n] * (s.side === 'attacker' ? s.tuning.watch : s.tuning.detect) + (n && edr ? 0.3 : 0) + (n && logs ? 0.2 : 0) + (n && near ? 0.08 : 0)) * loudness(s) * today);
+  const loud = s.side === 'defender' ? foeOf(s).loud : 1;
   const hit = s.roll() < (chance + (kind === 'memory' && edr ? 0.35 : 0)) * loud;
   const delay = edr || logs ? 1 + Math.floor(s.roll() * 4) : 4 + Math.floor(s.roll() * 14);
   if (n >= 2) s.done.add(`loud:${at}`);
@@ -136,6 +146,7 @@ export function finishAttack(s: State, a: Act): void {
     emit(s, 'attacker', 'info', { title: 'The connection drops', detail: `${They(s)} were cut off before this could finish. A machine went offline, a password changed, or a way across was closed.` });
     return;
   }
+  s.oddsShift = oddsToday(s.day, a.id) + oddsNow(s.now, a);
   if (hungUp(s, a)) return hangUp(s, a);
   if (a.kind === 'step') return finishStep(s, a);
   switch (a.kind) {
@@ -277,6 +288,9 @@ export function finishAttack(s: State, a: Act): void {
       emit(s, 'attacker', 'success', { title: 'The assistant collects customer documents', detail: 'It thinks it is being helpful. The bundle is ready to go.', from, to, lesson: 'T1530' });
       worked(s, 'cloud-permissions', 'The assistant could read too much', 'the AI assistant fetched every customer document at once.', 8);
       return noticed(s, a, 'assistant', 'assistant');
+    case 'slip':
+      emit(s, 'attacker', 'success', { title: `${They(s)} slip into ${the(to)}`, detail: 'The screen was on, and nobody was there. One small program later, it no longer matters if the owner locks it.', from, to, lesson: 'T1078', effects: infect(s, to, 'user', from) });
+      return noticed(s, a, 'login', to);
     case 'go': return login(s, a);
     case 'bait':
       s.done.add('bait');

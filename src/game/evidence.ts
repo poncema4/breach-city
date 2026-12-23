@@ -56,6 +56,7 @@ export function evidenceFor(s: State, a: Act): Evidence | undefined {
     const alert = s.alerts.find((x) => x.id === a.id.slice(6))!, x = after(alert), k = byKind(alert), tr = TRACES[alert.kind as AlertKind], letter = letterFor(s, alert), lines = [...k.ordinary];
     if (!alert.real) lines.push({ ...k.odd, because: said(harmlessFor(s, alert).why, alert) });
     else lines.push({ ...k.odd, because: alert.stopped || x.state === 'closed' ? (alert.stopped ? 'It was a real attempt, and it was stopped before anyone got in.' : 'It was real, and the way in is closed by now.') : tr.bad });
+    if (s.day.marks?.includes(alert.kind)) lines.unshift({ what: DAY_LINE[s.day.id] ?? s.day.title.toLowerCase(), usual: 'only today' });
     const intruder = x.state === 'confirmed' || wasIn(alert.host);
     if (intruder && s.infected.has(alert.host)) lines.push(...spots(s, alert.host));
     if (intruder && !alert.real && !spots(s, alert.host).length) lines.push(STRANGER);
@@ -89,6 +90,11 @@ export function evidenceFor(s: State, a: Act): Evidence | undefined {
   return { kind: 'call', where, ...(who ? { who } : {}), says: told.detail, leads: bad ? 'intruder' : tried ? 'tried' : /not pick up/.test(told.title) ? 'unclear' : 'harmless',
     lines: [...closed.slice(0, 2).map((x): Line => ({ ...byKind(x).odd, because: after(x).finding })), { who: who ? personAt(to) : cap(where), what: quote, ...(bad ? { odd: true, because: 'That does not fit, and somebody else is behind it.' } : {}) }] };
 }
+/** What a log says about a special day. It explains a lot, and it proves nothing. */
+const DAY_LINE: Record<string, string> = {
+  payday: 'pay letters go out to everybody', audit: 'the auditors sign in and read along', analyst: 'the new analyst has set the alarms to very strict', storm: 'half the company works from home', 'open-day': 'the new staff page has thousands of visitors', training: 'people report letters after the course',
+  updates: 'updates run and machines restart', 'new-phones': 'new phones are handed out', leak: 'a list of leaked passwords went around', flu: 'half the security team is ill', move: 'the VPN gateway is being moved', holiday: 'a stand-in does the work of a colleague', visit: 'a supplier visit is booked', customer: 'a new customer sends hundreds of papers',
+};
 const STRANGER: Line = { what: 'a program without a maker starts with the machine', usual: 'every other one has a name you know', odd: true, because: 'Nobody here installed it. It opens a line to a stranger.' };
 
 /** For the attacker: whose passwords lie here, which machines can be seen, who reads the letter. */

@@ -1,9 +1,14 @@
 import { rng } from '../city/rng';
 import type { DefenseId, Effect, HostStatus, Outcome } from '../sim/types';
-import { HOSTS, HOST_BY_ID } from '../sim/world';
-import { personAt } from '../content/inside';
+import { HOSTS } from '../sim/world';
+import { host } from './names';
+export { actor, cap, host, name, the, whoLong, whoShort } from './names';
 import { technique, type LessonId } from './lessons';
 import { SCENARIO_BY_ID } from './scenarios';
+import { DAY_BY_ID, dayFor, startHost, type Day } from './day';
+import { READY, type Ready } from './ready';
+import { taskById, taskFor, type Task } from './tasks';
+import type { Now } from './surprises';
 import { COMPANY_DEFENSES, NERVOUS, TUNING, WINDOW, type Tuning } from './setup';
 import type { Alert, Difficulty, Ending, GameEvent, Move, Scenario, ScenarioId, Show, Side } from './types';
 
@@ -35,12 +40,22 @@ export interface State {
   seed: number;
   /** How well the player's current move is being done. The computer always works at 0.5. */
   skill: number;
+  /** What the day and the moment add to the chance of the move that is being finished. */
+  oddsShift?: number;
   /** Set when the last job failed: by the player's own hands, or by bad luck. */
   miss?: 'hands' | 'luck';
   /** Sum and number of the jobs done by hand, for the grade. */
   workSum: number; workCount: number;
   /** Choices made, and how many of them were close to the best one on offer. */
   picks: number; wise: number;
+  /** What this player has to do, and what the attackers of this game are after. For an attacker both are the same. */
+  task: Task; aim: Task;
+  /** The situation of the day, and how often it made a difference. */
+  day: Day; reached: number; dayHits: number;
+  /** What has just come up, what is still to come, and where the running turn began. */
+  now?: Now; ahead: { at: number; order: string[] }[]; surprised: Set<string>; turnAt: number;
+  /** The laptop where this story begins, when it begins with a letter. */
+  lead: string;
   /** Real signs that no tool reported. Careful reading can still turn them up. */
   missed: { kind: string; at: string; from?: string; minute: number }[];
   /** How heavily each measure weighs on the company. Careful work lowers the price, clumsy work raises it. */
@@ -106,75 +121,58 @@ export interface State {
   usual: Map<string, Act[]>;
 
   attackJob?: Job; attackIdleUntil: number;
-  defendJob?: Job; defendIdleUntil: number; defendLast: Map<string, number>; leverUntil?: number;
+  defendJob?: Job; defendIdleUntil: number; defendLast: Map<string, number>; leverUntil?: number; portUntil?: number;
 
   events: GameEvent[];
   moments: Moment[];
   ending?: Ending;
 }
 
-export interface Overrides { defenses?: DefenseId[]; budget?: number }
+export interface Overrides { defenses?: DefenseId[]; budget?: number; day?: string;
+  /** For tests and for measuring: deal from this and not from the table. */
+  ready?: Ready }
+export interface Choice { scenario: ScenarioId; side: Side; difficulty: Difficulty; seed: number; task?: string; avoid?: string }
 
 /** Stories that begin with something nobody knows yet: the minute it becomes public, and the minute a fix exists. */
 const REPAIRED = ['sal-04', 'fin-02', 'dsp-03', 'leg-01'];
 
-export function createState(o: { scenario: ScenarioId; side: Side; difficulty: Difficulty; seed: number }, over: Overrides = {}): State {
+/** Another assignment or a special day. The classic game on an ordinary day keeps the pace it has always had. */
+export const varied = (s: State): boolean => s.task.id !== 'classic' || s.day.id !== 'ordinary';
+
+/** The machines that somebody knows about who has already read up on the company. */
+const OPENED: Record<string, string[]> = { people: ['itd-01', 'itd-02', 'fin-04'], chain: ['fin-01', 'fin-05', 'fin-04', 'exe-01'], maker: ['eng'], 'done:probe': ['cloud-app', 'assistant'] };
+
+export function createState(o: Choice, over: Overrides = {}): State {
   const roll = rng(Math.imul(o.seed + 1, 2654435761) ^ (o.scenario.length * 7919 + o.difficulty.length));
   for (let i = 0; i < 3; i++) roll();
-  const level = TUNING[o.difficulty], tuning = o.difficulty === 'guided' ? { ...level, heat: level.heat * NERVOUS[o.scenario] } : level, attacking = o.side === 'attacker';
-  const sets = COMPANY_DEFENSES[o.scenario][o.difficulty];
+  const ready = over.ready ?? READY[o.scenario][o.side][o.difficulty];
+  const task = taskFor(o.scenario, o.side, o.seed, o.task, o.avoid, ready.tasks), aim = o.side === 'attacker' ? task : taskById(o.scenario, 'attacker', task.foe)!;
+  const day = DAY_BY_ID.get(over.day ?? '') ?? dayFor(o.scenario, o.seed, ready.days), base = TUNING[o.difficulty], tuning = { ...base, heat: base.heat * (o.difficulty === 'guided' ? NERVOUS[o.scenario] : 1), noise: base.noise * (day.noise ?? 1), respond: base.respond * (day.respond ?? 1), effort: base.effort * (day.effort ?? 1) }, attacking = o.side === 'attacker';
+  const every = COMPANY_DEFENSES[o.scenario][o.difficulty], open = every.filter((x) => !aim.not?.some((d) => x.includes(d)));
+  // A beginner's first step works, so the company does not already have the one thing that stops what today's advice begins with.
+  const early: DefenseId[] = o.difficulty === 'guided' && attacking ? [...(day.reader?.[o.scenario] ? ['email-filtering' as const] : []), ...((day.lean?.['flaw:cloud-app'] ?? 0) > 0 ? ['patching' as const] : [])] : [];
+  const kind = open.filter((x) => !early.some((d) => x.includes(d))), sets = kind.length ? kind : open.length ? open : every;
   const picked = sets[Math.floor(roll() * sets.length)];
+  const start = startHost(o.scenario, day), prior = (day.known?.[o.scenario] ?? []);
+  const known = new Set(HOSTS.filter((h) => h.segment === 'edge').map((h) => h.id));
+  for (const f of prior) (OPENED[f] ?? []).forEach((h) => known.add(h));
   return {
-    scenario: SCENARIO_BY_ID[o.scenario], side: o.side, difficulty: o.difficulty, seed: o.seed, skill: 0.5, workSum: 0, workCount: 0, picks: 0, wise: 0, missed: [], weight: new Map(), tuning, roll,
+    task, aim, day, reached: 0, dayHits: 0, ahead: [], surprised: new Set(), turnAt: 0, lead: start,
+    scenario: { ...SCENARIO_BY_ID[o.scenario], entry: o.scenario === 'familiar-face' ? SCENARIO_BY_ID[o.scenario].entry : start }, side: o.side, difficulty: o.difficulty, seed: o.seed, skill: 0.5, workSum: 0, workCount: 0, picks: 0, wise: 0, missed: [], weight: new Map(), tuning, roll,
     phase: attacking ? 'live' : 'prepare', minute: 0, fraction: 0, deadline: attacking ? tuning.attackDeadline : tuning.defendDeadline,
     defenses: new Set(over.defenses ?? (attacking ? picked : [])), bought: new Set(), budget: attacking ? 0 : over.budget ?? tuning.budget,
     status: Object.fromEntries(HOSTS.map((h) => [h.id, 'healthy'])),
-    infected: new Map(), known: new Set(HOSTS.filter((h) => h.segment === 'edge').map((h) => h.id)), knownDefenses: new Set(),
-    keys: new Set(o.scenario === 'forgotten-login' ? ['contractor'] : []), done: new Set(), packed: new Map(), sent: new Set(),
+    infected: new Map(), known, knownDefenses: new Set(),
+    keys: new Set(o.scenario === 'forgotten-login' ? ['contractor'] : []), done: new Set(prior.filter((x) => x.startsWith('done:')).map((x) => x.slice(5))), packed: new Map(), sent: new Set(),
     heat: 0, peakHeat: 0, repaired: REPAIRED[Math.floor(roll() * REPAIRED.length)],
     deskFooled: false, updatePoisoned: false, backupsDead: false, entriesUsed: 0, waits: 0, hops: [], wiped: new Set(), stolen: new Map(), proven: new Map(), excuses: new Set(), everInfected: new Set(),
     alerts: [], arriving: [], confirmed: new Set(), knewAt: new Map(), cutAt: new Map(), suspected: new Set(), accountsChecked: false, checked: new Map(), staffSaid: new Map(), closed: new Set(), oldLoginFound: false,
-    bridgeUp: false, cablesStopped: false, outsideBlocked: false, updatesOff: false, portUp: false, onPaper: false, paymentsHeld: false, phonesFrozen: false, coldMinutes: 0, facts: new Set(), tries: new Map(), noticeAt: Math.round(WINDOW[o.difficulty].notice * (0.8 + (o.seed * 37 % 40) / 100)), fixAt: Math.round(WINDOW[o.difficulty].fix * (0.85 + (o.seed * 53 % 30) / 100)), backupsLocked: false, backupsChecked: false, lostWork: 0, usual: new Map(),
+    bridgeUp: false, cablesStopped: false, outsideBlocked: false, updatesOff: false, portUp: false, onPaper: false, paymentsHeld: false, phonesFrozen: false, coldMinutes: 0, facts: new Set(prior.filter((x) => !x.startsWith('done:'))), tries: new Map(), noticeAt: Math.round(WINDOW[o.difficulty].notice * (0.8 + (o.seed * 37 % 40) / 100)), fixAt: Math.round(WINDOW[o.difficulty].fix * (0.85 + (o.seed * 53 % 30) / 100)), backupsLocked: false, backupsChecked: false, lostWork: 0, usual: new Map(),
     attackIdleUntil: 2 + Math.floor(roll() * 10), defendIdleUntil: Math.floor(tuning.respond / 2), defendLast: new Map(),
     events: [], moments: [],
   };
 }
 
-export const host = (id: string) => HOST_BY_ID.get(id)!;
-export const name = (id: string) => host(id).name;
-/** Where each person works, ready to follow their name. */
-const PLACE: Record<string, string> = {
-  'dsp-01': 'in route planning', 'dsp-02': 'in truck tracking', 'dsp-03': 'in driver booking', 'dsp-05': 'in late deliveries',
-  'sal-01': 'in new customers', 'sal-02': 'in contract renewals', 'sal-03': 'in sales', 'sal-04': 'in regional sales',
-  'fin-01': 'in supplier payments', 'fin-02': 'in invoicing', 'fin-03': 'in accounts payable', 'fin-04': 'in payroll', 'fin-05': 'in the head of finance\'s office',
-  'hrs-01': 'in hiring', 'hrs-02': 'in benefits', 'hrs-03': 'in training', 'leg-01': 'in contracts', 'leg-02': 'in customs paperwork',
-  'itd-01': 'on the help desk', 'itd-02': 'in server administration', 'itd-03': 'in network administration', 'exe-01': 'in the chief executive\'s office', 'exe-02': 'in the operations chief\'s office',
-};
-const SHARED: Record<string, string> = { 'dsp-04': 'night shift', 'sal-05': 'demo' };
-/** A person in full, for the first mention: "Nadia in accounts payable (FIN-03)". Other machines get their name. */
-export function whoLong(id: string): string {
-  const p = personAt(id);
-  return p ? `${p} ${PLACE[id]} (${name(id)})` : the(id);
-}
-/** Who works at a machine, for a sentence: a first name, a team, or whoever looks after a server. */
-export const actor = (id: string): string => personAt(id) ?? (id === 'dsp-04' ? 'the night shift' : id === 'sal-05' ? 'the sales team' : 'an administrator');
-/** For tight places: "Nadia, FIN-03". */
-export function whoShort(id: string): string {
-  const p = personAt(id);
-  return p ? `${p}, ${name(id)}` : SHARED[id] ? `${cap(SHARED[id])}, ${name(id)}` : name(id);
-}
-const CALLED = new Map<string, string>();
-/** A machine in the middle of a sentence: "Nadia's laptop (FIN-03)" or "the file server". */
-export function the(id: string): string {
-  let text = CALLED.get(id);
-  if (!text) {
-    const h = host(id), p = personAt(id);
-    text = h.kind === 'workstation' ? `${p ? `${p}'s` : `the ${SHARED[id]}`} laptop (${h.name})`
-      : id === 'storage' ? 'cloud storage' : `the ${/^(VPN|HR|AI) /.test(h.name) ? h.name : h.name[0].toLowerCase() + h.name.slice(1)}`;
-    CALLED.set(id, text);
-  }
-  return text;
-}
 const NAMES_IN_TEXT = HOSTS.map((h) => ({ id: h.id, test: h.name.toLowerCase() }));
 const named = new Map<string, string[]>();
 /** Which machines a text talks about, so that names can be clicked. */
@@ -204,13 +202,13 @@ export const them = (s: State) => (s.side === 'attacker' ? 'you' : 'them');
 export const their = (s: State) => (s.side === 'attacker' ? 'your' : 'their');
 /** "a", "a and b", "a, b and c". */
 export const listed = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
-export const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** Machines the intruder can use right now. */
 export const held = (s: State): string[] => [...s.infected.keys()].filter((id) => s.status[id] === 'compromised' && commandable(s, id));
 /** Blocking the outside cuts the strings to everything except the cloud, which has its own door to the internet. */
-export const commandable = (s: State, id: string) => !(id === 'partner' && s.facts.has('shielded')) && !(s.portUp && host(id).segment === 'port') && (!s.outsideBlocked || host(id).segment === 'cloud');
+export const commandable = (s: State, id: string) => !(id === 'partner' && s.facts.has('shielded')) && !(s.portUp && host(id).segment === 'port') && !(s.now?.id === 'restart' && s.now.host === id) && (!s.outsideBlocked || host(id).segment === 'cloud');
 /** One call can explain several alarms at once. This closes the ones it explains. {t} becomes the time of each. */
 export function explain(s: State, kinds: string[], innocent: string, stopped: string): void {
   for (const a of s.alerts) if (a.state === 'new' && kinds.includes(a.kind)) { a.state = a.real ? 'closed' : 'false-alarm'; a.handled = s.minute; a.finding = a.real ? stopped : innocent.replace('{t}', clock(a.minute)); }
@@ -219,7 +217,8 @@ export function explain(s: State, kinds: string[], innocent: string, stopped: st
 export const spared = (s: State) => s.side === 'attacker' && s.difficulty === 'guided' && s.skill >= 0.5 && s.workCount <= 3;
 /** Whether a person falls for it. Remembers if a better hand would have made the difference. */
 export function convinced(s: State, odds: (skill: number) => number): boolean {
-  const r = s.roll();
+  const today = s.oddsShift ?? 0, r = s.roll() - today;
+  if (today) s.dayHits++;
   if (r <= odds(s.skill) || spared(s)) return true;
   if (s.side === 'attacker') s.miss = s.skill < 0.5 && r <= odds(0.5) ? 'hands' : 'luck';
   return false;

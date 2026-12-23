@@ -1,6 +1,9 @@
 import type { DefenseId } from '../sim/types';
 import { HOSTS } from '../sim/world';
+import { leanOf } from './day';
 import { disruptionOf } from './rules';
+import { taskLean } from './tasks';
+import { leanNow } from './surprises';
 import { the } from './state';
 import { careFor, stepFor, STORIES } from './stories';
 import { START } from './defend-moves';
@@ -12,14 +15,24 @@ import type { Alert, Game, GameView, HostView, Move, ScenarioId } from './types'
  */
 
 export type Avoid = (moveId: string) => boolean;
+/** Another assignment or a special day. The classic game on an ordinary day keeps its own pace. */
+const varied = (v: GameView) => v.task.id !== 'classic' || v.today.id !== 'ordinary';
 const kindOf = (id: string) => { const i = id.indexOf(':'); return i < 0 ? id : id.slice(0, i); };
 
 /** How much the attacker wants a move. Below 60 means there is nothing useful left to do. */
 export function attackScore(m: Move, v: GameView): number {
+  const base = plainScore(m, v);
+  const aim = taskLean(v.scenario.id, v.task.id, m.id), start = aim >= 200 && base > 0 ? Math.max(base, 500) : base;
+  // The day and the moment only weigh moves that make sense at all.
+  if (start < 60 && m.id !== 'lay-low') return base;
+  const more = aim + leanOf(v.today.id, m.id) + leanNow(v.now && { ...v.now, since: 0 }, m, v.heat);
+  return m.id === 'lay-low' ? base + more : more ? Math.max(aim <= -500 ? 6 : 61, start + more) : base;
+}
+function plainScore(m: Move, v: GameView): number {
   if (m.locked) return -1;
   const kind = kindOf(m.id), at = m.to ?? '', key = m.id.split(':')[1], has = (k: string) => v.keys.some((x) => x.id === k), mine = (h: string) => v.hosts[h].access !== 'none';
   const sc: ScenarioId = v.scenario.id, heat = v.heat, left = v.timeLeft ?? 999, todo = (v.goals ?? []).filter((g) => !g.done).map((g) => g.id);
-  const known = (h: string) => v.hosts[h].known, wantsData = sc === 'helpful-assistant', ransom = sc === 'invoice' || sc === 'forgotten-login';
+  const known = (h: string) => v.hosts[h].known, wantsData = sc === 'helpful-assistant', goal = (id: string) => (v.goals ?? []).some((g) => g.id === id), ransom = goal('encrypt');
   const own = stepFor(sc, m.id);
   if (own) return typeof own.want === 'number' ? own.want : own.want(v);
   const port = sc === 'cold-port';
@@ -30,8 +43,8 @@ export function attackScore(m: Move, v: GameView): number {
     case 'drip': return !stealing ? 5 : !ransom || heat >= 45 && left > 170 ? 955 : 810;
     case 'copy': return stealing ? 930 : 5;
     case 'ask-data': return stealing ? 926 : 5;
-    case 'rig': return key === 'patch' && mine('dc') ? 5 : 860;
-    case 'wreck': return todo.includes('leverage') ? 850 : 5;
+    case 'rig': return !ransom ? 5 : key === 'patch' && mine('dc') ? 5 : 860;
+    case 'wreck': return todo.includes('leverage') ? 850 : todo.includes('backups') ? 890 : 5;
     case 'forge': return stealing ? (sc === 'trusted-update' ? 890 : 700) : 5;
     case 'lay-low': return !STORIES[sc]?.classic && STORIES[sc] && heat > 56 && left > 150 ? 915 : left < 150 ? 58 : heat > 77 ? 915 : heat > 68 ? 660 : 59;
     case 'clean': return heat > 66 ? 905 : 20;
@@ -47,6 +60,7 @@ export function attackScore(m: Move, v: GameView): number {
     case 'mail': case 'thread': return Object.values(v.hosts).some((h) => h.access !== 'none') ? 110 : at === 'itd-01' ? 430 : 500;
     case 'poison': return 600;
     case 'research': return 440;
+    case 'slip': return 772;
     case 'note': return key === (heat > 25 ? 'document' : 'mail') ? 610 : 590;
     case 'prep': case 'probe': return 620;
     case 'listen': return 760;
@@ -81,7 +95,7 @@ export function attackScore(m: Move, v: GameView): number {
       if (at === 'tos') return 893;
       if (at === 'historian') return v.goals?.[0].done || v.defenses.includes('immutable-backups') ? 20 : 870;
       if (port) return at === 'jump' ? (v.defenses.includes('ot-segmentation') ? 770 : 120) : at === 'wms' ? (has('port-login') ? 200 : 700) : at === 'itd-01' ? (has('helpdesk') ? 20 : v.defenses.includes('ot-segmentation') ? 735 : 90) : v.hosts[at].facts.some((f) => f.label === 'Repair sticker') ? 100 : 25;
-      if (at === 'dc') return ransom || todo.includes('domain') || wantsData ? 880 : 20;
+      if (at === 'dc') return ransom || todo.includes('domain') || wantsData || (sc === 'trusted-update' && stealing) ? 880 : 20;
       if (at === 'erp-db') return stealing && sc === 'forgotten-login' ? 900 : 15;
       if (at === 'storage' || at === 'data') return wantsData ? 900 : 15;
       if (at === 'build') return wantsData && !has('cloud-key') ? 740 : 15;
@@ -182,7 +196,9 @@ export function defendScore(m: Move, v: GameView): number {
     case 'disable': return 980;
     case 'check': {
       const a = v.alerts.find((x) => x.id === arg)!;
-      return alertScore(a, v) + (named(a.host) ? 60 : 0);
+      // What you promised to protect comes a little earlier, and never before a cut that cannot wait.
+      const plain = alertScore(a, v) + (named(a.host) ? 60 : 0);
+      return a.host === v.want && v.task.id !== 'classic' ? Math.max(plain, Math.min(plain + 45, 960)) : plain;
     }
     case 'look': return trouble && named(at) && v.hosts[at].status !== 'compromised' && checkedAt(at) < latest ? 910 : v.hosts[at].status === 'suspicious' ? 80 : 5;
     case 'reset': {
@@ -190,7 +206,7 @@ export function defendScore(m: Move, v: GameView): number {
       if (arg === 'admins') return /Administrator passwords|records were erased/.test(findings) ? 760 : 10;
       return arg === 'programs' ? (/Keys that programs/.test(findings) ? 750 : 10) : 10;
     }
-    case 'restore': return v.hosts[at].status === 'isolated' ? 600 + [0, 0, 100, 200][disruptionOf(at)] : 5;
+    case 'restore': return v.hosts[at].status === 'isolated' ? 600 + (varied(v) ? [0, 0, 150, 260] : [0, 0, 100, 200])[disruptionOf(at)] : 5;
     case 'lock-backups': return trouble && v.scenario.id !== 'helpful-assistant' && v.scenario.id !== 'trusted-update' ? 680 : 20;
     case 'stop-updates': return v.scenario.id === 'trusted-update' && trouble ? 690 : 1;
     case 'hunt': return trouble ? (cut.concat(hot).some((h) => ZONE.get(h.id) === arg) ? 640 : 400) : v.scenario.id === 'cold-port' && (arg === 'port' || arg === 'edge') ? 92 : 90;

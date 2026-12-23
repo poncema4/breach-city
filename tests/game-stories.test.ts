@@ -88,10 +88,11 @@ describe('stories told in steps', () => {
   });
   it('reports facts that agree with the story', () => {
     for (const id of NEW) for (const side of ['attacker', 'defender'] as Side[]) for (const level of ['guided', 'expert'] as Difficulty[]) for (let seed = 0; seed < 8; seed++) {
-      const e = play(start(id, side, seed, level)), fact = (label: string) => e.facts!.find((f) => f.label.includes(label))?.value;
+      const e = play(newGame({ scenario: id, side, difficulty: level, seed, task: 'classic' })), fact = (label: string) => e.facts!.find((f) => f.label.includes(label))?.value;
       expect(e.facts, id).toHaveLength(4); for (const f of e.facts!) expect(`${f.value}${f.label}`).not.toMatch(/undefined|NaN/);
-      const won = e.winner === 'attacker';
-      if (id === 'cold-port') { expect(fact('the port') === 'Stopped').toBe(won && e.title !== 'The city stopped itself'); if (/spare copy (survived|is untouched)/.test(e.summary)) expect(fact('spare copy')).toBe('Safe'); if (/no spare copy|spare copy is gone/.test(e.summary)) expect(fact('spare copy')).toBe('Deleted'); }
+      // A company that switched itself off lost nothing to anybody else.
+      const won = e.winner === 'attacker' && e.title !== 'The city stopped itself';
+      if (id === 'cold-port') { expect(fact('the port') === 'Stopped').toBe(won); if (/spare copy (survived|is untouched)/.test(e.summary)) expect(fact('spare copy')).toBe('Safe'); if (/no spare copy|spare copy is gone/.test(e.summary)) expect(fact('spare copy')).toBe('Deleted'); }
       if (id === 'familiar-face') expect(fact('money') === 'Gone').toBe(won);
       if (id === 'unlocked-window') expect(fact('stolen')!.startsWith('0')).toBe(!won);
       if (id === 'help-desk-call' && won) expect(fact('customer list')).toBe('Stolen');

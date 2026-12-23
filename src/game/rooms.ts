@@ -41,7 +41,7 @@ export function roomFor(s: State, id: string, side: Side): RoomState {
 const TOUCHES: Record<string, [side: 'from' | 'to' | string, spot: Spot]> = {
   memory: ['from', 'memory'], search: ['from', 'files'], copy: ['to', 'loot'], wreck: ['to', 'backups'], rig: ['from', 'orders'], encrypt: ['from', 'orders'], forge: ['from', 'names'],
   mail: ['to', 'mail'], thread: ['to', 'mail'], note: ['to', 'mail'], probe: ['to', 'door'], research: ['to', 'door'], flaw: ['to', 'hole'], poison: ['to', 'update'], prep: ['to', 'update'], support: ['to', 'support'], listen: ['from', 'update'],
-  look: ['from', 'pipe'], study: ['from', 'guard'], clean: ['from', 'guard'], bait: ['files', 'trap'], desk: ['to', 'voicemail'], wake: ['to', 'door'], go: ['to', 'door'],
+  look: ['from', 'pipe'], study: ['from', 'guard'], clean: ['from', 'guard'], bait: ['files', 'trap'], desk: ['to', 'voicemail'], wake: ['to', 'door'], slip: ['to', 'door'], go: ['to', 'door'],
   'ask-where': ['to', 'robot'], 'ask-secrets': ['from', 'robot'], 'ask-data': ['from', 'robot'], 'ask-wide': ['from', 'robot'], remember: ['from', 'robot'], door: ['from', 'pipe'], send: ['from', 'pipe'], drip: ['from', 'pipe'],
   check: ['to', 'guard'], isolate: ['to', 'door'], reconnect: ['to', 'door'], call: ['to', 'person'], review: ['vpn', 'account'], disable: ['vpn', 'account'],
   'check-backups': ['backup', 'backups'], 'lock-backups': ['backup', 'backups'], updates: ['patch', 'update'],
@@ -76,7 +76,7 @@ export const FAMILIES = {
 const FAMILY: Record<string, string> = {
   mail: 'send-document', thread: 'send-document', research: 'research', probe: 'ask-assistant', note: 'hidden-orders', 'ask-where': 'ask-assistant', 'ask-secrets': 'ask-assistant', 'ask-data': 'ask-assistant', 'ask-wide': 'ask-assistant', remember: 'ask-assistant',
   prep: 'plant-update', poison: 'plant-update', support: 'log-in', listen: 'look-around', wake: 'wake-copy', flaw: 'use-hole', look: 'look-around', study: 'study-defenses', memory: 'take-passwords', search: 'search-notes', bait: 'set-trap', desk: 'phone-call', forge: 'forge-pass', spare: 'add-access',
-  copy: 'pack-data', door: 'open-way-out', send: 'send-out', drip: 'send-out', wreck: 'delete-backups', rig: 'prepare-order', encrypt: 'final-strike', settle: 'give-up', clean: 'wipe-tracks', wait: 'lay-low',
+  slip: 'take-over-laptop', copy: 'pack-data', door: 'open-way-out', send: 'send-out', drip: 'send-out', wreck: 'delete-backups', rig: 'prepare-order', encrypt: 'final-strike', settle: 'give-up', clean: 'wipe-tracks', wait: 'lay-low',
   check: 'check-alert', call: 'call-person', isolate: 'cut-off', reconnect: 'reconnect', restore: 'rebuild', hunt: 'hunt', review: 'review-accounts', disable: 'close-account', reset: 'reset-passwords', bridge: 'switch-path', cables: 'switch-path', outside: 'switch-path', updates: 'stop-updates',
   'check-backups': 'check-backups', 'lock-backups': 'lock-backups', buy: 'buy-defense', sell: 'sell-defense', start: 'open-city',
 };

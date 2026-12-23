@@ -113,7 +113,6 @@ export interface Story {
   classic: boolean;
   steps: Step[];
   cares: Care[];
-  goals: (s: State) => { id: string; text: string; done: boolean }[];
   /** Whether the attacker still has something going, when that is not a machine. */
   foothold?: (s: State) => boolean;
   /** Which of the usual defender moves make sense here. Unset means all of them. */

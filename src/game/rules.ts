@@ -1,3 +1,4 @@
+import type { Goal } from './tasks';
 import { networkAllows } from '../sim/engine';
 import type { DefenseId } from '../sim/types';
 import { HOSTS } from '../sim/world';
@@ -91,7 +92,7 @@ export function memoryOf(s: State, id: string): KeyId[] {
   if (host(id).kind === 'workstation') {
     const found: KeyId[] = ['staff'];
     if (!lp) found.push('local-admin');
-    if (id === 'itd-01' || (!lp && (id === s.repaired || (s.difficulty === 'guided' && id === 'fin-03')))) found.push('helpdesk');
+    if (id === 'itd-01' || (!lp && (id === s.repaired || (s.difficulty === 'guided' && (id === 'fin-03' || id === s.lead))))) found.push('helpdesk');
     if (id === 'itd-02' && !lp) found.push('domain-admin');
     return found;
   }
@@ -126,34 +127,14 @@ export const DATASETS: Record<Dataset, string> = {
   files: 'company files', 'erp-db': 'the orders database', storage: 'customer documents', data: 'years of customer data', mail: 'company mail',
 };
 
-export interface Goal { id: string; text: string; done: boolean }
-
-export function goals(s: State): Goal[] {
-  const own = storyOf(s);
-  if (own) return own.goals(s);
-  const dark = wideDark(s), got = (...d: Dataset[]) => d.some((x) => s.sent.has(x));
-  switch (s.scenario.id) {
-    case 'invoice': return [
-      { id: 'leverage', text: 'Destroy the backups, or steal company files', done: s.backupsDead || s.sent.size > 0 },
-      { id: 'encrypt', text: 'Encrypt the whole company', done: dark }];
-    case 'forgotten-login': return [
-      { id: 'steal', text: 'Steal the orders database', done: got('erp-db') },
-      { id: 'encrypt', text: 'Encrypt the whole company', done: dark }];
-    case 'trusted-update': return [
-      { id: 'domain', text: 'Take the domain controller', done: s.done.has('took-dc') },
-      { id: 'steal', text: 'Send out company mail or files', done: got('mail', 'files') }];
-    case 'helpful-assistant': return [
-      { id: 'steal', text: 'Get customer data out of the cloud', done: got('storage', 'data') }];
-    default: return [];
-  }
-}
+/** What the attackers of this game want. */
+export const goals = (s: State): Goal[] => s.aim.goals!(s);
 
 /** In these stories getting data out takes a prepared way out, and choosing it is part of the play. */
 export const needsDoor = (s: State) => s.scenario.id === 'trusted-update' || s.scenario.id === 'helpful-assistant';
 
 /** Datasets that count toward this scenario's goal. */
-export const wanted = (s: State): Dataset[] =>
-  (({ invoice: ['files'], 'forgotten-login': ['erp-db'], 'trusted-update': ['mail', 'files'], 'helpful-assistant': ['storage', 'data'] } as Partial<Record<string, Dataset[]>>)[s.scenario.id] ?? []);
+export const wanted = (s: State): Dataset[] => s.aim.data ?? [];
 
 /** Twenty dark machines is a company that has stopped. */
 export const wideDark = (s: State) => Object.values(s.status).filter((x) => x === 'encrypted').length >= 20;

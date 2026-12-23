@@ -1,4 +1,5 @@
-import { explain, span, whoLong } from '../state';
+import { explain, span } from '../state';
+import { whoLong } from '../names';
 import type { Story, Wall } from '../story';
 import type { GameView } from '../types';
 
@@ -19,9 +20,6 @@ export const helpDeskCall: Story = {
   id: 'help-desk-call', classic: false, cast: ['itd-01', 'itd-02', 'fin-04', 'vault', 'jump', 'dc', 'data', 'erp-db', 'itd-03', 'cloud-app', 'soc', 'partner', 'website'],
   tools: ['check', 'call', 'look', 'isolate', 'reconnect', 'restore', 'hunt', 'reset', 'review', 'cables', 'outside', 'bridge', 'check-backups', 'lock-backups'],
   foothold: (s) => ['admin', 'clerk', 'device', 'top', 'servers'].some((f) => s.facts.has(f)),
-  goals: (s) => [
-    { id: 'out', text: 'Steal the customer list', done: s.facts.has('out') },
-    { id: 'locked', text: 'Lock the servers', done: s.facts.has('locked') }],
   steps: [
     { id: 'people:website', family: 'research', group: 'look-around', from: 'internet', to: 'website', label: 'Learn who runs IT and how they talk', why: 'Job pages and profiles give names, titles and small details. A good voice needs a good script.', lesson: 'T1591', minutes: 25, noise: 0,
       title: '{They} know the IT team by name', detail: 'Ruben runs the servers, Theo answers the phones, and the team calls its ticket system "the queue".', gives: ['people'], outcome: 'info', maps: ['itd-01', 'itd-02', 'fin-04'], spot: ['website', 'door'], want: 720,

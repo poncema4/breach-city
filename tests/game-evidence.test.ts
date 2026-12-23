@@ -140,7 +140,7 @@ describe('evidence', () => {
       const g = newGame({ scenario: s.id, side: 'attacker', difficulty: 'guided', seed });
       playAttack({ ...g, play: (id) => {
         const ev = g.evidence(id), known = Object.values(g.view().hosts).filter((h) => h.known).length, keys = g.view().keys.map((k) => k.name), e = g.play(id);
-        if (e[0]?.title === 'The connection drops') return e;
+        if (e.some((x) => x.title === 'The connection drops')) return e;
         if (id.startsWith('memory:')) { took++; for (const k of g.view().keys) if (!keys.includes(k.name)) expect(ev!.lines.some((l) => l.who === k.name), k.name).toBe(true); }
         if (id.startsWith('look:')) { looked++; expect(Object.values(g.view().hosts).filter((h) => h.known).length - known).toBe(ev!.lines.length); }
         return e; } });

@@ -18,9 +18,6 @@ const inPort = (v: GameView) => v.alerts.some((a) => PORT.has(a.host) && a.findi
 
 export const coldPort: Story = {
   id: 'cold-port', classic: true,
-  goals: (s) => [
-    { id: 'hold', text: 'Delete the terminal system\'s spare copy, or take the control room as well', done: s.facts.has('spare-gone') || s.facts.has('room') },
-    { id: 'stop', text: 'Lock the terminal system and stop the port', done: s.facts.has('stopped') }],
   steps: [
     { id: 'hole:vpn', family: 'use-hole', group: 'get-in', from: 'internet', to: 'vpn', label: 'Use a known hole in the VPN gateway', why: 'The gateway faces the whole internet. If a fix was missed, it opens without a password.', lesson: 'T1190', minutes: 25, noise: 2, tries: 1, entry: true, until: ['maker-in'],
       walls: [{ by: 'patching', title: 'The gateway is up to date', detail: 'The fix went in months ago. {They} get a polite error message.', known: 'The gateway has the fix. The old hole is closed.', alert: 'weblog', at: 'vpn' }],
