@@ -196,7 +196,7 @@ export function createApp(city: City, reduced: boolean) {
     sound.tap(); if (innerWidth < 900 && view?.phase !== 'prepare') tab = 'story';
     if (m.item && room && m.item.room === HOSTS[selected]?.id && room.floors[m.item.floor]?.items[m.item.item]) { item = { floor: m.item.floor, item: m.item.item }; city.showItem(item, true); }
     keep(m.id); receive(game.play(m.id));
-    if (m.id === START_ID) { paused = false; skipping = true; }
+    if (m.id === START_ID) { paused = false; skipping = true; story = undefined; verdict = undefined; }
   }
 
   const insideStatus = (i: number) => { const s = statusOf(i).status; return s === 'suspicious' ? 'healthy' : s; };
