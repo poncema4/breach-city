@@ -7,7 +7,9 @@ import type { Difficulty, Game, GameEvent, ScenarioId, Side } from '../../src/ga
 /** The promise of the tools: your hands matter, for both sides, in every story. */
 
 const WORTH = { S: 5, A: 4, B: 3, C: 2, D: 1 };
-export const withHands = (g: Game, skill: number, look: (e: GameEvent[]) => void = () => {}): Game => ({ ...g, play: (id) => { const e = g.play(id, { skill }); look(e); return e; } });
+export const TALK = /^(phone-call|fake-face|ask-assistant)$/;
+/** A clumsy caller gets hung up on every other time and just about gets through the rest. The other tools have no such cliff. */
+export const withHands = (g: Game, skill: number, look: (e: GameEvent[]) => void = () => {}): Game => { let calls = 0; return { ...g, play: (id) => { const talk = TALK.test(g.moves().find((m) => m.id === id)?.family ?? ''), e = g.play(id, { skill: talk && skill <= 0.4 && calls++ % 2 ? 0.45 : skill }); look(e); return e; } }; };
 export function measure(scenario: ScenarioId, side: Side, difficulty: Difficulty, skill: number, seeds: number) {
   let wins = 0, grade = 0, top = 0;
   for (let seed = 0; seed < seeds; seed++) {

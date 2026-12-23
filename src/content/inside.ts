@@ -47,7 +47,7 @@ export const INSIDE: Inside[] = [
   {
     host: 'itd-01',
     floors: [
-      laptopDoors(webDoor, item('door', 'Path to the admin jump server', 'IT laptops may knock on the admin door to the server island. That makes this laptop worth more than its neighbors.')),
+      laptopDoors(webDoor, item('door', 'Path to the admin jump server', 'IT laptops may knock on the admin jump server. That makes this laptop worth more than its neighbors.')),
       floor('The help desk', 'People call here when things break, so this team is trusted by everyone.',
         item('person', 'Theo Marsh, help desk', 'He is patient and quick to help. Attackers phone help desks because helping is the job.'),
         item('screen', 'Ticket queue, 23 open', 'Tickets describe what is broken and who is stuck. They are also a map of the company\'s weak spots.'),
@@ -106,7 +106,7 @@ export const INSIDE: Inside[] = [
         item('camera', 'Visitor log', 'Every login, with time and place. A driver in Ohio who logs in from two continents in an hour is worth a call.')),
       floor('The key cabinet', 'The list of people who may come in.',
         prize('key', 'A contractor\'s login, two years old', 'He worked on the warehouse system and left. Nobody closed the account. If he used that password elsewhere, it may already be for sale.'),
-        item('person', 'Night shift dispatcher, online', 'A real person using the gate as intended. The hard part is telling her from someone who stole her password.'),
+        item('person', 'Night shift dispatcher, online', 'A real person using the gateway as intended. The hard part is telling a real person from someone with a stolen password.'),
         item('key', 'Slot for a physical key', 'With multi-factor login on, a password is not enough. You also need the key in your hand.')),
       floor('The engine room', 'The gate is a computer too, so it needs care.',
         item('program', 'Gateway software', 'It runs the tunnel. Holes in software like this are prized because it sits on the edge of the network. Update it first.'),
@@ -140,7 +140,7 @@ export const INSIDE: Inside[] = [
         item('mail', 'Contact form', 'Strangers type here and a computer reads it. Anything a stranger can type should be treated with care.')),
       floor('The workshop', 'The programs behind the page.',
         item('program', 'Page builder and nine add-ons', 'Each add-on was written by somebody else. One that has missed its updates can let a stranger in.'),
-        item('person', 'Web editor, marketing', 'She changes photos and prices. Her account should be able to do that and nothing more.'),
+        item('person', 'Web editor, marketing', 'Changes photos and prices. This account should be able to do that and nothing more.'),
         prize('key', 'Website admin login', 'It controls the page. It should open nothing on the server island. If it does, the window has become a door.')),
       floor('The back room', 'What sits behind the public side.',
         prize('files', 'Quote requests, with names and phones', 'People trusted the company with these. Even a public website can hold private things.'),
@@ -162,14 +162,14 @@ export const INSIDE: Inside[] = [
       floor('The records', 'Who came, and what they brought.',
         item('files', 'List of partners and what they can reach', 'Two names on it belong to firms the company stopped using. A stale list is how doors stay open.'),
         item('camera', 'Visit log', 'Support staff sign in when something breaks. A visit when nothing is broken deserves a question.'),
-        item('files', 'Port contacts, printed', 'If the network is down, this sheet of paper keeps trucks moving.')),
+        prize('files', 'Three years of old deliveries', 'Payslips, customs papers and price offers. Everyone picked them up long ago, and nobody threw them away.')),
     ],
   },
   {
     host: 'jump',
     floors: [
       floor('The guarded door', 'A jump server is a halfway house. Administrators log in here first and only then reach the servers.',
-        item('door', 'Remote desktop, the admin door', 'The one approved way onto the server island. Because everything passes through it, it is the best place to stand guard.'),
+        item('door', 'Remote desktop for administrators', 'The one approved way onto the server island. Because everything passes through it, it is the best place to stand guard.'),
         item('key', 'Slot for a physical key', 'With multi-factor login on, the door wants a key you can hold as well as a password. A thief on the phone does not have one.'),
         item('camera', 'Session recorder', 'It keeps a record of what administrators do. That protects honest ones as much as it catches others.')),
       floor('The tool bench', 'Everything here is made to control other machines.',
@@ -247,7 +247,7 @@ export const INSIDE: Inside[] = [
         item('files', 'Truck and driver records', 'Who drove what, and where. Quiet data about real people.')),
       floor('The keeper\'s office', 'Who can change how the cabinet works.',
         prize('key', 'Database administrator login', 'It can read, change or delete anything here. It should belong to a person, never to a script.'),
-        item('person', 'Mei Tanaka, database administrator', 'She knows which questions are normal. When something is odd, she is the best alarm in the building.'),
+        item('person', 'Mei Tanaka, database administrator', 'Knows which questions are normal. When something is odd, Mei is the best alarm in the building.'),
         item('vault', 'Copy from last night', 'It lives here until it moves to the backup vault. A copy on the same machine does not count as a backup.')),
     ],
   },
@@ -276,7 +276,7 @@ export const INSIDE: Inside[] = [
         item('program', 'The matching engine', 'It looks for patterns across machines. One login on five laptops in ten minutes is a pattern.'),
         item('door', 'Door for security staff', 'If an attacker gets in here, they can read what the defenders know. Few people should have this key.')),
       floor('The watch floor', 'Where people turn alerts into decisions.',
-        item('person', 'Amara Diallo, security analyst', 'She decides which alerts are real. The skill is knowing what normal looks like and asking one more question.'),
+        item('person', 'Amara Diallo, security analyst', 'Decides which alerts are real. The skill is knowing what normal looks like and asking one more question.'),
         item('screen', 'Alert wall, 48 today', 'Most will turn out to be nothing. Too many false alarms and people stop looking, and attackers count on that.'),
         item('mail', 'Note from the night shift', '"FIN-03 looked odd at 9:40. Probably nothing?" Notes like this one start a lot of good investigations.')),
       floor('The red cabinet', 'What the team reaches for on a bad day.',
@@ -311,8 +311,8 @@ export const INSIDE: Inside[] = [
         item('screen', 'Dock doors, live', 'If this goes dark, people walk the aisles with clipboards and trucks start to queue.')),
       floor('The office', 'The programs and the people behind them.',
         item('program', 'Pallet finder', 'Old, reliable and hard to replace. Systems like that often miss updates because everyone is afraid to touch them.'),
-        prize('person', 'A contractor\'s account, still active', 'He built part of this system and left two years ago. His login still opens it.'),
-        item('person', 'Joss Lindqvist, warehouse lead', 'She would notice a strange pallet long before she noticed a strange login. Tell people what to look for.')),
+        prize('person', 'A contractor\'s account, still active', 'The contractor built part of this system and left two years ago. The login still opens it.'),
+        item('person', 'Joss Lindqvist, warehouse lead', 'Joss would notice a strange pallet long before a strange login. Tell people what to look for.')),
       floor('Back room', 'What the program keeps for itself.',
         prize('key', 'A password that programs use', 'This system logs in to the orders database with it. The same password also works on the orders app, so one theft opens three doors.'),
         item('files', 'Stock count, last Sunday', 'Printed, which turns out to be lucky. Paper still works when screens do not.'),
@@ -325,7 +325,7 @@ export const INSIDE: Inside[] = [
       floor('Reception', 'The system that knows everybody who works here.',
         item('door', 'Staff web door', 'Everyone uses it to book time off. Only a few people may go further in.'),
         item('screen', 'Time off requests, 19', 'Everyday work. It also tells a snoop who is away this week.'),
-        item('person', 'Colette Aubry, people team', 'She can see more about her colleagues than almost anyone. With that access comes a duty to guard it.')),
+        item('person', 'Colette Aubry, people team', 'Colette can see more about people here than almost anyone. With that access comes a duty to guard it.')),
       floor('The record room', 'Private facts about real people.',
         prize('files', 'Staff records, 640 people', 'Addresses, birthdays, emergency contacts. You can change a stolen password. You cannot change your birthday.'),
         prize('files', 'Pay and bank details', 'Thieves use these to move a salary to another account. Confirm every change with the person.'),
@@ -416,7 +416,7 @@ export const INSIDE: Inside[] = [
         prize('files', 'Customer table, names included', 'Reports rarely need names. Leaving them out would make this table far less worth stealing.'),
         item('files', 'Test copy with real people in it', 'Somebody needed sample data and took the real thing. Test areas get less protection, so this happens more than it should.')),
       floor('The reading room', 'Where questions are asked.',
-        item('person', 'Farid Nasser, data analyst', 'He asks big questions every day, so a big question from his account looks normal. An intruder would like to be him.'),
+        item('person', 'Farid Nasser, data analyst', 'Asks big questions every day, so a big question from this account looks normal. An intruder would like to borrow it.'),
         item('screen', 'Dashboard: late deliveries', 'Built from millions of rows and showing one number. That is what this place is for.'),
         item('camera', 'Question log', 'It records who asked for what. "Everything, please" at 3 a.m. stands out.')),
     ],
@@ -465,7 +465,7 @@ export const INSIDE: Inside[] = [
       floor('The goods entrance', 'Programmers send their code here, and this machine turns it into software that runs.',
         item('door', 'Door for new code', 'Only the company\'s programmers may deliver. A stolen programmer login would let a stranger add a line or two.'),
         item('pipe', 'Parts from the internet', 'Modern software uses hundreds of ready-made parts. Each one is a small act of trust.'),
-        item('person', 'Ines Carvalho, programmer', 'She checks other people\'s changes before they go in. A second pair of eyes catches mistakes and mischief.')),
+        item('person', 'Ines Carvalho, programmer', 'Ines checks other people\'s changes before they go in. A second pair of eyes catches mistakes and mischief.')),
       floor('The factory', 'The belt runs day and night.',
         item('robot', 'The build robot', 'It puts the pieces together the same way every time. Nobody watches it closely, and that suits an intruder.'),
         prize('program', 'The step before the seal', 'Slip something in here and it goes out signed as company software. It happened to a real company in 2020.'),
@@ -483,7 +483,7 @@ export const INSIDE: Inside[] = [
       floor('The gatehouse', 'The terminal system decides where every container goes. This is how the rest of the company reaches it.',
         item('door', 'Door to the server island', 'Orders come in here from the warehouse system. It is the one door that has to stay open on a working day.'),
         item('camera', 'Guard post at the port bridge', 'Someone should stand here and ask every visitor where they are going. Computers call this a separate zone for machines.'),
-        item('person', 'Anneke Visser, shift planner', 'She has moved boxes for twenty years, first with a pencil. If a container turns up twice on her screen, she picks up the phone.')),
+        item('person', 'Anneke Visser, shift planner', 'Anneke has moved boxes for twenty years, first with a pencil. If a container turns up twice on the screen, the phone rings a minute later.')),
       floor('The planning room', 'Forty thousand boxes, and each one has an address.',
         item('screen', 'The yard, seen from above', 'Every rectangle is a real steel box. If this picture is wrong, a crane driver goes looking in the rain.'),
         prize('program', 'The ship loading plan', 'Heavy boxes at the bottom, urgent ones on top. Cranes and trucks wait for this list. Without it the port stands still, even though every machine works.'),
@@ -500,7 +500,7 @@ export const INSIDE: Inside[] = [
       floor('The way in', 'The control room watches every machine in the port. The people here call the system SCADA.',
         item('door', 'Door to the machines', 'Cranes, gates and cold boxes report here every second. They answer any voice that speaks their language, and they never ask who is speaking.'),
         item('door', 'Visitors\' door', 'It leads to the terminal system and the archive next door. Inside the port, neighbors trust each other. That is convenient and old-fashioned.'),
-        item('person', 'Piet Kramer, control room lead', 'He can hear from the hum if a motor is tired. Nobody ever told him that a stranger could use his screens too.')),
+        item('person', 'Piet Kramer, control room lead', 'Piet can hear from the hum if a motor is tired. Nobody ever mentioned that a stranger could use these screens too.')),
       floor('The big wall', 'Thirty screens, two people at night.',
         item('screen', 'All cranes, live', 'Green means moving and gray means waiting. An operator who cannot see this stops everything, and that is the right thing to do.'),
         item('screen', 'Alarm list, 212 lines', 'Most lines are about a door that does not close properly. An important alarm can hide in a list like this.'),
@@ -517,7 +517,7 @@ export const INSIDE: Inside[] = [
       floor('The reading room', 'Every machine in the port tells this archive how it feels, once a second. Its nickname is the historian.',
         item('door', 'Counter for the office', 'People on the server island read reports here. A good counter lets them read and never lets them reach through.'),
         item('pipe', 'Line from every machine', 'Temperatures, weights and wind speeds arrive all day. The line should run in one direction only.'),
-        item('person', 'Ilse Brandt, reports', 'She can prove that a box of vaccine stayed cold all the way. Customers pay for that proof.')),
+        item('person', 'Ilse Brandt, reports', 'Ilse can prove that a box of vaccine stayed cold all the way. Customers pay for that proof.')),
       floor('Ten years of numbers', 'Dull on most days, and gold after an accident.',
         item('files', 'Wind and weight, since 2015', 'After a storm, everyone suddenly wants to see these.'),
         prize('files', 'Cold chain records', 'They show if food and medicine stayed cold. If someone changed them, spoiled goods could look fine.'),
@@ -534,7 +534,7 @@ export const INSIDE: Inside[] = [
       floor('The workshop door', 'This is the computer that teaches the machines what to do.',
         item('door', 'Door for the crane maker', 'The company that built the cranes repairs them from another country. This door was made for them, and it saves a flight every month.'),
         item('door', 'Socket for visiting laptops', 'Technicians plug in here. Nobody knows what those laptops did yesterday.'),
-        item('person', 'Bram Oosting, automation engineer', 'He speaks to machines all day and prefers it that way. He wrote half of the programs that run here.')),
+        item('person', 'Bram Oosting, automation engineer', 'Bram speaks to machines all day and prefers it that way. Half of the programs that run here were written at this desk.')),
       floor('The workbench', 'Tools for machines that weigh more than a house.',
         prize('program', 'The machine programming tool', 'It can change what a machine does. That is why this computer belongs behind the thickest wall in the port.'),
         item('screen', 'Crane 3, waiting for a repair', 'A worn cable, booked for Thursday. The maker will sign in from far away and have a look.'),
@@ -551,7 +551,7 @@ export const INSIDE: Inside[] = [
       floor('The barrier', 'Every truck that enters or leaves passes this point.',
         item('door', 'Barrier for trucks', 'It opens when the number plate is on today\'s list. A driver who is not on it gets a long conversation.'),
         item('camera', 'Number plate camera', 'It reads a plate in half a second, even in the rain. It would read a fake one just as quickly.'),
-        item('person', 'Marta Kos, gate guard', 'She looks into the cab as well as at the screen. That habit has caught more thieves than the camera.')),
+        item('person', 'Marta Kos, gate guard', 'Marta looks into the cab as well as at the screen. That habit has caught more thieves than the camera.')),
       floor('The booth', 'A small computer with a big job.',
         prize('files', 'Today\'s list of trucks', 'Plate, driver, box and pickup code. A thief with this list could drive away with somebody else\'s cargo.'),
         item('screen', 'Queue outside, 38 trucks', 'On a bad day the line reaches the highway. Then the police call, and after them the mayor.'),
@@ -574,9 +574,9 @@ export const INSIDE: Inside[] = [
         item('robot', 'Anti-sway helper', 'It keeps a swinging box calm. Drivers say it has better hands than they do.'),
         item('files', 'Repair log', 'New cable in March, new brakes in June. The people who look after a machine know what normal looks like.')),
       floor('The driver\'s cab', 'A chair with a glass floor, high above the ships.',
-        item('person', 'Jory Bakker, crane driver', 'He sees the box, the deck and the people below. When something feels wrong, he takes his hands off, and the crane stops.'),
+        item('person', 'Jory Bakker, crane driver', 'Jory sees the box, the deck and the people below. When something feels wrong, two hands come off the levers, and the crane stops.'),
         item('key', 'Red stop button', 'It cuts the power directly. No program sits between this button and the motors.'),
-        item('camera', 'Camera under the hook', 'It shows the driver what his eyes cannot reach. It helps him, and he never relies on it alone.')),
+        item('camera', 'Camera under the hook', 'It shows the driver what eyes cannot reach from up here. It helps, and nobody relies on it alone.')),
     ],
   },
   {
@@ -585,7 +585,7 @@ export const INSIDE: Inside[] = [
       floor('The plug-in yard', 'Containers with a cooler inside are called reefers. There are 640 of them here today.',
         item('door', 'Socket for the control room', 'The control room reads every temperature through here and can change it as well. Reading is needed all day. Changing is needed twice a week.'),
         item('pipe', 'Power for 640 boxes', 'Without power a good box stays cold for hours. After that, somebody has to hurry.'),
-        item('person', 'Noor Hadi, cold store', 'She walks past every box twice a shift with a thermometer. She trusts the screens, and she checks anyway.')),
+        item('person', 'Noor Hadi, cold store', 'Noor walks past every box twice a shift with a thermometer. The screens are good, and checking is better.')),
       floor('The cold list', 'What is inside, and how cold it has to be.',
         item('screen', 'Frozen fish, minus 18', 'A few degrees too warm for a few hours, and it all goes in the trash.'),
         prize('files', 'Medicine deliveries, with dates', 'Some of these boxes are worth more than the ship. A thief would like to know which ones.'),
@@ -602,7 +602,7 @@ export const INSIDE: Inside[] = [
       floor('A room of its own', 'The safety system has one job. It stops machines before somebody gets hurt.',
         item('door', 'Steel door with one lock', 'There is no remote way in. Whoever wants to change something here has to stand in this room.'),
         item('screen', 'All quiet, 418 days', 'The best day for this system is a day when nobody thinks about it.'),
-        item('person', 'Ria Dekker, safety officer', 'She says no to good ideas for a living. Three people walked home last year because she did.')),
+        item('person', 'Ria Dekker, safety officer', 'Ria says no to good ideas for a living. Three people walked home last year because of it.')),
       floor('The watchers', 'Simple parts that can be trusted.',
         item('camera', 'Light curtain at the rails', 'If a person steps through, the crane stops. It does not care who the person is or who sent the order.'),
         item('pipe', 'Its own cable to every machine', 'It shares no wire with the control room. An intruder in the port\'s computers cannot reach it from there.'),
@@ -687,7 +687,7 @@ const DEPARTMENTS: Record<string, { room: string; about: string; tools: [Item, I
     tools: [
       item('program', 'Admin toolbox', 'PowerShell and friends. They are the right tools for this job, and an intruder would use the very same ones.'),
       item('camera', 'Server health screen', 'All green is good. All green while the alarms are switched off is not.')],
-    door: item('door', 'Path to the admin jump server', 'IT laptops may knock on the admin door to the server island. Other desks may not.'),
+    door: item('door', 'Path to the admin jump server', 'IT laptops may knock on the admin jump server. Other desks may not.'),
   },
   Leadership: {
     room: 'The leadership desk', about: 'Few files, and each one matters.',
@@ -727,7 +727,7 @@ function plain(hostId: string): Inside {
 // ---------------------------------------------------------------- how the game changes a room
 
 /** An item with a note for the artist: how it should look now. Rooms without a game never have one. */
-export type RoomItem = Item & { state?: 'mystery' | 'taken' | 'empty' | 'locked' | 'on' | 'off' };
+export type RoomItem = Item & { /** For a person: who the text talks about, so the figure can match. Missing when the text leaves it open. */ figure?: 'she' | 'he'; state?: 'mystery' | 'taken' | 'empty' | 'locked' | 'on' | 'off' };
 export interface Room { host: string; floors: { name: string; about: string; items: RoomItem[] }[] }
 
 const isLaptop = (id: string) => HOST_BY_ID.get(id)?.kind === 'workstation';
@@ -772,7 +772,7 @@ const OPENS: Record<string, string> = {
 
 /** The things worth copying out. */
 const LOOT: Record<string, string> = {
-  files: 'Customer contracts', 'erp-db': 'Every order since 2009', storage: 'Scanned delivery papers', data: 'Eleven years of shipping data', mail: 'All company mail, seven years',
+  files: 'Customer contracts', 'erp-db': 'Every order since 2009', storage: 'Scanned delivery papers', data: 'Eleven years of shipping data', mail: 'All company mail, seven years', partner: 'Three years of old deliveries',
 };
 
 type Words = [name: string, about: string];
@@ -832,6 +832,11 @@ const prefixed = (word: string, name: string) => (`${word}: ${name}`.length <= 4
  * did to it, as far as this player knows. Items never change places, so a position stays valid whatever happens.
  */
 export function insideOf(hostId: string, state?: RoomState): Room {
+  const room = furnish(hostId, state);
+  for (const f of room.floors) for (const x of f.items) if (x.kind === 'person' && !x.state) { const w = x.about.match(/\b(she|her|he|his|him)\b/i)?.[1].toLowerCase(); if (w) x.figure = w === 'she' || w === 'her' ? 'she' : 'he'; }
+  return room;
+}
+function furnish(hostId: string, state?: RoomState): Room {
   const base = plain(hostId);
   if (!state) return base;
   const has = new Set(state.defenses ?? []), taken = new Set(state.taken ?? []), seen = new Set(state.seen ?? []), found = new Set(state.found ?? []), attacker = !state.staff;
@@ -858,6 +863,8 @@ export function insideOf(hostId: string, state?: RoomState): Room {
       return x;
     }
     if (LOOT[hostId] === x.name && state.copied) return { ...x, name: prefixed('Copied', x.name), about: 'You have packed a copy of this. The original is still here, so nobody has missed it.', state: 'taken' };
+    if (hostId === 'partner' && state.cleared && x.name === LOOT.partner) return { kind: 'files', name: 'Empty shelves, wiped clean', about: 'Old deliveries are moved away as soon as they are picked up. There is nothing left to steal here.', state: 'empty' };
+    if (hostId === 'historian' && state.backups === 'gone' && x.kind === 'vault') return { kind: 'vault', name: 'Empty safe: the spare copy', about: 'The spare copy of the terminal system was deleted. If the port stops now, it has to be rebuilt from nothing.', state: 'empty' };
     if (hostId === 'backup' && x.kind === 'vault') {
       if (state.backups === 'gone') return { kind: 'vault', name: prefixed('Empty shelf', x.name), about: 'The copies that stood here were deleted. There is nothing to rebuild from.', state: 'empty' };
       if (state.backups === 'offline' && x.prize) return { ...x, name: 'One full copy, locked in a cupboard', about: 'It is unplugged from everything. No password in the world can reach it.', state: 'on' };
@@ -891,7 +898,7 @@ export function insideOf(hostId: string, state?: RoomState): Room {
     ? { kind: 'key', name: prefixed('Worthless now', SHORT[key]), about: 'It was stolen from here. Then the password was changed, so the stolen copy opens nothing.', state: 'empty' }
     : { kind: 'key', name: `Taken: ${SHORT[key]}`, about: `${attacker ? 'You found this here and kept a copy.' : 'The intruder found this here and has a copy.'} ${OPENS[key]}`, prize: true, state: 'taken' });
 
-  if (state.locked && hostId !== 'backup') for (const f of floors) f.items = f.items.map((x) => (x.state === 'mystery' || !['files', 'vault', 'mail'].includes(x.kind) || x.name === approved.name ? x
+  if (state.locked && hostId !== 'backup') for (const f of floors) f.items = f.items.map((x) => (x.state === 'mystery' || x.state === 'empty' || !['files', 'vault', 'mail'].includes(x.kind) || x.name === approved.name ? x
     : { ...x, name: prefixed('Locked', x.name), about: 'Scrambled by the ransomware. It opens only with the attacker\'s key, or by starting again from a clean copy.', state: 'locked' }));
   return { host: base.host, floors };
 }

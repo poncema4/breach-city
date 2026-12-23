@@ -133,8 +133,6 @@ export interface Story {
   tick?: (s: State) => void;
   /** Share of work stopped by this story's own measures. */
   outage?: (s: State) => number;
-  /** Points added to an attacker's grade when a story cannot be done quietly. */
-  par?: number;
   /** 0 to 100, how bad it was for the company beyond the machines. */
   harm?: (s: State) => number;
   /** The facts of the report, true for every way it can end. `work` is the percent of work that kept running, `lost` the machines. */

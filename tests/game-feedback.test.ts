@@ -62,7 +62,7 @@ describe('feedback is true to the moment', () => {
       const g = createGame({ scenario: s.id, side: 'defender', difficulty: 'expert', seed }); playDefense(g);
       const own = g.view().alerts.filter((a) => a.state === 'false-alarm').map((a) => a.finding!.split(' You ')[0])
         // One call can explain several alerts at once, and the same person explains them each time.
-        .filter((t) => !/^(Ruben did this himself|Margot confirmed it|The bank checked it|The person)/.test(t)); expect(new Set(own).size, `${s.id} ${seed}`).toBe(own.length);
+        .filter((t) => !/^(Ruben did this himself|Margot confirmed the message|The bank checked the payment|The person|The front desk)|explained it\. "(That was me, at|The same message)/.test(t)); expect(new Set(own).size, `${s.id} ${seed}`).toBe(own.length);
       const first = g.history().filter((e) => /first got in/.test(e.detail)).map((e) => e.mentions![0]); expect(new Set(first).size).toBeLessThanOrEqual(1);
     }
   });

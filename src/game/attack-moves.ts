@@ -281,8 +281,21 @@ export function attackMoves(s: State): Act[] {
   return dressed(s, list);
 }
 
+/** Ten doors that lead nowhere special are one door too many. The ones worth opening come first, and only a few of the rest. */
+function doors(s: State, list: Act[]): Act[] {
+  const worth = (m: Act) => (m.locked ? -10 : 0) + (s.scenario.targets.includes(m.to!) ? 6 : m.to === 'jump' || m.to === 'dc' ? 5 : m.to === s.repaired || host(m.to!).dept === 'IT' ? 4 : host(m.to!).kind !== 'workstation' ? 3 : m.to === 'exe-01' ? 2 : 0) + (s.infected.has(m.to!) ? 3 : s.everInfected.has(m.to!) ? -1 : 0);
+  const at = list.findIndex((m) => m.kind === 'go'), go = list.filter((m) => m.kind === 'go').map((m) => ({ m, w: worth(m) })).sort((a, b) => b.w - a.w);
+  if (at < 0) return list;
+  let plain = 0;
+  const keep = go.filter(({ m, w }) => host(m.to!).kind !== 'workstation' || w >= 2 || (m.group === 'get-in') || (w > -5 && plain++ < 2)).map((x) => x.m);
+  const rest = list.filter((m) => m.kind !== 'go');
+  rest.splice(list.slice(0, at).length, 0, ...keep);
+  return rest;
+}
+
 /** The last touches every list gets. */
-function dressed(s: State, list: Act[]): Act[] {
+function dressed(s: State, all: Act[]): Act[] {
+  const list = doors(s, all);
   // Nothing on offer may be impossible at the moment it is chosen.
   for (const m of list) if (!m.locked && !attackHolds(s, m)) m.locked = 'That way is closed right now.';
   for (const m of list) { m.family = familyOf(m); m.item = itemOf(m); m.clues = cluesFor(s, m); }
@@ -292,7 +305,7 @@ function dressed(s: State, list: Act[]): Act[] {
 const better = (a: ReturnType<typeof opens>) => !!a && a.ok && a.level === 'admin';
 
 const WAKE: Record<string, string> = {
-  'itd-01': 'The login used here opens the admin door to the servers.',
+  'itd-01': 'The login used here opens the admin jump server.',
   'itd-02': 'The strongest password in the company might be in memory here.',
   'exe-01': 'The chief executive reads her mail on this laptop. So could you.',
   files: 'Every shared folder sits on this server, with whatever people wrote down in it.',

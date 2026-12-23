@@ -28,6 +28,9 @@ export const TUNING: Record<Difficulty, Tuning> = {
   expert: { heat: 0.88, attackDeadline: 960, watch: 0.85, detect: 0.3, effort: 2, noise: 3, respond: 16, nerves: 0.4, think: 8, defendDeadline: 780, budget: 7 },
 };
 
+/** How easily people get nervous in each story when a beginner plays, so that a normal win is felt on the meter. */
+export const NERVOUS: Record<ScenarioId, number> = { invoice: 0.5, 'forgotten-login': 0.5, 'trusted-update': 0.55, 'helpful-assistant': 1.9, 'cold-port': 0.95, 'help-desk-call': 1, 'familiar-face': 1.1, 'unlocked-window': 1 };
+
 /** Long routes need a slower security team to be fair, short ones a quicker team. */
 export const PACE: Record<ScenarioId, Record<Difficulty, number>> = {
   invoice: { guided: 1.15, standard: 0.86, expert: 1.15 },
@@ -42,16 +45,16 @@ export const PACE: Record<ScenarioId, Record<Difficulty, number>> = {
 
 /**
  * The computer attacker in each story. `loud` scales how often tools notice it, `entries` is how many ways in it tries.
- * `haste` shortens its steps. A story whose first door is easy to shut needs a more stubborn attacker behind it.
+ * `haste` shortens its steps, `charm` makes people believe it more often. A story whose first door is easy to shut needs a more stubborn attacker behind it.
  */
-export const FOE: Record<ScenarioId, Record<Difficulty, { loud: number; entries: number; haste?: number }>> = {
-  invoice: { guided: { loud: 1, entries: 3 }, standard: { loud: 0.8, entries: 4 }, expert: { loud: 0.75, entries: 4 } },
-  'forgotten-login': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.6, entries: 7 }, expert: { loud: 0.9, entries: 4 } },
-  'trusted-update': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.65, entries: 6 }, expert: { loud: 1.05, entries: 4 } },
-  'helpful-assistant': { guided: { loud: 1.4, entries: 3 }, standard: { loud: 0.55, entries: 5 }, expert: { loud: 0.35, entries: 6 } },
-  'cold-port': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.35, entries: 6 }, expert: { loud: 1, entries: 9 } },
+export const FOE: Record<ScenarioId, Record<Difficulty, { loud: number; entries: number; haste?: number; charm?: number }>> = {
+  invoice: { guided: { loud: 1, entries: 3 }, standard: { loud: 0.8, entries: 4 }, expert: { loud: 1.05, entries: 4 } },
+  'forgotten-login': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.6, entries: 7 }, expert: { loud: 1.5, entries: 4 } },
+  'trusted-update': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.78, entries: 6 }, expert: { loud: 1.35, entries: 4 } },
+  'helpful-assistant': { guided: { loud: 1.4, entries: 3 }, standard: { loud: 0.85, entries: 5 }, expert: { loud: 0.45, entries: 6 } },
+  'cold-port': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 1, entries: 6 }, expert: { loud: 1, entries: 9 } },
   'help-desk-call': { guided: { loud: 0.9, entries: 4 }, standard: { loud: 0.12, entries: 10, haste: 0.5 }, expert: { loud: 0.05, entries: 10, haste: 0.4 } },
-  'familiar-face': { guided: { loud: 1, entries: 3 }, standard: { loud: 0.45, entries: 7, haste: 0.75 }, expert: { loud: 0.25, entries: 8, haste: 0.45 } },
+  'familiar-face': { guided: { loud: 0.9, entries: 5, haste: 0.7 }, standard: { loud: 0.45, entries: 7, haste: 0.75 }, expert: { loud: 0.2, entries: 9, haste: 0.5, charm: 0.15 } },
   'unlocked-window': { guided: { loud: 0.9, entries: 4 }, standard: { loud: 0.3, entries: 6, haste: 0.65 }, expert: { loud: 0.25, entries: 6, haste: 0.6 } },
 };
 
@@ -64,7 +67,7 @@ export const HUNT: Record<Difficulty, number> = { guided: 0.6, standard: 0.4, ex
 /** What the company has switched on when you attack it. One set is picked by the seed. Each leaves at least two ways through. */
 export const COMPANY_DEFENSES: Record<ScenarioId, Record<Difficulty, DefenseId[][]>> = {
   invoice: {
-    guided: [['email-filtering'], ['immutable-backups'], ['patching']],
+    guided: [['segmentation'], ['immutable-backups'], ['patching']],
     standard: [['edr', 'patching'], ['mfa', 'logging'], ['segmentation', 'immutable-backups'], ['least-privilege', 'email-filtering']],
     expert: [['segmentation', 'mfa', 'logging'], ['least-privilege', 'edr', 'immutable-backups'], ['mfa', 'edr', 'email-filtering']],
   },
@@ -84,7 +87,7 @@ export const COMPANY_DEFENSES: Record<ScenarioId, Record<Difficulty, DefenseId[]
     expert: [['ai-guardrails', 'logging', 'edr'], ['patching', 'logging', 'edr'], ['ai-guardrails', 'mfa', 'logging']],
   },
   'cold-port': {
-    guided: [['patching'], ['immutable-backups'], ['email-filtering']],
+    guided: [['edr'], ['immutable-backups'], ['email-filtering']],
     standard: [['mfa', 'immutable-backups'], ['patching', 'edr'], ['segmentation', 'logging']],
     expert: [['mfa', 'app-allowlisting', 'logging'], ['patching', 'immutable-backups', 'edr'], ['ot-segmentation', 'edr']],
   },

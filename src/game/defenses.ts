@@ -12,8 +12,8 @@ export interface GameDefense {
 }
 
 export const GAME_DEFENSES: GameDefense[] = [
-  { id: 'mfa', short: 'A stolen password alone no longer opens the front gate or the admin door.', name: 'Multi-factor login', what: 'Remote staff and administrators must tap a physical key, so a stolen password alone does not open the front gate or the admin door.', cost: 3 },
-  { id: 'segmentation', short: 'Laptops cannot steer each other, and only IT reaches the admin door.', name: 'Network segmentation', what: 'Laptops cannot remote-control each other, and only IT can use the admin door to the servers.', cost: 4 },
+  { id: 'mfa', short: 'A stolen password alone no longer opens the VPN gateway or the admin jump server.', name: 'Multi-factor login', what: 'Remote staff and administrators must tap a physical key, so a stolen password alone does not open the VPN gateway or the admin jump server.', cost: 3 },
+  { id: 'segmentation', short: 'Laptops cannot steer each other, and only IT reaches the admin jump server.', name: 'Network segmentation', what: 'Laptops cannot remote-control each other, and only IT can use the admin jump server.', cost: 4 },
   { id: 'edr', short: 'A guard on every machine spots most password theft within minutes. Someone still has to answer it.', name: 'Endpoint detection', what: 'A guard on every machine that usually spots password theft and strange programs within minutes. Someone still has to answer it.', cost: 4 },
   { id: 'least-privilege', short: 'Powerful logins are kept off everyday machines, and every laptop has its own admin password.', name: 'Least privilege', what: 'Every laptop has its own admin password, and powerful logins are kept off everyday machines.', cost: 3 },
   { id: 'immutable-backups', short: 'Nobody can delete the backups. They do not stop stolen files from being published.', name: 'Locked backups', what: 'Backups cannot be changed or deleted until a set date, even by an administrator. They do not stop stolen files from being published.', cost: 2 },

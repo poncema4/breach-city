@@ -13,12 +13,12 @@ export const hasNotes = (id: string) => FILES.has(id) || host(id).dept === 'IT';
 
 export function roomFor(s: State, id: string, side: Side): RoomState {
   const locked = s.status[id] === 'encrypted' || s.status[id] === 'damaged' ? { locked: true } : {};
-  const backups = id === 'backup' && s.backupsDead ? { backups: 'gone' as const } : {};
+  const backups = id === 'backup' && s.backupsDead || id === 'historian' && s.facts.has('spare-gone') && (side === 'attacker' || s.phase === 'over') ? { backups: 'gone' as const } : {}, cleared = id === 'partner' && s.facts.has('cleared') ? { cleared: true } : {};
   const changed = (keys: string[]) => { const gone = keys.filter((k) => !s.keys.has(k as never)); return gone.length ? { changed: gone } : {}; };
   if (side === 'defender') {
     const taken = [...(s.proven.get(id) ?? [])];
     return {
-      staff: true, certain: true, defenses: [...s.defenses], ...(taken.length ? { taken, ...changed(taken) } : {}), ...locked, ...backups,
+      staff: true, certain: true, defenses: [...s.defenses], ...(taken.length ? { taken, ...changed(taken) } : {}), ...locked, ...backups, ...cleared,
       ...(id === 'backup' && s.backupsLocked && !s.backupsDead ? { backups: 'offline' as const } : {}),
       ...(s.closed.has('contractor') ? { oldLogin: 'closed' as const } : s.oldLoginFound ? { oldLogin: 'found' as const } : s.accountsChecked ? { oldLogin: 'tidy' as const } : {}),
     };
@@ -28,11 +28,12 @@ export function roomFor(s: State, id: string, side: Side): RoomState {
   if (s.done.has(`search:${id}`)) seen.push('files');
   const taken: string[] = [...(s.stolen.get(id) ?? [])];
   if ((id === 'vpn' || id === 'wms') && s.keys.has('contractor')) taken.push('contractor');
-  const copied = [...s.packed.keys(), ...s.sent].some((d: Dataset) => d === id);
+  // In some stories the loot is a fact and not a bundle on a machine.
+  const took = (...f: string[]) => f.some((x) => s.facts.has(x)), copied = [...s.packed.keys(), ...s.sent].some((d: Dataset) => d === id) || (id === 'partner' && took('got-pay', 'got-customs', 'got-quotes')) || (took('bundle', 'out') && id === (s.tries.has('dump:jump') && !s.tries.has('copy:data') ? 'erp-db' : 'data'));
   return {
     ...(!inside ? { unsearched: true, outside: true } : (hasMemory(id) || hasNotes(id)) && !seen.length ? { unsearched: true } : {}),
     defenses: [...s.knownDefenses], ...(s.done.has('study') ? { certain: true } : {}),
-    ...(seen.length ? { seen, found: taken.filter((k) => k !== 'contractor') } : {}), ...(taken.length ? { taken, ...changed(taken) } : {}), ...(copied ? { copied: true } : {}), ...locked, ...backups,
+    ...(seen.length ? { seen, found: taken.filter((k) => k !== 'contractor') } : {}), ...(taken.length ? { taken, ...changed(taken) } : {}), ...(copied ? { copied: true } : {}), ...locked, ...backups, ...cleared,
   };
 }
 

@@ -2,7 +2,7 @@ import { classic, storyOf } from './stories';
 import { deliver, falseAlarm, makeAlert } from './alerts';
 import { attackMoves } from './attack-moves';
 import { beginAttack, finishAttack } from './attack-run';
-import { attackScore, best, defendScore, REPEAT, unclear } from './bots';
+import { attackScore, best, defendScore, FITS, REPEAT, unclear } from './bots';
 import { DEFENSE_BY_ID } from './defenses';
 import { defendMoves, START } from './defend-moves';
 import { buy, finishDefend, sell } from './defend-run';
@@ -10,6 +10,8 @@ import { finishGame } from './ending';
 import { newsFor, remember, takenAway } from './news';
 import { feedbackFor, Voice } from './verdicts';
 import { hintFor } from './hints';
+import { evidenceFor } from './evidence';
+import { habitsOf } from './people';
 import { attackHolds, goals, outage } from './rules';
 import { FOE, PACE } from './setup';
 import { addHeat, alive, createState, emit, held, listed, mentionsIn, type Act, type Overrides, type State } from './state';
@@ -142,6 +144,14 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
     const there = new Set(attackMoves(s).map((m) => m.id));
     for (const act of before.moves) if (!there.has(act.id) && takenAway(s, act)) ghosts.set(act.id, { act, until: s.minute + 60 });
   };
+  /** Whether a choice was close to the best one, for the grade. Any look around is fine while nothing is urgent. */
+  const choose = (act: Act, v: GameView, all: Act[]) => {
+    if (['start', 'sell'].includes(act.kind)) return;
+    s.picks++;
+    if (act.kind === 'buy') { if (FITS[s.scenario.id].includes(act.id.slice(4) as DefenseId)) s.wise++; return; }
+    const score = (m: Move) => (s.side === 'attacker' ? attackScore(m, v) : defendScore(m, v)), top = best(all, score).score, own = score(act);
+    if (own >= top * 0.86 || (s.side === 'defender' && top < 100 && act.group === 'investigate')) s.wise++;
+  };
   const voice = new Voice();
   const since = (n: number): GameEvent[] => s.events.slice(n).filter((e) => e.seen).map(asSeen);
   /** A defender who plugs a machine back in sees it come back, not that someone is still inside. History keeps the truth. */
@@ -157,7 +167,7 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
   const nudge = (v: GameView) => (s.difficulty === 'guided' ? hintFor(v, list().map(publicMove), turn(), s.events.slice(turnStart).filter((e) => e.seen && e.outcome !== 'info').at(-1), tired) : undefined);
   /** After a guided choice, the first thing the player sees also says how good the choice was. */
   const judged = (events: GameEvent[], act: Act, was: GameView, hint: GameView['hint'], options: Move[]): GameEvent[] => {
-    if (events.length && hint?.choices) events[0].feedback = feedbackFor(voice, was, options, act.id, hint.move!, events);
+    if (events.length && hint?.choices) events[0].feedback = feedbackFor(voice, was, options, act.id, hint.move!, events, s.miss);
     return events;
   };
 
@@ -167,6 +177,8 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
       return { ...v, news: s.phase === 'prepare' ? [] : newsFor(s, before, list()), ...(hint ? { hint } : {}) };
     },
     moves: () => list().map(publicMove),
+    evidence(id) { const act = list().find((m) => m.id === id); return act && evidenceFor(s, act); },
+    habits: habitsOf,
     play(id, work) {
       const act = list().find((m) => m.id === id), n = s.events.length;
       // A double click on a shop button is not a mistake worth crashing for.
@@ -174,6 +186,8 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
       if (!act) throw new Error(`No such move right now: ${id}`);
       if (act.locked) throw new Error(`That move is locked: ${act.locked}`);
       const was = viewFor(s, s.side), options = s.difficulty === 'guided' ? list().map(publicMove) : [], hint = nudge(was);
+      choose(act, was, list());
+      s.miss = undefined;
       before = remember(s, list());
       ready = undefined;
       turnStart = n;
@@ -203,8 +217,9 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
         run(s, minutes, () => !attackHolds(s, act));
         if (s.phase === 'live') finishAttack(s, act);
       } else {
-        run(s, minutes);
-        if (s.phase === 'live') finishDefend(s, act);
+        // Looking tells how things are at the moment you look, which is also what the tool has just shown. The minutes pass while you write it down.
+        if (act.group === 'investigate') { finishDefend(s, act); run(s, minutes); }
+        else { run(s, minutes); if (s.phase === 'live') finishDefend(s, act); }
       }
       s.skill = 0.5;
       // A job with an unclear result is not done, so nothing speaks against doing it again.

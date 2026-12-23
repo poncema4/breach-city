@@ -52,7 +52,7 @@ function defenderHost(s: State, id: string, open: number): HostView {
   const status: HostView['status'] = st === 'encrypted' || st === 'isolated' || st === 'damaged' ? st : s.confirmed.has(id) ? 'compromised' : open || s.suspected.has(id) ? 'suspicious' : 'healthy';
   const facts: HostView['facts'] = [
     { label: h.kind === 'workstation' ? 'Who works here' : 'What it does', value: h.about },
-    { label: 'If you cut it off', value: ['Nobody notices', 'A small corner stops', 'Several teams feel it', 'Much of the company stops'][disruptionOf(id)] + `, about ${Math.max(1, Math.round(importance(id)))}% of normal work` },
+    ...(st === 'isolated' ? [] : [{ label: 'If you cut it off', value: ['Nobody notices', 'A small corner stops', 'Several teams feel it', 'Much of the company stops'][disruptionOf(id)] + `, about ${Math.max(1, Math.round(importance(id)))}% of normal work` }]),
   ];
   if (open) facts.push({ label: 'Open alerts', value: String(open), good: false });
   if (s.suspected.has(id)) facts.push({ label: 'Evidence', value: 'Records on another machine point here', good: false });
