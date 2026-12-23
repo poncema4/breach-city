@@ -1,6 +1,7 @@
 import type { DefenseId } from '../sim/types';
 import { HOSTS } from '../sim/world';
 import { the } from './state';
+import { careFor, stepFor, STORIES } from './stories';
 import { START } from './defend-moves';
 import type { Alert, Game, GameView, HostView, Move, ScenarioId } from './types';
 
@@ -18,6 +19,9 @@ export function attackScore(m: Move, v: GameView): number {
   const kind = kindOf(m.id), at = m.to ?? '', key = m.id.split(':')[1], has = (k: string) => v.keys.some((x) => x.id === k), mine = (h: string) => v.hosts[h].access !== 'none';
   const sc: ScenarioId = v.scenario.id, heat = v.heat, left = v.timeLeft ?? 999, todo = (v.goals ?? []).filter((g) => !g.done).map((g) => g.id);
   const known = (h: string) => v.hosts[h].known, wantsData = sc === 'helpful-assistant', ransom = sc === 'invoice' || sc === 'forgotten-login';
+  const own = stepFor(sc, m.id);
+  if (own) return typeof own.want === 'number' ? own.want : own.want(v);
+  const port = sc === 'cold-port';
   const stealing = todo.includes('steal') || todo.includes('leverage');
   switch (kind) {
     case 'encrypt': return todo.every((g) => g === 'encrypt') ? 1000 : 2;
@@ -28,16 +32,16 @@ export function attackScore(m: Move, v: GameView): number {
     case 'rig': return key === 'patch' && mine('dc') ? 5 : 860;
     case 'wreck': return todo.includes('leverage') ? 850 : 5;
     case 'forge': return stealing ? (sc === 'trusted-update' ? 890 : 700) : 5;
-    case 'lay-low': return left < 150 ? 58 : heat > 77 ? 915 : heat > 68 ? 660 : 59;
+    case 'lay-low': return !STORIES[sc]?.classic && STORIES[sc] && heat > 56 && left > 150 ? 915 : left < 150 ? 58 : heat > 77 ? 915 : heat > 68 ? 660 : 59;
     case 'clean': return heat > 66 ? 905 : 20;
     case 'spare': return heat < 55 ? 610 : 300;
     case 'settle': return 1;
     case 'study': return v.defenses.length ? 100 : v.difficulty === 'expert' ? 695 : 400;
     case 'look': {
       const zone = ZONE.get(at)!;
-      const want = zone === 'core' ? ({ invoice: ['backup', 'dc'], 'forgotten-login': ['erp-db', 'dc'], 'trusted-update': ['dc', 'itd-02'], 'helpful-assistant': ['assistant'] })[sc]
-        : zone === 'cloud' ? ['build', 'storage'] : zone === 'edge' ? ['wms', 'itd-01'] : ['itd-01', 'files', 'dc'];
-      return want.every(known) && (known('jump') || zone === 'cloud') ? 30 : 690;
+      const want = zone === 'core' ? ({ invoice: ['backup', 'dc'], 'forgotten-login': ['erp-db', 'dc'], 'trusted-update': ['dc', 'itd-02'], 'helpful-assistant': ['assistant'], 'cold-port': ['tos', 'wms'] } as Partial<Record<ScenarioId, string[]>>)[sc] ?? []
+        : zone === 'cloud' ? ['build', 'storage'] : zone === 'edge' ? ['wms', 'intranet'] : port ? ['tos', 'wms'] : ['itd-01', 'files', 'dc'];
+      return want.every(known) && (known('jump') || zone === 'cloud' || zone === 'port') ? 30 : 690;
     }
     case 'mail': case 'thread': return Object.values(v.hosts).some((h) => h.access !== 'none') ? 110 : at === 'itd-01' ? 430 : 500;
     case 'poison': return 600;
@@ -50,7 +54,7 @@ export function attackScore(m: Move, v: GameView): number {
     case 'ask-wide': return stealing ? 925 : 5;
     case 'door': return v.hosts[m.from!].access === 'none' ? 3 : key === 'quiet' ? 940 : heat < 25 ? 945 : 935;
     case 'support': return 400;
-    case 'flaw': return at === 'cloud-app' ? 540 : at === 'website' ? 380 : at === 'patch' ? (ransom && !mine('dc') ? 530 : 40) : has('service') || has('domain-admin') ? 30 : 520;
+    case 'flaw': return at === 'cloud-app' ? 540 : at === 'website' ? 380 : at === 'patch' ? (ransom && !mine('dc') ? 530 : 40) : has('service') || has('domain-admin') || (port && has('port-login')) ? 30 : 520;
     case 'bait': return has('domain-admin') || has('helpdesk') ? 30 : 450;
     case 'desk': return has('domain-admin') && !ransom ? 30 : 570;
     case 'ask-secrets': return has('build-key') || has('cloud-key') ? 20 : 730;
@@ -59,10 +63,12 @@ export function attackScore(m: Move, v: GameView): number {
       if (at === 'itd-01') return has('domain-admin') || has('helpdesk') ? 20 : 600;
       return stealing ? (mine('dc') ? 720 : at === 'exe-01' ? 560 : 550) : 20;
     case 'memory':
+      if (port && v.defenses.includes('ot-segmentation') && !has('helpdesk') && at === 'itd-01') return 780;
+      if (port) return has('port-login') ? 20 : at.startsWith('dsp') ? 720 : at === 'jump' ? 500 : at === 'wms' ? 300 : 330;
       if (has('domain-admin')) return 20;
       return at === 'jump' ? 870 : at === 'itd-02' ? 790 : at === 'itd-01' ? (has('helpdesk') ? 30 : 780) : at === 'erp-app' ? 700 : at === 'wms' ? (has('service') ? 20 : 400) : has('helpdesk') && has('local-admin') ? 30 : 640;
     case 'search': {
-      const service = has('service') || has('domain-admin');
+      const service = port ? has('port-login') || (at !== 'wms' && has('service')) : has('service') || has('domain-admin');
       if (at === 'build' || at === 'vault') return has('cloud-key') ? 20 : 800;
       if (at === 'cloud-app') return has('build-key') || has('cloud-key') ? 20 : 720;
       if (at === 'files') return wantsData ? (has('build-key') || has('cloud-key') ? 20 : 700) : service ? 20 : 620;
@@ -71,6 +77,9 @@ export function attackScore(m: Move, v: GameView): number {
     }
     case 'go': {
       if (at === 'vpn') return key === 'spare' ? 620 : 600;
+      if (at === 'tos') return 893;
+      if (at === 'historian') return v.goals?.[0].done || v.defenses.includes('immutable-backups') ? 20 : 870;
+      if (port) return at === 'jump' ? (v.defenses.includes('ot-segmentation') ? 770 : 120) : at === 'wms' ? (has('port-login') ? 200 : 700) : at === 'itd-01' ? (has('helpdesk') ? 20 : v.defenses.includes('ot-segmentation') ? 735 : 90) : v.hosts[at].facts.some((f) => f.label === 'Repair sticker') ? 100 : 25;
       if (at === 'dc') return ransom || todo.includes('domain') || wantsData ? 880 : 20;
       if (at === 'erp-db') return stealing && sc === 'forgotten-login' ? 900 : 15;
       if (at === 'storage' || at === 'data') return wantsData ? 900 : 15;
@@ -89,6 +98,12 @@ export function attackScore(m: Move, v: GameView): number {
     }
     default: return 0;
   }
+}
+
+type Own = 'cold-port' | 'help-desk-call' | 'familiar-face' | 'unlocked-window';
+/** The newer cases bring their own shop. */
+function fromStories<T>(get: (s: NonNullable<(typeof STORIES)[Own]>) => T): Record<Own, T> {
+  return Object.fromEntries(Object.entries(STORIES).map(([id, s]) => [id, get(s!)])) as Record<Own, T>;
 }
 
 /** What the hints buy first in each story, with the reason. */
@@ -110,6 +125,7 @@ export const FIRST_BUY: Record<ScenarioId, { id: DefenseId; text: string; becaus
     { id: 'ai-guardrails', text: 'Assume the assistant can be fooled, and limit what it can do when it is.', because: 'this attack talks to the assistant first' },
     { id: 'cloud-permissions', text: 'Limit what one stolen cloud key can open.', because: 'one key or one question should not open all customer data' },
     { id: 'logging', text: 'Good records make quiet steps visible.', because: 'the assistant leaves few other traces' }],
+  ...fromStories((x) => x.buys),
 };
 /** Defenses that stand in the way of something each story is known to try. */
 export const FITS: Record<ScenarioId, DefenseId[]> = {
@@ -117,6 +133,7 @@ export const FITS: Record<ScenarioId, DefenseId[]> = {
   'forgotten-login': ['mfa', 'edr', 'immutable-backups', 'segmentation', 'least-privilege', 'patching', 'logging', 'incident-response'],
   'trusted-update': ['vendor-risk', 'edr', 'logging', 'least-privilege', 'segmentation', 'incident-response', 'mfa'],
   'helpful-assistant': ['ai-guardrails', 'cloud-permissions', 'logging', 'patching', 'incident-response'],
+  ...fromStories((x) => x.fits),
 };
 
 export const BUY_ORDER: Record<ScenarioId, DefenseId[]> = {
@@ -124,6 +141,7 @@ export const BUY_ORDER: Record<ScenarioId, DefenseId[]> = {
   'forgotten-login': ['mfa', 'edr', 'incident-response', 'logging', 'least-privilege'],
   'trusted-update': ['vendor-risk', 'edr', 'logging', 'incident-response', 'least-privilege'],
   'helpful-assistant': ['ai-guardrails', 'cloud-permissions', 'logging', 'incident-response', 'patching'],
+  ...fromStories((x) => x.shop),
 };
 
 const ZONE = new Map(HOSTS.map((h) => [h.id, h.segment as string]));
@@ -149,6 +167,8 @@ function readRoom(v: GameView): Room {
 export function defendScore(m: Move, v: GameView): number {
   if (m.locked) return -1;
   const kind = kindOf(m.id);
+  const care = careFor(v.scenario.id, m.id);
+  if (care) return care.want(v);
   const { open } = readRoom(v), waiting = open.filter((a) => a.host === m.to);
   // The person at the desk can explain an odd login faster than any search.
   if (kind === 'call') { const a = waiting.find((x) => x.ask); return a ? alertScore(a, v) + 30 : 1; }
@@ -172,7 +192,7 @@ export function defendScore(m: Move, v: GameView): number {
     case 'restore': return v.hosts[at].status === 'isolated' ? 600 + (v.hosts[at].facts[1].value.includes('Much') ? 200 : v.hosts[at].facts[1].value.includes('Several') ? 100 : 0) : 5;
     case 'lock-backups': return trouble && v.scenario.id !== 'helpful-assistant' && v.scenario.id !== 'trusted-update' ? 680 : 20;
     case 'stop-updates': return v.scenario.id === 'trusted-update' && trouble ? 690 : 1;
-    case 'hunt': return trouble ? (cut.concat(hot).some((h) => ZONE.get(h.id) === arg) ? 640 : 400) : 90;
+    case 'hunt': return trouble ? (cut.concat(hot).some((h) => ZONE.get(h.id) === arg) ? 640 : 400) : v.scenario.id === 'cold-port' && (arg === 'port' || arg === 'edge') ? 92 : 90;
     case 'lower-bridge': case 'start-cables': case 'open-outside': return hot.length ? 5 : 650;
     default: return 1;
   }
@@ -203,10 +223,11 @@ export function playDefense(g: Game): number {
   for (; n < 600 && g.view().phase !== 'over'; n++) {
     const v = g.view(), pick = best(g.moves(), (m) => (v.minute - (last.get(m.id) ?? -999) < REPEAT(m.id) ? -1 : defendScore(m, v)));
     if (pick.score < 85) { g.advance(5); continue; }
-    last.set(pick.move!.id, v.minute);
-    g.play(pick.move!.id);
+    if (!g.play(pick.move!.id).some(unclear)) last.set(pick.move!.id, v.minute);
   }
   return n;
 }
+/** The work left the question open, so a sensible person does it again. */
+export const unclear = (e: { title: string }) => /^(You are not sure|That did not work)/.test(e.title);
 /** Minutes before doing the same slow thing again is worth it. */
-export const REPEAT = (id: string) => (id.startsWith('hunt') ? 80 : id.startsWith('reset') ? 240 : id.startsWith('look') ? 60 : 0);
+export const REPEAT = (id: string) => (/^(ring|recall|warn|hold|release|signout):/.test(id) ? 45 : id.startsWith('hunt') ? 80 : id.startsWith('reset') ? 240 : id.startsWith('look') ? 60 : 0);

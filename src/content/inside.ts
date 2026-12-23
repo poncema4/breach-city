@@ -476,6 +476,143 @@ export const INSIDE: Inside[] = [
         item('files', 'List of parts in each release', 'When a part turns out to be bad, this list tells you in a minute whether you used it.')),
     ],
   },
+  // ---------------------------------------------------------------- the port
+  {
+    host: 'tos',
+    floors: [
+      floor('The gatehouse', 'The terminal system decides where every container goes. This is how the rest of the company reaches it.',
+        item('door', 'Door to the server island', 'Orders come in here from the warehouse system. It is the one door that has to stay open on a working day.'),
+        item('camera', 'Guard post at the port bridge', 'Someone should stand here and ask every visitor where they are going. Computers call this a separate zone for machines.'),
+        item('person', 'Anneke Visser, shift planner', 'She has moved boxes for twenty years, first with a pencil. If a container turns up twice on her screen, she picks up the phone.')),
+      floor('The planning room', 'Forty thousand boxes, and each one has an address.',
+        item('screen', 'The yard, seen from above', 'Every rectangle is a real steel box. If this picture is wrong, a crane driver goes looking in the rain.'),
+        prize('program', 'The ship loading plan', 'Heavy boxes at the bottom, urgent ones on top. Cranes and trucks wait for this list. Without it the port stands still, even though every machine works.'),
+        item('robot', 'Truck booking robot', 'It gives each truck a time slot. When it stops, the queue reaches the highway within the hour.')),
+      floor('The back office', 'What the system knows, and what helps when it does not.',
+        prize('files', 'Cargo lists, with contents and owners', 'It says which box holds phones and which holds fish. Thieves have paid for lists like this.'),
+        prize('key', 'Port operator\'s login', 'The same login opens the readings archive. Everyone on the shift knows it, so nobody can say who used it.'),
+        item('vault', 'Box of clipboards and radios', 'It looks like a joke until the screens go dark. Ports have worked this way before, slowly and safely.')),
+    ],
+  },
+  {
+    host: 'scada',
+    floors: [
+      floor('The way in', 'The control room watches every machine in the port. The people here call the system SCADA.',
+        item('door', 'Door to the machines', 'Cranes, gates and cold boxes report here every second. They answer any voice that speaks their language, and they never ask who is speaking.'),
+        item('door', 'Visitors\' door', 'It leads to the terminal system and the archive next door. Inside the port, neighbors trust each other. That is convenient and old-fashioned.'),
+        item('person', 'Piet Kramer, control room lead', 'He can hear from the hum if a motor is tired. Nobody ever told him that a stranger could use his screens too.')),
+      floor('The big wall', 'Thirty screens, two people at night.',
+        item('screen', 'All cranes, live', 'Green means moving and gray means waiting. An operator who cannot see this stops everything, and that is the right thing to do.'),
+        item('screen', 'Alarm list, 212 lines', 'Most lines are about a door that does not close properly. An important alarm can hide in a list like this.'),
+        prize('program', 'The command panel', 'From here a person can start and stop machines. It is worth more to an attacker than any file in the port.')),
+      floor('Under the desk', 'The computers that nobody wants to restart.',
+        item('vault', 'List of allowed programs', 'These computers do the same job for fifteen years, so a short list of allowed programs suits them well.'),
+        item('files', 'Handbook for a night without screens', 'Who to call, what to stop and in which order. It has a coffee stain on page two, so somebody has read it.'),
+        item('program', 'An operating system from long ago', 'The maker stopped fixing it years ago. Replacing it means stopping the port for a week. So it stays, and the walls around it matter more.')),
+    ],
+  },
+  {
+    host: 'historian',
+    floors: [
+      floor('The reading room', 'Every machine in the port tells this archive how it feels, once a second. Its nickname is the historian.',
+        item('door', 'Counter for the office', 'People on the server island read reports here. A good counter lets them read and never lets them reach through.'),
+        item('pipe', 'Line from every machine', 'Temperatures, weights and wind speeds arrive all day. The line should run in one direction only.'),
+        item('person', 'Ilse Brandt, reports', 'She can prove that a box of vaccine stayed cold all the way. Customers pay for that proof.')),
+      floor('Ten years of numbers', 'Dull on most days, and gold after an accident.',
+        item('files', 'Wind and weight, since 2015', 'After a storm, everyone suddenly wants to see these.'),
+        prize('files', 'Cold chain records', 'They show if food and medicine stayed cold. If someone changed them, spoiled goods could look fine.'),
+        item('screen', 'Power use, by crane', 'Someone who reads this for a month knows exactly when the port is busy and when it sleeps.')),
+      floor('The strong room', 'One shelf here has nothing to do with readings.',
+        prize('vault', 'The terminal system\'s spare copy', 'There was free space here, so somebody put the only spare copy on this shelf. With it, a stopped port is back within a day.'),
+        item('key', 'Slot for a write lock', 'A lock here would keep the spare copy safe from everyone, administrators included.'),
+        item('camera', 'Diary of visitors', 'It notes who read what. Almost nobody reads the diary itself.')),
+    ],
+  },
+  {
+    host: 'eng',
+    floors: [
+      floor('The workshop door', 'This is the computer that teaches the machines what to do.',
+        item('door', 'Door for the crane maker', 'The company that built the cranes repairs them from another country. This door was made for them, and it saves a flight every month.'),
+        item('door', 'Socket for visiting laptops', 'Technicians plug in here. Nobody knows what those laptops did yesterday.'),
+        item('person', 'Bram Oosting, automation engineer', 'He speaks to machines all day and prefers it that way. He wrote half of the programs that run here.')),
+      floor('The workbench', 'Tools for machines that weigh more than a house.',
+        prize('program', 'The machine programming tool', 'It can change what a machine does. That is why this computer belongs behind the thickest wall in the port.'),
+        item('screen', 'Crane 3, waiting for a repair', 'A worn cable, booked for Thursday. The maker will sign in from far away and have a look.'),
+        item('vault', 'Shelf of approved software', 'This station needs six programs. A list of those six would turn everything else away.')),
+      floor('The drawing cabinet', 'Knowledge that took years to collect.',
+        prize('files', 'Drawings of every machine', 'How each one is built, wired and connected. A stranger would need months to work this out alone.'),
+        prize('key', 'The maker\'s service password', 'It has not changed since the cranes arrived. Everyone meant to ask who else knows it.'),
+        item('files', 'Program copies, on old disks', 'If a machine forgets what to do, Bram can teach it again from these. The computer still has a drive for them.')),
+    ],
+  },
+  {
+    host: 'gate',
+    floors: [
+      floor('The barrier', 'Every truck that enters or leaves passes this point.',
+        item('door', 'Barrier for trucks', 'It opens when the number plate is on today\'s list. A driver who is not on it gets a long conversation.'),
+        item('camera', 'Number plate camera', 'It reads a plate in half a second, even in the rain. It would read a fake one just as quickly.'),
+        item('person', 'Marta Kos, gate guard', 'She looks into the cab as well as at the screen. That habit has caught more thieves than the camera.')),
+      floor('The booth', 'A small computer with a big job.',
+        prize('files', 'Today\'s list of trucks', 'Plate, driver, box and pickup code. A thief with this list could drive away with somebody else\'s cargo.'),
+        item('screen', 'Queue outside, 38 trucks', 'On a bad day the line reaches the highway. Then the police call, and after them the mayor.'),
+        item('program', 'The gate program', 'It asks the terminal system before it opens. When there is no answer, the barrier stays down.')),
+      floor('The cupboard', 'For days when nothing works.',
+        item('files', 'Paper passes and a stamp', 'With these and a radio, Marta lets in one truck every four minutes. It is slow, and it works without power.'),
+        item('pipe', 'Line to the terminal system', 'Everything the gate knows comes through here. If the port bridge goes up, this line stays inside the port and keeps working.'),
+        item('key', 'Key for the barrier, a real one', 'It is made of brass. Nobody can steal it over the internet.')),
+    ],
+  },
+  {
+    host: 'crane',
+    floors: [
+      floor('The cabinet at the foot', 'A small gray computer steers a machine as tall as a twenty-story building.',
+        item('door', 'Socket for orders', 'Orders arrive here from the control room. The controller follows them without asking who sent them. It was built when nobody expected strangers.'),
+        item('pipe', 'Cable up to the motors', 'Orders turn into movement here. The safety system has a cable of its own, and it always has the last word.'),
+        item('screen', 'Wind speed, 31 miles per hour', 'Above a certain wind the crane locks itself. A person cannot talk it out of that, and neither can a computer.')),
+      floor('The program', 'A short list of rules, repeated many times a second.',
+        prize('program', 'The crane\'s program', 'It says how fast, how high and how gently. Only the engineering station should ever change it.'),
+        item('robot', 'Anti-sway helper', 'It keeps a swinging box calm. Drivers say it has better hands than they do.'),
+        item('files', 'Repair log', 'New cable in March, new brakes in June. The people who look after a machine know what normal looks like.')),
+      floor('The driver\'s cab', 'A chair with a glass floor, high above the ships.',
+        item('person', 'Jory Bakker, crane driver', 'He sees the box, the deck and the people below. When something feels wrong, he takes his hands off, and the crane stops.'),
+        item('key', 'Red stop button', 'It cuts the power directly. No program sits between this button and the motors.'),
+        item('camera', 'Camera under the hook', 'It shows the driver what his eyes cannot reach. It helps him, and he never relies on it alone.')),
+    ],
+  },
+  {
+    host: 'reefer',
+    floors: [
+      floor('The plug-in yard', 'Containers with a cooler inside are called reefers. There are 640 of them here today.',
+        item('door', 'Socket for the control room', 'The control room reads every temperature through here and can change it as well. Reading is needed all day. Changing is needed twice a week.'),
+        item('pipe', 'Power for 640 boxes', 'Without power a good box stays cold for hours. After that, somebody has to hurry.'),
+        item('person', 'Noor Hadi, cold store', 'She walks past every box twice a shift with a thermometer. She trusts the screens, and she checks anyway.')),
+      floor('The cold list', 'What is inside, and how cold it has to be.',
+        item('screen', 'Frozen fish, minus 18', 'A few degrees too warm for a few hours, and it all goes in the trash.'),
+        prize('files', 'Medicine deliveries, with dates', 'Some of these boxes are worth more than the ship. A thief would like to know which ones.'),
+        item('screen', 'Alarm: box 5512 at minus 9', 'It is a real one. The door was open too long, and Noor is on her way.')),
+      floor('The controller', 'It switches coolers on and off, and it never gets bored.',
+        prize('program', 'The temperature settings', 'Whoever can change these can spoil a harvest without touching it. That is why the numbers are also checked by hand.'),
+        item('robot', 'Defrost timer', 'It lets the ice melt for a few minutes each night. Everyone thinks something is broken when it starts.'),
+        item('files', 'Hand-written temperature sheets', 'Twice a day, in pencil. If the screens ever lie, these pages will not agree with them.')),
+    ],
+  },
+  {
+    host: 'safety',
+    floors: [
+      floor('A room of its own', 'The safety system has one job. It stops machines before somebody gets hurt.',
+        item('door', 'Steel door with one lock', 'There is no remote way in. Whoever wants to change something here has to stand in this room.'),
+        item('screen', 'All quiet, 418 days', 'The best day for this system is a day when nobody thinks about it.'),
+        item('person', 'Ria Dekker, safety officer', 'She says no to good ideas for a living. Three people walked home last year because she did.')),
+      floor('The watchers', 'Simple parts that can be trusted.',
+        item('camera', 'Light curtain at the rails', 'If a person steps through, the crane stops. It does not care who the person is or who sent the order.'),
+        item('pipe', 'Its own cable to every machine', 'It shares no wire with the control room. An intruder in the port\'s computers cannot reach it from there.'),
+        item('key', 'Red stop button for the whole port', 'Anyone may press it. Nobody has ever been in trouble for pressing it.')),
+      floor('The logic', 'Few rules, tested by hand.',
+        prize('program', 'The stop rules', 'Too close, too heavy, too windy, stop. Attackers have gone after systems like this elsewhere. So this one stands apart, and it takes no orders from anyone.'),
+        item('vault', 'Sealed settings', 'A change needs two signatures and a real key. It takes a morning, and it should.'),
+        item('files', 'Test book, one page a week', 'Every stop is tried out for real, every week. A safety system that nobody tests is a wish.')),
+    ],
+  },
 ];
 
 // ---------------------------------------------------------------- every other desk
@@ -625,12 +762,12 @@ const loginAt = (host: string, name: string): Login | undefined => LOGINS[host]?
 
 const SHORT: Record<string, string> = {
   staff: 'office login', 'local-admin': 'laptop admin password', helpdesk: 'help desk login', 'domain-admin': 'domain administrator login',
-  service: 'program password', 'build-key': 'build robot\'s key', 'cloud-key': 'master cloud key', contractor: 'old contractor login',
+  service: 'program password', 'build-key': 'build robot\'s key', 'cloud-key': 'master cloud key', contractor: 'old contractor login', 'port-login': 'port operator\'s login',
 };
 const OPENS: Record<string, string> = {
   staff: 'It opens the shared folders and the AI assistant.', 'local-admin': 'It opens every laptop that shares it.', helpdesk: 'It opens every laptop and the admin jump server.',
   'domain-admin': 'It opens nearly every office machine and server.', service: 'It opens the warehouse system, the orders app and the orders database.', 'build-key': 'It opens the build server.',
-  'cloud-key': 'It opens cloud storage, the data warehouse and the key vault.', contractor: 'It opens the VPN gateway and the warehouse system.',
+  'cloud-key': 'It opens cloud storage, the data warehouse and the key vault.', contractor: 'It opens the VPN gateway and the warehouse system.', 'port-login': 'It opens the terminal system and the readings archive in the port.',
 };
 
 /** The things worth copying out. */
@@ -664,6 +801,16 @@ const LOCKS: Lock[] = [
   { hosts: ['assistant'], name: 'Approval button for a person', by: 'ai-guardrails', on: ['Approval button, switched on', 'Nothing leaves the company until a person presses it.'], off: ['Approval button, not connected', 'The assistant can send things out by itself. AI guardrails would connect this button.'], unsure: ['A button with no label', 'It may be there so that a person has to say yes. You cannot tell.'] },
   { hosts: ['vault'], name: 'Access list', by: 'cloud-permissions', on: ['Access list, one key for one door', 'Each program may ask for exactly one key, and each key opens one thing.'], off: ['Access list, very long', 'Many programs may ask for many keys. Tight cloud permissions would shorten it.'], unsure: ['Access list, turned to the wall', 'It says who may ask for which key. You cannot read it from here.'] },
   { hosts: ['storage'], name: 'Permissions from the first week', by: 'cloud-permissions', on: ['Permissions, narrowed down', 'Everyone sees only their own shelf now, and so does the assistant.'], unsure: ['Permissions, unread', 'They say who may open what. You have not seen them.'] },
+  { hosts: ['tos'], name: 'Guard post at the port bridge', by: 'ot-segmentation', on: ['Guard post, with a guard in it', 'Nobody crosses to the port without a reason and a booked time. The watched crossing is the only one.'],
+    off: ['Guard post, empty chair', 'It was planned when the port was built. A guarded port bridge would put someone in the chair.'], unsure: ['Guard post with dark windows', 'Somebody may be sitting in there. You will know when you try to cross.'] },
+  { hosts: ['tos'], name: 'Box of clipboards and radios', by: 'paper-plan', on: ['Clipboards and radios, well used', 'The port has practiced a day without screens. It is slow, and the ships still get loaded.'],
+    off: ['Clipboards, still in plastic', 'Someone bought them years ago. Nobody has practiced with them.'], unsure: ['A box marked "just in case"', 'If they have practiced with what is inside, a stopped system hurts them less.'] },
+  { hosts: ['historian'], name: 'Slot for a write lock', by: 'immutable-backups', on: ['Write lock, closed', 'The spare copy cannot be changed or deleted by anyone until next month.'],
+    off: ['Write lock, never fitted', 'Anyone who gets into this archive could delete the spare copy.'], unsure: ['A slot that may hold a lock', 'You will only know when you try to delete something.'] },
+  { hosts: ['scada'], name: 'List of allowed programs', by: 'app-allowlisting', on: ['List of allowed programs, enforced', 'Eleven programs may run here. Anything else is refused, whoever asks.'],
+    off: ['List of allowed programs, a draft', 'Someone wrote it down, and nobody switched it on. Any program may still run.'], unsure: ['A list pinned to the wall', 'It names programs. You cannot tell if anyone enforces it.'] },
+  { hosts: ['eng'], name: 'Shelf of approved software', by: 'app-allowlisting', on: ['Shelf of approved software, locked', 'Six programs may run here, and nothing else starts.'],
+    off: ['Shelf of software, wide open', 'Anything can be installed here. A list of approved programs would close the shelf.'], unsure: ['Shelf of software', 'It may be locked. You cannot tell from here.'] },
 ];
 /** Defenses that put something new in the room. */
 const approved = item('vault', 'Locked cabinet of approved programs', 'Only programs in here may run. A booby-trapped document asks for something else and gets nothing.');
@@ -751,7 +898,7 @@ export function insideOf(hostId: string, state?: RoomState): Room {
 
 // ---------------------------------------------------------------- finding things in a room
 
-export type Spot = 'memory' | 'files' | 'loot' | 'door' | 'guard' | 'person' | 'mail' | 'orders' | 'backups' | 'update' | 'support' | 'hole' | 'voicemail' | 'trap' | 'names' | 'robot' | 'pipe' | 'account' | 'lock';
+export type Spot = 'memory' | 'files' | 'loot' | 'door' | 'guard' | 'person' | 'mail' | 'orders' | 'backups' | 'update' | 'support' | 'hole' | 'voicemail' | 'trap' | 'names' | 'robot' | 'pipe' | 'account' | 'lock' | 'screen' | 'program' | 'vault';
 const NAMED: Partial<Record<Spot, Record<string, string>>> = {
   loot: LOOT, orders: { dc: 'Group Policy, rules for every machine', patch: 'The delivery queue' }, backups: { backup: 'Last night\'s copies, 11 servers' }, lock: { backup: 'Time lock' },
   update: { partner: 'Supplier update, signed and sealed', patch: 'The delivery queue' }, support: { partner: 'Supplier support login' },
@@ -761,7 +908,7 @@ const NAMED: Partial<Record<Spot, Record<string, string>>> = {
 };
 const KIND: Record<Spot, ItemKind[]> = {
   memory: ['key'], files: ['files'], loot: ['files', 'vault'], door: ['door'], guard: ['camera', 'door'], person: ['person', 'door'], mail: ['mail', 'person', 'door'], orders: ['program'], backups: ['vault'], update: ['program'],
-  support: ['person'], hole: ['program'], voicemail: ['mail', 'person'], trap: ['files'], names: ['vault'], robot: ['robot'], pipe: ['pipe', 'door'], account: ['person', 'key'], lock: ['key'],
+  support: ['person'], hole: ['program'], voicemail: ['mail', 'person'], trap: ['files'], names: ['vault'], robot: ['robot'], pipe: ['pipe', 'door'], account: ['person', 'key'], lock: ['key'], screen: ['screen', 'program', 'door'], program: ['program', 'screen', 'door'], vault: ['vault', 'files', 'door'],
 };
 /** Names of the things that moves point at in a room. */
 const touchedIn = new Map<string, Set<string>>();

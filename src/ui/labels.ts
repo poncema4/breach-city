@@ -19,10 +19,10 @@ export function createLabels(root: HTMLElement, panels: () => Iterable<Element>)
       const w = itemTag.offsetWidth, x = Math.min(innerWidth - w - 8, Math.max(8, at.x - w / 2)), y = Math.max(8, at.y - 44);
       itemTag.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`; itemTag.classList.add('on'); void city;
     },
-    draw(city: City, view: CityView, first: number[], few: boolean) {
+    draw(city: City, view: CityView, first: number[], few: boolean, always: readonly number[] = []) {
       if (tick++ % 20 === 0) boxes = [...panels()].map((p) => p.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => [r.left - 8, r.top - 8, r.right + 8, r.bottom + 8]);
       const taken = [...boxes], on = new Set<number>(), small = innerWidth < 900, hot = view.hosts.map((l, i) => ({ i, hot: l.beacon * 3 + l.infected * 2 + l.suspicious * 2 + l.isolated })).filter((q) => q.hot > 0.6).sort((a, b) => b.hot - a.hot).slice(0, 8).map((q) => q.i);
-      const order = [...new Set([...first.filter((i) => i >= 0), ...hot, ...(few ? [] : NAMED)])].filter((i) => view.hosts[i].fog < 0.5);
+      const order = [...new Set([...first.filter((i) => i >= 0), ...hot, ...(few ? [] : NAMED)])].filter((i) => view.hosts[i].fog < 0.5 || always.includes(i));
       for (const i of small ? order.slice(0, 6) : order) {
         const look = view.hosts[i];
         const p = city.project(i), g = tags[i]; if (!p) continue;

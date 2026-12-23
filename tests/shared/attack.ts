@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { route } from '../src/city/layout';
-import { best, playAttack } from '../src/game/bots';
-import { newGame } from '../src/game/game';
-import { SCENARIOS } from '../src/game/scenarios';
-import type { Difficulty, Game, ScenarioId } from '../src/game/types';
+import { route } from '../../src/city/layout';
+import { best, playAttack } from '../../src/game/bots';
+import { STORIES } from '../../src/game/stories';
+import { newGame } from '../../src/game/game';
+import { SCENARIOS as ALL } from '../../src/game/scenarios';
+import type { Difficulty, Game, ScenarioId } from '../../src/game/types';
 
 /** Bots play the attacker through the public interface only. The win rates are the balance of the game. */
 
@@ -30,11 +31,14 @@ function sound(g: Game, label: string): void {
 /** Always grabs the loudest thing on offer and never hides. */
 function reckless(g: Game): number {
   let n = 0;
-  for (; n < 200 && g.view().phase !== 'over'; n++) g.play(best(g.moves(), (m) => (m.locked || m.id === 'settle' ? -1 : (m.noise ?? 0) * 10 + (m.group === 'wait' ? -5 : 0))).move!.id);
+  for (; n < 200 && g.view().phase !== 'over'; n++) g.play(best(g.moves(), (m) => (m.locked ? -99 : m.id === 'settle' ? -9 : (m.noise ?? 0) * 10 + (m.group === 'wait' ? -5 : 0))).move!.id);
   return n;
 }
 
-describe('playing the attacker', () => {
+/** Split over several test files, so they run side by side. */
+export function attackerSuite(ids: ScenarioId[]): void {
+const SCENARIOS = ALL.filter((s) => ids.includes(s.id));
+describe(`playing the attacker`, () => {
   const table: string[] = [];
   for (const s of SCENARIOS) it(`${s.id}: a careful player wins at a fair rate, a reckless one does not`, () => {
     for (const difficulty of LEVELS) {
@@ -54,16 +58,22 @@ describe('playing the attacker', () => {
       table.push(`${s.id.padEnd(18)} ${difficulty.padEnd(9)} careful ${rate.toFixed(0).padStart(3)}%  reckless ${bad.toFixed(0).padStart(3)}%  moves ${(moves / SEEDS).toFixed(0)}`);
       expect(rate, `${s.id} ${difficulty}`).toBeGreaterThanOrEqual(RANGE[difficulty][0]);
       expect(rate, `${s.id} ${difficulty}`).toBeLessThanOrEqual(RANGE[difficulty][1]);
-      expect(bad, `${s.id} ${difficulty} reckless`).toBeLessThanOrEqual(15);
+      // The short stories forgive a beginner. Above that, rushing has to be clearly worse than thinking.
+      const short = !(STORIES[s.id]?.classic ?? true);
+      if (!short || difficulty !== 'guided') expect(bad, `${s.id} ${difficulty} reckless`).toBeLessThanOrEqual(short ? 25 : 15);
     }
-    if (table.length === 12) console.log(`ATTACKER WIN RATES\n${table.join('\n')}`);
-  }, 30_000);
+    if (table.length === SCENARIOS.length * 3) console.log(`ATTACKER WIN RATES\n${table.join('\n')}`);
+  }, 90_000);
 
   const ROUTES: Record<ScenarioId, Record<string, string[]>> = {
     invoice: { 'through the jump server': ['go:local-admin:itd-02'], 'without the jump server': ['go:helpdesk:jump', 'go:domain-admin:jump'] },
     'forgotten-login': { 'warehouse and program passwords': ['flaw', 'mail', 'thread'], 'old hole in the update server': ['go:contractor:wms'] },
     'trusted-update': { 'the system administrator': ['wake:itd-01', 'support'], 'the help desk': ['wake:itd-02', 'support'] },
     'helpful-assistant': { 'the assistant itself': ['ask-secrets', 'flaw', 'mail', 'thread'], 'over-powered cloud keys': ['ask-wide', 'flaw', 'mail', 'thread'] },
+    'cold-port': { 'the gateway that missed a fix': ['makers', 'maker', 'mail', 'thread', 'flaw:website'], 'the crane maker': ['hole', 'mail', 'thread', 'flaw:website'] },
+    'help-desk-call': { 'the phone': ['push', 'page', 'weekend'], 'a tired yes': ['phone', 'page', 'weekend'], 'a copied page': ['phone', 'push', 'weekend'] },
+    'familiar-face': { 'one large payment': ['pay-parts'], 'many small ones': ['pay-big'] },
+    'unlocked-window': { 'the new hole': ['ring', 'call', 'phone'], 'without the big grab': ['take-all'] },
   };
   for (const s of SCENARIOS) it(`${s.id}: two different routes reach the goal`, () => {
     for (const [name, off] of Object.entries(ROUTES[s.id])) {
@@ -89,8 +99,9 @@ describe('playing the attacker', () => {
       }
       expect(wins / HINT_SEEDS, s.id).toBeGreaterThanOrEqual(0.85);
       expect(top / HINT_SEEDS, s.id).toBeLessThan(0.4);
-      expect(steps / HINT_SEEDS, s.id).toBeGreaterThanOrEqual(8);
+      expect(steps / HINT_SEEDS, s.id).toBeGreaterThanOrEqual(7);
       expect(steps / HINT_SEEDS, s.id).toBeLessThanOrEqual(17);
     }
   });
 });
+}

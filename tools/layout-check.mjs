@@ -19,7 +19,7 @@ await Promise.all(sizes.map(async ([w, h]) => {
     await page.evaluate(go); await page.evaluate(() => { for (let k = 0; k < 3; k++) window.__breach.app.step(0.1); });
     const found = await page.evaluate(() => {
       const out = [], shown = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 1 && r.height > 1 && s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity > 0.1; }, name = (e) => `${e.tagName.toLowerCase()}.${String(e.className).split(' ')[0]} "${(e.textContent ?? '').trim().slice(0, 26)}"`;
-      const blocks = [...document.querySelectorAll('#ui > .panel, #ui > .brand, #ui > .sides, #ui > .extras, #corner')].filter(shown);
+      const blocks = [...document.querySelectorAll('#ui > .panel, #ui > .brand, #ui > .sides, #ui > .extras, #corner, #mapbar')].filter(shown);
       blocks.forEach((a, i) => { const p = a.getBoundingClientRect(); if (p.left < -1 || p.right > innerWidth + 1 || p.top < -1 || p.bottom > innerHeight + 1) out.push(`off screen: ${name(a)}`); blocks.slice(i + 1).forEach((b) => { const q = b.getBoundingClientRect(), x = Math.min(p.right, q.right) - Math.max(p.left, q.left), y = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top); if (x > 1 && y > 1) out.push(`overlap ${Math.round(x)}x${Math.round(y)}: ${name(a)} and ${name(b)}`); }); });
       for (const b of document.querySelectorAll('button, a, summary, input')) { if (!shown(b) || b.matches('.place')) continue; const r = b.getBoundingClientRect(); if (r.height < 30 || r.width < 30) out.push(`small ${Math.round(r.width)}x${Math.round(r.height)}: ${name(b)}`); }
       for (const e of document.querySelectorAll('#ui *')) if (shown(e) && !e.matches('.case-detail') && e.scrollWidth > e.clientWidth + 2 && !['auto', 'scroll', 'hidden'].includes(getComputedStyle(e).overflowX) && e.clientWidth && getComputedStyle(e).display !== 'inline') out.push(`text spills: ${name(e)}`);
@@ -30,4 +30,4 @@ await Promise.all(sizes.map(async ([w, h]) => {
   }
   if (errors.length) { bad++; console.log(w, errors[0]); }
 }));
-console.log(bad ? `${bad} problems` : 'all screens clean at all sizes'); await browser.close(); process.exit(bad ? 1 : 0);
+console.log(bad ? `${bad} problems` : 'all screens clean at all sizes'); await Promise.race([browser.close(), new Promise((r) => setTimeout(r, 3000))]); process.exit(bad ? 1 : 0);

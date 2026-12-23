@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { newGame } from '../src/game/game';
-import { SCENARIOS } from '../src/game/scenarios';
+import { newGame } from '../../src/game/game';
+import { SCENARIOS as ALL } from '../../src/game/scenarios';
+import type { ScenarioId } from '../../src/game/types';
 
 /** A promise to beginners: whoever follows the hints as defender in guided play never loses. */
 
 const HINT_SEEDS = 60;
 
-describe('the defender hints', () => {
+/** Split over several test files, so they run side by side. */
+export function hintSuite(ids: ScenarioId[]): void {
+const SCENARIOS = ALL.filter((s) => ids.includes(s.id));
+describe(`the defender hints`, () => {
   for (const s of SCENARIOS) it(`${s.id}: following the hints in guided play never loses`, () => {
     const lost: string[] = []; let top = 0;
     // Screens let time run in small or larger steps, and the promise holds for both.
@@ -26,5 +30,6 @@ describe('the defender hints', () => {
     }
     expect(lost).toEqual([]);
     expect(top / (HINT_SEEDS * 2), 'top marks take more than hints').toBeLessThan(0.5);
-  }, 30_000);
+  }, 90_000);
 });
+}

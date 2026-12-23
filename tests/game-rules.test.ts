@@ -4,6 +4,7 @@ import { GAME_DEFENSES } from '../src/game/defenses';
 import { attackMoves } from '../src/game/attack-moves';
 import { createGame, newGame } from '../src/game/game';
 import { LESSON_IDS } from '../src/game/lessons';
+import { STORIES } from '../src/game/stories';
 import { attackHolds } from '../src/game/rules';
 import { SCENARIOS } from '../src/game/scenarios';
 import { createState } from '../src/game/state';
@@ -262,11 +263,13 @@ describe('the words', () => {
         for (const e of g.history()) { text.add(e.title); text.add(e.detail); if (e.technique) used.add(e.technique.id); }
       }
     }
+    // A few steps are on the list only now and then, so the stories are asked directly.
+    for (const st of Object.values(STORIES)) for (const x of [...st!.steps, ...st!.cares]) used.add(x.lesson);
     for (const id of used) expect(LESSON_IDS as readonly string[], id).toContain(id);
     for (const id of LESSON_IDS) expect([...used], `${id} is listed but never used`).toContain(id);
     expect(text.size).toBeGreaterThan(400);
     for (const t of text) { expect(t).not.toMatch(/[\u2013\u2014;!]|\p{Extended_Pictographic}|undefined|NaN|\bthe the\b|  |\.\./u); expect(t).toBe(t.trim()); }
-  }, 20_000);
+  }, 90_000);
 
   it('uses only known hosts, defenses and cases', () => {
     const ids = new Set(HOSTS.map((h) => h.id)), defenses = new Set(GAME_DEFENSES.map((d) => d.id));

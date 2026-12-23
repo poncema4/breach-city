@@ -2,6 +2,9 @@ import type { DefenseId } from '../sim/types';
 import { cap, held, host, KEYS, the, whoLong, type Act, type Dataset, type KeyId, type State } from './state';
 import { attackHolds, cutOff, DATASETS, goals, needsDoor, neighbours, opens, protocolFor, stage, wanted } from './rules';
 import { familyOf, hasMemory, hasNotes, itemOf } from './rooms';
+import { cluesFor } from './clues';
+import { storyOf } from './stories';
+import { stepMoves } from './steps';
 import type { LessonId } from './lessons';
 
 /** Everything the attacker can do right now. Uses only what the attacker knows, so the list never gives a defense away. */
@@ -15,12 +18,14 @@ export const READERS: Record<string, { why: string; trust: number }> = {
   'itd-01': { why: 'He holds powerful logins, but he knows a fake email when he sees one. Big prize, real risk.', trust: 0.5 },
   'dsp-04': { why: 'The night shift is tired and alone. A delivery problem gets opened without a second look.', trust: 0.95 },
   'sal-02': { why: 'She opens contracts from anyone who might buy something.', trust: 0.85 },
+  'dsp-05': { why: 'He answers unhappy customers all day, and an urgent file fits right in. His laptop talks to the port.', trust: 0.9 },
   'leg-02': { why: 'Her paperwork arrives from strange addresses all the time.', trust: 0.8 },
 };
 const READER_ORDER: Record<string, string[]> = {
   invoice: ['fin-03', 'hrs-01', 'itd-01', 'dsp-04', 'sal-02', 'leg-02'],
   'forgotten-login': ['dsp-04', 'itd-01', 'fin-03', 'hrs-01', 'sal-02', 'leg-02'],
   'trusted-update': ['leg-02', 'itd-01', 'fin-03', 'hrs-01', 'dsp-04', 'sal-02'],
+  'cold-port': ['dsp-05', 'itd-01', 'dsp-04', 'fin-03'],
   'helpful-assistant': ['hrs-01', 'itd-01', 'sal-02', 'fin-03', 'dsp-04', 'leg-02'],
 };
 
@@ -49,6 +54,14 @@ export function attackMoves(s: State): Act[] {
   /** Nothing packed yet, or the bundle sits on a machine that is gone. */
   const lost = (d: Dataset) => !s.packed.has(d) || !H.includes(s.packed.get(d)!);
   const up = (id: string) => s.status[id] === 'healthy' || s.status[id] === 'compromised';
+
+  list.push(...stepMoves(s));
+  const story = storyOf(s);
+  if (story && !story.classic) {
+    add({ kind: 'wait', id: 'lay-low', group: 'wait', minutes: 45, noise: 0, lesson: 'threat-hunting', label: 'Lay low', why: 'Suspicion fades while you do nothing. The clock keeps running.' });
+    return dressed(s, list);
+  }
+  const port = s.scenario.id === 'cold-port';
 
   // ---------------------------------------------------------------- getting in
   const shut = (to: string) => (cutOff(s, 'internet', to) ? { locked: 'They have cut every connection to the outside. Wait for it to open again.' } : {});
@@ -88,15 +101,15 @@ export function attackMoves(s: State): Act[] {
     if (!s.done.has('research') && !s.everInfected.size && (id === 'invoice' || id === 'forgotten-login')) add({
       kind: 'research', id: 'research', group: 'look-around', from: 'internet', to: 'website', minutes: 20, noise: 0, lesson: 'phishing',
       label: 'Read what the company says about itself', why: 'Names, jobs and suppliers are all public. An email that knows them is much easier to believe.' });
-    if (!s.done.has('flaw:website') && up('website')) add({
+    if (!port && !s.done.has('flaw:website') && up('website')) add({
       kind: 'flaw', group: 'get-in', from: 'internet', to: 'website', minutes: 30, noise: 2, lesson: 'patching',
       label: 'Use an old hole in the public website', why: 'A missed update could let you in without fooling anyone. Websites are watched, so it is louder.', ...lockedBy('patching'), ...shut('website') });
   }
 
   // Mail still works from outside, so an attacker on the servers can always try for a laptop as well.
-  if (!H.some((h) => host(h).segment === 'office')) {
+  if (!H.some((h) => host(h).segment === 'office' || host(h).segment === 'port')) {
     const filtered = K.has('email-filtering'), kind = filtered ? 'thread' : 'mail';
-    const readers = READER_ORDER[s.scenario.id].filter((r) => up(r) && !s.done.has(`${kind}:${r}`)).slice(0, H.length ? 1 : s.scenario.id === 'invoice' || s.done.size > 0 ? 3 : 1);
+    const readers = READER_ORDER[s.scenario.id].filter((r) => up(r) && !s.done.has(`${kind}:${r}`)).slice(0, H.length ? 1 : s.scenario.id === 'invoice' || (s.done.size > 0 && !port) ? 3 : 1);
     for (const r of readers) add({
       kind, group: 'get-in', from: 'internet', to: r, minutes: filtered ? 45 : 20, noise: r === 'itd-01' ? 2 : 1, lesson: 'T1566.001',
       label: filtered ? `Slip into a real conversation with ${whoLong(r)}` : `Send a fake document to ${whoLong(r)}`,
@@ -147,10 +160,12 @@ export function attackMoves(s: State): Act[] {
   }
 
   // ---------------------------------------------------------------- moving
-  const keyOrder: KeyId[] = ['domain-admin', 'cloud-key', 'service', 'build-key', 'helpdesk', 'local-admin', 'token', 'contractor', 'staff'];
+  const keyOrder: KeyId[] = ['domain-admin', 'port-login', 'cloud-key', 'service', 'build-key', 'helpdesk', 'local-admin', 'token', 'contractor', 'staff'];
   if (H.length) for (const to of s.known) {
     if (H.includes(to) && (s.infected.get(to) === 'admin' || !keyOrder.some((k) => s.keys.has(k) && better(opens(s, k, to, K))))) continue;
-    if (to === 'backup' || to === 'vpn') continue;
+    if (to === 'backup' || to === 'vpn' || (!port && host(to).segment === 'port')) continue;
+    // Once the terminal system is in hand, the rest of the port is reached from inside it.
+    if (port && ['scada', 'eng', 'gate', 'crane', 'reefer', 'safety'].includes(to)) continue;
     const options = keyOrder.filter((k) => s.keys.has(k)).map((k) => ({ k, a: opens(s, k, to, K)! })).filter((x) => x.a);
     const pick = options.find((x) => x.a.ok) ?? options[0];
     if (!pick) {
@@ -263,9 +278,14 @@ export function attackMoves(s: State): Act[] {
   if (H.length) add({
     kind: 'settle', id: 'settle', group: 'finish', from: H[0], to: H[0], minutes: 10, noise: 3, lesson: 'T1486',
     label: 'Settle for what you have', why: 'Lock only the machines you hold and leave. You miss your goal, and this ends the attack.' });
+  return dressed(s, list);
+}
+
+/** The last touches every list gets. */
+function dressed(s: State, list: Act[]): Act[] {
   // Nothing on offer may be impossible at the moment it is chosen.
   for (const m of list) if (!m.locked && !attackHolds(s, m)) m.locked = 'That way is closed right now.';
-  for (const m of list) { m.family = familyOf(m); m.item = itemOf(m); }
+  for (const m of list) { m.family = familyOf(m); m.item = itemOf(m); m.clues = cluesFor(s, m); }
   return list;
 }
 
@@ -279,6 +299,7 @@ const WAKE: Record<string, string> = {
 };
 
 const NEEDS: Record<string, { lock: string; why: string; lesson: LessonId }> = {
+  tos: { lock: 'Needs a port operator\'s login. Dispatch works in this system all day.', why: 'It decides which container goes on which ship. The whole port waits for it.', lesson: 'T0846' },
   jump: { lock: 'Needs the help desk login. Try a laptop that IT has used.', why: 'Administrators reach every server through this one door.', lesson: 'T1021.001' },
   dc: { lock: 'Needs the domain administrator login.', why: 'This server decides who can log in to what. Hold it and you hold the company.', lesson: 'T1078.002' },
   'erp-db': { lock: 'Needs the password that programs use to talk to it.', why: 'Every order, customer and price is in here.', lesson: 'T1078' },
@@ -291,6 +312,7 @@ function goText(to: string, key: KeyId, inside: boolean): Pick<Act, 'label' | 'w
   const k = KEYS[key].name[0].toLowerCase() + KEYS[key].name.slice(1);
   if (to === 'jump') return { label: 'Cross the bridge to the admin jump server', why: `${cap(k)} opens this door. Administrators come through every day, so better logins wait behind it.`, minutes: 12, noise: 2, lesson: 'T1021.001' };
   if (to === 'dc') return { label: 'Take the domain controller', why: 'This server decides who can log in to what. After this, almost every machine will obey you.', minutes: 12, noise: 2, lesson: 'T1078.002' };
+  if (to === 'tos') return { label: 'Open the terminal system', why: `${cap(k)} opens the system that runs the port. It looks like a dispatcher at work.`, minutes: 12, noise: 1, lesson: 'T1078' };
   if (key === 'contractor') return { label: 'Open the warehouse system', why: 'The contractor worked on this system, and the login still opens it. You get in as an ordinary user.', minutes: 12, noise: 1, lesson: 'T1078' };
   if (key === 'service' && !inside) return { label: `Log in to ${the(to)} as a program`, why: 'Programs log in to each other all day. Nobody asks a program for a second key.', minutes: 12, noise: 1, lesson: 'T1078' };
   if (host(to).segment === 'cloud') {

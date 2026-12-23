@@ -1,0 +1,59 @@
+BREACH CITY - MUSIC CREDITS
+
+All music by Kevin MacLeod (incompetech.com)
+Licensed under Creative Commons: By Attribution 4.0 License
+http://creativecommons.org/licenses/by/4.0/
+
+The recordings were edited for this game: shortened, faded or joined into a
+loop, changed in volume and re-encoded as AAC. The composer does not endorse
+this game. The music is not covered by this repository's code license; it
+stays under CC BY 4.0. Licenses checked on 2026-12-23.
+
+
+title.m4a - title screen and walking around
+"Night on the Docks - Trumpet" Kevin MacLeod (incompetech.com)
+Licensed under Creative Commons: By Attribution 4.0 License
+http://creativecommons.org/licenses/by/4.0/
+Page: https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100136
+File: https://incompetech.com/music/royalty-free/mp3-royaltyfree/Night%20on%20the%20Docks%20-%20Trumpet.mp3
+Changes: quiet opening and end silence trimmed (kept 0:11.2 to 2:52.5), fades, +5.0 dB
+
+red.m4a - red team playing
+"Crypto" Kevin MacLeod (incompetech.com)
+Licensed under Creative Commons: By Attribution 4.0 License
+http://creativecommons.org/licenses/by/4.0/
+Page: https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600013
+File: https://incompetech.com/music/royalty-free/mp3-royaltyfree/Crypto.mp3
+Changes: 2:24 section from 0:37.1, end crossfaded into start to loop, -2.4 dB
+
+blue.m4a - blue team playing
+"Spy Glass" Kevin MacLeod (incompetech.com)
+Licensed under Creative Commons: By Attribution 4.0 License
+http://creativecommons.org/licenses/by/4.0/
+Page: https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500058
+File: https://incompetech.com/music/royalty-free/mp3-royaltyfree/Spy%20Glass.mp3
+Changes: 3:03 section from 0:15.6, end crossfaded into start to loop, -3.6 dB
+
+danger.m4a - danger
+"Constance" Kevin MacLeod (incompetech.com)
+Licensed under Creative Commons: By Attribution 4.0 License
+http://creativecommons.org/licenses/by/4.0/
+Page: https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100850
+File: https://incompetech.com/music/royalty-free/mp3-royaltyfree/Constance.mp3
+Changes: 1:56 section from 0:05.0, end crossfaded into start to loop, -3.3 dB
+
+dark.m4a - ending, the city goes dark
+"Lost Time" Kevin MacLeod (incompetech.com)
+Licensed under Creative Commons: By Attribution 4.0 License
+http://creativecommons.org/licenses/by/4.0/
+Page: https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500032
+File: https://incompetech.com/music/royalty-free/mp3-royaltyfree/Lost%20Time.mp3
+Changes: final 1:11 only (2:23 to 3:34), fades, -1.9 dB
+
+saved.m4a - ending, the city is saved
+"Windswept" Kevin MacLeod (incompetech.com)
+Licensed under Creative Commons: By Attribution 4.0 License
+http://creativecommons.org/licenses/by/4.0/
+Page: https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100757
+File: https://incompetech.com/music/royalty-free/mp3-royaltyfree/Windswept.mp3
+Changes: final 0:54 only (2:32.6 to 3:26.5), fades, -3.6 dB

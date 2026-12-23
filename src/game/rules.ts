@@ -1,6 +1,8 @@
 import { networkAllows } from '../sim/engine';
 import type { DefenseId } from '../sim/types';
 import { HOSTS } from '../sim/world';
+import { storyOf } from './stories';
+import { stepHolds } from './steps';
 import { held, host, type Act, type Dataset, type KeyId, type State } from './state';
 
 /**
@@ -31,6 +33,7 @@ export function opens(s: State, key: KeyId, to: string, d: Defenses): Answer {
     case 'service': return to === 'wms' || to === 'erp-app' || to === 'erp-db' ? yes() : undefined;
     case 'build-key': return to === 'build' ? yes() : undefined;
     case 'cloud-key': return to !== 'storage' && to !== 'data' && to !== 'vault' ? undefined : d.has('cloud-permissions') ? no('cloud-permissions') : yes();
+    case 'port-login': return to === 'tos' || to === 'historian' ? yes() : undefined;
     case 'token': return to === 'storage' ? yes('user') : undefined;
   }
 }
@@ -43,17 +46,22 @@ export function protocolFor(key: KeyId, to: string): Protocol {
 }
 
 const island = (id: string) => host(id).segment;
+/** The port has a wall of its own, and with it only the watched jump server may cross. */
+export const portWall = (from: string, to: string, d: Defenses) => d.has('ot-segmentation') && island(to) === 'port' && island(from) !== 'port' && from !== 'jump';
+
 /** Is an emergency measure cutting this path? The attacker notices these at once, so they are never a surprise. */
-export function cutOff(s: State, from: string, to: string): 'bridge' | 'cables' | 'outside' | undefined {
+export function cutOff(s: State, from: string, to: string): 'bridge' | 'cables' | 'outside' | 'port' | undefined {
   if (from === 'internet') return s.outsideBlocked && island(to) !== 'cloud' ? 'outside' : undefined;
   const a = island(from), b = island(to);
   if (a === b) return undefined;
   if (a === 'cloud' || b === 'cloud') return s.cablesStopped ? 'cables' : undefined;
+  // The only road to the port starts on the server island.
+  if (a === 'port' || b === 'port') return s.portUp ? 'port' : s.bridgeUp && a !== 'core' && b !== 'core' ? 'bridge' : undefined;
   return s.bridgeUp && (a === 'core' || b === 'core') ? 'bridge' : undefined;
 }
 
 export const pathAllowed = (from: string, to: string, p: Protocol, d: Defenses) =>
-  from === 'internet' || from === to || island(from) === 'cloud' || island(to) === 'cloud' || networkAllows(from, to, p, d);
+  from === 'internet' || from === to || (!portWall(from, to, d) && (island(from) === 'cloud' || island(to) === 'cloud' || (island(from) === 'port' && island(to) === 'port') || (island(from) === 'core' && island(to) === 'port') || networkAllows(from, to, p, d)));
 
 /** Public parts of the cloud answer to anyone on the internet who has the right key. */
 const PUBLIC_CLOUD = new Set(['storage', 'data', 'cloud-app']);
@@ -70,13 +78,16 @@ export function stage(s: State, to: string, p: Protocol): { from?: string; why?:
   if (good) return { from: good };
   if (PUBLIC_CLOUD.has(to)) return { from: 'internet' };
   if (!bases.length) return { why: 'You need a machine inside first.' };
-  if (!open.length) return { why: cutOff(s, bases[0], to) === 'cables' ? 'The cable cars are stopped. Nothing gets up to the cloud.' : 'The server bridge is up. Nothing crosses until they lower it.' };
+  if (!open.length) return { why: cutOff(s, bases[0], to) === 'cables' ? 'The cable cars are stopped. Nothing gets up to the cloud.' : cutOff(s, bases[0], to) === 'port' ? 'The port bridge is up. Nothing crosses until they lower it.' : 'The server bridge is up. Nothing crosses until they lower it.' };
+  if (open.every((id) => portWall(id, to, s.knownDefenses))) return { why: 'The port bridge has a guard. Only the admin jump server may cross.' };
   return { why: to === 'jump' ? 'Only IT laptops may use this door. You need one of those first.' : 'Network segmentation stops this kind of traffic from where you are.' };
 }
 
 /** Logins sitting in a machine's memory because somebody used them there. */
 export function memoryOf(s: State, id: string): KeyId[] {
   const lp = s.defenses.has('least-privilege');
+  // Dispatchers work in the terminal system all day, so their laptops remember its login.
+  if (s.scenario.id === 'cold-port' && host(id).dept === 'Dispatch') return lp ? ['staff', 'port-login'] : ['staff', 'port-login', 'local-admin'];
   if (host(id).kind === 'workstation') {
     const found: KeyId[] = ['staff'];
     if (!lp) found.push('local-admin');
@@ -94,6 +105,7 @@ export function memoryOf(s: State, id: string): KeyId[] {
 /** Passwords somebody wrote down in a file, a script or a setting. */
 export function writtenOn(s: State, id: string): { keys: KeyId[]; by?: DefenseId } {
   if (id === 'files') return s.defenses.has('least-privilege') && s.infected.get(id) !== 'admin' ? { keys: [], by: 'least-privilege' } : { keys: ['service', 'build-key'] };
+  if (id === 'wms' && s.scenario.id === 'cold-port') return { keys: ['service', 'port-login'] };
   if (id === 'intranet' || id === 'wms' || id === 'erp-app') return { keys: ['service'] };
   if (id === 'itd-03' || id === 'cloud-app') return { keys: ['build-key'] };
   if (id === 'build' || id === 'vault') return { keys: ['cloud-key'] };
@@ -104,9 +116,10 @@ export function writtenOn(s: State, id: string): { keys: KeyId[]; by?: DefenseId
 export function neighbours(s: State, id: string): string[] {
   const zone = island(id);
   if (zone === 'cloud') return HOSTS.filter((h) => h.segment === 'cloud').map((h) => h.id);
-  if (zone === 'core') return [...HOSTS.filter((h) => h.segment === 'core').map((h) => h.id), 'itd-02', 'assistant'];
+  if (zone === 'core') return [...HOSTS.filter((h) => h.segment === 'core').map((h) => h.id), 'itd-02', 'assistant', 'tos', ...(id === 'dc' || id === 'jump' ? ['scada', 'historian', 'eng'] : [])];
+  if (zone === 'port') return HOSTS.filter((h) => h.segment === 'port').map((h) => h.id);
   if (zone === 'edge') return ['wms', 'intranet', 'files', 'jump', 'patch', 'erp-app', 'itd-01'];
-  return [...HOSTS.filter((h) => h.dept === host(id).dept).map((h) => h.id), s.repaired, 'itd-01', 'itd-02', 'itd-03', 'exe-01', 'files', 'intranet', 'jump', 'patch', 'dc', 'assistant', 'erp-app'];
+  return [...HOSTS.filter((h) => h.dept === host(id).dept).map((h) => h.id), s.repaired, 'itd-01', 'itd-02', 'itd-03', 'exe-01', 'files', 'intranet', 'jump', 'patch', 'dc', 'assistant', 'erp-app', ...(s.scenario.id === 'cold-port' ? ['tos', 'wms'] : [])];
 }
 
 export const DATASETS: Record<Dataset, string> = {
@@ -116,6 +129,8 @@ export const DATASETS: Record<Dataset, string> = {
 export interface Goal { id: string; text: string; done: boolean }
 
 export function goals(s: State): Goal[] {
+  const own = storyOf(s);
+  if (own) return own.goals(s);
   const dark = wideDark(s), got = (...d: Dataset[]) => d.some((x) => s.sent.has(x));
   switch (s.scenario.id) {
     case 'invoice': return [
@@ -129,6 +144,7 @@ export function goals(s: State): Goal[] {
       { id: 'steal', text: 'Send out company mail or files', done: got('mail', 'files') }];
     case 'helpful-assistant': return [
       { id: 'steal', text: 'Get customer data out of the cloud', done: got('storage', 'data') }];
+    default: return [];
   }
 }
 
@@ -137,7 +153,7 @@ export const needsDoor = (s: State) => s.scenario.id === 'trusted-update' || s.s
 
 /** Datasets that count toward this scenario's goal. */
 export const wanted = (s: State): Dataset[] =>
-  ({ invoice: ['files'], 'forgotten-login': ['erp-db'], 'trusted-update': ['mail', 'files'], 'helpful-assistant': ['storage', 'data'] } satisfies Record<string, Dataset[]>)[s.scenario.id] as Dataset[];
+  (({ invoice: ['files'], 'forgotten-login': ['erp-db'], 'trusted-update': ['mail', 'files'], 'helpful-assistant': ['storage', 'data'] } as Partial<Record<string, Dataset[]>>)[s.scenario.id] ?? []);
 
 /** Twenty dark machines is a company that has stopped. */
 export const wideDark = (s: State) => Object.values(s.status).filter((x) => x === 'encrypted').length >= 20;
@@ -146,7 +162,7 @@ export const wideDark = (s: State) => Object.values(s.status).filter((x) => x ==
 export function importance(id: string): number {
   const h = host(id);
   if (h.kind === 'workstation') return h.dept === 'Leadership' ? 1.2 : 0.9;
-  const w: Record<string, number> = { dc: 22, 'erp-app': 14, 'erp-db': 14, wms: 13, files: 9, mail: 9, proxy: 7, vpn: 4, partner: 5, website: 4, 'cloud-app': 6, storage: 5, data: 3, vault: 6, print: 3 };
+  const w: Record<string, number> = { dc: 22, 'erp-app': 14, 'erp-db': 14, wms: 13, files: 9, mail: 9, proxy: 7, vpn: 4, partner: 5, website: 4, 'cloud-app': 6, storage: 5, data: 3, vault: 6, print: 3, tos: 15, scada: 9, historian: 1, eng: 1, gate: 6, crane: 12, reefer: 7, safety: 10 };
   return w[id] ?? 2;
 }
 export const disruptionOf = (id: string): 0 | 1 | 2 | 3 => { const w = importance(id); return w >= 12 ? 3 : w >= 5 ? 2 : 1; };
@@ -159,8 +175,10 @@ function broken(s: State): number {
 }
 /** Work that is stopped because somebody switched things off on purpose. A practiced team works around a third of it. */
 function switchedOff(s: State): number {
-  let sum = (s.bridgeUp ? 28 : 0) + (s.cablesStopped ? 12 : 0) + (s.outsideBlocked ? 38 : 0) + (s.updatesOff ? 1 : 0);
-  for (const id in s.status) if (s.status[id] === 'isolated') sum += importance(id);
+  const by = (k: string) => s.weight.get(k) ?? 1;
+  let sum = (s.bridgeUp ? 28 * by('bridge') : 0) + (s.cablesStopped ? 12 * by('cables') : 0) + (s.outsideBlocked ? 38 * by('outside') : 0) + (s.updatesOff ? 1 : 0);
+  for (const id in s.status) if (s.status[id] === 'isolated') sum += importance(id) * by(id) * (s.onPaper && host(id).segment === 'port' ? 0.45 : 1);
+  sum += (storyOf(s)?.outage?.(s) ?? 0) * by('story');
   return sum * (s.defenses.has('incident-response') ? 0.7 : 1);
 }
 /** Percent of normal work that is stopped at this moment. */
@@ -170,6 +188,7 @@ export const uptime = (s: State) => Math.max(0, Math.round(100 - s.lostWork - br
 
 /** Can the move still finish, or did the defenders cut something while it was under way? */
 export function attackHolds(s: State, a: Act): boolean {
+  if (a.kind === 'step') return stepHolds(s, a);
   if (a.kind === 'wait' || a.kind === 'desk') return true;
   if (a.key && !s.keys.has(a.key)) return false;
   if (a.from === 'internet') return !(a.to && (s.status[a.to] === 'isolated' || cutOff(s, 'internet', a.to)));

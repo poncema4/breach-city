@@ -15,7 +15,7 @@ PALETTE = {
     'Wall_Stone': '#c6b594', 'Wall_Trim': '#e2d6bb', 'Wall_Plinth': '#8f8571', 'Wall_Brick': '#97604a',
     'Wall_Slate': '#5f7080', 'Wall_Steel': '#a9b5bd', 'Wall_Dark': '#3a4149', 'Wall_Copper': '#4b8b7a',
     'Wall_Brass': '#b8a06a', 'Wall_Ochre': '#d9913d', 'Wall_Concrete': '#8b9190', 'Wall_Pale': '#ced5d8',
-    'Wall_Cream': '#ddd2b8', 'Wall_Teal': '#4d7f86', 'Wall_Rust': '#b4553a', 'Wall_Leaf': '#5c7d52',
+    'Wall_Cream': '#ddd2b8', 'Wall_Teal': '#4d7f86', 'Wall_Rust': '#b4553a', 'Wall_Leaf': '#5c7d52', 'Wall_Frost': '#e3ebec', 'Wall_Black': '#20262c', 'Wall_Oxide': '#6b3c2d', 'Light_Cabin': '#e2a552', 'Light_Red': '#a3261a',
 }
 
 
@@ -522,6 +522,89 @@ class Model:
                         x = e
                     else: x += 1
             u += w * 4
+
+    # ---- port and plant
+    def raked(self, p0, z0, p1, z1, cols, rows=1, skin='Wall_Dark', mull='Wall_Pale', skip=(), gap=.12, t=.06, thin=None):
+        """Leaning glazing between two outlines with matching corners: dark carrier, flat panes, mullions."""
+        n = len(p0)
+        for i in range(n):
+            if i in skip: continue
+            a, b, c, d = V((*p0[i], z0)), V((*p0[(i + 1) % n], z0)), V((*p1[(i + 1) % n], z1)), V((*p1[i], z1))
+            self.face([a, b, c, d], skin)
+            u = (b - a).normalized(); nn = u.cross((d - a) - u * (d - a).dot(u)).normalized() * .03
+            at = lambda s, t_: a.lerp(b, s).lerp(d.lerp(c, s), t_)
+            L, H = (b - a).length, ((d + c) / 2 - (a + b) / 2).length
+            for k in range(cols[i]):
+                for j in range(rows):
+                    s0, s1, t0, t1 = k / cols[i] + gap / 2 / L, (k + 1) / cols[i] - gap / 2 / L, j / rows + gap / 2 / H, (j + 1) / rows - gap / 2 / H
+                    self.pane([at(s0, t0) + nn, at(s1, t0) + nn, at(s1, t1) + nn, at(s0, t1) + nn])
+                if k and thin: self.tube([at(k / cols[i], 0) + nn, at(k / cols[i], 1) + nn], thin, mull, 4, False)
+            self.tube([a, d], t, mull, 4, False)
+
+    def hazard(self, f, u0, u1, v0, v1, d, n=None):
+        """Slanted warning stripes on a wall plane."""
+        h = v1 - v0; n = n or max(2, round((u1 - u0) / h / .9)); w = (u1 - u0) / n
+        self.face([f.p(u0, v0, d), f.p(u1, v0, d), f.p(u1, v1, d), f.p(u0, v1, d)], 'Wall_Ochre')
+        for i in range(n):
+            a = u0 + i * w; k = w * .45
+            self.face([f.p(a, v0, d + .012), f.p(a + k, v0, d + .012), f.p(a + w * .5 + k, v1, d + .012), f.p(a + w * .5, v1, d + .012)], 'Wall_Dark')
+
+    def fan(self, c, ax, r, ring='Wall_Steel', blade='Wall_Slate', seg=18, n=6, depth=.22):
+        """Axial fan in a ring, seen from ax."""
+        c, ax = V(c), V(ax).normalized()
+        self.lathe(c, [(r + .1, 0), (r + .1, depth), (r, depth), (r - .04, .03)], seg, ring, ax)
+        self.disc(c + ax * .03, r, seg, 'Wall_Dark', ax)
+        e1 = V((1, 0, 0)) if abs(ax.x) < .9 else V((0, 1, 0)); e1 = (e1 - ax * e1.dot(ax)).normalized(); e2 = ax.cross(e1)
+        for i in range(n):
+            t = i * 2 * math.pi / n + .3; d = e1 * math.cos(t) + e2 * math.sin(t); s = e2 * math.cos(t) - e1 * math.sin(t)
+            q = [c + d * r * .2 - s * r * .06 + ax * .08, c + d * r * .92 - s * r * .2 + ax * .07, c + d * r * .92 + s * r * .2 + ax * .15, c + d * r * .2 + s * r * .1 + ax * .14]
+            self.face(q, blade)
+        self.lathe(c, [(r * .22, .05), (r * .22, .18), (0, .22)], 8, ring, ax)
+
+    def hull(self, levels, sheer, mats, deck, deck_mat, rim, n=16, inset=.14):
+        """Ship's hull with its bow to -y. A level is (z, half beam, bow y, stern y, bow fullness, stern width);
+        sheer(s) lifts it along the length (s = 0 bow, 1 stern). Bulwarks stand over a deck at height deck."""
+        S = [(i / n) ** 1.35 for i in range(n + 1)]
+        def line(z, B, yb, ys, p, sw, lift):
+            out = []
+            for s in S:
+                k = min(1, s / .34); w = (1 - (1 - k) ** p) ** .8 if k < 1 else 1
+                if s > .8: w *= 1 - (1 - sw) * ((s - .8) / .2) ** 2
+                out.append((max(B * w, .0), yb + (ys - yb) * s, z + sheer(s) * lift))
+            return out
+        z0, z1 = levels[0][0], levels[-1][0]
+        R = [line(*l, max(0, (l[0] - z0) / (z1 - z0)) ** 1.5) for l in levels]
+        N = [[None] * (n + 1) for _ in R]
+        for j, r in enumerate(R):
+            for i in range(n + 1):
+                t = V(r[min(n, i + 1)]) - V(r[max(0, i - 1)]); a, b = V(R[max(0, j - 1)][i]), V(R[min(len(R) - 1, j + 1)][i])
+                N[j][i] = t.cross(b - a).normalized()
+        f = lambda v, s: (v[0] * s, v[1], v[2])
+        for j in range(len(R) - 1):
+            for i in range(n):
+                q, m_ = [R[j][i], R[j][i + 1], R[j + 1][i + 1], R[j + 1][i]], [N[j][i], N[j][i + 1], N[j][i + 1], N[j][i]]
+                self.face(q, mats[j], [V(v) for v in m_])
+                self.face([f(v, -1) for v in q][::-1], mats[j], [V(f(v, -1)) for v in m_][::-1])
+            a, b = R[j][n], R[j + 1][n]; self.face([a, f(a, -1), f(b, -1), b], mats[j])
+        T = R[-1]; I = [(max(0, x - inset), y + inset * (2.2 if i == 0 else 0) - (inset if i == n else 0), z) for i, (x, y, z) in enumerate(T)]
+        dz = lambda i: deck + sheer(S[i]) * .92
+        for i in range(n):
+            for s in (1, -1):
+                g = (lambda q: q) if s > 0 else (lambda q: q[::-1])
+                self.face(g([f(T[i], s), f(T[i + 1], s), f(I[i + 1], s), f(I[i], s)]), rim)
+                a, b = f(I[i], s), f(I[i + 1], s)
+                self.face(g([b, (b[0], b[1], dz(i + 1)), (a[0], a[1], dz(i)), a]), mats[-1])
+            a, b = I[i], I[i + 1]
+            self.face([(-a[0], a[1], dz(i)), (a[0], a[1], dz(i)), (b[0], b[1], dz(i + 1)), (-b[0], b[1], dz(i + 1))], deck_mat)
+        a, t = I[n], T[n]
+        self.face([f(t, 1), f(t, -1), f(a, -1), f(a, 1)], rim); self.face([(-a[0], a[1], dz(n)), (a[0], a[1], dz(n)), a, f(a, -1)], mats[-1])
+        return R
+
+    def yard(self, h=7.1, mat='Wall_Concrete', line='Wall_Ochre'):
+        """Concrete apron with a painted edge."""
+        self.loft(rect(-h, h, -h, h), [(0, 0), (0, .1), (-.05, .14)], mat, mat)
+        for x0, x1, y0, y1 in ((-h + .25, h - .25, -h + .25, -h + .37),):
+            self.box(x0, x1, y0, y1, .14, .152, line, 'blrfk')
 
     # ---- output
     def tris(self):

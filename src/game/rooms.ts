@@ -1,5 +1,6 @@
 import { spotIn, type Spot } from '../content/inside';
 import type { Act, Dataset, State } from './state';
+import type { StepAct } from './story';
 import { host } from './state';
 import type { Move, RoomState, Side } from './types';
 
@@ -46,6 +47,8 @@ const TOUCHES: Record<string, [side: 'from' | 'to' | string, spot: Spot]> = {
 };
 
 export function itemOf(m: Act): Move['item'] {
+  const own = (m as StepAct).step?.spot ?? (m as StepAct).care?.spot;
+  if (own) return spotIn(own[0], own[1] as Spot);
   const t = TOUCHES[m.kind];
   if (m.kind === 'look' && m.side === 'defender') return m.to ? spotIn(m.to, 'guard') : undefined;
   if (!t) return undefined;
@@ -53,13 +56,34 @@ export function itemOf(m: Act): Move['item'] {
   return !id || id === 'internet' ? undefined : spotIn(id, t[1]);
 }
 
+/** Every kind of work in the game, and what the player does in it. The tools on the belt are built on this list. */
+export const FAMILIES = {
+  attacker: {
+    research: 'read public pages', 'send-document': 'write a fake email with an attachment', 'write-message': 'pretend to be someone in writing', 'phone-call': 'play a role on the phone', 'fake-face': 'use a copied voice or face',
+    'hidden-orders': 'write text that the AI assistant obeys', 'ask-assistant': 'question the AI assistant', 'fake-page': 'copy a sign-in page', 'push-sign-in': 'send sign-in requests until someone says yes', 'log-in': 'use a stolen login or key', 'take-over-laptop': 'use a stolen login on a laptop',
+    'become-admin': 'turn guest access into full control', 'use-hole': 'get in through an unfixed flaw', 'plant-update': 'poison a supplier update', 'wake-copy': 'wake a sleeping copy', 'set-trap': 'leave a tempting file', 'look-around': 'map what is reachable', 'study-defenses': 'learn what protects the company',
+    'take-passwords': 'pull logins from memory', 'search-notes': 'search files for passwords', 'forge-pass': 'make a false staff pass', 'add-access': 'leave a second way in', 'pack-data': 'choose and bundle files', 'open-way-out': 'prepare how the bundle leaves', 'send-out': 'move the bundle out',
+    'delete-backups': 'destroy the copies', 'prepare-order': 'load the final order', 'final-strike': 'lock everything', 'order-machine': 'give a port machine an order', 'move-money': 'pass stolen money on', 'wipe-tracks': 'erase records', 'listen-in': 'read what the security team writes', 'lay-low': 'wait', 'give-up': 'settle for what you have',
+  },
+  defender: {
+    'check-alert': 'judge the evidence behind an alert', 'call-person': 'ring someone and ask', 'search-machine': 'go through one machine by hand', hunt: 'search a whole island', 'review-accounts': 'compare logins with people', 'cut-off': 'take a machine off the network', reconnect: 'plug it back in', rebuild: 'wipe and set it up again',
+    'reset-passwords': 'change a group of logins', 'close-account': 'close one account', 'switch-path': 'raise or lower a bridge or a connection', 'stop-updates': 'switch the supplier\'s program off or on', 'patch-hole': 'close a flaw', 'clear-files': 'move old files away', 'check-backups': 'test the copies', 'lock-backups': 'take a copy offline',
+    'hold-payments': 'pause or release payments', 'recall-money': 'ask the bank to stop a payment', 'warn-people': 'warn a team', 'block-phones': 'refuse new sign-in phones', 'paper-plan': 'switch the port to paper or back', 'buy-defense': 'buy', 'sell-defense': 'give back', 'open-city': 'start the day',
+  },
+} as const;
+
 const FAMILY: Record<string, string> = {
-  mail: 'send-document', thread: 'send-document', look: 'look-around', memory: 'take-passwords', search: 'search-notes', wake: 'wake-copy', clean: 'wipe-tracks', note: 'hidden-orders',
-  check: 'check-alert', call: 'call-person', isolate: 'cut-off', reconnect: 'reconnect', restore: 'rebuild', hunt: 'hunt', reset: 'reset-passwords', buy: 'buy-defense', sell: 'sell-defense',
+  mail: 'send-document', thread: 'send-document', research: 'research', probe: 'ask-assistant', note: 'hidden-orders', 'ask-where': 'ask-assistant', 'ask-secrets': 'ask-assistant', 'ask-data': 'ask-assistant', 'ask-wide': 'ask-assistant', remember: 'ask-assistant',
+  prep: 'plant-update', poison: 'plant-update', support: 'log-in', listen: 'look-around', wake: 'wake-copy', flaw: 'use-hole', look: 'look-around', study: 'study-defenses', memory: 'take-passwords', search: 'search-notes', bait: 'set-trap', desk: 'phone-call', forge: 'forge-pass', spare: 'add-access',
+  copy: 'pack-data', door: 'open-way-out', send: 'send-out', drip: 'send-out', wreck: 'delete-backups', rig: 'prepare-order', encrypt: 'final-strike', settle: 'give-up', clean: 'wipe-tracks', wait: 'lay-low',
+  check: 'check-alert', call: 'call-person', isolate: 'cut-off', reconnect: 'reconnect', restore: 'rebuild', hunt: 'hunt', review: 'review-accounts', disable: 'close-account', reset: 'reset-passwords', bridge: 'switch-path', cables: 'switch-path', outside: 'switch-path', updates: 'stop-updates',
+  'check-backups': 'check-backups', 'lock-backups': 'lock-backups', buy: 'buy-defense', sell: 'sell-defense', start: 'open-city',
 };
-/** Moves that differ only in their target share a family, so a screen can fold them into one. */
-export function familyOf(m: Act): string | undefined {
+/** What kind of work a move is. Moves of one family use the same tool. */
+export function familyOf(m: Act): string {
+  const own = (m as StepAct).step?.family ?? (m as StepAct).care?.family;
+  if (own) return own;
   if (m.kind === 'look' && m.side === 'defender') return 'search-machine';
-  if (m.kind === 'go') return m.label.startsWith('Take over') && host(m.to!).kind === 'workstation' ? 'take-over-laptop' : undefined;
+  if (m.kind === 'go') return m.label.startsWith('Take over') && host(m.to!).kind === 'workstation' ? 'take-over-laptop' : m.label.startsWith('Become') ? 'become-admin' : 'log-in';
   return FAMILY[m.kind];
 }

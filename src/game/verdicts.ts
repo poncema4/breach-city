@@ -1,4 +1,5 @@
 import { attackScore, FIRST_BUY, FITS } from './bots';
+import { careFor, stepFor } from './stories';
 import type { Alert, GameEvent, GameView, Move } from './types';
 
 /**
@@ -67,6 +68,8 @@ const GOOD_DEFEND: Record<string, string[]> = {
 
 /** Why the stronger move is stronger. Fits after "because". */
 function because(m: Move, v: GameView): string {
+  const own = stepFor(v.scenario.id, m.id) ?? careFor(v.scenario.id, m.id);
+  if (own) return own.words.because;
   const kind = kindOf(m.id), at = m.to ?? '';
   if (v.side === 'attacker') {
     if (kind === 'go') return at === 'dc' ? 'that server decides who can log in to what' : at === 'jump' ? 'administrators log in there every day' : ['erp-db', 'storage', 'data'].includes(at) ? 'what you came for is in there' : at === 'files' ? 'the company files are in there'
@@ -89,6 +92,8 @@ function because(m: Move, v: GameView): string {
 
 /** What was not ideal about the choice, true to the moment. */
 function weakness(m: Move, v: GameView): string[] {
+  const own = stepFor(v.scenario.id, m.id) ?? careFor(v.scenario.id, m.id);
+  if (own) return own.words.weak;
   const kind = kindOf(m.id), at = m.to ?? '';
   if (v.side === 'attacker') {
     const calm = v.heat < 25, hot = v.heat >= 45;
@@ -153,7 +158,7 @@ export function feedbackFor(voice: Voice, v: GameView, moves: Move[], id: string
   if (good) {
     if (v.side === 'attacker' && events.some((e) => e.outcome === 'blocked' && e.side === 'attacker')) return { good, text: voice.pick(['A sensible choice.', 'The idea was sound.', 'Nothing wrong with the plan.', 'A fair try.'], ['It met a defense you could not see, and now you know that it is there.', 'A wall you did not know about stopped it, and now it is on your map.', 'Their defense held this time, and you learned where it stands.']) };
     if (v.side === 'attacker' && events.some((e) => e.title === 'The connection drops')) return { good, text: voice.pick(['A sensible choice, and they were faster.', 'The plan was fine, and they cut you off before it was done.', 'Right idea, bad luck with the clock.', 'It was worth trying, and they got there first.']) };
-    return { good, text: voice.pick(YES, (v.side === 'attacker' ? GOOD_ATTACK : GOOD_DEFEND)[book] ?? ['It moves you forward.', 'It fits the moment.']) };
+    return { good, text: voice.pick(YES, (stepFor(v.scenario.id, id) ?? careFor(v.scenario.id, id))?.words.good ?? (v.side === 'attacker' ? GOOD_ATTACK : GOOD_DEFEND)[book] ?? ['It moves you forward.', 'It fits the moment.']) };
   }
   const label = small(top.label), why = because(top, v);
   return { good, text: voice.pick(weakness(m, v), [`The stronger move was to ${label}, because ${why}.`, `It would have been better to ${label}, because ${why}.`, `First choice here was to ${label}, because ${why}.`]) };

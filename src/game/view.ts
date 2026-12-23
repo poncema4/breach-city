@@ -1,6 +1,7 @@
 import { HOSTS } from '../sim/world';
 import { attackMoves } from './attack-moves';
 import { cutOff, disruptionOf, goals, importance, uptime } from './rules';
+import { storyOf } from './stories';
 import { hasMemory, roomFor } from './rooms';
 import { clock, held, host, KEYS, mentionsIn, type State } from './state';
 import type { GameView, HostView, Side } from './types';
@@ -25,6 +26,7 @@ export function viewFor(s: State, side: Side, rooms = false): GameView {
     uptime: uptime(s),
     ...(attacker ? { goals: goals(s), timeLeft: Math.max(0, s.deadline - s.minute) } : {}),
     ...(rooms ? { rooms: Object.fromEntries(HOSTS.filter((h) => !attacker || s.known.has(h.id)).map((h) => [h.id, roomFor(s, h.id, side)])) } : {}),
+    ...(storyOf(s)?.meters ? { meters: storyOf(s)!.meters!(s, attacker) } : {}),
     links: { bridge: !s.bridgeUp, cables: !s.cablesStopped, outside: !s.outsideBlocked },
     ...(s.ending ? { ending: { ...s.ending, turningPoints: s.ending.turningPoints.map((t) => ({ ...t })) } } : {}),
   };
@@ -63,4 +65,4 @@ function defenderHost(s: State, id: string, open: number): HostView {
 }
 
 /** True when the attacker still has something to try besides waiting. */
-export const canContinue = (s: State) => s.outsideBlocked || attackMoves(s).some((m) => !m.locked && m.kind !== 'wait' && m.kind !== 'settle');
+export const canContinue = (s: State) => s.outsideBlocked || (storyOf(s)?.steps.some((x) => !s.facts.has('fixed') && !s.facts.has(x.gives[0]) && x.closed?.(s) && (s.tries.get(x.id) ?? 0) < (x.tries ?? 1)) ?? false) || attackMoves(s).some((m) => !m.locked && m.kind !== 'wait' && m.kind !== 'settle');

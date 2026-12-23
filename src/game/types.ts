@@ -6,7 +6,20 @@ import type { DefenseId, HostStatus, SimEvent } from '../sim/types';
  */
 
 export type Side = 'attacker' | 'defender';
-export type ScenarioId = 'invoice' | 'forgotten-login' | 'trusted-update' | 'helpful-assistant';
+export type ScenarioId = 'invoice' | 'forgotten-login' | 'trusted-update' | 'helpful-assistant' | 'cold-port' | 'help-desk-call' | 'familiar-face' | 'unlocked-window';
+
+/** Something the city can act out for an event, beside the path from `from` to `to`. */
+export type Show =
+  /** A voice or video call, or a written message, from one side to the other. */
+  | 'call' | 'message'
+  /** Money leaves the company, or comes back. */
+  | 'money' | 'money-back'
+  /** The port stops or starts: cranes, trucks and ships. */
+  | 'port-stops' | 'port-starts'
+  /** The cold store warns that its goods are getting warm. */
+  | 'cold-alarm'
+  /** The supplier publishes a fix. */
+  | 'fix-arrives';
 export type Difficulty = 'guided' | 'standard' | 'expert';
 
 export interface Scenario {
@@ -23,6 +36,17 @@ export interface Scenario {
   /** Machines the attacker is ultimately after. */
   targets: string[];
 }
+
+/** Something the player has already found out that helps to do a job well. */
+export interface Clue {
+  label: string;
+  text: string;
+  /** Set when the player already knows that this line is suspicious. A missing mark proves nothing. */
+  odd?: boolean;
+}
+
+/** How well the hands-on part of a move was done. 0 clumsy, 0.5 ordinary, 1 clean. */
+export interface Work { skill: number }
 
 /** One thing a side can do right now. */
 export interface Move {
@@ -47,8 +71,10 @@ export interface Move {
   cost?: number;
   /** The thing it touches in the room of `room` (see insideOf with the same RoomState). */
   item?: { room: string; floor: number; item: number };
-  /** Moves of one family differ only in their target, for example 'take-over-laptop'. */
+  /** What kind of work it is, for example 'send-document'. Every move has one. The list is FAMILIES in src/game/rooms.ts. */
   family?: string;
+  /** What the player knows that helps with this job. */
+  clues?: Clue[];
   /** Set when the move is shown but cannot be used yet, with the reason. */
   locked?: string;
 }
@@ -90,6 +116,8 @@ export interface GameEvent extends SimEvent {
   mentions?: string[];
   /** On the first event after a guided choice: why it was a strong or weak one. */
   feedback?: { good: boolean; text: string };
+  /** What the city should act out. */
+  show?: Show;
   /** False when it happened out of the player's sight. Shown in the debrief replay. */
   seen: boolean;
 }
@@ -143,6 +171,8 @@ export interface Ending {
   /** Percent of normal work that kept running. */
   uptime: number;
   turningPoints: TurningPoint[];
+  /** What counts in this story, in the order to show it. Shown in place of machines, data, backups and work. */
+  facts?: { value: string; label: string }[];
 }
 
 /** A consequence in plain words: what happened, and what it costs. */
@@ -177,6 +207,8 @@ export interface GameView {
   links?: { bridge: boolean; cables: boolean; outside: boolean };
   /** What the other side did since the player's last move, and what it costs. */
   news?: News[];
+  /** Things worth a bar on the screen in some stories: trust, money on its way, minutes until a fix. Values run from 0 to 100. */
+  meters?: { id: string; label: string; value: number; text: string; good?: boolean }[];
   /** A nudge for guided play. */
   hint?: { text: string; move?: string; /** Nothing is urgent: time may run. */ wait?: boolean; /** Guided play asks before it tells. */ question?: string; /** Three move ids, the best one among them. */ choices?: string[]; };
   /** What this player may know about the inside of each machine. Pass to insideOf. */
@@ -188,7 +220,7 @@ export interface Game {
   view(): GameView;
   moves(): Move[];
   /** Plays a move for the player. Time passes and the other side acts. Returns only what is new, in order. */
-  play(moveId: string): GameEvent[];
+  play(moveId: string, work?: Work): GameEvent[];
   /** Lets time pass (defender mode runs in real time). */
   advance(minutes: number): GameEvent[];
   /** Everything that happened, including what the player could not see. For the debrief. */

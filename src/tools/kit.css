@@ -1,0 +1,9 @@
+/* The workbench: a dark instrument case with paper, brass and one glass screen. */
+.k-brief { font-size: 17px; line-height: 1.4; color: var(--text); max-width: 60ch; }
+.k-gauge span { display: block; font-size: 14.5px; font-weight: 650; color: var(--body); margin-bottom: 5px; } .k-gauge > div { position: relative; height: 12px; border-radius: 6px; background: #29404f; } .k-gauge i { position: absolute; inset: 0; border-radius: 6px; background: var(--safe); transform-origin: 0 50%; transform: scaleX(0); } .k-gauge u { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--text); } .k-gauge[data-over] i { background: var(--attack); }
+.k-screen { background: #07141a; border: 1px solid #24424c; border-radius: 8px; padding: 14px 16px; font-family: 'Overpass Mono Variable', ui-monospace, monospace; font-size: 14.5px; line-height: 1.5; color: #b9e0d2; }
+.k-paper { background: #f1e6cf; color: #2a2117; border-radius: 4px; padding: 14px 16px; box-shadow: 0 2px 0 #cdbb97; font-size: 15.5px; line-height: 1.45; }
+.k-plate { background: var(--raise); border-radius: 9px; padding: 14px 16px; }
+.k-key { min-height: 46px; min-width: 46px; padding: 9px 15px; border-radius: 8px; background: #2b4b5e; font-weight: 700; font-size: 15.5px; line-height: 1.2; } .k-key[aria-pressed=true], .k-key[aria-checked=true] { background: var(--side-deep); color: #fff; } .k-key:disabled { opacity: .45; cursor: default; }
+@media (hover: hover) { .k-key:hover:not(:disabled, [aria-pressed=true], [aria-checked=true]) { background: #35596e; } }
+.k-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; } .k-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; } @media (max-width: 720px) { .k-two { grid-template-columns: minmax(0, 1fr); } }

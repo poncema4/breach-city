@@ -20,16 +20,19 @@ export class MeshBuilder {
   private idx: number[] = [];
   private start = 0; private ox = 0; private oy = 0; private oz = 0; private id = -1;
   readonly heights: number[] = [];
+  /** Which part of the index belongs to each building, so one can be drawn on its own. */
+  readonly slices: { start: number; count: number }[] = [];
+  private from = 0;
   private c = new Color();
 
-  begin(hostIndex: number, x: number, y: number, z: number) { this.start = this.pos.length / 3; this.ox = x; this.oy = y; this.oz = z; this.id = hostIndex; }
+  begin(hostIndex: number, x: number, y: number, z: number) { this.start = this.pos.length / 3; this.ox = x; this.oy = y; this.oz = z; this.id = hostIndex; this.from = this.idx.length; }
 
   /** Finishes a building: records how high each vertex sits relative to the top. */
   end() {
     let top = 1;
     for (let i = this.start; i < this.pos.length / 3; i++) top = Math.max(top, this.pos[i * 3 + 1] - this.oy);
     for (let i = this.start; i < this.pos.length / 3; i++) this.rise[i] = (this.pos[i * 3 + 1] - this.oy) / top;
-    this.heights[this.id] = top;
+    this.heights[this.id] = top; this.slices[this.id] = { start: this.from, count: this.idx.length - this.from };
   }
 
   private quad(a: number[], b: number[], c: number[], d: number[], paint: Paint, uv: [number, number] = [0, 0]) {

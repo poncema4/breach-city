@@ -10,3 +10,6 @@ __pycache__/
 
 .vercel
 .env*
+.vitest/
+__pycache__/
+*.pyc

@@ -1,5 +1,4 @@
 import { AdditiveBlending, Color, DoubleSide, Matrix4, ShaderMaterial, Vector3, Vector4, type IUniform, type Texture } from 'three';
-import { BASE, IN_BACK, IN_L, IN_R, OPEN_Z, SLAB, STOREY } from './plan';
 
 /**
  * The cutaway lights itself. Each floor has up to four lamps that are worked out per pixel, corners darken the way they do in a
@@ -7,14 +6,16 @@ import { BASE, IN_BACK, IN_L, IN_R, OPEN_Z, SLAB, STOREY } from './plan';
  * to rebuild its shaders.
  */
 export const LAMPS_PER_FLOOR = 4;
+/** What the shader knows about each room, eight numbers-of-four per row: walls, height and light, four lamps, place in the building. */
+export const ROOM_ROW = 8;
 export type Uniforms = Record<string, IUniform>;
 
 export function createUniforms(screens: Texture, art: Texture, white: Texture): Uniforms {
   return {
     uPose: { value: null }, uScreens: { value: screens }, uArt: { value: art }, uRoom: { value: white },
-    uLamp: { value: Array.from({ length: 16 }, () => new Vector4(0, 0, 0, 0)) }, uLevel: { value: new Vector4() },
+    uRooms: { value: null }, uMean: { value: 0 },
     uLampColor: { value: new Color(1, 0.77, 0.53) }, uTime: { value: 0 }, uPlace: { value: new Vector4(0, 0, 0, 1) },
-    uThreat: { value: 0 }, uDark: { value: 0 }, uCold: { value: 0 }, uDamage: { value: 0 }, uTop: { value: 10 }, uLeaf: { value: 0 },
+    uThreat: { value: 0 }, uDark: { value: 0 }, uCold: { value: 0 }, uDamage: { value: 0 }, uOpen: { value: 0 },
     uKeyDir: { value: new Vector3() }, uKeyMat: { value: new Matrix4() }, uShadow: { value: null }, uShadowOn: { value: 0 },
   };
 }
@@ -30,7 +31,7 @@ const POSE = /* glsl */ `
 const f1 = (n: number) => n.toFixed(4);
 
 const COMMON = /* glsl */ `
-  uniform vec4 uLamp[16]; uniform vec4 uLevel; uniform vec3 uLampColor, uKeyDir; uniform vec4 uPlace; uniform float uTime, uThreat, uDark, uCold, uDamage, uTop, uLeaf;
+  uniform highp sampler2D uRooms; uniform vec3 uLampColor, uKeyDir; uniform vec4 uPlace; uniform float uTime, uThreat, uDark, uCold, uDamage, uOpen, uMean;
   #define uCam ((cameraPosition - uPlace.xyz) * uPlace.w) // the eye, in dollhouse units
   float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
   float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }`;
@@ -77,9 +78,10 @@ export function solidMaterial(u: Uniforms, quality: 'high' | 'medium' | 'low'): 
         int k = int(vInfo.x + 0.5); float e = vInfo.y; int fl = int(vInfo.z + 0.5); bool room = vInfo.z > -0.5;
         vec3 N = normalize(vN), V = normalize(uCam - vP); if (!gl_FrontFacing) N = -N;
         vec3 base = vCol.rgb; float rough = 0.75, metal = 0.0, gloss = 0.035; vec3 glow = vec3(0.0); float ao = vCol.a;
-        float level = room ? uLevel[fl] : dot(uLevel, vec4(0.25));
-        float dead = clamp(uDark + (room && vP.y > uTop - ${f1(STOREY)} ? uDamage : 0.0), 0.0, 1.0);
-        float reach = room ? float(fl) / 4.0 : 0.1, creep = uThreat * smoothstep(reach * 0.75, reach * 0.75 + 0.3, uThreat * 1.05);
+        vec4 box = vec4(-1.0, 1.0, -1.0, 1.0), tall = vec4(0.0, 3.0, uMean, 0.0), rest = vec4(0.1, -1.0, 0.0, 0.0); if (room) { box = texelFetch(uRooms, ivec2(0, fl), 0); tall = texelFetch(uRooms, ivec2(1, fl), 0); rest = texelFetch(uRooms, ivec2(6, fl), 0); }
+        float level = tall.z;
+        float dead = clamp(uDark + tall.w, 0.0, 1.0);
+        float reach = rest.x, creep = uThreat * smoothstep(reach * 0.75, reach * 0.75 + 0.3, uThreat * 1.05);
 
         if (k == 1) { // wood
           vec2 g = e < 0.5 ? vec2(vO.x * 1.3, (vO.y + vO.z) * 15.0) : vec2(vO.y * 1.3, (vO.x + vO.z) * 15.0);
@@ -93,12 +95,23 @@ export function solidMaterial(u: Uniforms, quality: 'high' | 'medium' | 'low'): 
           if (e < 0.5) { vec2 q = planks(p, vec2(2.3, 0.3)); float n = noise(vec2(p.x * 2.0, p.y * 26.0) + q.x * 40.0); base *= (0.74 + q.x * 0.34 + n * 0.14) * mix(0.45, 1.0, q.y); rough = 0.36; gloss = 0.05; }
           else if (e < 1.5) { float s = 0.62; vec2 c = floor(p / s); bool odd = mod(c.x + c.y, 2.0) > 0.5; vec2 q = planks(odd ? p.yx + c.x * 0.37 : p + c.y * 0.53, vec2(s, s / 4.0)); base *= (0.72 + q.x * 0.38) * mix(0.5, 1.0, q.y) * (odd ? 1.0 : 0.88); rough = 0.34; gloss = 0.05; }
           else if (e < 2.5) { vec2 c = p / 0.62; float ch = mod(floor(c.x) + floor(c.y), 2.0); vec2 f = abs(fract(c) - 0.5); float ln = smoothstep(0.0, 0.02 + w * 2.0, 0.5 - max(f.x, f.y)); base = mix(base, vec3(0.055, 0.115, 0.125), ch); base *= (0.92 + h21(floor(c)) * 0.12) * mix(0.55, 1.0, ln); rough = 0.2; gloss = 0.05; }
+          else if (e > 3.5) {
+            if (e < 4.5) { vec2 q = p / 0.17; q = vec2(q.x + q.y, q.x - q.y); vec2 f = fract(q) - 0.5; float far = 1.0 - smoothstep(0.02, 0.07, w), odd = mod(floor(q.x) + floor(q.y), 2.0); float bar = odd > 0.5 ? max(abs(f.x) * 1.0, abs(f.y) * 3.4) : max(abs(f.x) * 3.4, abs(f.y)); vec2 g = 0.5 - abs(fract(p / 1.4) - 0.5); base *= (0.92 + far * 0.42 * (1.0 - smoothstep(0.32, 0.42, bar))) * mix(0.5, 1.0, smoothstep(0.0, 0.012 + w, min(g.x, g.y) - 0.004)); rough = 0.4; metal = 0.35; gloss = 0.08; }
+            else { vec2 q = p / vec2(0.95, 0.72); q.x += h21(vec2(floor(q.y), 9.0)); vec2 f = 0.5 - abs(fract(q) - 0.5); base *= (0.74 + h21(floor(q)) * 0.36 + (noise(p * 6.0) - 0.5) * 0.2) * mix(0.42, 1.0, smoothstep(0.0, 0.035 + w, min(f.x, f.y) - 0.012)); rough = 0.6; gloss = 0.03; }
+          }
           else { vec2 c = p / 1.05; vec2 f = abs(fract(c) - 0.5); float ln = smoothstep(0.0, 0.012 + w, 0.5 - max(f.x, f.y)); base *= (0.84 + h21(floor(c)) * 0.2 + noise(p * 5.0) * 0.08) * mix(0.55, 1.0, ln); rough = 0.3; gloss = 0.05; }
-        } else if (k == 9) { // wallpaper: 0 plaster, 1 stripes, 2 small diamonds, 3 brick
+        } else if (k == 9) { // 0 plaster, 1 stripes, 2 small diamonds, 3 brick, 4 cut stone, 5 riveted plate, 6 upright boards, 7 corrugated, 8 stretched canvas
           float h = abs(N.x) > 0.5 ? vP.z : vP.x; vec2 p = vec2(h, vP.y); float w = max(fwidth(p.x), fwidth(p.y)), far = 1.0 - smoothstep(0.02, 0.09, w);
           if (e < 0.5) base *= 0.95 + noise(p * 2.3) * 0.09;
           else if (e < 1.5) base *= 1.0 - far * 0.1 * smoothstep(0.5 - w * 4.0, 0.5 + w * 4.0, abs(fract(p.x * 2.2) - 0.5) * 2.0);
           else if (e < 2.5) { vec2 q = p * 2.6; q.x += mod(floor(q.y), 2.0) * 0.5; vec2 f = abs(fract(q) - 0.5); base *= 1.0 + far * 0.34 * (1.0 - smoothstep(0.12, 0.17, f.x + f.y)) - far * 0.12 * (1.0 - smoothstep(0.06, 0.1, f.x + f.y)); }
+          else if (e > 3.5) {
+            if (e < 4.5) { vec2 s = vec2(0.92, 0.42), q = p / s; q.x += mod(floor(q.y), 2.0) * 0.5 + h21(vec2(floor(q.y), 4.0)) * 0.24; vec2 f = 0.5 - abs(fract(q) - 0.5); float m = smoothstep(0.0, 0.03 + w, min(f.x * s.x, f.y * s.y) - 0.008); base *= (0.78 + h21(floor(q)) * 0.3 + (noise(p * 7.0) - 0.5) * 0.18 * far) * mix(0.62, 1.0, m); }
+            else if (e < 5.5) { vec2 s = vec2(1.3, 0.95), q = p / s; vec2 f = (0.5 - abs(fract(q) - 0.5)) * s; float d = min(f.x, f.y), m = smoothstep(0.0, 0.014 + w, d - 0.004); vec2 c = vec2(f.x < f.y ? f.x : f.y, f.x < f.y ? p.y : p.x); float rv = length(vec2(c.x - 0.075, (fract(c.y / 0.16) - 0.5) * 0.16)); base *= (0.88 + h21(floor(q)) * 0.16) * mix(0.5, 1.0, m) * (1.0 + far * (0.55 * (1.0 - smoothstep(0.012, 0.022, rv)) - 0.3 * (smoothstep(0.02, 0.026, rv) - smoothstep(0.026, 0.045, rv)))); rough = 0.44; metal = 0.35; gloss = 0.08; }
+            else if (e < 6.5) { float q = p.x / 0.24, f = 0.5 - abs(fract(q) - 0.5); base *= (0.86 + h21(vec2(floor(q), 1.7)) * 0.2 + (noise(vec2(p.x * 26.0, p.y * 1.4)) - 0.5) * 0.14 * far) * mix(0.55, 1.0, smoothstep(0.0, 0.05 + w * 4.0, f)); rough = 0.6; }
+            else if (e < 7.5) { base *= 1.0 + 0.24 * sin(p.x * 34.0) * (1.0 - smoothstep(0.02, 0.07, w)); rough = 0.5; metal = 0.2; }
+            else { float q = p.x / 1.62, f = abs(fract(q) - 0.5) * 2.0; base *= (1.0 - 0.2 * f * f) * mix(0.7, 1.0, smoothstep(0.0, 0.02 + w, (1.0 - f) * 0.8)) * (0.96 + 0.08 * noise(p * 3.0)); }
+          }
           else { vec2 s = vec2(0.42, 0.15), q = p / s; q.x += mod(floor(q.y), 2.0) * 0.5; vec2 f = 0.5 - abs(fract(q) - 0.5); float m = smoothstep(0.0, 0.02 + w, min(f.x * s.x, f.y * s.y) - 0.008); base *= mix(1.0, (0.8 + h21(floor(q)) * 0.36), 1.0) * mix(0.72, 1.0, mix(1.0, m, far)); }
         } else if (k == 10) { float t = texture2D(uRoom, vUv).r; base = mix(vec3(0.016, 0.03, 0.04), vec3(0.93, 0.8, 0.55), t); rough = 0.4; glow = vec3(0.5, 0.4, 0.24) * t * (1.0 - uDark * 0.7); }
         else if (k == 14) { base *= 0.8 + 0.35 * noise(vO.xy * 9.0); gloss = 0.04; rough = 0.55; }
@@ -110,22 +123,22 @@ export function solidMaterial(u: Uniforms, quality: 'high' | 'medium' | 'low'): 
         float corner = 1.0, contact = 1.0;
         if (room) {
           for (int i = 0; i < ${LAMPS_PER_FLOOR}; i++) {
-            vec4 q = uLamp[fl * ${LAMPS_PER_FLOOR} + i]; if (q.w <= 0.0) continue;
+            vec4 q = texelFetch(uRooms, ivec2(2 + i, fl), 0); if (q.w <= 0.0) continue;
             vec3 d = q.xyz - vP; float r2 = dot(d, d); vec3 L = d / sqrt(r2 + 1e-4);
             float nl = clamp((dot(N, L) + 0.3) / 1.3, 0.0, 1.0), at = q.w / (0.72 + r2 * 0.33) * mix(0.42, 1.0, smoothstep(-0.35, 0.45, L.y));
             light += nl * nl * at; shine += pow(max(dot(N, normalize(L + V)), 0.0), sp) * (sp + 2.0) * 0.125 * at * nl;
           }
-          float y0 = ${f1(BASE)} + float(fl) * ${f1(STOREY)}, y1 = y0 + ${f1(STOREY - SLAB)};
-          corner *= 1.0 - 0.42 * exp(-max(vP.z - ${f1(IN_BACK)}, 0.0) * 2.4) * (1.0 - abs(N.z));
-          corner *= 1.0 - 0.42 * exp(-max(vP.x - ${f1(IN_L)}, 0.0) * 2.2) * (1.0 - abs(N.x)) - 0.42 * exp(-max(${f1(IN_R)} - vP.x, 0.0) * 2.2) * (1.0 - abs(N.x));
+          float y0 = tall.x, y1 = tall.x + tall.y;
+          corner *= 1.0 - 0.42 * exp(-max(vP.z - box.z, 0.0) * 2.4) * (1.0 - abs(N.z));
+          corner *= 1.0 - 0.42 * exp(-max(vP.x - box.x, 0.0) * 2.2) * (1.0 - abs(N.x)) - 0.42 * exp(-max(box.y - vP.x, 0.0) * 2.2) * (1.0 - abs(N.x));
           corner *= 1.0 - 0.38 * exp(-max(vP.y - y0, 0.0) * 3.2) * (1.0 - abs(N.y)) - 0.44 * exp(-max(y1 - vP.y, 0.0) * 2.6) * (1.0 - abs(N.y));
           if (k == 8 || (k == 7 && N.y > 0.9 && vP.y < y0 + 0.1)) {
-            vec2 c = vec2((vP.x - ${f1(IN_L)}) / ${f1(IN_R - IN_L)}, clamp((vP.z - ${f1(IN_BACK)}) / ${f1(OPEN_Z - IN_BACK)}, 0.02, 0.98));
-            if (c.x > 0.0 && c.x < 1.0) contact = texture2D(uRoom, vec2(c.x, 1.0 - (float(fl) + c.y) * 0.1875)).r;
+            vec2 c = vec2((vP.x - box.x) / (box.y - box.x), clamp((vP.z - box.z) / (box.w - box.z), 0.02, 0.98));
+            if (c.x > 0.0 && c.x < 1.0 && rest.y > -0.5) contact = texture2D(uRoom, vec2(c.x, 1.0 - (rest.y + c.y) * ${f1(96 / 576)})).r;
           }
         }
         light *= warm * 1.42 * level; shine *= warm * 1.2 * level;
-        float open = room ? smoothstep(${f1(IN_BACK)}, ${f1(OPEN_Z + 0.6)}, vP.z) : 1.0;
+        float open = room ? smoothstep(box.z, box.w + 0.6, vP.z) : 1.0;
         vec3 bounce = warm * level * mix(0.34, 0.2, N.y * 0.5 + 0.5) * vec3(1.0, 0.92, 0.84) * (room ? 1.0 : 0.3);
         vec3 fill = mix(vec3(0.05, 0.052, 0.07), vec3(0.15, 0.17, 0.25), open) * (0.75 + 0.25 * N.y) * mix(1.0, 0.55, uDark);
         vec3 key = vec3(0.0); float kl = clamp(dot(N, uKeyDir), 0.0, 1.0);
@@ -153,7 +166,7 @@ export function solidMaterial(u: Uniforms, quality: 'high' | 'medium' | 'low'): 
           s = mix(s, vec3(0.05, 0.055, 0.09) + vec3(1.0, 0.55, 0.2) * lit * 0.7, tower); col = s * mix(0.85, 0.5, uDark) + spec * 0.7;
         } else if (k == 13) { // windows in the front, warm until it opens
           vec2 f = fract(vUv * vec2(1.0, 1.0)); vec3 c = mix(vec3(1.0, 0.44, 0.13), vec3(1.0, 0.64, 0.28), h21(vec2(vPart, e))) * (0.45 + 0.55 * f.y) * (1.15 + 0.5 * h21(vec2(e, 4.0)));
-          c = mix(c, vec3(1.0, 0.14, 0.05), uThreat * step(e / 16.0, uThreat)); c = mix(c, vec3(0.2, 0.34, 0.5), uCold); col = mix(vec3(0.03, 0.045, 0.06) + spec, c, (1.0 - uDark) * mix(1.0, 0.3, uLeaf) * step(0.22, h21(vec2(e, 9.0))));
+          c = mix(c, vec3(1.0, 0.14, 0.05), uThreat * step(e / 16.0, uThreat)); c = mix(c, vec3(0.2, 0.34, 0.5), uCold); col = mix(vec3(0.03, 0.045, 0.06) + spec, c, (1.0 - uDark) * 0.3 * step(0.22, h21(vec2(e, 9.0))));
         }
         col *= 1.0 - vMore.w * (k == 5 || k == 6 || k == 11 ? 1.5 : 0.8);
         if (vMore.y > 0.001) { float rim = pow(1.0 - max(dot(N, V), 0.0), 2.2); col = col * (1.0 + vMore.y * 0.1) + vec3(1.0, 0.66, 0.28) * vMore.y * (rim * 0.55 + 0.03) * (1.0 - 0.8 * clamp(dot(col, vec3(0.4)), 0.0, 1.0)); }
@@ -173,7 +186,7 @@ export function glassMaterial(u: Uniforms): ShaderMaterial {
     fragmentShader: COMMON + /* glsl */ `
       varying vec3 vP, vN; varying vec4 vCol;
       void main() {
-        vec3 N = normalize(vN), V = normalize(uCam - vP), R = reflect(-V, N); float f = pow(1.0 - abs(dot(N, V)), 2.6), lv = dot(uLevel, vec4(0.25));
+        vec3 N = normalize(vN), V = normalize(uCam - vP), R = reflect(-V, N); float f = pow(1.0 - abs(dot(N, V)), 2.6), lv = uMean;
         float streak = (1.0 - smoothstep(0.0, 0.1, abs(N.x + 0.52))) * 0.42 + (1.0 - smoothstep(0.0, 0.05, abs(N.x - 0.7))) * 0.2 + smoothstep(0.86, 0.97, R.y) * 0.5;
         vec3 c = vCol.rgb * (0.16 + lv * 0.34) + vec3(1.0, 0.86, 0.66) * streak * lv;
         gl_FragColor = vec4(c, clamp(0.05 + f * 0.5 + streak * 0.7, 0.0, 0.8));
@@ -201,10 +214,10 @@ export function glowMaterial(u: Uniforms): ShaderMaterial {
     fragmentShader: COMMON + /* glsl */ `
       varying vec2 vUv; varying vec4 vCol, vMore; flat varying vec3 vInfo;
       void main() {
-        float d = length(vUv - 0.5) * 2.0, k = vInfo.x, lv = vInfo.z > -0.5 ? uLevel[int(vInfo.z + 0.5)] : dot(uLevel, vec4(0.25)); vec3 c = vCol.rgb; float a;
+        float d = length(vUv - 0.5) * 2.0, k = vInfo.x, lv = vInfo.z > -0.5 ? texelFetch(uRooms, ivec2(1, int(vInfo.z + 0.5)), 0).z : uMean; vec3 c = vCol.rgb; float a;
         if (k < 0.5) { a = pow(max(0.0, 1.0 - d), 2.4) * vInfo.y * lv; c = mix(mix(c, vec3(1.0, 0.16, 0.06), uThreat * 0.7), vec3(0.35, 0.6, 1.0), uCold); }
         else if (k < 1.5) { a = (1.0 - smoothstep(0.2, 1.0, d)) * 0.32 * lv * (0.5 + 0.5 * sin(uTime * 0.7 + vInfo.y * 31.0)); }
-        else if (k < 2.5) { a = pow(max(0.0, 1.0 - d), 1.8) * 0.34 * lv * uLeaf; c = mix(mix(c, vec3(1.0, 0.1, 0.04), uThreat * 0.8), vec3(0.2, 0.4, 0.75), uCold); }
+        else if (k < 2.5) { a = pow(max(0.0, 1.0 - d), 1.8) * 0.34 * lv * uOpen; c = mix(mix(c, vec3(1.0, 0.1, 0.04), uThreat * 0.8), vec3(0.2, 0.4, 0.75), uCold); }
         else if (k < 3.5) { a = pow(max(0.0, 1.0 - d), 1.7) * vInfo.y * vMore.x * (0.85 + 0.15 * sin(uTime * 1.5 + vCol.a * 9.0)) * (1.0 - uDark * 0.8); }
         else { float ring = (1.0 - smoothstep(0.0, 0.09, abs(d - 0.84))) + (1.0 - smoothstep(0.2, 0.9, d)) * 0.16; a = ring * vMore.y; }
         gl_FragColor = vec4(c * a, 1.0);

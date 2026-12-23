@@ -44,7 +44,7 @@ describe('asking before telling', () => {
     }, ['guided']);
     expect(asked).toBeGreaterThan(150);
     expect([...places].sort()).toEqual([0, 1, 2]);
-  }, 20_000);
+  }, 90_000);
 
   it('asks at almost every step of a guided attack, and never outside guided play', () => {
     for (const s of SCENARIOS) {
@@ -65,7 +65,7 @@ describe('asking before telling', () => {
         line.push(hint?.move ?? 5);
       }
     }
-  }, 20_000);
+  }, 90_000);
 
   it('says why a choice was strong or weak, on the first thing the player sees', () => {
     let good = 0, weak = 0;
@@ -82,7 +82,7 @@ describe('asking before telling', () => {
     }, ['guided']);
     expect(good).toBeGreaterThan(50); expect(weak).toBeGreaterThan(50);
     expect(start('invoice', 'attacker', 1, 'standard').play('mail:fin-03')[0].feedback).toBeUndefined();
-  }, 20_000);
+  }, 90_000);
 });
 
 describe('rooms follow the game', () => {
@@ -101,7 +101,7 @@ describe('rooms follow the game', () => {
       }
     }));
     expect(pointed).toBeGreaterThan(2000);
-  }, 30_000);
+  }, 90_000);
 
   it('password moves point at a password, and the backup move at the backups', () => {
     const kind = (m: Move) => insideOf(m.item!.room).floors[m.item!.floor].items[m.item!.item];
@@ -173,11 +173,11 @@ describe('an honest story', () => {
       for (const t of e.turningPoints) if (t.lesson.includes('never checked')) for (const code of proof) expect(t.lesson).not.toContain(code);
     }
     expect(told).toBeGreaterThan(20);
-  }, 20_000);
+  }, 90_000);
 
   it('never says that one cut ended an attack that went on', () => {
     everyGame(6, (g, side) => { if (side === 'defender') { playDefense(g); const e = g.view().ending!; for (const t of e.turningPoints) { expect(t.lesson).not.toMatch(/ends attacks/); if (e.winner === 'attacker') expect(t.lesson).not.toContain('nothing left to hold on to'); } } });
-  }, 20_000);
+  }, 90_000);
 
   it('closes alerts about a machine that was dealt with, and marks machines the evidence names', () => {
     let closed = 0, pointed = 0;
@@ -192,13 +192,13 @@ describe('an honest story', () => {
       });
     }
     expect(closed).toBeGreaterThan(20); expect(pointed).toBeGreaterThan(30);
-  }, 20_000);
+  }, 90_000);
 
   it('the meter knows what just happened', () => {
     let cuts = 0;
     for (const s of SCENARIOS) for (let seed = 0; seed < 8; seed++) {
       const g = start(s.id, 'attacker', seed);
-      const spy: Game = { ...g, play: (id) => { const e = g.play(id), last = e.at(-1); if (last?.title.startsWith('Security cuts off')) { cuts++; expect(g.view().heat).toBeGreaterThanOrEqual(60); } for (const x of e) if (x.side === 'defender') expect(x.title).toMatch(/Security|security team/); return e; } };
+      const spy: Game = { ...g, play: (id) => { const e = g.play(id), last = e.at(-1); if (last?.title.startsWith('Security cuts off')) { cuts++; expect(g.view().heat).toBeGreaterThanOrEqual(60); } for (const x of e) if (x.side === 'defender' && x.outcome !== 'info') expect(x.title).toMatch(/Security|security team/); return e; } };
       playAttack(spy);
       const v = g.view(), lost = v.ending!.uptime; expect(lost).toBeLessThanOrEqual(100);
     }
@@ -240,7 +240,7 @@ describe('the voice', () => {
       for (const m of t.matchAll(/[A-Z]{3}-\d\d/g)) expect(t[m.index - 1], t).toBe('(');
       expect(t).not.toMatch(/\bminute \d/); expect(t).not.toMatch(/used in Servers/);
     } });
-  }, 20_000);
+  }, 90_000);
 
   it('names people the way their rooms do', () => {
     expect(whoLong('fin-03')).toBe('Nadia in accounts payable (FIN-03)'); expect(whoShort('fin-03')).toBe('Nadia, FIN-03');

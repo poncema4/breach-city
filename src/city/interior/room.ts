@@ -1,118 +1,113 @@
-import type { Inside } from '../../content/types';
 import { rng } from '../rng';
+import type { Section } from '../outline';
 import { plateUV } from './art';
 import { K, paint, type Paint, type Part } from './geo';
-import { BACK, BASE, CLEAR, floorY, FRONT, hash, IN_BACK, IN_L, IN_R, ITEMS_L, ITEMS_R, LIFT, OPEN_Z, SLAB, STOREY, topOf, W, WALL, type LiveInside, type Slot } from './plan';
-import { AMBER, BLACK, BRASS, CREAM, CREAMM, DARK, DTEAL, fabric, GREY, INK, IRON, Kit, LAMP, LEAFA, LEAFB, NAVY, OAK, OCHRE, pick, PICTURE, RED, SHEET, SOIL, STEEL, TEAL, TERRA, WALNUT, WALNUTV } from './props';
+import { MAKE } from './items';
+import { lookOf, ROOMS, type Theme } from './looks';
+import { disc, PIECES, SMALL, Spot, type Piece } from './pieces';
+import { hash, SLAB, type LiveInside, type Plan, type Slot } from './plan';
+import { BLACK, BRASS, CREAM, DARK, fabric, INK, IRON, Kit, LAMP, LEAFA, LEAFB, NAVY, OAK, OCHRE, pick, PICTURE, RED, SHEET, TEAL, WALNUT, WALNUTV, WHITE } from './props';
 
-/** The building around the clickable things: walls, floors, lift, furniture, roof, and the front that folds away. */
+/** The rooms inside a building: walls, floors, lamps and furniture, laid into the real outline, and the neat cut face around them. */
 
-interface Theme { wall: Paint; low: Paint; trim: Paint; rail: Paint; floor: Paint; rug: 'rugRed' | 'rugTeal' | 'rugNavy' | 'runner' | null; lamp: 'globe' | 'dome' | 'cage' | 'lantern'; shade: Paint; ceiling: Paint; beams: boolean; panel: boolean }
-const wall = (hex: string, e: number) => paint(hex, K.Wall, e), ground = (hex: string, e: number) => paint(hex, K.Floor, e);
-const GILT = paint('#a87c42', K.Metal);
-const THEMES: Record<string, Theme> = {
-  lobby: { wall: wall('#dcc89f', 1), low: WALNUT, trim: CREAM, rail: GILT, floor: ground('#e6d9ba', 2), rug: 'rugRed', lamp: 'globe', shade: BRASS, ceiling: CREAMM, beams: false, panel: true },
-  office: { wall: wall('#4d827c', 2), low: CREAM, trim: CREAM, rail: CREAM, floor: ground('#a36c39', 0), rug: 'rugNavy', lamp: 'dome', shade: BRASS, ceiling: CREAMM, beams: false, panel: true },
-  library: { wall: wall('#274560', 2), low: WALNUT, trim: WALNUT, rail: GILT, floor: ground('#8a5630', 1), rug: 'rugRed', lamp: 'dome', shade: TEAL, ceiling: paint('#c9b48c'), beams: true, panel: true },
-  studio: { wall: wall('#b4694a', 0), low: DTEAL, trim: CREAM, rail: CREAM, floor: ground('#c1915a', 0), rug: 'rugTeal', lamp: 'lantern', shade: BRASS, ceiling: CREAMM, beams: true, panel: true },
-  engine: { wall: wall('#9c5f48', 3), low: paint('#41605e', K.Gloss), trim: IRON, rail: GILT, floor: ground('#8d8370', 3), rug: null, lamp: 'cage', shade: RED, ceiling: paint('#a8926c'), beams: true, panel: false },
-  garden: { wall: wall('#93a585', 1), low: CREAM, trim: CREAM, rail: GILT, floor: ground('#97643a', 1), rug: 'runner', lamp: 'globe', shade: BRASS, ceiling: CREAMM, beams: false, panel: true },
-};
 const LIKES: Partial<Record<string, string[]>> = { pipe: ['engine'], program: ['engine', 'studio'], robot: ['studio'], door: ['lobby'], person: ['office', 'lobby'], mail: ['lobby', 'garden'], vault: ['library'], key: ['library'], files: ['library', 'garden'], screen: ['office', 'studio'], camera: ['studio', 'garden'] };
-/** The look follows what is on the floor, and no two floors share one. */
-export function themes(inside: Inside): string[] {
-  const used = new Set<string>(), all = Object.keys(THEMES), r = rng(hash(inside.host) + 3);
+/** For a building without rooms of its own, the look follows what is on the floor, and no two floors share one. */
+export function themes(inside: LiveInside): string[] {
+  const used = new Set<string>(), all = Object.keys(ROOMS), r = rng(hash(inside.host) + 3);
   return inside.floors.map((f) => {
     const score = new Map(all.map((t) => [t, r() * 0.5])); for (const it of f.items) (LIKES[it.kind] ?? []).forEach((t, i) => score.set(t, score.get(t)! + 1 - i * 0.4));
     const best = all.filter((t) => !used.has(t)).sort((a, b) => score.get(b)! - score.get(a)!)[0]; used.add(best); return best;
   });
 }
 
-export interface Room {
-  shell: Part; roof: Part; slabs: Part[]; hung: { part: Part; floor: number }[]; dress: Part[][]; leaves: { a: Part; b: Part; side: number }[]; facade: Part; lift: Part; car: Part;
+export interface Rooms {
+  slabs: Part[]; hung: { part: Part; floor: number }[]; dress: Part[][]; /** Barrier tape, seen when the machine is cut off. */ tape: Part[]; /** Somebody who should not be here. */ thief: Part[]; /** Tools and a ladder, while it is being put right. */ mend: Part[]; /** Fallen plaster, a broken beam, cracks and loose papers, once the machine is damaged. */ wreck: Part[];
   lamps: { floor: number; x: number; y: number; z: number; power: number }[];
   extras: { floor: number; x: number; z: number; hx: number; hz: number }[];
 }
-const FRONTS: [string, string, string][] = [['#a2634c', '#e0cfae', '#2f6d6a'], ['#c2a882', '#eadfc6', '#8d3c2d'], ['#5f7f88', '#dfd6c2', '#a8522f'], ['#3f5f72', '#e2d5b8', '#cf943b'], ['#cdb58e', '#f0e6cf', '#22405a'], ['#7f5a52', '#d8c6a4', '#2f6d6a']];
 
-export function buildRoom(k: Kit, root: Part, inside: LiveInside, slots: Slot[], tint?: string): Room {
-  const b = k.b, n = inside.floors.length, seed = hash(inside.host), look = themes({ host: inside.host, floors: inside.floors.map((fl, f) => ({ ...fl, items: slots.filter((s) => s.floor === f).map((s) => ({ kind: s.home, name: '', about: '' })) })) }).map((t) => THEMES[t]), top = topOf(n);
-  const [frontHex, trimHex, accentHex] = FRONTS[seed % FRONTS.length], stone = paint(tint ?? frontHex, K.Wall, 3), trim = paint(trimHex), accent = paint(accentHex, K.Gloss);
+const TAPE = paint('#e8b23c', K.Gloss);
+
+/** Closes the building where it was cut: the thickness of its walls, and the floors above and below the opening. */
+function cutFace(k: Kit, part: Part, sec: Section, s: number, stuff: Paint) {
+  const b = k.b, v = (x: number, y: number, z: number, up: number) => b.v(x / s, y / s, z / s, 0, up, up ? 0 : 1, stuff);
+  b.on(part, -1, () => {
+    for (const [a0, b0, a1, b1, y0, y1, z] of sec.faces) b.quad(v(a0, y0, z, 0), v(b0, y0, z, 0), v(b1, y1, z, 0), v(a1, y1, z, 0));
+    for (const [x0, x1, y, z0, z1, up] of sec.lids) if (up) b.quad(v(x0, y, z1, 1), v(x1, y, z1, 1), v(x1, y, z0, 1), v(x0, y, z0, 1)); else b.quad(v(x0, y, z0, -1), v(x1, y, z0, -1), v(x1, y, z1, -1), v(x0, y, z1, -1));
+  });
+}
+
+/** Built a room at a time: the caller decides how many fit into one frame. */
+export function* buildRooms(k: Kit, root: Part, inside: LiveInside, slots: Slot[], plan: Plan, sec: Section, stuff: Paint): Generator<void, Rooms> {
+  const b = k.b, { rooms } = plan, n = inside.floors.length, seed = hash(inside.host), style = lookOf(inside.host), auto = style.rooms.length ? null : themes({ host: inside.host, floors: inside.floors.map((fl, f) => ({ ...fl, items: slots.filter((s) => s.floor === f).map((s) => ({ kind: s.home, name: '', about: '' })) })) });
+  const look: Theme[] = rooms.map((_, f) => auto ? ROOMS[auto[f % n]] : style.rooms[f < n ? f % style.rooms.length : (f * 2 + 1) % style.rooms.length]);
   let r = rng(seed + 1);
-  const lamps: Room['lamps'] = [], extras: Room['extras'] = [];
-
-  // ------------------------------------------------------------ base and forecourt
-  const base = b.newPart(root);
-  b.on(base, -1, () => {
-    b.box(0, 0, (FRONT + BACK) / 2, W, BASE - 0.02, FRONT - BACK, paint('#a3947a'), 0.05); b.box(0, 0, (FRONT + BACK) / 2, W + 0.02, 0.12, FRONT - BACK + 0.02, paint('#6f6557'), 0.03);
-    const z0 = OPEN_Z + 0.05, z1 = FRONT - 0.1, pave = ground('#b7a789', 3), v = (x: number, z: number) => b.v(x, BASE + 0.004, z, 0, 1, 0, pave); b.quad(v(-W / 2 + 0.1, z1), v(W / 2 - 0.1, z1), v(W / 2 - 0.1, z0), v(-W / 2 + 0.1, z0));
-    for (let i = 0; i < 2; i++) b.box(0, 0, FRONT - 0.16 - i * 0.24, 3.0 - i * 0.24, 0.16 + i * 0.15, 0.32, paint('#c9baa0'), 0.03);
-    b.box(0, BASE, 2.5, 1.7, 0.016, 2.3, fabric('#7c2f26'), 0.004); for (const x of [-0.78, 0.78]) b.box(x, BASE + 0.014, 2.5, 0.06, 0.006, 2.3, fabric('#d8b27a'), 0);
-    for (const x of [-1, 1]) {
-      b.box(x * 3.7, BASE, 3.5, 2.2, 0.42, 0.72, trim, 0.04); b.box(x * 3.7, BASE + 0.4, 3.5, 2.04, 0.04, 0.56, SOIL, 0);
-      for (let i = 0; i < 9; i++) { const u = x * 3.7 - 0.88 + i * 0.22; b.ball(u, BASE + 0.55 + (i % 2) * 0.05, 3.5 + ((i * 7) % 3 - 1) * 0.09, 0.2, 0.2 + (i % 3) * 0.03, 0.2, i % 3 ? LEAFB : LEAFA, 8); if (i % 2) b.ball(u + 0.05, BASE + 0.74, 3.62, 0.05, 0.05, 0.05, fabric(i % 4 === 1 ? '#e8b75c' : '#d9694a'), 6); }
-      b.lathe(x * 1.95, BASE, 3.5, [[0, 0], [0.15, 0], [0.16, 0.05], [0.09, 0.1], [0.08, 0.34], [0.13, 0.38], [0, 0.4]], IRON, 14); b.cyl(x * 1.95, BASE + 0.39, 3.5, 0.095, 0.095, 0.19, paint('#ffc583', K.Lamp, 1.7), 14); b.lathe(x * 1.95, BASE + 0.58, 3.5, [[0.16, 0], [0.13, 0.05], [0.03, 0.1], [0, 0.13]], BRASS, 14);
-    }
-  });
-  for (const x of [-1, 1]) { k.halo(base, -1, x * 1.95, BASE + 0.48, 3.55, 0.6, '#ffad5c', 0.5); k.pool(base, -1, x * 1.95, BASE + 0.03, 3.4, 3.4, 2.2, '#ff9f4a', 1, 2); }
-  k.pool(base, -1, 0, 0.05, FRONT + 0.6, W * 1.5, 6, '#ff9a48', 1, 2); k.pool(base, -1, 0, BASE + 0.03, OPEN_Z + 1.1, W * 1.15, 3.6, '#ffa04c', 1, 2);
-
-  // ------------------------------------------------------------ back and side walls
-  const shell = b.newPart(root, 0, BASE, 0), H = top - BASE;
-  b.on(shell, -1, () => {
-    b.box(0, 0, BACK + WALL / 2 - 0.004, W, H, WALL - 0.008, stone, 0.03); for (const x of [-1, 1]) b.box(x * (W / 2 - WALL / 2 + 0.002), 0, (BACK + OPEN_Z) / 2, WALL - 0.006, H, OPEN_Z - BACK, stone, 0.02);
-    for (const x of [-1, 1]) { b.box(x * (W / 2 - WALL / 2), 0, OPEN_Z - 0.03, WALL + 0.05, H, 0.1, trim, 0.025); for (let f = 0; f < n; f++) for (let i = 0; i < 2; i++) { const z = -2.8 + i * 2.1, y = f * STOREY + 1; b.at(x * W / 2, y, z, () => { b.box(0, -0.06, 0, 1.16, 1.62, 0.07, trim, 0.02); b.card(0, 0.75, 0.045, 0.92, 1.38, paint('#ffffff', K.Pane, (seed + f * 5 + i * 3) % 16)); b.box(0, 0, 0.04, 0.05, 1.5, 0.03, trim, 0); b.box(0, 0.8, 0.04, 1, 0.05, 0.03, trim, 0); b.box(0, -0.14, 0.05, 1.3, 0.08, 0.2, trim, 0.02); }, (x * Math.PI) / 2); } }
-  });
-
-  // ------------------------------------------------------------ wall finishes, one look per floor
+  const lamps: Rooms['lamps'] = [], extras: Rooms['extras'] = [], tape: Part[] = [], thief: Part[] = [], mend: Part[] = [], wreck: Part[] = [], shell = b.newPart(root), fine = b.detail, sharp = b.soft, calm = Math.min(0.55, Math.max(0.2, (fine < 0.9 ? 1.6 : 4) / Math.max(1, rooms.length - plan.story))); // a building with many quiet rooms gets simpler furniture in them
+  cutFace(k, shell, sec, plan.scale, stuff); yield;
   const windowAt = (f: number, x: number, w: number) => { // evening city outside
-    const t = look[f], y = floorY(f) - BASE + 1.0, h = 1.42, z = IN_BACK; b.on(shell, f, () => {
+    const t = look[f], y = rooms[f].y + 0.98, h = 1.4, z = rooms[f].zb; b.on(shell, f, () => {
       b.box(x, y - 0.09, z + 0.05, w + 0.26, 0.1, 0.24, t.trim, 0.02); b.box(x, y, z + 0.03, w + 0.18, h + 0.1, 0.07, t.trim, 0.02); b.card(x, y + h / 2, z + 0.067, w, h, paint('#ffffff', K.Sky), [0, 0, 1, 1]); for (const u of [-w / 4, 0, w / 4]) b.box(x + u, y, z + 0.08, u ? 0.028 : 0.05, h, 0.03, t.trim, 0.006); for (const q of [0.36, 0.72]) b.box(x, y + h * q, z + 0.08, w, 0.03, 0.03, t.trim, 0.006); b.box(x, y + h + 0.06, z + 0.06, w + 0.32, 0.11, 0.18, t.trim, 0.025);
       const c = fabric(pick(r, ['#8d3c2d', '#c39a55', '#2c6562', '#ddcfae'])); b.rod([x - w / 2 - 0.24, y + h + 0.03, z + 0.2], [x + w / 2 + 0.24, y + h + 0.03, z + 0.2], 0.02, BRASS, 0.02, 6); for (const s of [-1, 1]) for (let i = 0; i < 4; i++) b.at(x + s * (w / 2 + 0.17 - i * 0.075), y - 0.14, z + 0.19 + (i % 2) * 0.03, () => b.box(0, 0, 0, 0.085, h + 0.16, 0.06, c, 0.028));
     });
   };
-  for (let f = 0; f < n; f++) {
-    const t = look[f], y = floorY(f) - BASE, L = IN_R - IN_L, D = OPEN_Z - IN_BACK, low = 0.92;
-    b.on(shell, f, () => {
-      b.card(0, y + CLEAR / 2, IN_BACK, L, CLEAR + 0.02, t.wall); b.at(IN_L, y + CLEAR / 2, (IN_BACK + OPEN_Z) / 2, () => b.card(0, 0, 0, D, CLEAR + 0.02, t.wall), Math.PI / 2); b.at(IN_R, y + CLEAR / 2, (IN_BACK + OPEN_Z) / 2, () => b.card(0, 0, 0, D, CLEAR + 0.02, t.wall), -Math.PI / 2);
+  const porthole = (f: number, x: number) => b.on(shell, f, () => { const z = rooms[f].zb, y = rooms[f].y + 1.62; b.at(x, y, z + 0.05, () => { disc(b, 0, 0, 0.01, 0.46, paint('#ffffff', K.Sky)); b.torus(0, 0, 0.02, 0.47, 0.07, BRASS, 24, 6); for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; b.ball(Math.cos(a) * 0.47, Math.sin(a) * 0.47, 0.085, 0.022, 0.022, 0.016, IRON, 5); } b.box(0, -0.46, 0.015, 0.035, 0.92, 0.025, BRASS, 0); }); });
+
+  // ------------------------------------------------------------ walls
+  for (const [f, q] of rooms.entries()) {
+    const t = look[f], y = q.y, L = q.x1 - q.x0, D = q.zf - q.zb, tall = q.h - SLAB, mid = (q.x0 + q.x1) / 2, mz = (q.zb + q.zf) / 2, low = 0.92; b.detail = q.story ? fine : fine * 0.6; b.soft = q.story ? sharp : 0.7; b.on(shell, f, () => {
+      b.at(mid, y + tall / 2, q.zb, () => b.card(0, 0, 0, L, tall + 0.02, t.wall)); b.at(q.x0, y + tall / 2, mz, () => b.card(0, 0, 0, D, tall + 0.02, t.wall), Math.PI / 2); b.at(q.x1, y + tall / 2, mz, () => b.card(0, 0, 0, D, tall + 0.02, t.wall), -Math.PI / 2);
       const run = (len: number, bays: number) => { // panelling, skirting and rails along one wall
+        if (!q.story) { b.box(0, 0, 0.012, len, low, 0.025, t.low, 0); b.box(0, low, 0.03, len, 0.055, 0.06, t.rail, 0); b.box(0, tall - 0.12, 0.05, len, 0.12, 0.1, t.trim, 0); return; }
         if (t.panel) { b.box(0, 0, 0.02, len, low, 0.04, t.low, 0); const w = len / bays; for (let i = 0; i < bays; i++) { const x = -len / 2 + w * (i + 0.5); b.box(x, 0.24, 0.045, w - 0.2, low - 0.36, 0.03, t.low, 0.012); b.box(x, 0.31, 0.057, w - 0.36, low - 0.5, 0.03, t.low, 0); } } else { b.box(0, 0, 0.012, len, low, 0.025, t.low, 0); }
-        b.box(0, low, 0.035, len, 0.055, 0.075, t.rail, 0.016); b.box(0, 0, 0.04, len, 0.15, 0.09, t.panel ? t.low : t.trim, 0.02); b.box(0, CLEAR - 0.12, 0.05, len, 0.12, 0.11, t.trim, 0.03); b.box(0, CLEAR - 0.34, 0.02, len, 0.03, 0.045, t.rail, 0.01);
+        b.box(0, low, 0.035, len, 0.055, 0.075, t.rail, 0.016); b.box(0, 0, 0.04, len, 0.15, 0.09, t.panel ? t.low : t.trim, 0.02); b.box(0, tall - 0.12, 0.05, len, 0.12, 0.11, t.trim, 0.03); b.box(0, tall - 0.34, 0.02, len, 0.03, 0.045, t.rail, 0.01);
       };
-      b.at(0, y, IN_BACK, () => run(L, 12)); b.at(IN_L, y, (IN_BACK + OPEN_Z) / 2, () => run(D, 5), Math.PI / 2); b.at(IN_R, y, (IN_BACK + OPEN_Z) / 2, () => run(D, 5), -Math.PI / 2);
-      b.at(IN_L, y + 1.62, -0.75, () => k.picture(0, 0, 0.04, 0.95, 0.72, pick(r, ['harbor', 'wave', 'plan', 'world']), pick(r, [BRASS, WALNUT])), Math.PI / 2);
+      b.at(mid, y, q.zb, () => run(L, Math.max(3, Math.round(L * 0.95)))); b.at(q.x0, y, mz, () => run(D, 5), Math.PI / 2); b.at(q.x1, y, mz, () => run(D, 5), -Math.PI / 2);
     });
+    if (f % 4 === 3) yield;
   }
+  yield;
 
-  // ------------------------------------------------------------ floors
-  const slabs: Part[] = [], hung: Room['hung'] = [], dress: Part[][] = [], xL = LIFT.x + LIFT.half, zL = LIFT.z + LIFT.half;
-  for (let f = 0; f < n; f++) {
+  // ------------------------------------------------------------ floors and what stands on them
+  const slabs: Part[] = [], hung: Rooms['hung'] = [], dress: Part[][] = []; let staff = 0;
+  for (const [f, q] of rooms.entries()) {
     r = rng(seed + 11 + f * 37); // its own dice, so a change on one floor leaves the others alone
-    const t = look[f], slab = b.newPart(root, 0, floorY(f), 0); slabs.push(slab);
+    b.detail = q.story ? fine : fine * calm; b.soft = q.story ? sharp : 0.33 / calm; b.least = q.story ? 0 : (0.55 - calm) * 0.5;
+    const IN_L = q.x0, IN_R = q.x1, IN_BACK = q.zb, OPEN_Z = q.zf, ITEMS_L = q.x0 + 0.12, ITEMS_R = q.x1 - 0.1, CLEAR = q.h - SLAB, y0 = q.y, L = IN_R - IN_L, D = OPEN_Z - IN_BACK, mid = (IN_L + IN_R) / 2, mz = (IN_BACK + OPEN_Z) / 2;
+    const t = look[f], slab = b.newPart(root, 0, q.y, 0); slabs.push(slab);
     b.on(slab, f, () => {
-      const flat = (x0: number, x1: number, z0: number, z1: number) => { const v = (x: number, z: number) => b.v(x, 0.002, z, 0, 1, 0, t.floor); b.quad(v(x0, z1), v(x1, z1), v(x1, z0), v(x0, z0)); }; flat(xL, IN_R, IN_BACK, OPEN_Z); flat(IN_L, xL, zL, OPEN_Z);
-      b.box((xL + IN_R) / 2, -SLAB, (IN_BACK + OPEN_Z) / 2, IN_R - xL, SLAB, OPEN_Z - IN_BACK, f ? look[f - 1].ceiling : CREAMM, 0); b.box((IN_L + xL) / 2, -SLAB, (zL + OPEN_Z) / 2, xL - IN_L, SLAB, OPEN_Z - zL, f ? look[f - 1].ceiling : CREAMM, 0);
+      const v = (x: number, z: number) => b.v(x, 0.002, z, 0, 1, 0, t.floor); b.quad(v(IN_L, OPEN_Z), v(IN_R, OPEN_Z), v(IN_R, IN_BACK), v(IN_L, IN_BACK));
+      const c = (x: number, z: number) => b.v(x, CLEAR, z, 0, -1, 0, t.ceiling); b.quad(c(IN_L, IN_BACK), c(IN_R, IN_BACK), c(IN_R, OPEN_Z), c(IN_L, OPEN_Z)); if (t.beams) for (let i = 0, m = Math.max(2, Math.round(L / 1.9)); i < m; i++) b.box(IN_L + (L * (i + 0.5)) / m, CLEAR - 0.17, mz, 0.17, 0.18, D - 0.1, t.beams, 0.02);
     });
-    if (f && look[f - 1].beams) b.on(slab, f - 1, () => { for (let i = 0; i < 6; i++) b.box(xL + 0.5 + i * 1.95, -SLAB - 0.15, (IN_BACK + OPEN_Z) / 2, 0.17, 0.17, OPEN_Z - IN_BACK - 0.1, WALNUTV, 0.02); });
-    b.on(slab, -1, () => { // the cut edge, finished like a picture frame, with the floor's name
-      b.box(0, -SLAB, OPEN_Z + 0.03, W - 0.02, SLAB, 0.09, trim, 0.03); b.box(0, -0.055, OPEN_Z + 0.06, W, 0.06, 0.1, BRASS, 0.018); b.box(0, -SLAB - 0.02, OPEN_Z + 0.05, W, 0.06, 0.08, WALNUT, 0.018);
+    b.on(slab, -1, () => { // the cut edge of the floor, finished like a picture frame
+      b.box(mid, -0.03, OPEN_Z + 0.02, L + 0.1, 0.05, 0.08, BRASS, 0); b.box(mid, CLEAR, OPEN_Z - 0.01, L + 0.1, SLAB, 0.06, CREAM, 0); for (const x of [IN_L - 0.03, IN_R + 0.03]) b.box(x, 0, OPEN_Z, 0.07, CLEAR, 0.06, CREAM, 0);
+      if (q.story) { const w = Math.min(2.3, L * 0.32), h = w * 0.21, x = IN_L + w / 2 + 0.05, z = Math.max(OPEN_Z, ...rooms.filter((o) => Math.abs(o.y + o.h - q.y) < 0.6 && o.x0 < x + w / 2 && o.x1 > x - w / 2).map((o) => o.zf)); b.box(x, -0.07 - h, z + 0.08, w, h + 0.08, 0.05, BRASS, 0.018); b.card(x, -0.03 - h / 2, z + 0.1065, w - 0.1, h, paint('#ffffff', K.Plate), plateUV(f)); }
     });
-    b.on(f ? slab : base, -1, () => { if (!f) { b.box(-4.6, 0.02, FRONT + 0.03, 2.5, 0.41, 0.06, BRASS, 0.018); b.card(-4.6, 0.225, FRONT + 0.0625, 2.4, 0.35, paint('#ffffff', K.Plate), plateUV(0)); return; } b.box(-4.9, -0.44, OPEN_Z + 0.12, 2.3, 0.54, 0.045, BRASS, 0.018); b.card(-4.9, -0.17, OPEN_Z + 0.1445, 2.2, 0.46, paint('#ffffff', K.Plate), plateUV(f)); });
+    tape.push(k.part(slab, -1, mid, 0, OPEN_Z + 0.06, () => { for (const [ya, yb] of [[0.62, 1.12], [1.12, 0.62]]) { const len = Math.hypot(L, yb - ya); b.at(0, (ya + yb) / 2, 0, () => { b.box(0, -0.05, 0, len, 0.1, 0.012, TAPE, 0); for (let i = 0; i < L * 2; i++) b.box(-len / 2 + 0.25 + i * 0.5, -0.05, 0.008, 0.16, 0.1, 0.004, BLACK, 0); }, 0, 1, 0, Math.atan2(yb - ya, L)); } }));
 
-    // ---------- furniture that is not clickable
-    const mine = slots.filter((s) => s.floor === f), parts = [0, 1, 2].map(() => b.newPart(slab)), at = (x: number) => parts[x < -1.4 ? 0 : x < 2.4 ? 1 : 2]; dress.push(parts);
+    const mine = slots.filter((s) => s.floor === f), parts = [0, 1, 2].map(() => b.newPart(slab)), at = (x: number) => parts[Math.max(0, Math.min(2, Math.floor(((x - IN_L) / L) * 3)))]; dress.push(parts);
     const boxes = mine.map((s) => ({ x: s.x, z: s.z, hx: s.hx, hz: s.hz }));
-    const put = (x: number, z: number, hx: number, hz: number, fn: () => void, shadow = true) => { boxes.push({ x, z, hx, hz }); if (shadow) extras.push({ floor: f, x, z, hx, hz }); b.on(at(x), f, () => b.at(x, 0, z, fn)); };
-    const clear = (x: number, z: number, hx: number, hz: number) => x - hx > IN_L + 0.05 && x + hx < IN_R - 0.05 && z + hz < OPEN_Z - 0.1 && boxes.every((q) => Math.abs(q.x - x) > q.hx + hx + 0.04 || Math.abs(q.z - z) > q.hz + hz + 0.04) && mine.every((q) => q.z > z || Math.abs(q.x - x) > q.hx * 0.9 + hx); // and never in front of something clickable
+    const put = (x: number, z: number, hx: number, hz: number, fn: () => void, shadow = true) => { boxes.push({ x, z, hx, hz }); if (shadow && q.story) extras.push({ floor: f, x, z, hx, hz }); b.on(at(x), f, () => b.at(x, 0, z, fn)); };
+    const clear = (x: number, z: number, hx: number, hz: number) => x - hx > IN_L + 0.05 && x + hx < IN_R - 0.05 && z + hz < OPEN_Z - 0.1 && boxes.every((o) => Math.abs(o.x - x) > o.hx + hx + 0.04 || Math.abs(o.z - z) > o.hz + hz + 0.04) && mine.every((o) => o.z > z || Math.abs(o.x - x) > o.hx * 0.9 + hx); // and never in front of something clickable
+    const zB = IN_BACK + 0.09, stand = (p: Piece, c: number, z = zB + p.hz) => { boxes.push({ x: c, z, hx: p.w / 2, hz: p.hz }); if (q.story) extras.push({ floor: f, x: c, z, hx: p.w / 2 - 0.06, hz: p.hz }); p.make(new Spot(k, at(c), f, r, c, 0, z)); };
+
+    if (!q.story) { // a quieter floor: more of the same work
+      let x = IN_L + 0.12, i = f; while (IN_R - x > 0.75) { const p = PIECES[style.crew[i++ % style.crew.length]] as Piece; if (p.w > IN_R - x || p.hz * 2 > D - 0.2 || p.h > CLEAR - 0.1) { if (i > f + 40) break; if (IN_R - x < 1.0) { put(x + 0.35, zB + 0.24, 0.24, 0.2, () => k.plant(0, 0, r, false)); break; } if (style.crew.every((n) => (PIECES[n] as Piece).w > IN_R - x)) break; continue; } stand(p, x + p.w / 2); x += p.w + 0.16; }
+      if (style.staff && staff < 5 && L > 3 && D > 3) { const m = Math.min(2, Math.floor(L / 3.4)); for (let j = 0; j < m && staff < 5; j++, staff++) { const c = IN_L + (L * (j + 0.5)) / m, z = Math.min(OPEN_Z - 1.1, IN_BACK + 2.9), hold = b.newPart(slab, c, 0, z); parts.push(hold); b.on(hold, f, () => MAKE.person[0](k, hold, { floor: f, item: 0, kind: 'person', home: 'person', variant: 0, prize: false, x: c, y: q.y, z, hx: 0.95, hz: 0.85, h: 1.72, wall: false, fit: 1, seed: seed + f * 7 + j }, r)); } }
+      const lx = L > 5 ? [IN_L + L * 0.28, IN_L + L * 0.72] : [mid]; lx.forEach((x) => { const y = CLEAR - 0.5; lamps.push({ floor: f, x, y: y0 + y, z: mz, power: 0.8 }); const hang = b.newPart(slab, x, CLEAR, mz); hung.push({ part: hang, floor: f }); b.on(hang, f, () => { b.rod([0, 0, 0], [0, -0.42, 0], 0.012, IRON, 0.012, 4); b.lathe(0, -0.5, 0, [[0.22, 0], [0.07, 0.13], [0, 0.15]], t.shade, 10); b.ball(0, -0.5, 0, 0.09, 0.07, 0.09, LAMP, 8); }); });
+      yield; continue;
+    }
 
     // Along the back wall, between the clickable things.
-    let from = ITEMS_L; const gaps: [number, number][] = []; for (const s of mine.filter((q) => q.wall)) { if (s.x - s.hx - from > 0.4) gaps.push([from, s.x - s.hx - 0.08]); from = s.x + s.hx + 0.08; } if (ITEMS_R - from > 0.4) gaps.push([from, ITEMS_R]);
-    let windows = 0; const used = new Set<number>(); const zB = IN_BACK + 0.09;
+    let from = ITEMS_L; const gaps: [number, number][] = []; for (const s of mine.filter((o) => o.wall)) { if (s.x - s.hx - from > 0.4) gaps.push([from, s.x - s.hx - 0.08]); from = s.x + s.hx + 0.08; } if (ITEMS_R - from > 0.4) gaps.push([from, ITEMS_R]);
+    let windows = 0, turn = f; const used = new Set<number>(), shown = new Set<string>();
     for (const [g0, g1] of gaps) {
       let x = g0; while (g1 - x > 0.42) {
-        const left = g1 - x, opts = ([[1.75, 0], [1.3, 1], [1.45, 2], [1.0, 3], [0.7, 4], [0.62, 5], [0.95, 6], [0.5, 7], [1.5, 8]] as const).filter(([w, id]) => w <= left && (id === 0 ? windows < 2 : !used.has(id))), wantWindow = !windows && left >= 1.75, [w, id] = wantWindow ? ([1.75, 0] as const) : opts.length ? pick(r, opts) : ([Math.min(left, 0.6), 9] as const); used.add(id);
-        const c = x + Math.min(w, left) / 2, y0 = floorY(f) - BASE; x += w + 0.06;
-        if (id === 0) { windows++; windowAt(f, c, 1.2); put(c, zB + 0.12, 0.6, 0.12, () => { for (let i = 0; i < 9; i++) b.box(-0.48 + i * 0.12, 0.08, 0, 0.095, 0.62, 0.13, CREAM, 0.035); b.box(0, 0.13, 0, 1.06, 0.05, 0.08, CREAM, 0.015); b.rod([0.56, 0, 0], [0.56, 0.24, 0], 0.022, BRASS); }); }
+        const left = g1 - x, own = style.own.map((_, i) => style.own[(turn + i) % style.own.length]).find((m) => !shown.has(m) && (PIECES[m] as Piece).w <= left && (PIECES[m] as Piece).h < CLEAR - 0.05);
+        if (own && !(windows < 1 && style.window !== 'none' && shown.size && left > 1.75)) { const p = PIECES[own] as Piece; shown.add(own); turn++; stand(p, x + p.w / 2); x += p.w + 0.1; continue; }
+        const opts = ([[1.75, 0], [1.3, 1], [1.45, 2], [1.0, 3], [0.7, 4], [0.62, 5], [0.95, 6], [0.5, 7], [1.5, 8]] as const).filter(([w, id]) => w <= left && style.stock.includes(id) && (id === 0 ? windows < 2 && style.window !== 'none' : !used.has(id))), wantWindow = !windows && left >= 1.75 && style.window !== 'none', [w, id] = wantWindow ? ([1.75, 0] as const) : opts.length ? pick(r, opts) : ([Math.min(left, 0.6), 9] as const); used.add(id);
+        const c = x + Math.min(w, left) / 2; x += w + 0.06;
+        if (id === 0 && style.window === 'porthole') { windows++; porthole(f, c); if (style.small.includes('barrel')) put(c, zB + 0.2, 0.22, 0.2, () => SMALL.barrel[2](new Spot(k, at(c), f, r, c, 0, zB + 0.2))); }
+        else if (id === 0) { windows++; windowAt(f, c, 1.2); put(c, zB + 0.12, 0.6, 0.12, () => { for (let i = 0; i < 9; i++) b.box(-0.48 + i * 0.12, 0.08, 0, 0.095, 0.62, 0.13, CREAM, 0.035); b.box(0, 0.13, 0, 1.06, 0.05, 0.08, CREAM, 0.015); b.rod([0.56, 0, 0], [0.56, 0.24, 0], 0.022, BRASS); }); }
         else if (id === 1) put(c, zB + 0.18, 0.6, 0.18, () => { const wd = pick(r, [WALNUT, OAK]); for (const u of [-0.58, 0.58]) b.box(u, 0, 0, 0.05, 2.05, 0.34, wd, 0.012); b.box(0, 0, -0.14, 1.14, 2.05, 0.03, DARK, 0); for (let j = 0; j < 6; j++) { b.box(0, j * 0.4, 0, 1.14, 0.035, 0.33, wd, 0.008); if (j < 5) { if ((j + f) % 4 === 3) { b.ball(-0.3, j * 0.4 + 0.15, 0.02, 0.1, 0.12, 0.1, pick(r, [OCHRE, TEAL, RED]), 10); k.books(0.18, j * 0.4 + 0.035, 0.02, 0.6, r, 0.3); } else k.books(0, j * 0.4 + 0.035, 0.02, 1.06, r, 0.32); } } b.box(0, 2.04, 0, 1.24, 0.07, 0.4, wd, 0.02); });
         else if (id === 2) { put(c, zB + 0.22, 0.66, 0.22, () => { const wd = pick(r, [WALNUT, TEAL, OAK, CREAM]); b.box(0, 0.16, 0, 1.3, 0.6, 0.42, wd, 0.025); b.box(0, 0.76, 0, 1.36, 0.045, 0.46, WALNUT, 0.015); k.legs(1.2, 0.34, 0.17, 0.05, BRASS); for (const u of [-0.32, 0.32]) k.front(u, 0.2, 0.21, 0.6, 0.52, wd, 'knob'); b.lathe(-0.36, 0.8, 0, [[0, 0], [0.07, 0], [0.11, 0.1], [0.05, 0.24], [0.06, 0.28], [0.045, 0.28], [0, 0.2]], pick(r, [TEAL, OCHRE, CREAM]), 12); for (let i = 0; i < 6; i++) b.rod([-0.36, 1.04, 0], [-0.36 + Math.sin(i * 1.1) * 0.13, 1.3 + (i % 3) * 0.06, Math.cos(i * 1.1) * 0.08], 0.008, LEAFB, 0.02, 4); b.box(0.2, 0.8, 0, 0.3, 0.05, 0.22, RED, 0.01); b.box(0.22, 0.85, 0, 0.27, 0.045, 0.2, NAVY, 0.01); }); b.on(shell, f, () => k.picture(c + 0.05, y0 + 1.78, IN_BACK + 0.03, 0.92, 0.66, pick(r, ['harbor', 'plan', 'wave', 'harbor']), pick(r, [BRASS, WALNUT]))); }
         else if (id === 3) { b.on(shell, f, () => k.picture(c, y0 + 1.74, IN_BACK + 0.03, 0.6, 0.8, pick(r, ['portrait', 'leaf', 'wave', 'poster']), pick(r, [BRASS, WALNUT, INK]))); put(c, zB + 0.2, 0.3, 0.2, () => { b.cyl(0, 0.4, 0, 0.26, 0.26, 0.06, fabric(pick(r, ['#8d3c2d', '#2c6562', '#c39a55'])), 18, 0.02); for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.78; b.rod([Math.sin(a) * 0.12, 0.4, Math.cos(a) * 0.12], [Math.sin(a) * 0.21, 0.02, Math.cos(a) * 0.21], 0.022, WALNUTV, 0.016, 6); } }); }
@@ -125,7 +120,7 @@ export function buildRoom(k: Kit, root: Part, inside: LiveInside, slots: Slot[],
       }
     }
     // On the open floor: a rug, and small things where they fit.
-    if (t.rug) { const free = mine.filter((s) => !s.wall), cx = free.length ? free[Math.floor(free.length / 2)].x : (ITEMS_L + ITEMS_R) / 2, w = 4.3, x = Math.max(ITEMS_L + w / 2, Math.min(ITEMS_R - w / 2, cx)), rug = t.rug; b.on(parts[1], f, () => b.at(x, 0.014, -0.75, () => { b.box(0, -0.014, 0, w + 0.03, 0.012, 2.18, paint('#d8b27a', K.Cloth), 0); b.at(0, 0.0, 0, () => b.card(0, 0, 0, w, 2.15, PICTURE, ({ rugRed: [0.002, 0.002, 0.498, 0.248], rugTeal: [0.502, 0.002, 0.998, 0.248], rugNavy: [0.002, 0.252, 0.498, 0.498], runner: [0.502, 0.252, 0.998, 0.373] } as const)[rug]), 0, 1, -Math.PI / 2); for (const s of [-1, 1]) for (let i = 0; i < 22; i++) b.box(s * (w / 2 + 0.05), -0.012, -1.03 + i * 0.098, 0.08, 0.01, 0.03, SHEET, 0); })); }
+    if (t.rug) { const free = mine.filter((s) => !s.wall), cx = free.length ? free[Math.floor(free.length / 2)].x : (ITEMS_L + ITEMS_R) / 2, w = Math.min(4.3, L * 0.6), x = Math.max(ITEMS_L + w / 2, Math.min(ITEMS_R - w / 2, cx)), rug = t.rug; b.on(parts[1], f, () => b.at(x, 0.014, OPEN_Z - 1.75, () => { b.box(0, -0.014, 0, w + 0.03, 0.012, 2.18, paint('#d8b27a', K.Cloth), 0); b.at(0, 0.0, 0, () => b.card(0, 0, 0, w, 2.15, PICTURE, ({ rugRed: [0.002, 0.002, 0.498, 0.248], rugTeal: [0.502, 0.002, 0.998, 0.248], rugNavy: [0.002, 0.252, 0.498, 0.498], runner: [0.502, 0.252, 0.998, 0.373] } as const)[rug]), 0, 1, -Math.PI / 2); for (const s of [-1, 1]) for (let i = 0; i < 22; i++) b.box(s * (w / 2 + 0.05), -0.012, -1.03 + i * 0.098, 0.08, 0.01, 0.03, SHEET, 0); })); }
     const small: [number, number, () => void][] = [
       [0.24, 0.22, () => k.plant(0, 0, r)],
       [0.27, 0.27, () => { const c = pick(r, ['#8d3c2d', '#2c6562', '#33506a']); for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.78; b.rod([Math.sin(a) * 0.17, 0.2, Math.cos(a) * 0.17], [Math.sin(a) * 0.2, 0.0, Math.cos(a) * 0.2], 0.02, WALNUTV, 0.016, 6); } b.cyl(0, 0.2, 0, 0.25, 0.26, 0.17, fabric(c), 20, 0.05); b.at(0, 0.27, 0, () => b.torus(0, 0, 0, 0.262, 0.011, fabric('#d8b27a'), 22, 4), 0, 1, Math.PI / 2); }],
@@ -133,64 +128,54 @@ export function buildRoom(k: Kit, root: Part, inside: LiveInside, slots: Slot[],
       [0.16, 0.16, () => { b.lathe(0, 0, 0, [[0, 0.02], [0.12, 0.02], [0.12, 0], [0.16, 0.36], [0.145, 0.36], [0.11, 0.04], [0, 0.04]], BRASS, 16); b.ball(0.02, 0.32, 0, 0.09, 0.07, 0.08, SHEET, 6); }],
       [0.2, 0.2, () => { b.at(0, 0, 0, () => { for (let i = 0; i < 5; i++) b.at(0, i * 0.055, 0, () => b.box(0, 0, 0, 0.36, 0.05, 0.27, fabric(['#8d3c2d', '#2c6562', '#c39a55', '#27435c', '#ddcfae'][i]), 0.01), i * 0.37); }); }],
     ];
-    const first = Math.floor(r() * small.length); let placed = 0; for (let i = 0; i < 40 && placed < 4; i++) { const [hx, hz, fn] = small[(placed + first) % small.length], x = IN_L + 0.4 + r() * (IN_R - IN_L - 0.8), z = -2.2 + r() * 2.8; if (clear(x, z, hx + 0.12, hz + 0.1)) { put(x, z, hx, hz, fn); placed++; } }
+    const names = ['plant', 'stool', 'table', 'bin', 'books'], first = Math.floor(r() * style.small.length); let placed = 0; for (let i = 0; i < 40 && placed < 4; i++) { const name = style.small[(placed + first) % style.small.length], own = name in SMALL ? SMALL[name as keyof typeof SMALL] : null, [hx, hz, fn] = own ?? small[names.indexOf(name)], x = IN_L + 0.35 + r() * (L - 0.7), z = IN_BACK + 1.7 + r() * (D - 2.2); if (clear(x, z, hx + 0.12, hz + 0.1)) { if (own) { boxes.push({ x, z, hx, hz }); extras.push({ floor: f, x, z, hx, hz }); own[2](new Spot(k, at(x), f, r, x, 0, z)); } else put(x, z, hx, hz, fn as () => void); placed++; } }
+    // Somebody in a dark coat, for when the machine is not ours alone.
+    for (let i = 0; i < 30; i++) { const x = IN_L + 0.6 + r() * (L - 1.2), z = IN_BACK + 1.5 + r() * (D - 2.1); if (!clear(x, z, 0.3, 0.26)) continue; boxes.push({ x, z, hx: 0.3, hz: 0.26 }); const hold = b.newPart(slab, x, 0, z), coat = fabric('#4a4436'); thief.push(hold); // A prowler out of an old crime film: raincoat, turned-up collar and a hat. No badge, unlike everybody who works here.
+      const legs = fabric('#14161b'), skin = paint('#c98d63', K.Matte), band = fabric('#5e1f16');
+      b.on(hold, f, () => {
+        for (const m of [-1, 1]) { b.box(m * 0.09, 0, 0.05, 0.105, 0.085, 0.25, BLACK, 0.03); b.rod([m * 0.09, 0.08, 0], [m * 0.09, 0.56, 0], 0.062, legs, 0.075, 8); }
+        b.at(0, 0, 0, () => b.lathe(0, 0.42, 0, [[0.2, 0], [0.235, 0.02], [0.185, 0.34], [0.176, 0.4], [0.19, 0.5], [0.212, 0.68], [0.2, 0.76], [0.12, 0.84], [0, 0.86]], coat, 16), 0, [1, 1, 0.76]);
+        b.at(0, 0, 0, () => b.lathe(0, 0.79, 0, [[0.186, 0], [0.194, 0.012], [0.192, 0.045], [0.184, 0.055]], paint('#3a2418', K.Gloss), 16), 0, [1, 1, 0.78]); b.box(0, 0.79, 0.145, 0.055, 0.05, 0.02, paint('#d6a24a'), 0.006);
+        for (const m of [-1, 1]) { b.at(m * 0.062, 1.09, 0.15, () => b.box(0, 0, 0, 0.075, 0.2, 0.018, coat, 0.006), 0, 1, -0.2, m * 0.3); b.rod([m * 0.215, 1.16, 0], [m * 0.27, 0.9, 0.07], 0.06, coat, 0.052, 8); b.rod([m * 0.27, 0.9, 0.07], [m * 0.14, 0.9, 0.26], 0.052, coat, 0.044, 8); b.ball(m * 0.125, 0.9, 0.285, 0.042, 0.042, 0.048, BLACK, 8); }
+      });
+      const head = k.part(hold, f, 0, 1.44, 0.01, () => {
+        b.rod([0, -0.18, 0], [0, -0.08, 0], 0.052, skin, 0.05); b.ball(0, 0, 0.012, 0.135, 0.162, 0.145, skin, 16); b.ball(0, -0.02, 0.157, 0.021, 0.026, 0.026, skin, 7);
+        for (const m of [-1, 1]) { b.ball(m * 0.05, 0.02, 0.143, 0.0165, 0.018, 0.012, BLACK, 8); b.at(m * 0.05, 0.056, 0.145, () => b.box(0, 0, 0, 0.052, 0.013, 0.012, BLACK, 0.004), 0, 1, 0, m * 0.28); b.at(m * 0.1, -0.145, 0.07, () => b.box(0, 0, 0, 0.13, 0.12, 0.02, coat, 0.008), m * 0.75, 1, -0.12); }
+        b.at(0, -0.075, 0.146, () => b.box(0, 0, 0, 0.055, 0.009, 0.01, paint('#7a3a2a'), 0.003));
+        b.at(0, 0.09, 0.005, () => { b.cyl(0, 0, 0, 0.245, 0.245, 0.016, coat, 24, 0.006); b.lathe(0, 0.012, 0, [[0.158, 0], [0.162, 0.05], [0.15, 0.13], [0.11, 0.165], [0.05, 0.15], [0, 0.145]], coat, 18); b.lathe(0, 0.014, 0, [[0.163, 0], [0.167, 0.004], [0.167, 0.034], [0.163, 0.04]], band, 18); }, 0, 1, 0.1);
+      }); b.on(hold, f, () => b.at(0, 0.9, 0.34, () => { b.box(0, 0, 0, 0.26, 0.2, 0.02, IRON, 0.006); b.card(0, 0.1, 0.0115, 0.22, 0.15, paint('#ffffff', K.Art), [288 / 512, 352 / 512, 360 / 512, 448 / 512]); }, 0, 1, -0.5)); k.anim((m) => { head.node.rotation.y = Math.sin(m.t * 0.9 + f) * 0.7; }); break; }
+
+    for (let i = 0; i < 40; i++) { // after a rebuild somebody is still putting things right
+      const x = IN_L + 0.6 + r() * (L - 1.2), z = IN_BACK + 1.3 + r() * (D - 2.0); if (!clear(x, z, 0.42, 0.3)) continue; boxes.push({ x, z, hx: 0.42, hz: 0.3 }); const hold = b.newPart(slab, x, 0, z), PALE = paint('#cfa36c', K.Wood); mend.push(hold);
+      b.on(hold, f, () => { for (const m of [-1, 1]) for (const e of [-1, 1]) b.rod([e * 0.2, 0, m * 0.24], [e * 0.13, 1.5, m * 0.03], 0.024, PALE, 0.02, 6); for (let j = 0; j < 5; j++) b.box(0, 0.24 + j * 0.27, 0.21 - j * 0.042, 0.36 - j * 0.02, 0.03, 0.07, PALE, 0); b.box(0, 1.5, 0, 0.36, 0.04, 0.16, PALE, 0.01); b.lathe(0, 1.54, 0, [[0, 0], [0.075, 0], [0.09, 0.13], [0.08, 0.13], [0, 0.1]], TEAL, 12); b.box(-0.33, 0, 0.16, 0.26, 0.16, 0.17, RED, 0.02); b.rod([-0.42, 0.2, 0.16], [-0.24, 0.2, 0.16], 0.014, IRON, 0.014, 5); b.rod([0.36, 0, 0.1], [0.31, 0.72, 0.02], 0.016, WALNUTV, 0.016, 6); b.box(0.37, 0.0, 0.11, 0.17, 0.1, 0.06, BRASS, 0); }); break;
+    }
+
+    // What is left when something was broken on purpose.
+    for (let i = 0; i < 40; i++) {
+      const x = IN_L + 0.75 + r() * (L - 1.5), z = IN_BACK + 1.35 + r() * (D - 2.1); if (!clear(x, z, 0.62, 0.42) && i < 39) continue; const ruin = i < 39, hold = b.newPart(slab, x, 0, z), PLASTER = paint('#d8cdb8'), SPLIT = paint('#7a4f2c', K.Wood), CRACK = paint('#241d18'); wreck.push(hold); if (ruin) boxes.push({ x, z, hx: 0.5, hz: 0.34 });
+      b.on(hold, f, () => {
+        if (ruin) { for (let j = 0; j < 9; j++) { const a = r() * 6.28, d = 0.08 + r() * 0.3, e = 0.07 + r() * 0.12; b.at(Math.sin(a) * d * 1.2, 0, Math.cos(a) * d * 0.8, () => b.box(0, 0, 0, e * 1.5, e, e, j % 3 ? PLASTER : paint('#a4553c'), 0.02), r() * 3, 1, (r() - 0.5) * 0.5); } b.rod([-0.46, 0.05, 0.14], [0.3, 0.95, -0.2], 0.06, SPLIT, 0.055, 5); b.rod([0.42, 0.05, 0.2], [-0.12, 0.3, 0.02], 0.055, SPLIT, 0.03, 5); }
+        for (let j = 0; j < 11; j++) { const px = IN_L + 0.4 + r() * (L - 0.8) - x, pz = IN_BACK + 1.0 + r() * (D - 1.4) - z; b.at(px, 0.012 + j * 0.0015, pz, () => b.box(0, 0, 0, 0.2, 0.004, 0.27, j % 4 ? SHEET : paint('#e3b04b'), 0), r() * 3.1); }
+        for (let j = 0; j < 2; j++) { let cx = IN_L + 0.7 + r() * (L - 1.4) - x, cy = CLEAR - 0.05; const cz = IN_BACK + 0.03 - z; for (let q = 0; q < 5; q++) { const nx = cx + (r() - 0.5) * 0.36, ny = cy - 0.12 - r() * 0.16; b.rod([cx, cy, cz], [nx, ny, cz], 0.02 - q * 0.003, CRACK, 0.017 - q * 0.003, 3); if (q === 1 || q === 3) b.rod([nx, ny, cz], [nx + (q === 1 ? 0.2 : -0.16), ny - 0.09, cz], 0.012, CRACK, 0.004, 3); cx = nx; cy = ny; } }
+      }); break;
+    }
 
     // Hanging lamps go between the items, never over them.
-    const m = mine.length, spots = Array.from({ length: Math.max(0, m - 1) }, (_, i) => (mine[i].x + mine[i].hx + mine[i + 1].x - mine[i + 1].hx) / 2), xs = [IN_L + 0.95, ...(spots.length > 2 ? [spots[0], spots[spots.length >> 1], spots[spots.length - 1]].filter((q, i, a) => a.indexOf(q) === i) : spots)];
-    if (xs.length < 4) xs.push(IN_R - 0.55);
+    const m = mine.length, spots = Array.from({ length: Math.max(0, m - 1) }, (_, i) => (mine[i].x + mine[i].hx + mine[i + 1].x - mine[i + 1].hx) / 2), xs = spots.length > 2 ? [spots[0], spots[spots.length >> 1], spots[spots.length - 1]].filter((o, i, a) => a.indexOf(o) === i) : spots;
+    if (mine[0] && mine[0].x - mine[0].hx - IN_L > 0.35) xs.unshift(Math.max(IN_L + 0.32, (mine[0].x - mine[0].hx + IN_L) / 2)); xs.push(IN_R - 0.4); if (xs[0] - IN_L > 1.2) xs.unshift(IN_L + 0.4);
     xs.slice(0, 4).forEach((x, i) => {
-      const y = 2.27, z = i % 2 ? -0.9 : -0.55, hang = b.newPart(slab, x, CLEAR, z), dy = y - CLEAR; hung.push({ part: hang, floor: f }); lamps.push({ floor: f, x, y: floorY(f) + y - 0.03, z, power: i ? 1 : 0.72 }); b.on(hang, f, () => {
+      const y = CLEAR - 0.55, z = OPEN_Z - (i % 2 ? 1.9 : 1.55), hang = b.newPart(slab, x, CLEAR, z), dy = y - CLEAR; hung.push({ part: hang, floor: f }); lamps.push({ floor: f, x, y: y0 + y - 0.03, z, power: 0.95 }); b.on(hang, f, () => {
         b.lathe(0, -0.05, 0, [[0.05, 0], [0.09, 0.03], [0.09, 0.05]], BRASS, 12); b.rod([0, -0.03, 0], [0, dy + 0.2, 0], 0.009, IRON, 0.009, 4);
-        if (t.lamp === 'globe') { b.cyl(0, dy + 0.13, 0, 0.055, 0.04, 0.09, BRASS, 12); b.ball(0, dy, 0, 0.15, 0.15, 0.15, LAMP, 16); }
+        if (t.lamp === 'ring') { b.at(0, dy, 0, () => b.torus(0, 0, 0, 0.27, 0.026, IRON, 20, 5), 0, 1, Math.PI / 2); for (let j = 0; j < 6; j++) { const a = (j / 6) * Math.PI * 2; b.cyl(Math.sin(a) * 0.27, dy + 0.02, Math.cos(a) * 0.27, 0.028, 0.028, 0.1, WHITE, 7, 0); b.ball(Math.sin(a) * 0.27, dy + 0.16, Math.cos(a) * 0.27, 0.024, 0.045, 0.024, LAMP, 6); if (j % 2) b.rod([0, dy + 0.3, 0], [Math.sin(a) * 0.27, dy + 0.02, Math.cos(a) * 0.27], 0.007, IRON, 0.007, 3); } }
+        else if (t.lamp === 'bar') { b.box(0, dy + 0.02, 0, 0.12, 0.07, 1.3, WHITE, 0.02); b.box(0, dy - 0.02, 0, 0.09, 0.045, 1.24, LAMP, 0.015); for (const d of [-0.5, 0.5]) b.rod([0, dy + 0.08, d], [0, -0.02, d], 0.006, IRON, 0.006, 3); }
+        else if (t.lamp === 'globe') { b.cyl(0, dy + 0.13, 0, 0.055, 0.04, 0.09, BRASS, 12); b.ball(0, dy, 0, 0.15, 0.15, 0.15, LAMP, 16); }
         else if (t.lamp === 'dome') { b.lathe(0, dy, 0, [[0.27, -0.02], [0.255, 0.05], [0.17, 0.14], [0.06, 0.18], [0.04, 0.26], [0, 0.27]], t.shade, 20); b.lathe(0, dy, 0, [[0.262, -0.02], [0.24, 0.045], [0, 0.12]], paint('#ffd9a0', K.Lamp, 0.8), 18); b.ball(0, dy + 0.005, 0, 0.075, 0.075, 0.075, LAMP, 12); }
         else if (t.lamp === 'cage') { b.lathe(0, dy + 0.1, 0, [[0.2, 0], [0.1, 0.09], [0.05, 0.12], [0.04, 0.2], [0, 0.2]], t.shade, 16); b.ball(0, dy + 0.01, 0, 0.08, 0.1, 0.08, LAMP, 12); for (let j = 0; j < 6; j++) { const a = (j / 6) * Math.PI * 2; b.rod([Math.sin(a) * 0.12, dy + 0.11, Math.cos(a) * 0.12], [Math.sin(a) * 0.09, dy - 0.12, Math.cos(a) * 0.09], 0.008, IRON, 0.008, 4); } b.at(0, dy - 0.12, 0, () => b.torus(0, 0, 0, 0.09, 0.01, IRON, 12, 4), 0, 1, Math.PI / 2); }
         else { for (const s of [0, 1, 2, 3]) { const a = s * Math.PI / 2 + 0.78; b.rod([Math.sin(a) * 0.14, dy - 0.15, Math.cos(a) * 0.14], [Math.sin(a) * 0.14, dy + 0.13, Math.cos(a) * 0.14], 0.012, BRASS, 0.012, 4); } b.box(0, dy - 0.17, 0, 0.24, 0.03, 0.24, BRASS, 0.008); b.lathe(0, dy + 0.12, 0, [[0.18, 0], [0.05, 0.1], [0, 0.12]], BRASS, 4); b.cyl(0, dy - 0.14, 0, 0.075, 0.075, 0.2, LAMP, 12); }
-      }); k.halo(hang, f, 0, dy, 0.02, 0.85, '#ffac5e', 0.55); const o = x * 3; k.anim((q) => { hang.node.rotation.z = Math.sin(q.t * 0.7 + o) * 0.012; });
+      }); k.halo(hang, f, 0, dy, 0.02, 0.85, '#ffac5e', 0.5); const o = x * 3; k.anim((e) => { hang.node.rotation.z = Math.sin(e.t * 0.7 + o) * 0.012; });
     });
+    yield;
   }
-
-  // ------------------------------------------------------------ lift
-  const lift = b.newPart(root, 0, BASE, 0), h = LIFT.half; b.on(lift, -2, () => {
-    for (const x of [-h, h]) for (const z of [-h, h]) b.box(LIFT.x + x * 0.97, 0, LIFT.z + z * 0.97, 0.07, H - 0.02, 0.07, BRASS, 0.015);
-    for (let f = 0; f < n; f++) { const y = f * STOREY; for (const q of [2.35, CLEAR - 0.04]) { b.box(LIFT.x, y + q, LIFT.z + h * 0.97, h * 2, 0.06, 0.06, BRASS, 0.012); b.box(LIFT.x + h * 0.97, y + q, LIFT.z, 0.06, 0.06, h * 2, BRASS, 0.012); } for (let i = 0; i < 6; i++) { const z = LIFT.z - h + 0.2 + i * 0.25; b.rod([LIFT.x + h * 0.97, y + 0.05, z], [LIFT.x + h * 0.97, y + 2.35, z], 0.013, IRON, 0.013, 4); } for (let i = 0; i < 7; i++) b.rod([LIFT.x - h + 0.14 + i * 0.22, y + 2.41, LIFT.z + h * 0.97], [LIFT.x - h + 0.14 + i * 0.22, y + CLEAR - 0.04, LIFT.z + h * 0.97], 0.012, BRASS, 0.012, 4); b.at(LIFT.x, y + 2.6, LIFT.z + h + 0.02, () => { b.plate(0, -0.11, 0, Array.from({ length: 11 }, (_, i) => [Math.cos((i / 10) * Math.PI) * 0.26, Math.sin((i / 10) * Math.PI) * 0.26] as [number, number]), 0.04, WALNUT); for (let i = 0; i < n; i++) { const a = Math.PI - ((i + 0.5) / n) * Math.PI; b.ball(Math.cos(a) * 0.19, -0.09 + Math.sin(a) * 0.19, 0.022, 0.022, 0.022, 0.012, i === f ? AMBER : BRASS, 6); } }); b.at(LIFT.x + h + 0.02, y + 1.1, LIFT.z + h + 0.03, () => { b.box(0, 0, 0, 0.1, 0.22, 0.03, BRASS, 0.01); b.ball(0, 0.14, 0.02, 0.02, 0.02, 0.012, AMBER, 6); }); }
-    b.rod([LIFT.x - 0.1, 0.1, LIFT.z - h + 0.1], [LIFT.x - 0.1, H - 0.05, LIFT.z - h + 0.1], 0.013, STEEL, 0.013, 4); b.rod([LIFT.x + 0.1, 0.1, LIFT.z - h + 0.1], [LIFT.x + 0.1, H - 0.05, LIFT.z - h + 0.1], 0.013, STEEL, 0.013, 4);
-  });
-  const car = b.newPart(lift); b.on(car, -2, () => {
-    b.box(LIFT.x, 0.0, LIFT.z, h * 1.8, 0.07, h * 1.8, WALNUT, 0.015); b.box(LIFT.x, 2.18, LIFT.z, h * 1.8, 0.09, h * 1.8, WALNUT, 0.02); b.box(LIFT.x, 0.07, LIFT.z - h * 0.86, h * 1.76, 2.12, 0.05, paint('#b98545', K.Wood, 1), 0.01); for (const x of [-0.42, 0, 0.42]) b.box(LIFT.x + x, 0.95, LIFT.z - h * 0.82, 0.34, 1.05, 0.03, paint('#c99a58', K.Wood, 1), 0.015); b.box(LIFT.x - h * 0.86, 0.07, LIFT.z, 0.05, 2.12, h * 1.7, WALNUTV, 0.01);
-    b.box(LIFT.x, 0.85, LIFT.z - h * 0.79, h * 1.6, 0.04, 0.05, BRASS, 0.012); b.box(LIFT.x, 2.14, LIFT.z, 0.7, 0.04, 0.7, paint('#ffd9a0', K.Lamp, 1.5), 0.01); for (const x of [-1, 1]) b.box(LIFT.x + x * h * 0.86, 0.07, LIFT.z + h * 0.84, 0.05, 2.12, 0.05, BRASS, 0.012);
-  });
-  k.halo(car, -1, LIFT.x, 2.0, LIFT.z + 0.2, 0.8, '#ffb468', 0.42); k.person(car, -2, LIFT.x + 0.05, 0.07, LIFT.z + 0.02, 0.25, rng(seed + 77), { hands: 'side' });
-  k.anim((m) => { // stops at every floor, up and down again
-    const c = m.mt * 0.11 + (seed % 10) * 0.1, legs = (n - 1) * 2, u = ((c % legs) + legs) % legs, i = Math.floor(u), e = Math.min(1, Math.max(0, (u - i - 0.45) / 0.55)), s = e * e * (3 - 2 * e), a = i < n - 1 ? i : legs - i, z = i + 1 <= n - 1 ? i + 1 : legs - i - 1; car.node.position.y = (a + (z - a) * s) * STOREY;
-  });
-
-  // ------------------------------------------------------------ roof
-  const roof = b.newPart(root, 0, top, 0); b.on(roof, n - 1, () => { b.box(0, -SLAB, (IN_BACK + OPEN_Z) / 2, IN_R - IN_L, 0.1, OPEN_Z - IN_BACK, look[n - 1].ceiling, 0); if (look[n - 1].beams) for (let i = 0; i < 6; i++) b.box(xL + 0.5 + i * 1.95, -SLAB - 0.15, (IN_BACK + OPEN_Z) / 2, 0.17, 0.17, OPEN_Z - IN_BACK - 0.1, WALNUTV, 0.02); });
-  b.on(roof, -1, () => {
-    const cz = (BACK + OPEN_Z) / 2, D = OPEN_Z - BACK; b.box(0, -0.22, cz, W + 0.1, 0.24, D + 0.12, trim, 0.03); b.box(0, 0.02, cz + 0.02, W + 0.3, 0.14, D + 0.34, trim, 0.045); for (let i = 0; i < 26; i++) b.box(-W / 2 + 0.25 + i * 0.5, -0.12, OPEN_Z + 0.14, 0.16, 0.15, 0.14, trim, 0); b.box(0, 0.16, cz, W - 0.1, 0.02, D - 0.1, paint('#4c4a49'), 0);
-    for (const [x, z, w, d] of [[0, OPEN_Z - 0.08, W, 0.2], [0, BACK + 0.1, W, 0.2], [-W / 2 + 0.1, cz, 0.2, D], [W / 2 - 0.1, cz, 0.2, D]]) { b.box(x, 0.16, z, w, 0.42, d, stone, 0.02); b.box(x, 0.56, z, w + 0.1, 0.09, d + 0.1, trim, 0.025); }
-    b.at(3.9, 0.17, -1.9, () => { for (const [x, z] of [[-0.55, -0.55], [0.55, -0.55], [-0.55, 0.55], [0.55, 0.55]]) b.rod([x, 0, z], [x * 0.9, 0.75, z * 0.9], 0.05, IRON); b.cyl(0, 0.72, 0, 0.85, 0.82, 1.15, WALNUTV, 22, 0.04); for (const y of [0.9, 1.3, 1.7]) b.cyl(0, y, 0, 0.862, 0.86, 0.05, IRON, 22, 0.01); b.lathe(0, 1.87, 0, [[0.95, 0], [0.1, 0.5], [0, 0.55]], accent, 22); });
-    b.at(-4.2, 0.17, -2.0, () => { b.box(0, 0, 0, 1.7, 0.85, 1.4, stone, 0.03); b.box(0, 0.85, 0, 1.86, 0.1, 1.56, trim, 0.03); b.box(0.3, 0, 0.71, 0.62, 0.72, 0.04, accent, 0.015); b.ball(0.52, 0.36, 0.75, 0.03, 0.03, 0.03, BRASS, 7); b.box(-0.46, 0.35, 0.71, 0.42, 0.34, 0.03, trim, 0.01); b.card(-0.46, 0.52, 0.73, 0.34, 0.26, paint('#ffffff', K.Pane, 3)); b.rod([-0.6, 0.95, -0.3], [-0.6, 2.5, -0.3], 0.03, IRON, 0.014); for (const y of [1.6, 1.95, 2.25]) b.rod([-0.6 - (2.7 - y) * 0.3, y, -0.3], [-0.6 + (2.7 - y) * 0.3, y, -0.3], 0.012, IRON, 0.012, 4); b.ball(-0.6, 2.55, -0.3, 0.06, 0.06, 0.06, paint('#ff5a3c', K.Led, 2.2), 8); });
-    b.at(0.1, 0.17, -1.8, () => { b.box(0, 0, 0, 2.6, 0.22, 1.5, trim, 0.03); for (const s of [-1, 1]) b.at(0, 0.22, s * 0.36, () => { b.box(0, 0, 0, 2.4, 0.05, 0.86, IRON, 0.01); for (let i = 0; i < 4; i++) b.at(-0.9 + i * 0.6, 0.0265, 0, () => b.card(0, 0.0, 0.026, 0.52, 0.74, paint('#ffd9a0', K.Lamp, 0.5)), 0, 1, -Math.PI / 2); }, 0, 1, s * 0.42); });
-    b.at(1.95, 0.17, -0.3, () => { b.box(0, 0, 0, 0.9, 0.5, 0.7, GREY, 0.04); b.cyl(0, 0.5, 0, 0.26, 0.26, 0.06, IRON, 16); }); const fan = k.part(roof, -1, 1.95, 0.75, -0.3, () => { for (let i = 0; i < 4; i++) b.at(0, 0, 0, () => b.at(0.12, 0, 0, () => b.box(0, 0, 0, 0.2, 0.012, 0.09, STEEL, 0.004), 0, 1, 0.4), i * 1.57); }); k.anim((m) => { fan.node.rotation.y = m.mt * 3; });
-    for (let i = 0; i < 5; i++) { const x = -2.6 + i * 0.42; b.lathe(x, 0.17, 0.35, [[0, 0], [0.13, 0], [0.17, 0.24], [0, 0.22]], TERRA, 10); b.ball(x, 0.5, 0.35, 0.17, 0.2, 0.17, i % 2 ? LEAFA : LEAFB, 8); }
-  });
-
-  // ------------------------------------------------------------ the front: four panels that fold back like shutters
-  const facade = b.newPart(root, 0, BASE, 0), P = W / 4, T = 0.16, leaves: Room['leaves'] = [];
-  const panel = (p: Part, dir: number, col: number) => b.on(p, -1, () => { // runs from its hinge toward dir
-    const cx = (dir * P) / 2; b.box(cx, 0, -T / 2, P - 0.012, H - 0.24, T, stone, 0.015); for (const u of [0.07, P - 0.07]) b.box(dir * u, 0, -T / 2, 0.13, H - 0.24, T + 0.05, trim, 0.02);
-    for (let f = 0; f < n; f++) {
-      const y = f * STOREY; if (f) b.box(cx, y - 0.24, -T / 2, P - 0.012, 0.2, T + 0.1, trim, 0.03);
-      const e = (seed + f * 4 + col) % 16, shop = f === 0, inner = col === 1 || col === 2, w = shop ? 2.3 : 1.7, hh = shop ? 1.7 : 1.72, y0 = y + (shop ? 0.72 : 0.72);
-      if (shop && inner) { const c = dir * (P - 0.56); for (const s of [-1, 1]) { b.box(c, 0.02, s < 0 ? -T : 0, 0.98, 2.2, 0.05, accent, 0.02); b.card(c, 1.42, 0.034, 0.62, 1.05, paint('#ffffff', K.Pane, e)); b.box(c, 0.2, 0.02, 0.62, 0.5, 0.04, accent, 0.015); } b.ball(dir * (P - 0.18), 1.05, 0.08, 0.05, 0.05, 0.05, BRASS, 8); b.box(c - dir * 0.02, 2.24, 0.02, 1.12, 0.12, 0.16, trim, 0.02); b.box(dir * 1.0, 1.7, 0.08, 0.1, 0.3, 0.12, BRASS, 0.02); b.ball(dir * 1.0, 1.98, 0.1, 0.11, 0.13, 0.11, LAMP, 10); b.at(c, 2.42, 0.02, () => b.box(0, -0.03, 0.08, 1.2, 0.06, 0.18, accent, 0.02), 0, 1, 0.3); continue; }
-      b.box(cx, y0 - 0.06, -T / 2, w + 0.2, hh + 0.14, T + 0.07, trim, 0.025); for (const s of [1, -1]) b.at(cx, y0 + hh / 2, s > 0 ? 0.038 : -T - 0.038, () => b.card(0, 0, 0, w, hh, paint('#ffffff', K.Pane, e)), s > 0 ? 0 : Math.PI);
-      for (const s of [0.05, -T - 0.05]) { for (let i = 1; i < (shop ? 4 : 3); i++) b.box(cx - w / 2 + (w * i) / (shop ? 4 : 3), y0, s, 0.055, hh, 0.035, trim, 0.008); b.box(cx, y0 + hh * 0.68, s, w, 0.05, 0.035, trim, 0.008); }
-      b.box(cx, y0 - 0.15, 0.02, w + 0.4, 0.1, 0.26, trim, 0.025); b.box(cx, y0 + hh + 0.06, 0.01, w + 0.36, 0.13, 0.16, trim, 0.025);
-      if (!shop && (f + col) % 2) { b.box(cx, y0 - 0.09, 0.14, w - 0.1, 0.17, 0.2, accent, 0.02); for (let i = 0; i < 7; i++) b.ball(cx - w / 2 + 0.24 + i * 0.2, y0 + 0.13, 0.15, 0.12, 0.11, 0.1, i % 2 ? LEAFA : LEAFB, 6); }
-    }
-  });
-  for (const side of [-1, 1]) { const a = b.newPart(facade, (side * W) / 2, 0, OPEN_Z + 0.16 + T); panel(a, -side, side < 0 ? 0 : 3); const c = b.newPart(a, -side * P, 0, -T - 0.05); c.node.userData.shift = T + 0.05; const d = b.newPart(c, 0, 0, T + 0.05); panel(d, -side, side < 0 ? 1 : 2); leaves.push({ a, b: c, side }); }
-
-  return { shell, roof, slabs, hung, dress, leaves, facade, lift, car, lamps, extras };
+  b.detail = fine; b.soft = sharp; b.least = 0;
+  return { slabs, hung, dress, tape, thief, mend, wreck, lamps, extras };
 }

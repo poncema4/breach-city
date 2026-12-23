@@ -1,7 +1,10 @@
-import type { SegmentId } from '../sim/types';
+import type { DefenseId, SegmentId } from '../sim/types';
 import { HOSTS } from '../sim/world';
 import { GAME_DEFENSES } from './defenses';
 import { personAt } from '../content/inside';
+import { cluesFor } from './clues';
+import { storyOf } from './stories';
+import type { StepAct } from './story';
 import { familyOf, itemOf } from './rooms';
 import type { LessonId } from './lessons';
 import { disruptionOf } from './rules';
@@ -10,14 +13,17 @@ import { host, the, whoLong, type Act, type State } from './state';
 /** Everything the defender can do right now. Uses only what their tools have told them. */
 
 type Init = Omit<Act, 'side'> & { side?: 'defender'; lesson: LessonId };
-const ZONES: Record<SegmentId, string> = { office: 'the office island', core: 'the server island', edge: 'the harbor gate', cloud: 'the cloud platform' };
+const ZONES: Record<SegmentId, string> = { office: 'the office island', core: 'the server island', edge: 'the harbor gate', cloud: 'the cloud platform', port: 'the port' };
 export const START = 'open-doors';
+/** What the shop sells in the four cases about machines and passwords. */
+const BASIC: DefenseId[] = ['mfa', 'segmentation', 'edr', 'least-privilege', 'immutable-backups', 'email-filtering', 'patching', 'app-allowlisting', 'logging', 'incident-response', 'vendor-risk', 'ai-guardrails', 'cloud-permissions'];
 
 /** `brief` leaves out machines that nothing has pointed at. The computer defender uses it to think faster. */
 export function defendMoves(s: State, brief = false): Act[] {
   const list: Act[] = [];
   const quick = s.defenses.has('incident-response') ? 0.7 : 1;
   const add = (m: Init) => { m.side = 'defender'; m.minutes = Math.round(m.minutes * quick * (m.group === 'investigate' && s.side === 'defender' ? s.tuning.effort : 1)); const act = m as Act; act.family = familyOf(act); act.item = itemOf(act); list.push(act); };
+  const story = storyOf(s), tools = story?.tools && new Set(story.tools), cast = story?.cast && new Set(story.cast);
 
   /** Looking, calling and cutting off read the same all game long, so they are written once per machine. */
   const usual = (id: string): Act[] => {
@@ -34,7 +40,8 @@ export function defendMoves(s: State, brief = false): Act[] {
   };
 
   if (s.phase === 'prepare') {
-    for (const d of GAME_DEFENSES) if (!s.defenses.has(d.id)) add({
+    const shop = new Set(storyOf(s)?.shop ?? BASIC);
+    for (const d of GAME_DEFENSES) if (shop.has(d.id) && !s.defenses.has(d.id)) add({
       id: `buy:${d.id}`, kind: 'buy', group: 'prepare', label: d.name, why: d.short, lesson: d.id, minutes: 0, cost: d.cost,
       ...(d.cost > s.budget ? { locked: `Costs ${d.cost}. You have ${s.budget} left.` } : {}) });
     for (const d of GAME_DEFENSES) if (s.bought.has(d.id)) add({
@@ -48,9 +55,15 @@ export function defendMoves(s: State, brief = false): Act[] {
     id: `check:${a.id}`, kind: 'check', group: 'investigate', to: a.host, minutes: 10, disruption: 0, lesson: 'incident-response',
     label: `Check the alert on ${the(a.host)}`, why: `${a.title}. Find out if it is real before you act.` });
 
-  const story = brief ? s.alerts.map((a) => `${a.host} ${a.finding ?? ''}`).join(' ') : '';
+  const talk = brief ? s.alerts.map((a) => `${a.host} ${a.finding ?? ''}`).join(' ') : '';
+  for (const c of story?.cares ?? []) if (c.shown(s)) {
+    const locked = c.locked?.(s);
+    add({ id: c.id, kind: 'care', care: c, group: c.group, to: c.to, minutes: c.minutes, disruption: c.disruption, lesson: c.lesson, label: c.label, why: c.why, ...(locked ? { locked } : {}) } as Init & StepAct);
+  }
   for (const h of HOSTS) {
-    if (brief && s.status[h.id] !== 'isolated' && !s.confirmed.has(h.id) && !story.includes(h.id) && !story.includes(the(h.id))) continue;
+    // A story about a few people and machines does not ask about all the others, unless an alarm does.
+    if (cast && !cast.has(h.id) && s.status[h.id] === 'healthy' && !s.suspected.has(h.id) && !s.alerts.some((a) => a.host === h.id && a.state === 'new')) continue;
+    if (brief && s.status[h.id] !== 'isolated' && !s.confirmed.has(h.id) && !talk.includes(h.id) && !talk.includes(the(h.id))) continue;
     const st = s.status[h.id], sure = s.confirmed.has(h.id);
     if (st === 'encrypted' || st === 'damaged') {
       add({ id: `restore:${h.id}`, kind: 'restore', group: 'recover', to: h.id, minutes: 60, disruption: 0, lesson: 'immutable-backups', label: `Restore ${the(h.id)} from backup`, why: 'Wipe it clean and bring back the newest copy from before the intruder.', ...(s.backupsDead ? { locked: 'There is no backup left to restore from.' } : {}) });
@@ -64,7 +77,7 @@ export function defendMoves(s: State, brief = false): Act[] {
     list.push(...usual(h.id));
   }
 
-  for (const z of ['office', 'core', 'edge', 'cloud'] as SegmentId[]) add({ id: `hunt:${z}`, kind: 'hunt', group: 'investigate', minutes: 35, disruption: 0, lesson: 'threat-hunting', label: `Hunt across ${ZONES[z]}`, why: 'Search every machine there without waiting for an alarm. A careful intruder can still slip past.' });
+  for (const z of ['office', 'core', 'edge', 'cloud', 'port'] as SegmentId[]) add({ id: `hunt:${z}`, kind: 'hunt', group: 'investigate', minutes: 35, disruption: 0, lesson: 'threat-hunting', label: `Hunt across ${ZONES[z]}`, why: 'Search every machine there without waiting for an alarm. A careful intruder can still slip past.' });
   add({ id: 'review-accounts', kind: 'review', group: 'investigate', minutes: 45, disruption: 0, lesson: 'T1078', label: 'Review old accounts', why: 'Compare the logins with the people who work here. A name that matches nobody is an open door.', ...(s.oldLoginFound ? { locked: 'You have already found the odd one out.' } : {}) });
   if (s.oldLoginFound && !s.closed.has('contractor')) add({ id: 'disable:contractor', kind: 'disable', group: 'contain', minutes: 5, disruption: 0, lesson: 'T1078', label: 'Close the old contractor account', why: 'Nobody works under this name any more. Closing it hurts only the intruder.' });
   add({ id: 'reset:staff', kind: 'reset', group: 'contain', minutes: 10, disruption: 1, lesson: 'password-reset', label: 'Reset office passwords', why: 'Stolen office logins stop working. It does not push out someone already inside.' });
@@ -80,6 +93,8 @@ export function defendMoves(s: State, brief = false): Act[] {
   else add({ id: 'stop-updates', kind: 'updates', group: 'contain', minutes: 5, disruption: 1, lesson: 'vendor-risk', label: 'Stop updates and switch off the supplier\'s program', why: 'No new copies arrive, and those already installed cannot wake.' });
   if (!s.backupsChecked) add({ id: 'check-backups', kind: 'check-backups', group: 'recover', minutes: 15, disruption: 0, lesson: 'immutable-backups', label: 'Check that the backups work', why: 'A backup nobody has tested is only a hope. See if someone could delete it.' });
   if (!s.backupsLocked && !s.defenses.has('immutable-backups')) add({ id: 'lock-backups', kind: 'lock-backups', group: 'recover', minutes: 30, disruption: 1, lesson: 'immutable-backups', label: 'Take a backup copy offline', why: 'Unplug one full copy. Nobody can delete what they cannot reach.', ...(s.backupsDead ? { locked: 'The backups are already gone.' } : {}) });
-  return list;
+  const shown = tools ? list.filter((m) => m.kind === 'care' || tools.has(m.kind)) : list;
+  if (!brief) for (const m of shown) if (m.kind === 'check' || ((m.kind === 'look' || m.kind === 'call') && (m.clues || s.checked.has(m.to!) || s.alerts.some((a) => a.host === m.to && a.state === 'new')))) m.clues = cluesFor(s, m);
+  return shown;
 }
 

@@ -34,18 +34,29 @@ export const PACE: Record<ScenarioId, Record<Difficulty, number>> = {
   'forgotten-login': { guided: 1.5, standard: 1.15, expert: 2.1 },
   'trusted-update': { guided: 1.35, standard: 1.02, expert: 1.55 },
   'helpful-assistant': { guided: 2.8, standard: 1.5, expert: 2 },
+  'cold-port': { guided: 1.6, standard: 1.1, expert: 1.4 },
+  'help-desk-call': { guided: 1.6, standard: 1.15, expert: 2.3 },
+  'familiar-face': { guided: 3.2, standard: 2.5, expert: 4 },
+  'unlocked-window': { guided: 2.8, standard: 1.6, expert: 1.7 },
 };
 
 /**
  * The computer attacker in each story. `loud` scales how often tools notice it, `entries` is how many ways in it tries.
- * A story whose first door is easy to shut needs a more stubborn attacker behind it.
+ * `haste` shortens its steps. A story whose first door is easy to shut needs a more stubborn attacker behind it.
  */
-export const FOE: Record<ScenarioId, Record<Difficulty, { loud: number; entries: number }>> = {
+export const FOE: Record<ScenarioId, Record<Difficulty, { loud: number; entries: number; haste?: number }>> = {
   invoice: { guided: { loud: 1, entries: 3 }, standard: { loud: 0.8, entries: 4 }, expert: { loud: 0.75, entries: 4 } },
   'forgotten-login': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.6, entries: 7 }, expert: { loud: 0.9, entries: 4 } },
   'trusted-update': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.65, entries: 6 }, expert: { loud: 1.05, entries: 4 } },
   'helpful-assistant': { guided: { loud: 1.4, entries: 3 }, standard: { loud: 0.55, entries: 5 }, expert: { loud: 0.35, entries: 6 } },
+  'cold-port': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.35, entries: 6 }, expert: { loud: 1, entries: 9 } },
+  'help-desk-call': { guided: { loud: 0.9, entries: 4 }, standard: { loud: 0.12, entries: 10, haste: 0.5 }, expert: { loud: 0.05, entries: 10, haste: 0.4 } },
+  'familiar-face': { guided: { loud: 1, entries: 3 }, standard: { loud: 0.45, entries: 7, haste: 0.75 }, expert: { loud: 0.25, entries: 8, haste: 0.45 } },
+  'unlocked-window': { guided: { loud: 0.9, entries: 4 }, standard: { loud: 0.3, entries: 6, haste: 0.65 }, expert: { loud: 0.25, entries: 6, haste: 0.6 } },
 };
+
+/** When a hole becomes public, and when a fix exists, in minutes. */
+export const WINDOW: Record<Difficulty, { notice: number; fix: number }> = { guided: { notice: 130, fix: 300 }, standard: { notice: 110, fix: 300 }, expert: { notice: 120, fix: 330 } };
 
 /** How often a hunt finds an intruder who is there. */
 export const HUNT: Record<Difficulty, number> = { guided: 0.6, standard: 0.4, expert: 0.3 };
@@ -71,5 +82,25 @@ export const COMPANY_DEFENSES: Record<ScenarioId, Record<Difficulty, DefenseId[]
     guided: [['patching'], ['edr'], ['immutable-backups']],
     standard: [['logging', 'mfa'], ['patching', 'edr'], ['ai-guardrails', 'segmentation']],
     expert: [['ai-guardrails', 'logging', 'edr'], ['patching', 'logging', 'edr'], ['ai-guardrails', 'mfa', 'logging']],
+  },
+  'cold-port': {
+    guided: [['patching'], ['immutable-backups'], ['email-filtering']],
+    standard: [['mfa', 'immutable-backups'], ['patching', 'edr'], ['segmentation', 'logging']],
+    expert: [['mfa', 'app-allowlisting', 'logging'], ['patching', 'immutable-backups', 'edr'], ['ot-segmentation', 'edr']],
+  },
+  'help-desk-call': {
+    guided: [['email-filtering'], ['immutable-backups'], ['patching']],
+    standard: [['segmentation', 'logging'], ['phishing-resistant'], ['desk-checks', 'edr']],
+    expert: [['phishing-resistant', 'segmentation', 'logging'], ['desk-checks', 'segmentation', 'edr'], ['segmentation', 'logging', 'edr']],
+  },
+  'familiar-face': {
+    guided: [['two-approvers'], ['email-filtering'], ['mfa']],
+    standard: [['call-back'], ['two-approvers', 'email-filtering'], ['desk-checks', 'two-approvers']],
+    expert: [['call-back', 'two-approvers'], ['call-back', 'email-filtering'], ['two-approvers', 'email-filtering', 'desk-checks']],
+  },
+  'unlocked-window': {
+    guided: [['segmentation'], ['mfa'], ['patching']],
+    standard: [['segmentation', 'logging'], ['data-cleanup'], ['mfa', 'patching']],
+    expert: [['data-cleanup', 'logging'], ['emergency-patching', 'segmentation'], ['patching', 'app-allowlisting', 'logging']],
   },
 };

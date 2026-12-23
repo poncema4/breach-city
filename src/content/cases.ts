@@ -138,4 +138,79 @@ export const CASES: RealCase[] = [
       { title: 'Order on Resentencing, November 3, 2025 (court filing hosted by CyberScoop)', publisher: 'U.S. District Court, Western District of Washington', url: 'https://cyberscoop.com/wp-content/uploads/sites/3/2025/11/gov.uscourts.wawd_.277257.463.0-1.pdf' },
     ],
   },
+  // How the attackers got in could not be proven, because the records were locked too. The committee calls the remote access
+  // device most likely and does not rule out other ways. The name of the gang comes from the press, so it is left out.
+  {
+    id: 'nagoya-2023', name: 'The port that stood still for three days', year: 2023,
+    who: 'The Port of Nagoya in Japan. One shared system, called NUTS, ran its five container terminals and the central gate.',
+    story: [
+      { when: 'July 4, 2023, about 6:30 a.m.', what: 'The terminal system stops. Trucks can no longer pick up or deliver containers.' },
+      { when: 'July 4, 7:30 a.m.', what: 'A ransom note comes out of the system\'s own printer.' },
+      { when: 'July 4, 2 p.m.', what: 'Staff confirm that all physical servers and virtual servers are locked. A virtual server is a computer that lives inside another one.' },
+      { when: 'July 5', what: 'The team rebuilds the servers from backups. In the evening it finds harmful software inside the restored ones as well.' },
+      { when: 'July 6, morning', what: 'The servers are clean, and a network fault holds things up for some hours more.' },
+      { when: 'July 6, 3 p.m. to 6:15 p.m.', what: 'The first terminal opens at three, and by the evening all of them are working.' },
+    ],
+    damage: 'For about three days, no containers moved in or out by truck. Thirty-seven ships were affected, some by up to a day. The government committee estimates that about 20,000 containers were held up. Some ships were loaded by hand in the meantime.',
+    lesson: 'The committee thinks that the attackers most likely came in through the device used for remote maintenance. It asked only for a name and a password, and it accepted visitors from anywhere. The backups went back only three days and held the harmful software too. There was no plan for a failure like this. Guard the remote door, keep a safe copy, and practice the bad day.',
+    sources: [
+      { title: 'Final report of the committee on cybersecurity at container terminals (in Japanese)', publisher: 'Ministry of Land, Infrastructure, Transport and Tourism, Japan', url: 'https://www.mlit.go.jp/kowan/content/001719866.pdf' },
+    ],
+  },
+  // MGM never said how the attackers got in. The help desk call is a claim by the criminals, repeated by researchers and the press.
+  {
+    id: 'mgm-2023', name: 'The casino that switched itself off', year: 2023,
+    who: 'MGM Resorts, a company that runs large hotels and casinos in Las Vegas and other American cities.',
+    story: [
+      { when: 'September 2023', what: 'Attackers get into the company\'s systems. The criminals later claim that a phone call to the help desk was enough. MGM has not confirmed that.' },
+      { when: 'September 12, 2023', what: 'MGM tells the public about a cybersecurity issue. It has already shut down some of its own systems to protect its data.' },
+      { when: 'The following days', what: 'The shutdown disrupts work at some of its hotels and casinos. It also keeps the attackers away from bank and card numbers, the company says later.' },
+      { when: 'October 5, 2023', what: 'MGM tells investors that its American hotels and casinos are running normally again. It also says that the attackers took personal data of customers who had dealt with it before March 2019.' },
+      { when: 'November 2023', what: 'CISA and the FBI publish a warning about a group called Scattered Spider. It describes callers who pretend to be staff so that a help desk resets their login.' },
+    ],
+    damage: 'MGM estimated that September\'s profit was about 100 million dollars lower because of the attack. It also spent just under 10 million dollars on experts and lawyers. The stolen data included names, birth dates and driver\'s license numbers, and for some people Social Security or passport numbers. The company does not believe that passwords or card numbers were taken.',
+    lesson: 'A help desk can hand out new keys to anyone it believes. So it has to check who is calling, every time, in a way that a stranger cannot prepare for. And switching systems off can be the right choice. It is far cheaper when people have practiced working without them.',
+    sources: [
+      { title: 'Form 8-K, October 5, 2023', publisher: 'MGM Resorts International, U.S. Securities and Exchange Commission', url: 'https://www.sec.gov/Archives/edgar/data/789570/000119312523251667/d461062d8k.htm' },
+      { title: 'Scattered Spider (AA23-320A)', publisher: 'CISA, FBI and partners', url: 'https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-320a' },
+    ],
+  },
+  // Police did not name the company. Arup confirmed in May 2024 that it was the victim.
+  {
+    id: 'arup-2024', name: 'The meeting where everyone else was fake', year: 2024,
+    who: 'Arup, a British engineering company. An employee in its Hong Kong office was the target.',
+    story: [
+      { when: 'January 2024', what: 'Someone contacts an employee in finance in the name of the chief financial officer in Britain. The employee is suspicious at first.' },
+      { when: 'Soon after', what: 'He joins a video meeting. The officer and other colleagues are there and look and sound right. His doubts go away. Every one of them is fake.' },
+      { when: 'Within about a week', what: 'He makes 15 payments, worth about 200 million Hong Kong dollars in total.' },
+      { when: 'Late January', what: 'He checks with the head office and learns that nobody there had asked for anything. Police receive the report on January 29.' },
+      { when: 'February 2024', what: 'Hong Kong police describe the case without naming the company. They say that the fakes were built from video and sound that was already public.' },
+      { when: 'May 2024', what: 'Arup confirms that it was the victim. It says that fake voices and images were used, and that none of its internal systems were broken into.' },
+    ],
+    damage: 'About 200 million Hong Kong dollars, worth roughly 25 million U.S. dollars. When police described the case, nobody had been arrested.',
+    lesson: 'The employee was right to have doubts, and a face he knew took them away. Seeing somebody is no longer proof. Police said the people in the video did not really talk with him. One call to a number he already had would have ended it. Make that call a rule, so that nobody has to be brave to make it.',
+    sources: [
+      { title: 'Multinational loses HK$200 million to deepfake video conference scam, Hong Kong police say', publisher: 'Hong Kong Free Press', url: 'https://hongkongfp.com/2024/02/05/multinational-loses-hk200-million-to-deepfake-video-conference-scam-hong-kong-police-say/' },
+      { title: 'A deepfake CFO tricked the British design firm behind the Sydney Opera House in $25 million scam', publisher: 'Fortune', url: 'https://fortune.com/europe/2024/05/17/arup-deepfake-fraud-scam-victim-hong-kong-25-million-cfo/' },
+    ],
+  },
+  // The count of victims is compiled by Emsisoft from notices, filings and the gang's own site, and may count some people twice.
+  {
+    id: 'moveit-2023', name: 'The hole in the file transfer service', year: 2023,
+    who: 'Progress Software, which makes a file transfer program called MOVEit, and the thousands of organizations that used it to send private files.',
+    story: [
+      { when: 'May 27, 2023', what: 'A group called CL0P begins to use a hole in MOVEit that nobody else knows about. It leaves a hidden page on the servers and copies files.' },
+      { when: 'May 31', what: 'Progress warns its customers. It switches off its own cloud version and has a fix ready within two days.' },
+      { when: 'June 2', what: 'The U.S. cybersecurity agency CISA adds the hole to its list of holes that are being used in attacks.' },
+      { when: 'June 7', what: 'CISA and the FBI publish a joint warning. It tells everyone to install the fix and to look for the hidden page.' },
+      { when: 'The months after', what: 'New victims keep coming forward. Many never used MOVEit themselves. A company that worked for them did.' },
+    ],
+    damage: 'By June 2024, the security company Emsisoft had counted more than 2,700 organizations and about 95 million people. Nothing was locked, and most services kept running. The files were simply gone, and nobody can call them back.',
+    lesson: 'No customer could install a fix on the first day, because there was none. What they could decide was how many old files sat on that server, and how fast they acted once the news was out. Clear out what you have passed on. After a fix, look for guests who came in before it.',
+    sources: [
+      { title: 'CL0P Ransomware Gang Exploits CVE-2023-34362 MOVEit Vulnerability (AA23-158A)', publisher: 'CISA and FBI', url: 'https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-158a' },
+      { title: 'The steps we are taking to protect MOVEit customers', publisher: 'Progress Software', url: 'https://www.progress.com/blogs/update-steps-we-are-taking-protect-moveit-customers' },
+      { title: 'Unpacking the MOVEit Breach: Statistics and Analysis', publisher: 'Emsisoft', url: 'https://www.emsisoft.com/en/blog/44123/unpacking-the-moveit-breach-statistics-and-analysis/' },
+    ],
+  },
 ];

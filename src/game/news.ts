@@ -1,5 +1,6 @@
 import type { DefenseId } from '../sim/types';
 import { DEFENSE_BY_ID } from './defenses';
+import { storyOf } from './stories';
 import { cap, held, KEYS, listed, plural, the, type Act, type KeyId, type State } from './state';
 import type { News } from './types';
 
@@ -7,13 +8,13 @@ import type { News } from './types';
 
 export interface Before {
   minute: number; held: string[]; infected: string[]; keys: KeyId[]; rigged?: string; packed: [string, string][];
-  bridge: boolean; cables: boolean; outside: boolean; updates: boolean; moves: Act[]; status: Record<string, string>; alerts: number; events: number;
+  facts: string[]; paused: boolean; port: boolean; bridge: boolean; cables: boolean; outside: boolean; updates: boolean; moves: Act[]; status: Record<string, string>; alerts: number; events: number;
 }
 
 export function remember(s: State, moves: Act[]): Before {
   return {
     minute: s.minute, held: held(s), infected: [...s.infected.keys()].filter((h) => s.status[h] === 'compromised'), keys: [...s.keys], rigged: s.rigged && s.status[s.rigged] === 'compromised' ? s.rigged : undefined,
-    packed: [...s.packed].filter(([d, at]) => !s.sent.has(d) && s.status[at] === 'compromised'), bridge: s.bridgeUp, cables: s.cablesStopped, outside: s.outsideBlocked, updates: s.updatesOff,
+    packed: [...s.packed].filter(([d, at]) => !s.sent.has(d) && s.status[at] === 'compromised'), facts: [...s.facts], paused: s.paymentsHeld, port: s.portUp, bridge: s.bridgeUp, cables: s.cablesStopped, outside: s.outsideBlocked, updates: s.updatesOff,
     moves: moves.filter((m) => !m.locked), status: { ...s.status }, alerts: s.alerts.length, events: s.events.length,
   };
 }
@@ -40,6 +41,13 @@ export function newsFor(s: State, b: Before, now: Act[]): News[] {
     } else if (!s.infected.has(h) && s.status[h] === 'healthy') out.push({ title: `Security rebuilt ${the(h)}`, text: 'Everything you had on it was erased, and it no longer listens to you.', ...labels((m) => m.from === h) });
     if (b.rigged && s.rigged !== b.rigged || b.rigged && s.status[b.rigged] !== 'compromised' && s.status[b.rigged] !== 'encrypted') out.push({ title: 'The final order is gone', text: `It was waiting on ${the(b.rigged)}, and you lost that machine. You have to prepare it again somewhere else.` });
     for (const [, at] of b.packed) if (s.status[at] === 'isolated' || !s.infected.has(at)) out.push({ title: 'Your bundle is out of reach', text: `The stolen data was packed on ${the(at)}. It never left the city, so you have to pack it again from somewhere else.` });
+    const story = storyOf(s);
+    for (const f of b.facts) if (!s.facts.has(f) && story?.losses?.[f]) out.push({ ...story.losses[f] });
+    if (s.portUp && !b.port) out.push({ title: 'The port bridge is up', text: 'Nothing crosses to the port until they lower it.' });
+    if (s.paymentsHeld && !b.paused) out.push({ title: 'They paused every payment', text: 'Grace may believe you, and still no money leaves for now.' });
+    if (s.facts.has('shielded') && !b.facts.includes('shielded')) out.push({ title: 'They shut the partner door', text: 'Nothing goes in or out through the gateway until they open it again.' });
+    if (s.facts.has('public') && !b.facts.includes('public')) out.push({ title: 'The hole is in the news', text: 'The supplier warned everyone. A fix will follow in a few hours, and then your window closes.' });
+    if (s.facts.has('fix-out') && !b.facts.includes('fix-out')) out.push({ title: 'The fix is out', text: 'The supplier published it. As soon as they install it, the window is a wall.' });
     const dead = b.keys.filter((k) => !s.keys.has(k));
     if (dead.length) out.push({ title: dead.includes('spare') || dead.includes('contractor') ? 'Security closed an account you used' : 'Security changed the locks', text: `${cap(listed(dead.map((k) => small(KEYS[k].name))))} ${dead.length === 1 ? 'opens' : 'open'} nothing now. Machines you already hold stay yours.`, ...labels((m) => !!m.key && dead.includes(m.key)) });
     if (s.bridgeUp && !b.bridge) out.push({ title: 'The server bridge is up', text: 'Nothing crosses between the offices and the servers until they lower it.', ...labels((m) => m.group === 'spread') });

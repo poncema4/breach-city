@@ -1,39 +1,51 @@
 # Breach City
 
-**Play it: https://breach-city.vercel.app**
+**Play it: https://breach-city.vercel.app** (works on phones and computers, nothing to install)
 
-A company network is invisible, so this turns one into a city you can walk through. Every building is a computer. Every car is network traffic. The drawbridge between the islands is a firewall. When an attacker gets into a machine, its windows turn red. When ransomware hits, the lights go out.
+![Breach City at dusk: five islands, an airship platform and a container port](docs/city.webp)
 
-Pick a side:
+A company network is invisible, so this turns one into a city you can walk through. Every building is a computer. Every car is network traffic. A drawbridge is a firewall. When an attacker gets into a machine, its windows turn red. When ransomware hits, the lights go out.
 
-- **Break in (red team).** Find a way into Orlo Freight, a made-up shipping company with 48 computers. You see only the machines you have found, every move makes some noise, and the security team is looking for you.
-- **Hold the city (blue team).** Spend a small budget before the attack, then chase alerts, decide which ones are real, and cut the intruder off without stopping the whole company. You see only what your tools show you. Afterwards you can watch what really happened.
+You pick a side and do the work by hand.
 
-You can also walk around, fly into any building, and look inside: open doors are network services, people are logged-in accounts, keys are stored passwords.
+- **Break in (red team).** Sweep the network with a scanner, write a letter somebody will believe, work out a password from the notes on a desk, talk your way past the help desk, carry data out below the alarm line. Clean work is quiet. Clumsy work gets you caught.
+- **Hold the city (blue team).** Spend a small budget, then read the records, search machines with a torch, call people back, pull the right cable, raise a bridge without stranding the trucks on it. Too little and the city falls. Too much and nobody can work.
 
-![The harbor at dusk](docs/city.webp)
+The company, Orlo Freight, is made up. The ways in are not.
 
-## The four cases
+## The eight stories
 
-| Case | How it starts | Modelled on |
+Each one plays from both sides, on three levels, and is modelled on a real breach.
+
+| Story | How it starts | Modelled on |
 |---|---|---|
 | The invoice | A clerk opens a fake invoice | Ireland's health service, 2021 |
 | The forgotten login | An old account with a reused password | Colonial Pipeline, 2021 |
 | The trusted update | A supplier's update carries something extra | SolarWinds, 2020 |
 | The helpful assistant | An email written for the AI, not for a person | EchoLeak, 2025 |
+| The silent port | A way in for the service team leads to the port | Port of Nagoya, 2023 |
+| The helpful help desk | One friendly phone call | MGM Resorts, 2023 |
+| The familiar face | A video call where the boss is not the boss | Arup, 2024 |
+| The unpatched window | A hole that was made public this morning | MOVEit, 2023 |
 
-Each one plays from both sides, on three difficulty levels. The field guide explains every technique and defense in plain words, with MITRE ATT&CK numbers and links to the sources.
+## What else is in the city
 
-This teaches how attacks work and what stops them. It contains no exploit code, commands or tools.
+- **Look inside.** Click a building and its front opens. The rooms fit the real shape of the building and show what the computer does, who works there and what an attacker would want.
+- **Talk to the assistant.** Six hands-on jobs about AI security: find orders hidden in letters, set the guards, and see what each guard costs.
+- **Field guide.** 73 short lessons and 28 real breaches from 2013 to December 2026, each with its sources. Techniques carry their MITRE ATT&CK numbers.
+- **Ask the night desk.** Type a question and get an answer from the field guide. It looks things up on your device and sends nothing anywhere.
+- **Every small word explains itself.** Anything with a dotted line can be clicked.
+
+This teaches how attacks work and what stops them. It contains no exploit code, commands or attack tools.
 
 ## How it works
 
-- **The rules decide, not a script.** `src/game` is a small engine where both sides act on machines, logins and connections. A stolen password opens a door only if the network lets the traffic through and the door accepts that password. Defenses change those answers. The same seed always gives the same game.
+- **Rules decide what is possible, your hands decide how well it goes.** `src/game` is a small engine where both sides act on machines, logins and connections. Each tool in `src/tools` hands it one number: how cleanly you worked. The same seed always gives the same game.
 - **No peeking.** The engine never hands the interface something the player should not know. Tests check that.
-- **The city is a view of the game.** Events become beats on a timeline (`src/city/playback.ts`), and what the city looks like at any second is worked out from that timeline. That is why an attack can be rewound.
-- **One mesh for every building.** All the buildings are drawn in a single call. A tiny data texture tells the graphics card whether each one is lit, red, dark or unknown.
-- **It adapts.** The site picks a detail level for your device and lowers it if frames take too long. Without 3D it draws the same game as a map.
-- **Real models.** The buildings, boats, airships and vehicles were made in Blender by scripts in `art/`, then packed small enough to load quickly.
+- **The city is a view of the game.** Events become beats on a timeline, and what the city looks like at any second is worked out from that timeline. That is why an attack can be rewound.
+- **One mesh for every building.** A tiny data texture tells the graphics card whether each building is lit, red, dark, unknown, or opened up.
+- **It adapts.** The site picks a detail level for your device and lowers it if frames take too long. You can choose your own in the settings. Without 3D it draws the same game as a map.
+- **Real models.** Buildings, boats, airships, cranes and the loading picture were made in Blender by scripts in `art/`.
 
 ## Run it
 
@@ -44,12 +56,16 @@ npm run dev
 
 | Command | What it does |
 |---|---|
-| `npm test` | Rules, balance, content and city plan tests |
+| `npm test` | Rules, balance, tools, content, city plan and every 3D model |
 | `npm run build` | Type check and production build |
+| `node tools/smoke.mjs` | Plays like a first-time visitor, on a computer and on a phone |
+| `node tools/every-button.mjs` | Presses every button on every screen |
+| `node tools/layout-check.mjs` | Measures every screen at eight sizes: nothing overlaps, nothing is cut off |
+| `node tools/playthrough.mjs` | Plays all sixteen games from start to finish |
 | `node tools/pack-models.mjs` | Repacks Blender exports from `art/export` into `models` |
 
 Add `?quality=low`, `medium` or `high` to the address to force a detail level, or `?flat` for the map.
 
 ## Credits
 
-Built by [Marco Ponce](https://poncema4.vercel.app) with Claude. Typeface: Overpass. MIT license.
+Built by [Marco Ponce](https://poncema4.vercel.app) with Claude. Music by Kevin MacLeod ([incompetech.com](https://incompetech.com)), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), details in [`public/music/CREDITS.txt`](public/music/CREDITS.txt). Typeface: Overpass. Code: MIT license.

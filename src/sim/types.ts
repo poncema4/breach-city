@@ -1,15 +1,17 @@
-export type SegmentId = 'edge' | 'office' | 'core' | 'cloud';
+export type SegmentId = 'edge' | 'office' | 'core' | 'cloud' | 'port';
 
 export type HostKind =
   | 'workstation' | 'domain-controller' | 'file-server' | 'erp-app' | 'erp-db' | 'backup' | 'jump'
   | 'soc' | 'print' | 'patch' | 'intranet' | 'hr-app' | 'warehouse-app' | 'mail-archive'
   | 'mail-gateway' | 'vpn' | 'proxy' | 'website' | 'partner-api'
+  | 'terminal-system' | 'control-room' | 'historian' | 'crane-controller' | 'gate-system' | 'cold-store' | 'engineering-station' | 'safety-system'
   | 'cloud-app' | 'object-storage' | 'key-vault' | 'data-warehouse' | 'ai-assistant' | 'build-server';
 
 /** Something that proves who you are. Whoever holds it can act as that account. */
 export type CredentialId = 'finance-user' | 'local-admin' | 'helpdesk' | 'domain-admin';
 
-export type DefenseId = 'mfa' | 'segmentation' | 'edr' | 'least-privilege' | 'immutable-backups' | 'email-filtering' | 'patching' | 'app-allowlisting' | 'logging' | 'incident-response' | 'vendor-risk' | 'ai-guardrails' | 'cloud-permissions';
+export type DefenseId = 'mfa' | 'segmentation' | 'edr' | 'least-privilege' | 'immutable-backups' | 'email-filtering' | 'patching' | 'app-allowlisting' | 'logging' | 'incident-response' | 'vendor-risk' | 'ai-guardrails' | 'cloud-permissions'
+  | 'ot-segmentation' | 'emergency-patching' | 'data-cleanup' | 'desk-checks' | 'phishing-resistant' | 'call-back' | 'two-approvers' | 'paper-plan';
 
 export interface Host {
   id: string;

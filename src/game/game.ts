@@ -1,7 +1,8 @@
-import { deliver, falseAlarm } from './alerts';
+import { classic, storyOf } from './stories';
+import { deliver, falseAlarm, makeAlert } from './alerts';
 import { attackMoves } from './attack-moves';
 import { beginAttack, finishAttack } from './attack-run';
-import { attackScore, best, defendScore, REPEAT } from './bots';
+import { attackScore, best, defendScore, REPEAT, unclear } from './bots';
 import { DEFENSE_BY_ID } from './defenses';
 import { defendMoves, START } from './defend-moves';
 import { buy, finishDefend, sell } from './defend-run';
@@ -45,8 +46,9 @@ function computerAttacks(s: State): void {
   if (s.minute < s.attackIdleUntil) return;
   const v = viewFor(s, 'attacker');
   v.heat = Math.round(v.heat * s.tuning.nerves);
-  const emergency = s.bridgeUp || s.cablesStopped || s.outsideBlocked;
-  if (!held(s).length && !s.outsideBlocked && s.entriesUsed >= FOE[s.scenario.id][s.difficulty].entries) return finishGame(s, 'defender', 'gave-up');
+  const emergency = s.facts.has('shielded') || s.portUp || s.paymentsHeld || s.bridgeUp || s.cablesStopped || s.outsideBlocked;
+  const story = storyOf(s), waiting = !!story && (s.facts.has('shielded') || s.portUp || s.paymentsHeld || s.phonesFrozen);
+  if (!held(s).length && !story?.foothold?.(s) && !s.outsideBlocked && !waiting && s.entriesUsed >= FOE[s.scenario.id][s.difficulty].entries) return finishGame(s, 'defender', 'gave-up');
   const pick = best(attackMoves(s), (m) => { const x = attackScore(m, v); return x > 60 ? x + s.roll() * 70 : x; });
   const act = pick.move as Act;
   if (act.kind === 'wait' && pick.score < 60 && !emergency && ++s.waits > 2) {
@@ -56,7 +58,7 @@ function computerAttacks(s: State): void {
     return;
   }
   beginAttack(s, act);
-  s.attackJob = { act, doneAt: s.minute + act.minutes };
+  s.attackJob = { act, doneAt: s.minute + Math.max(2, Math.round(act.minutes * (FOE[s.scenario.id][s.difficulty].haste ?? 1))) };
 }
 
 function computerDefends(s: State): void {
@@ -69,7 +71,7 @@ function computerDefends(s: State): void {
     return;
   }
   // When suspicion is very high someone pulls the big lever, and lets go again when things calm down.
-  const lever = s.heat > 78 && !s.bridgeUp && s.scenario.id !== 'helpful-assistant' && !s.done.has('lever');
+  const lever = classic(s) && s.heat > 78 && !s.bridgeUp && s.scenario.id !== 'helpful-assistant' && !s.done.has('lever');
   if (lever || (s.bridgeUp && (s.heat < 55 || s.minute >= (s.leverUntil ?? 0)))) {
     if (lever) { s.done.add('lever'); s.leverUntil = s.minute + 75; }
     const act = defendMoves(s).find((m) => m.kind === 'bridge')!;
@@ -77,7 +79,8 @@ function computerDefends(s: State): void {
     return;
   }
   if (s.minute < s.defendIdleUntil) return;
-  const calm = !s.confirmed.size && !s.alerts.some((a) => a.state === 'new' || a.finding?.includes('Someone else controls')) && !Object.values(s.status).includes('isolated');
+  const calm = !s.confirmed.size && !s.alerts.some((a) => a.state === 'new' || a.finding?.includes('Someone else controls')) && !Object.values(s.status).includes('isolated')
+    && !s.facts.has('shielded') && !s.paymentsHeld && !s.portUp && !s.onPaper && !(s.facts.has('fix-out') && !s.facts.has('fixed'));
   if (calm) return;
   const v = viewFor(s, 'defender');
   const pick = best(defendMoves(s, true), (m) => (s.minute - (s.defendLast.get(m.id) ?? -999) < REPEAT(m.id) * 1.5 ? -1 : defendScore(m, v)));
@@ -87,13 +90,29 @@ function computerDefends(s: State): void {
   s.defendJob = { act, doneAt: s.minute + act.minutes };
 }
 
+/** Some stories have news of their own. */
+function tellTime(s: State): void {
+  const story = storyOf(s);
+  if (!story?.tick) return;
+  const before = new Set(s.facts);
+  story.tick(s);
+  if (s.facts.has('public') && !before.has('public')) {
+    emit(s, 'defender', 'info', { title: 'A new hole is in the news', detail: 'The maker of the file transfer program warns everyone. Strangers can get in without a login, and there is no fix yet.', from: 'internet', to: 'partner', show: 'message', seen: true });
+    deliver(s, makeAlert(s, 'notice', 'partner', true));
+  }
+  if (s.facts.has('fix-out') && !before.has('fix-out')) emit(s, 'defender', 'info', { title: 'The supplier publishes a fix', detail: 'It closes the hole for everyone who installs it. It does not throw anyone out.', from: 'internet', to: 'partner', show: 'fix-arrives', seen: true });
+}
+
 /** Runs the city for a number of minutes. Stops early when `stop` says so or the game ends. */
 function run(s: State, minutes: number, stop: () => boolean = () => false): void {
   for (let i = 0; i < minutes && s.phase === 'live' && !stop(); i++) {
     s.minute++;
     s.lostWork += outage(s) / 240;
     // Holding everything shut does not make an attacker go home, it only makes them wait.
-    if (s.side === 'defender' && (s.bridgeUp || s.outsideBlocked)) s.deadline++;
+    if (s.side === 'defender' && (s.bridgeUp || s.outsideBlocked || s.portUp || s.paymentsHeld || s.facts.has('shielded'))) s.deadline++;
+    tellTime(s);
+    // Cold goods forgive an hour without orders, and not much more.
+    if (s.portUp || s.status.tos === 'isolated') { if (++s.coldMinutes === 90 && !s.onPaper) { s.lostWork += 4; emit(s, 'defender', 'info', { title: 'The first containers get warm', detail: 'Food and medicine wait for a truck that nobody can call. The paper plan or the bridge would help.', from: 'reefer', to: 'reefer', show: 'cold-alarm', seen: true }); } } else s.coldMinutes = 0;
     if (s.minute % 12 === 0) addHeat(s, -1);
     // Alarms like company, so a real one sometimes arrives beside one that means nothing.
     for (const a of s.arriving.filter((x) => x.minute <= s.minute)) { deliver(s, a); if (s.side === 'defender' && s.roll() < 0.3) falseAlarm(s); }
@@ -148,7 +167,7 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
       return { ...v, news: s.phase === 'prepare' ? [] : newsFor(s, before, list()), ...(hint ? { hint } : {}) };
     },
     moves: () => list().map(publicMove),
-    play(id) {
+    play(id, work) {
       const act = list().find((m) => m.id === id), n = s.events.length;
       // A double click on a shop button is not a mistake worth crashing for.
       if ((!act || act.locked) && /^(buy|sell):/.test(id)) return [];
@@ -158,6 +177,11 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
       before = remember(s, list());
       ready = undefined;
       turnStart = n;
+      const skill = Number.isFinite(work?.skill) ? Math.max(0, Math.min(1, work!.skill)) : 0.5;
+      s.skill = skill;
+      // Clean work saves a few minutes and clumsy work costs some. Waiting is waiting, however well it is done.
+      const minutes = act.minutes < 5 || act.kind === 'wait' ? act.minutes : Math.max(1, Math.round(act.minutes * (1 + (0.5 - skill) * (s.side === 'defender' ? (skill < 0.5 ? 0.6 : 0.4) : classic(s) === skill < 0.5 ? 0.6 : 0.3))));
+      if (act.minutes && act.kind !== 'wait') { s.workSum += skill; s.workCount++; }
       if (act.kind === 'buy') {
         buy(s, id.slice(4) as DefenseId);
         // Guided play talks about every choice, and this one would otherwise pass in silence.
@@ -176,13 +200,15 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
       }
       if (s.side === 'attacker') {
         beginAttack(s, act);
-        run(s, act.minutes, () => !attackHolds(s, act));
+        run(s, minutes, () => !attackHolds(s, act));
         if (s.phase === 'live') finishAttack(s, act);
       } else {
-        run(s, act.minutes);
+        run(s, minutes);
         if (s.phase === 'live') finishDefend(s, act);
       }
-      lastDone.set(id, s.minute);
+      s.skill = 0.5;
+      // A job with an unclear result is not done, so nothing speaks against doing it again.
+      if (!s.events.slice(n).some(unclear)) lastDone.set(id, s.minute);
       judge(s);
       haunt();
       return judged(since(n), act, was, hint, options);
@@ -212,6 +238,7 @@ function publicMove(a: Act): Move {
   if (a.cost !== undefined) m.cost = a.cost;
   if (a.item) m.item = { ...a.item };
   if (a.family) m.family = a.family;
+  if (a.clues?.length) m.clues = a.clues.map((c) => ({ ...c }));
   if (a.locked) m.locked = a.locked;
   return m;
 }
