@@ -57,7 +57,7 @@ export function createApp(city: City, reduced: boolean) {
 
   function go(next: Screen) {
     if (city.inside) city.leave();
-    screen = next; selected = -1; city.setSelected(-1); room = undefined; item = null; regions.clear(); root.dataset.screen = next; root.dataset.side = next === 'play' || next === 'cases' || next === 'debrief' ? side : '';
+    screen = next; selected = -1; root.removeAttribute('data-picked'); city.setSelected(-1); room = undefined; item = null; regions.clear(); root.dataset.screen = next; root.dataset.side = next === 'play' || next === 'cases' || next === 'debrief' ? side : '';
     if (next === 'title' || next === 'explore') { game = undefined; view = undefined; world = new LiveCity(); film = undefined; }
     city.load(film && next === 'replay' ? film : world.timeline);
     city.mode = next === 'title' || next === 'cases' ? 'orbit' : next === 'replay' ? 'follow' : 'free';
@@ -158,10 +158,10 @@ export function createApp(city: City, reduced: boolean) {
   function choose(i: number, fly = true) {
     if (i === selected && fly && !city.inside) { if (i >= 0 && statusOf(i).known) enter(i); return; }
     if (city.inside) return;
-    selected = i; item = null; city.setSelected(i); if (innerWidth < 900) tab = 'moves';
+    selected = i; item = null; city.setSelected(i); root.toggleAttribute('data-picked', i >= 0); if (innerWidth < 900) tab = 'moves';
     insets(); if (i >= 0 && fly) { follow = false; sound.tap(); city.visit(i); } else if (i < 0 && fly) city.overview();
   }
-  function enter(i: number) { follow = false; selected = i; room = roomFor(i); item = null; sound.open(); insets(); city.enter(i, room, insideStatus(i)); }
+  function enter(i: number) { follow = false; selected = i; root.toggleAttribute('data-picked', true); room = roomFor(i); item = null; sound.open(); insets(); city.enter(i, room, insideStatus(i)); }
   function leave() { room = undefined; item = null; hoverItem = null; city.leave(); }
 
   function watchTruth() { film = new Playback({ events: game!.history() }); filmTime = 0; filmOn = true; go('replay'); }

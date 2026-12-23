@@ -24,12 +24,14 @@ function grade(s: State, winner: Side, encrypted: number, work: number): Ending[
   const won = winner === s.side;
   if (s.side === 'attacker') {
     if (!won) return goals(s).some((g) => g.done) || s.done.has('took-dc') ? 'C' : 'D';
-    const x = 100 - s.peakHeat * 0.4 - (s.minute / s.deadline) * 25;
-    return x >= 74 ? 'S' : x >= 62 ? 'A' : x >= 52 ? 'B' : 'C';
+    // Top marks are for a job nobody noticed, not for a fast one.
+    const cut = s.moments.filter((m) => m.tag?.startsWith('cut:')).length, walls = s.moments.filter((m) => m.tag?.startsWith('block:')).length;
+    const x = 100 - s.peakHeat * 0.6 - (s.minute / s.deadline) * 12 - cut * 4 - walls * 3;
+    return x >= 82 ? 'S' : x >= 60 ? 'A' : x >= 45 ? 'B' : 'C';
   }
   if (!won) return !s.backupsDead && s.sent.size === 0 && work > 60 ? 'C' : 'D';
-  const x = 100 - s.everInfected.size * 2 - encrypted * 3 - s.sent.size * 25 - (100 - work) * 1.1;
-  return x >= 88 ? 'S' : x >= 76 ? 'A' : x >= 62 ? 'B' : x >= 45 ? 'C' : 'D';
+  const x = 100 - s.everInfected.size * 2.5 - encrypted * 2 - s.sent.size * 20 - (100 - work) * 0.9;
+  return x >= 96 ? 'S' : x >= 80 ? 'A' : x >= 65 ? 'B' : x >= 48 ? 'C' : 'D';
 }
 
 function words(s: State, winner: Side, r: Reason): { title: string; summary: string } {

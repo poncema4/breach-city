@@ -35,9 +35,12 @@ const COMMON = /* glsl */ `
   float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
   float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }`;
 
+/** Samples spread evenly over a disc, written out one by one because the driver dislikes shadow lookups in a loop. */
+const taps = (n: number) => Array.from({ length: n }, (_, i) => { const r = Math.sqrt((i + 0.5) / n) * 0.0052, t = i * 2.39996; return `s += ${f1(1 / n)} * texture(uShadow, vec3(q.xy + turn * vec2(${(Math.cos(t) * r).toFixed(6)}, ${(Math.sin(t) * r).toFixed(6)}), q.z - 0.0022));`; }).join('\n        ');
+
 export function solidMaterial(u: Uniforms, quality: 'high' | 'medium' | 'low'): ShaderMaterial {
   return new ShaderMaterial({
-    name: 'interior', uniforms: u, side: DoubleSide, defines: { TAPS: quality === 'high' ? 14 : 7, KEY: quality === 'low' ? 0 : 1 },
+    name: 'interior', uniforms: u, side: DoubleSide, defines: { KEY: quality === 'low' ? 0 : 1 },
     vertexShader: POSE + /* glsl */ `
       uniform mat4 uKeyMat;
       varying vec3 vP, vO, vN; varying vec4 vCol, vMore; varying vec3 vKey; varying vec2 vUv; flat varying vec3 vInfo; flat varying float vPart;
@@ -54,9 +57,9 @@ export function solidMaterial(u: Uniforms, quality: 'high' | 'medium' | 'low'): 
         #if KEY == 1
         if (uShadowOn < 0.5) return 1.0;
         vec3 q = vKey; if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) return 1.0;
-        float s = 0.0, a = h21(gl_FragCoord.xy * 0.731) * 0.16;
-        for (int i = 0; i < TAPS; i++) { float r = sqrt((float(i) + 0.5) / float(TAPS)) * 0.0052, t = float(i) * 2.39996 + a; s += texture(uShadow, vec3(q.xy + vec2(cos(t), sin(t)) * r, q.z - 0.0022)); }
-        return s / float(TAPS);
+        float s = 0.0, a = h21(gl_FragCoord.xy * 0.731) * 0.16; mat2 turn = mat2(cos(a), sin(a), -sin(a), cos(a));
+        ${taps(quality === 'high' ? 10 : 6)}
+        return s;
         #else
         return 0.75;
         #endif

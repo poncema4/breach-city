@@ -62,7 +62,7 @@ function computerDefends(s: State): void {
     if (s.minute < job.doneAt) return;
     s.defendJob = undefined;
     finishDefend(s, job.act);
-    s.defendIdleUntil = s.minute + Math.round(s.tuning.respond * PACE[s.scenario.id] * (0.6 + s.roll() * 0.8));
+    s.defendIdleUntil = s.minute + Math.round(s.tuning.respond * PACE[s.scenario.id][s.difficulty] * (0.6 + s.roll() * 0.8));
     return;
   }
   // When suspicion is very high someone pulls the big lever, and lets go again when things calm down.
@@ -103,8 +103,12 @@ function run(s: State, minutes: number, stop: () => boolean = () => false): void
 
 export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}): Game {
   const s = createState(options, over);
-  const list = (): Act[] => (s.side === 'attacker' ? attackMoves(s) : defendMoves(s));
-  const since = (n: number): GameEvent[] => s.events.slice(n).filter((e) => e.seen).map(copy);
+  // The list stays good until something happens, and screens ask for it often.
+  let ready: Act[] | undefined;
+  const list = (): Act[] => (ready ??= s.side === 'attacker' ? attackMoves(s) : defendMoves(s));
+  const since = (n: number): GameEvent[] => s.events.slice(n).filter((e) => e.seen).map(asSeen);
+  /** A defender who plugs a machine back in sees it come back, not that someone is still inside. History keeps the truth. */
+  const asSeen = (e: GameEvent): GameEvent => { const c = copy(e); if (s.side === 'defender') for (const f of c.effects) if (f.status === 'compromised') f.status = 'healthy'; return c; };
 
   return {
     view(): GameView {
@@ -116,6 +120,7 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
       const act = list().find((m) => m.id === id), n = s.events.length;
       if (!act) throw new Error(`No such move right now: ${id}`);
       if (act.locked) throw new Error(`That move is locked: ${act.locked}`);
+      ready = undefined;
       if (act.kind === 'buy') { buy(s, id.slice(4) as DefenseId); return []; }
       if (act.kind === 'start') { s.phase = 'live'; return []; }
       if (s.side === 'attacker') {
@@ -135,7 +140,7 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
       s.fraction += minutes;
       const whole = Math.floor(s.fraction + 1e-9);
       s.fraction -= whole;
-      run(s, whole);
+      if (whole) { ready = undefined; run(s, whole); }
       return since(n);
     },
     history: () => s.events.map(copy),

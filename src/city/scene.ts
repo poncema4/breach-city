@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, Color, ConeGeometry, DirectionalLight, DoubleSide, FogExp2, HalfFloatType, HemisphereLight, MathUtils, Mesh, NeutralToneMapping, PCFShadowMap,
+  AdditiveBlending, Box3, Color, ConeGeometry, DirectionalLight, DoubleSide, FogExp2, HalfFloatType, HemisphereLight, MathUtils, Mesh, NeutralToneMapping, PCFShadowMap,
   PerspectiveCamera, PMREMGenerator, Raycaster, Scene, ShaderMaterial, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -17,7 +17,8 @@ import { createGround } from './ground';
 import { createInterior } from './interior';
 import { along, lotOf } from './layout';
 import { loadModels } from './models';
-import { hostIndex, type CityView, type Timeline } from './playback';
+import { simulate } from '../sim/engine';
+import { blankLook, hostIndex, Playback, Timeline, type CityView } from './playback';
 import { Governor, guessQuality, SETTINGS, type Quality } from './quality';
 import { poseFrom, Rig, type Pose } from './rig';
 import { createSky, HAZE } from './sky';
@@ -61,7 +62,8 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   const probe = document.createElement('canvas').getContext('webgl2'); if (!probe) throw new Error('WebGL 2 is not available');
   let quality = guessQuality(String(probe.getParameter(probe.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? probe.RENDERER))); const start = SETTINGS[quality];
   probe.getExtension('WEBGL_lose_context')?.loseContext();
-  const renderer = new WebGLRenderer({ canvas, antialias: start.samples === 0, powerPreference: 'high-performance' });
+  const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  renderer.debug.checkShaderErrors = import.meta.env.DEV; // asking for errors makes the browser wait for the graphics card
   renderer.toneMapping = NeutralToneMapping; renderer.toneMappingExposure = 1.32;
   renderer.shadowMap.enabled = start.shadows > 0; renderer.shadowMap.type = PCFShadowMap;
   const scene = new Scene(); scene.fog = new FogExp2(HAZE.clone().multiplyScalar(0.32), 0.0014);
@@ -79,10 +81,11 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   progress(0.66); await pause();
   const buildings = createBuildings(models); progress(0.74); await pause();
   const ground = createGround(start.ground, models); progress(0.82); await pause();
-  const bridges = createBridges(), cloud = createCloud(models), traffic = createTraffic(start.cars, models), boats = createBoats(models), trails = createTrails(), water = createWater(start.mirror);
-  water.every = start.mirrorEvery;
+  const bridges = createBridges(), cloud = createCloud(models), traffic = createTraffic(start.cars, models), boats = createBoats(models), trails = createTrails();
   const interior = createInterior({ quality, reduced });
-  scene.add(ground.group, buildings.mesh, bridges.group, cloud.group, traffic.group, boats.group, trails.group, water.mesh, interior.group);
+  const water = createWater(start.mirror, (on) => { buildings.twin.visible = on; for (const o of [buildings.mesh, ground.detail, traffic.group, interior.group]) o.visible = !on; });
+  water.every = start.mirrorEvery;
+  scene.add(ground.group, buildings.mesh, buildings.twin, bridges.group, cloud.group, traffic.group, boats.group, trails.group, water.mesh, interior.group);
 
   const beam = (host: string, x: number, y: number, len: number, color: string, speed: number) => {
     const lot = lotOf(host), geo = new ConeGeometry(len * 0.075, len, 28, 1, true).translate(0, -len / 2, 0).rotateX(-Math.PI / 2 + 0.05);
@@ -104,15 +107,19 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   Object.assign(controls, { enableDamping: true, dampingFactor: 0.07, minDistance: 16, maxDistance: 470, minPolarAngle: 0.2, maxPolarAngle: 1.42, screenSpacePanning: false, zoomSpeed: 0.8, zoomToCursor: true });
   const rig = new Rig(camera, HOME), ray = new Raycaster(), ndc = new Vector2(), tmp = new Vector3();
   const cuts = new Float32Array(HOSTS.length), pad = { l: 0, r: 0, t: 0, b: 0 }, padTo = { l: 0, r: 0, t: 0, b: 0 };
+  const boxes = HOSTS.map((h, i) => { const l = lotOf(h.id), k = l.size * 0.46; return new Box3(new Vector3(l.cx - k, l.y, l.cz - k), new Vector3(l.cx + k, l.y + buildings.heights[i] * 0.94, l.cz + k)); });
   let manual = () => {}, timeline: Timeline | undefined, loaded = -1, time = 0, hover = -1, selected = -1, shadowed = false, at = -1, mode: CameraMode = 'orbit';
   let open = false, opening = 0, squeeze = 1, room: HostStatus = 'healthy';
 
   const wide = () => Math.max(1, 1.45 / (free().w / free().h));
   const free = () => ({ w: Math.max(200, canvas.clientWidth - padTo.l - padTo.r), h: Math.max(200, canvas.clientHeight - padTo.t - padTo.b) });
-  const homePose = (): Pose => ({ ...HOME, dist: HOME.dist * Math.min(1.9, wide()) });
+  /** Panels above or below leave a shorter window, so everything has to be seen from further back. */
+  const tall = () => canvas.clientHeight / free().h;
+  const back = (c: { position: Vector3; target: Vector3 }): Pose => { const p = poseFrom(c.position, c.target); p.dist *= tall(); return p; };
+  const homePose = (): Pose => ({ ...HOME, dist: Math.min(455, HOME.dist * Math.min(1.9, wide()) * Math.min(1.35, tall())) });
   const hostPose = (i: number): Pose => {
     const lot = lotOf(HOSTS[i].id), h = Math.min(buildings.heights[i], 38);
-    return { target: new Vector3(lot.cx, lot.y + h * 0.42, lot.cz), dist: (34 + Math.max(lot.size * 1.5, h * 1.55)) * Math.min(1.5, wide()), yaw: 0.36, pitch: 0.42 };
+    return { target: new Vector3(lot.cx, lot.y + h * 0.42, lot.cz), dist: (34 + Math.max(lot.size * 1.5, h * 1.55)) * Math.min(1.5, wide()) * Math.min(1.5, tall()), yaw: 0.36, pitch: 0.42 };
   };
 
   /** Lowers whatever stands between the camera and the building being visited. */
@@ -153,7 +160,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
 
   const applyQuality = () => {
     const s = SETTINGS[quality], w = canvas.clientWidth, h = canvas.clientHeight;
-    const ratio = Math.min(devicePixelRatio, s.ratio, Math.sqrt(2.6e6 / (w * h))) * squeeze;
+    const ratio = Math.min(devicePixelRatio, 2, Math.sqrt((s.pixels * 1e6) / (w * h))) * squeeze;
     renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); composer.setPixelRatio(ratio); composer.setSize(w, h); bloom.resolution.set(w / 2, h / 2);
     bloom.enabled = s.bloom; water.every = s.mirrorEvery;
   };
@@ -168,9 +175,9 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
     setHover(i) { hover = i; }, setSelected(i) { selected = i; },
     onManual(cb) { manual = cb; },
     pick(x, y) {
-      aim(x, y); const hits = ray.intersectObject(buildings.mesh, false), host = buildings.mesh.geometry.getAttribute('aMeta');
-      for (const h of hits) { const i = Math.round(host.getX(h.face!.a)); if (cuts[i] < 0.5) return i; }
-      return -1;
+      aim(x, y); let best = -1, near = Infinity; // simple boxes: testing a million corners on every mouse move would stutter
+      boxes.forEach((b, i) => { if (cuts[i] > 0.5 || !ray.ray.intersectBox(b, tmp)) return; const d = tmp.distanceTo(camera.position); if (d < near) { near = d; best = i; } });
+      return best;
     },
     project(i) { const lot = lotOf(HOSTS[i].id); return cuts[i] > 0.5 ? null : screen(tmp.set(lot.cx, lot.y + buildings.heights[i] + 1.5, lot.cz)); },
     overview(seconds) { open = false; at = -1; mode = 'free'; rig.fly(homePose(), seconds); },
@@ -179,14 +186,14 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
       const lot = lotOf(HOSTS[i].id), size = lot.size * 0.98; at = i; mode = 'free'; open = true; room = status;
       interior.open({ inside, x: lot.cx, y: lot.y + 0.05, z: lot.cz, width: size, depth: size * 0.8, height: MathUtils.clamp(buildings.heights[i], 11, 19), status });
       ground.clearFront({ x: lot.cx, z: lot.cz, size: lot.size });
-      const c = interior.camera(free().w / free().h); rig.fly(poseFrom(c.position, c.target), 2);
+      const c = interior.camera(free().w / free().h); rig.fly(back(c), 2);
     },
     leave() { if (!open) return; open = false; interior.highlight(null); if (at >= 0) rig.fly(hostPose(at), 1.6); },
     pickItem(x, y) { if (!open || opening < 0.9) return null; aim(x, y); return interior.pick(ray); },
     showItem(i, close) {
       if (!open) return; interior.highlight(i);
       if (!close) return;
-      const a = free().w / free().h, c = i ? interior.focus(i.floor, i.item, a) : interior.camera(a); rig.fly(poseFrom(c.position, c.target), 1.1);
+      const a = free().w / free().h, c = i ? interior.focus(i.floor, i.item, a) : interior.camera(a); rig.fly(back(c), 1.1);
     },
     projectItem(i) { return open && opening > 0.9 ? screen(tmp.copy(interior.anchor(i.floor, i.item))) : null; },
     setInsideStatus(s) { if (s !== room) { room = s; interior.setStatus(s); } },
@@ -217,7 +224,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
       const alive = 1 - v.hosts.reduce((s, h) => s + h.dark, 0) / v.hosts.length; ground.lampLight.set(0.45 + alive * 0.55);
       for (const q of beams) { q.mesh.rotation.y = time * q.speed; const h = v.hosts[q.host]; q.mat.uniforms.uPower.value = (1 - h.dark) * (1 - h.isolated) * (1 - h.fog) * (1 - h.cut) * (open ? 1 - opening : 1); q.mesh.visible = q.mat.uniforms.uPower.value > 0.01; }
       if (!shadowed) { renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true; shadowed = true; }
-      if (SETTINGS[quality].bloom) composer.render(dt); else renderer.render(scene, camera);
+      composer.render(dt);
       void began;
     },
   };
@@ -225,7 +232,14 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   const tick = city.frame; city.frame = (v, dt) => { const now = performance.now(); if (last && !document.hidden) governor.frame(now - last); last = now; tick(v, dt); };
   controls.addEventListener('start', () => { if (mode !== 'free') { mode = 'free'; settle(); manual(); } });
   canvas.addEventListener('wheel', () => { if (rig.flying) rig.stop(); }, { passive: true });
-  city.resize(); progress(0.9); await pause();
-  await renderer.compileAsync(scene, camera); progress(1);
+  city.resize(); progress(0.86); await pause();
+  // Prepare everything that will be needed later, so nothing freezes the first time it appears.
+  const calm: CityView = { hosts: HOSTS.map(blankLook), trails: [], lift: {}, beat: -1, minutes: 0 }, first = new Playback({ events: simulate([]).events.slice(0, 2) });
+  renderer.setRenderTarget(composer.renderTarget1); // programs differ by where they draw, so prepare them for the real target
+  await interior.warm(renderer, camera); await pause();
+  city.load(first); trails.load(first); trails.update(first.at(3), first, 0);
+  buildings.twin.visible = true; await renderer.compileAsync(scene, camera); buildings.twin.visible = false; renderer.setRenderTarget(null); progress(0.94); await pause();
+  city.frame(first.at(4), 0.016); progress(0.98); await pause();
+  city.load(new Timeline()); city.frame(calm, 0.016); time = 0; last = 0; progress(1);
   return city;
 }

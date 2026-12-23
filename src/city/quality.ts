@@ -1,11 +1,11 @@
 export type Quality = 'low' | 'medium' | 'high';
 
-export interface Settings { ratio: number; samples: number; bloom: boolean; mirror: number; mirrorEvery: number; shadows: number; cars: number; ground: number }
+export interface Settings { /** Most pixels to draw per picture, in millions. Small screens end up sharp, big ones stay fast. */ pixels: number; samples: number; bloom: boolean; mirror: number; mirrorEvery: number; shadows: number; cars: number; ground: number }
 
 export const SETTINGS: Record<Quality, Settings> = {
-  high: { ratio: 1.5, samples: 4, bloom: true, mirror: 1024, mirrorEvery: 2, shadows: 2048, cars: 58, ground: 14 },
-  medium: { ratio: 1, samples: 2, bloom: true, mirror: 512, mirrorEvery: 2, shadows: 1024, cars: 36, ground: 10 },
-  low: { ratio: 0.8, samples: 0, bloom: false, mirror: 256, mirrorEvery: 0, shadows: 0, cars: 16, ground: 7 },
+  high: { pixels: 2.6, samples: 4, bloom: true, mirror: 1024, mirrorEvery: 2, shadows: 2048, cars: 58, ground: 14 },
+  medium: { pixels: 1.3, samples: 2, bloom: true, mirror: 512, mirrorEvery: 2, shadows: 1024, cars: 36, ground: 10 },
+  low: { pixels: 0.85, samples: 2, bloom: false, mirror: 256, mirrorEvery: 0, shadows: 0, cars: 16, ground: 7 },
 };
 const ORDER: Quality[] = ['low', 'medium', 'high'];
 
@@ -31,7 +31,7 @@ export class Governor {
     this.total += ms; this.count++;
     if (this.count < 75) return;
     const mean = this.total / this.count; this.total = this.count = 0;
-    if (mean < 25) return;
+    if (mean < 29) return;
     const i = ORDER.indexOf(this.level);
     if (i > 0) this.level = ORDER[i - 1]; else if (this.squeeze > 0.65) this.squeeze -= 0.15; else return;
     this.skip = 40; this.onChange(this.level, this.squeeze);

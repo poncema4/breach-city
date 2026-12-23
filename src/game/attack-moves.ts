@@ -50,8 +50,8 @@ export function attackMoves(s: State): Act[] {
   const up = (id: string) => s.status[id] === 'healthy' || s.status[id] === 'compromised';
 
   // ---------------------------------------------------------------- getting in
+  const shut = (to: string) => (cutOff(s, 'internet', to) ? { locked: 'They have cut every connection to the outside. Wait for it to open again.' } : {});
   if (!H.length) {
-    const shut = (to: string) => (cutOff(s, 'internet', to) ? { locked: 'They have cut every connection to the outside. Wait for it to open again.' } : {});
     const id = s.scenario.id;
     if (id === 'forgotten-login' && s.keys.has('contractor')) add({
       kind: 'go', id: 'go:contractor:vpn', key: 'contractor', group: 'get-in', from: 'internet', to: 'vpn', minutes: 10, noise: 1, lesson: 'T1133',
@@ -84,16 +84,20 @@ export function attackMoves(s: State): Act[] {
     if (s.keys.has('spare')) add({
       kind: 'go', id: 'go:spare:vpn', key: 'spare', group: 'get-in', from: 'internet', to: 'vpn', minutes: 10, noise: 1, lesson: 'T1133',
       label: 'Come back with your own account', why: 'You made this account while you were inside. If nobody noticed it, the front gate still knows you.', ...lockedBy('mfa'), ...shut('vpn') });
+    if (!s.done.has('flaw:website') && up('website')) add({
+      kind: 'flaw', group: 'get-in', from: 'internet', to: 'website', minutes: 30, noise: 2, lesson: 'patching',
+      label: 'Use an old hole in the public website', why: 'No person has to make a mistake for this one. If the website missed an update, it lets you in. Websites are watched, so it is louder.', ...lockedBy('patching'), ...shut('website') });
+  }
+
+  // Mail still works from outside, so an attacker on the servers can always try for a laptop as well.
+  if (!H.some((h) => host(h).segment === 'office')) {
     const filtered = K.has('email-filtering'), kind = filtered ? 'thread' : 'mail';
-    const readers = READER_ORDER[id].filter((r) => up(r) && !s.done.has(`${kind}:${r}`)).slice(0, id === 'invoice' || s.done.size > 0 ? 3 : 1);
+    const readers = READER_ORDER[s.scenario.id].filter((r) => up(r) && !s.done.has(`${kind}:${r}`)).slice(0, H.length ? 1 : s.scenario.id === 'invoice' || s.done.size > 0 ? 3 : 1);
     for (const r of readers) add({
       kind, group: 'get-in', from: 'internet', to: r, minutes: filtered ? 45 : 20, noise: r === 'itd-01' ? 2 : 1, lesson: 'T1566.001',
       label: filtered ? `Slip into a real conversation with ${who(r)}` : `Send a fake document to ${who(r)}`,
       why: filtered ? `The filter catches strange attachments, so reply inside a conversation that already exists. It takes longer and looks real. ${READERS[r].why}` : READERS[r].why,
       ...lockedBy('app-allowlisting'), ...shut(r) });
-    if (!s.done.has('flaw:website') && up('website')) add({
-      kind: 'flaw', group: 'get-in', from: 'internet', to: 'website', minutes: 30, noise: 2, lesson: 'patching',
-      label: 'Use an old hole in the public website', why: 'No person has to make a mistake for this one. If the website missed an update, it lets you in. Websites are watched, so it is louder.', ...lockedBy('patching'), ...shut('website') });
   }
 
   // ---------------------------------------------------------------- looking around

@@ -43,7 +43,7 @@ export function buildRoom(k: Kit, root: Part, inside: Inside, slots: Slot[], tin
   // ------------------------------------------------------------ base and forecourt
   const base = b.newPart(root);
   b.on(base, -1, () => {
-    b.box(0, 0, 0.05, W, BASE - 0.02, FRONT - BACK, paint('#a3947a'), 0.05); b.box(0, 0, 0.05, W + 0.02, 0.12, FRONT - BACK + 0.02, paint('#6f6557'), 0.03);
+    b.box(0, 0, (FRONT + BACK) / 2, W, BASE - 0.02, FRONT - BACK, paint('#a3947a'), 0.05); b.box(0, 0, (FRONT + BACK) / 2, W + 0.02, 0.12, FRONT - BACK + 0.02, paint('#6f6557'), 0.03);
     const z0 = OPEN_Z + 0.05, z1 = FRONT - 0.1, pave = ground('#b7a789', 3), v = (x: number, z: number) => b.v(x, BASE + 0.004, z, 0, 1, 0, pave); b.quad(v(-W / 2 + 0.1, z1), v(W / 2 - 0.1, z1), v(W / 2 - 0.1, z0), v(-W / 2 + 0.1, z0));
     for (let i = 0; i < 2; i++) b.box(0, 0, FRONT - 0.16 - i * 0.24, 3.0 - i * 0.24, 0.16 + i * 0.15, 0.32, paint('#c9baa0'), 0.03);
     b.box(0, BASE, 2.5, 1.7, 0.016, 2.3, fabric('#7c2f26'), 0.004); for (const x of [-0.78, 0.78]) b.box(x, BASE + 0.014, 2.5, 0.06, 0.006, 2.3, fabric('#d8b27a'), 0);
@@ -95,7 +95,7 @@ export function buildRoom(k: Kit, root: Part, inside: Inside, slots: Slot[], tin
     b.on(slab, -1, () => { // the cut edge, finished like a picture frame, with the floor's name
       b.box(0, -SLAB, OPEN_Z + 0.03, W - 0.02, SLAB, 0.09, trim, 0.03); b.box(0, -0.055, OPEN_Z + 0.06, W, 0.06, 0.1, BRASS, 0.018); b.box(0, -SLAB - 0.02, OPEN_Z + 0.05, W, 0.06, 0.08, WALNUT, 0.018);
     });
-    b.on(f ? slab : base, -1, () => { if (!f) { b.box(-4.6, 0.02, FRONT + 0.01, 2.5, 0.41, 0.05, BRASS, 0.018); b.card(-4.6, 0.225, FRONT + 0.0365, 2.4, 0.35, paint('#ffffff', K.Plate), plateUV(0)); return; } b.box(-4.9, -0.44, OPEN_Z + 0.12, 2.3, 0.54, 0.045, BRASS, 0.018); b.card(-4.9, -0.17, OPEN_Z + 0.1445, 2.2, 0.46, paint('#ffffff', K.Plate), plateUV(f)); });
+    b.on(f ? slab : base, -1, () => { if (!f) { b.box(-4.6, 0.02, FRONT + 0.03, 2.5, 0.41, 0.06, BRASS, 0.018); b.card(-4.6, 0.225, FRONT + 0.0625, 2.4, 0.35, paint('#ffffff', K.Plate), plateUV(0)); return; } b.box(-4.9, -0.44, OPEN_Z + 0.12, 2.3, 0.54, 0.045, BRASS, 0.018); b.card(-4.9, -0.17, OPEN_Z + 0.1445, 2.2, 0.46, paint('#ffffff', K.Plate), plateUV(f)); });
 
     // ---------- furniture that is not clickable
     const mine = slots.filter((s) => s.floor === f), parts = [0, 1, 2].map(() => b.newPart(slab)), at = (x: number) => parts[x < -1.4 ? 0 : x < 2.4 ? 1 : 2]; dress.push(parts);

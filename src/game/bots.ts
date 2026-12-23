@@ -1,5 +1,6 @@
 import type { DefenseId } from '../sim/types';
 import { HOSTS } from '../sim/world';
+import { the } from './state';
 import { START } from './defend-moves';
 import type { Alert, Game, GameView, HostView, Move, ScenarioId } from './types';
 
@@ -33,12 +34,12 @@ export function attackScore(m: Move, v: GameView): number {
     case 'settle': return 1;
     case 'study': return v.defenses.length ? 100 : v.difficulty === 'expert' ? 695 : 400;
     case 'look': {
-      const zone = NAMES.find((n) => n.id === at)!.zone;
+      const zone = ZONE.get(at)!;
       const want = zone === 'core' ? ({ invoice: ['backup', 'dc'], 'forgotten-login': ['erp-db', 'dc'], 'trusted-update': ['dc', 'itd-02'], 'helpful-assistant': ['assistant'] })[sc]
         : zone === 'cloud' ? ['build', 'storage'] : zone === 'edge' ? ['wms', 'itd-01'] : ['itd-01', 'files', 'dc'];
-      return want.every(known) ? 30 : 690;
+      return want.every(known) && (known('jump') || zone === 'cloud') ? 30 : 690;
     }
-    case 'mail': case 'thread': return at === 'itd-01' ? 430 : 500;
+    case 'mail': case 'thread': return Object.values(v.hosts).some((h) => h.access !== 'none') ? 110 : at === 'itd-01' ? 430 : 500;
     case 'poison': return 600;
     case 'note': return key === (heat > 25 ? 'document' : 'mail') ? 610 : 590;
     case 'prep': case 'probe': return 620;
@@ -95,7 +96,9 @@ export const BUY_ORDER: Record<ScenarioId, DefenseId[]> = {
   'helpful-assistant': ['ai-guardrails', 'cloud-permissions', 'logging', 'incident-response', 'patching'],
 };
 
-const NAMES = HOSTS.map((h) => ({ id: h.id, text: h.kind === 'workstation' ? h.name : h.name.toLowerCase(), zone: h.segment }));
+const ZONE = new Map(HOSTS.map((h) => [h.id, h.segment as string]));
+/** The words a finding uses for each machine. */
+const CALLED = new Map(HOSTS.map((h) => [h.id, the(h.id)]));
 
 interface Room { proven: Alert[]; hot: HostView[]; cut: HostView[]; findings: string; latest: number }
 const rooms = new WeakMap<GameView, Room>();
@@ -119,7 +122,7 @@ export function defendScore(m: Move, v: GameView): number {
   const arg = m.id.split(':')[1] ?? '', at = m.to ?? '', now = v.minute, { proven, hot, cut, findings, latest } = readRoom(v);
   const trouble = proven.length > 0 || hot.length > 0;
   const checkedAt = (id: string) => { const f = v.hosts[id].facts.find((x) => x.label.startsWith('Checked at minute')); return f ? Number(f.label.split(' ').at(-1)) : -1; };
-  const named = (id: string) => { const n = NAMES.find((x) => x.id === id)!; return findings.includes(n.text) || findings.toLowerCase().includes(`the ${n.text}`); };
+  const named = (id: string) => findings.includes(CALLED.get(id)!);
   switch (kind) {
     case 'disable': return 980;
     case 'check': {
@@ -135,7 +138,7 @@ export function defendScore(m: Move, v: GameView): number {
     case 'restore': return v.hosts[at].status === 'isolated' ? 600 + (v.hosts[at].facts[1].value.includes('Much') ? 200 : v.hosts[at].facts[1].value.includes('Several') ? 100 : 0) : 5;
     case 'lock-backups': return trouble && v.scenario.id !== 'helpful-assistant' && v.scenario.id !== 'trusted-update' ? 680 : 20;
     case 'stop-updates': return v.scenario.id === 'trusted-update' && trouble ? 690 : 1;
-    case 'hunt': return trouble ? (cut.concat(hot).some((h) => NAMES.find((n) => n.id === h.id)!.zone === arg) ? 640 : 400) : 90;
+    case 'hunt': return trouble ? (cut.concat(hot).some((h) => ZONE.get(h.id) === arg) ? 640 : 400) : 90;
     case 'lower-bridge': case 'start-cables': case 'open-outside': return hot.length ? 5 : 650;
     default: return 1;
   }

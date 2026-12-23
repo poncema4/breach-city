@@ -178,6 +178,9 @@ export class Builder {
     this.quad(this.v(x - X, y - Y, z, 0, 0, 1, p, 1, l, 1 - b), this.v(x + X, y - Y, z, 0, 0, 1, p, 1, r, 1 - b), this.v(x + X, y + Y, z, 0, 0, 1, p, 1, r, 1 - t), this.v(x - X, y + Y, z, 0, 0, 1, p, 1, l, 1 - t));
   }
 
+  /** Moves everything built after this point to the front of the drawing order. Near things first means hidden walls are skipped cheaply. */
+  drawFirst(from: number) { const a = this.idx.slice(from, this.ni), b = this.idx.slice(0, from); this.idx.set(a, 0); this.idx.set(b, a.length); }
+
   geometry(): BufferGeometry {
     const g = new BufferGeometry(), n = this.n;
     const bytes = new Int8Array(n * 4); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) bytes[i * 4 + k] = Math.round(this.nor[i * 3 + k] * 127);

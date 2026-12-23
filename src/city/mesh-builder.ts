@@ -17,6 +17,7 @@ export interface Paint {
 export class MeshBuilder {
   private pos: number[] = []; private nor: number[] = []; private col: number[] = [];
   private host: number[] = []; private win: number[] = []; private rise: number[] = [];
+  private idx: number[] = [];
   private start = 0; private ox = 0; private oy = 0; private oz = 0; private id = -1;
   readonly heights: number[] = [];
   private c = new Color();
@@ -41,7 +42,7 @@ export class MeshBuilder {
       this.pos.push(p[0] + this.ox, p[1] + this.oy, p[2] + this.oz); this.nor.push(nx, ny, nz);
       this.col.push(this.c.r, this.c.g, this.c.b); this.host.push(this.id); this.win.push(u, v, s); this.rise.push(0);
     };
-    put(a, 0, 0); put(b, uv[0], 0); put(c, uv[0], uv[1]); put(a, 0, 0); put(c, uv[0], uv[1]); put(d, 0, uv[1]);
+    const at = this.pos.length / 3; put(a, 0, 0); put(b, uv[0], 0); put(c, uv[0], uv[1]); put(d, 0, uv[1]); this.idx.push(at, at + 1, at + 2, at, at + 2, at + 3);
   }
 
   /** A box standing on y, centered on x and z. The roof is always solid. */
@@ -104,8 +105,8 @@ export class MeshBuilder {
       const tone = recolor && mat.name === 'Wall_main' ? this.c.set(recolor.main) : recolor && mat.name === 'Wall_trim' ? this.c.set(recolor.trim) : mat.color;
       const s = mat.name.startsWith('Window') ? Surface.Windows : mat.name.startsWith('Light') ? Surface.Light : Surface.Solid;
       const p = g.getAttribute('position'), n = g.getAttribute('normal'), uv = g.getAttribute('uv');
-      for (let c = 0; c < (index?.count ?? p.count); c++) { // packed models store positions as small integers, so read them through the matrix
-        const i = index ? index.getX(c) : c;
+      const at = this.pos.length / 3; for (let c = 0; c < (index?.count ?? p.count); c++) this.idx.push(at + (index ? index.getX(c) : c));
+      for (let i = 0; i < p.count; i++) { // packed models store positions as small integers, so read them through the matrix
         v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld); k.fromBufferAttribute(n, i).applyMatrix3(turn).normalize();
         this.pos.push(v.x + this.ox, v.y + this.oy, v.z + this.oz); this.nor.push(k.x, k.y, k.z);
         this.col.push(tone.r, tone.g, tone.b); this.host.push(this.id); this.rise.push(0);
@@ -126,7 +127,8 @@ export class MeshBuilder {
     }
     g.setAttribute('normal', new BufferAttribute(nor, 4, true)); g.setAttribute('aCol', new BufferAttribute(col, 4, true));
     g.setAttribute('aWin', new BufferAttribute(win, 2)); g.setAttribute('aMeta', new BufferAttribute(meta, 4));
-    this.pos = []; this.nor = []; this.col = []; this.win = []; this.host = []; this.rise = [];
+    g.setIndex(new BufferAttribute(new Uint32Array(this.idx), 1));
+    this.idx = []; this.pos = []; this.nor = []; this.col = []; this.win = []; this.host = []; this.rise = [];
     return g;
   }
 }

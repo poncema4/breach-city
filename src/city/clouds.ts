@@ -33,10 +33,10 @@ export function createCloud(models: ReadonlyMap<string, Object3D>): { group: Gro
 
   const wire = new MeshBasicMaterial({ color: '#0c1319' });
   const cars = CABLES.flatMap((c) => {
-    const a = new Vector3(c.a.x, c.a.y + 7.5, c.a.z), b = new Vector3(c.b.x, c.b.y + 5, c.b.z), mid = a.clone().lerp(b, 0.5); mid.y -= 3.2;
-    const curve = new CatmullRomCurve3([a, mid, b]);
-    for (const off of [-0.9, 0.9]) { const t = new Mesh(new TubeGeometry(curve, 24, 0.07, 5), wire); t.position.x = off; group.add(t); }
-    for (const [p, ground] of [[a, c.a.y], [b, c.b.y]] as const) {
+    const a = new Vector3(c.a.x, c.a.y + 7.5, c.a.z), rim = new Vector3(c.rim.x, c.rim.y + 6.4, c.rim.z), b = new Vector3(c.b.x, c.b.y + 5.6, c.b.z), mid = a.clone().lerp(rim, 0.5); mid.y -= 1.6; mid.z += 0.8;
+    const curve = new CatmullRomCurve3([a, mid, rim, b], false, 'centripetal');
+    for (const off of [-0.9, 0.9]) { const t = new Mesh(new TubeGeometry(curve, 40, 0.07, 5), wire); t.position.x = off; group.add(t); }
+    for (const [p, ground] of [[a, c.a.y], [rim, c.rim.y - 0.4], [b, c.b.y]] as const) {
       const h = p.y - ground + 0.6;
       for (const x of [-1.5, 1.5]) { const post = new Mesh(new BoxGeometry(0.5, h, 0.5), steel); post.position.set(p.x + x, ground + h / 2, p.z); post.castShadow = true; group.add(post); }
       const beam = new Mesh(new BoxGeometry(4.2, 0.6, 1), steel); beam.position.set(p.x, p.y + 0.5, p.z); group.add(beam);

@@ -21,7 +21,7 @@ describe('the city during play', () => {
         const hint = game.view().hint?.move, move = game.moves().find((m) => m.id === hint && !m.locked);
         city.push((move ? game.play(move.id) : game.advance(5)).filter((e) => e.seen), status);
         for (let k = 0; k < 2000 && city.busy; k++) city.step(0.1);
-        let look = city.step(0.1); for (let k = 0; k < 40; k++) look = city.step(0.1);
+        let look = city.step(0.1); for (let k = 0; k < 110; k++) look = city.step(0.1);
         HOSTS.forEach((h, i) => {
           const want = status(i), key = FIELD[want.status];
           for (const f of Object.values(FIELD)) expect(look.hosts[i][f] > 0.5, `${s.id} ${side} ${h.id} ${f}`).toBe(f === key);

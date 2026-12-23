@@ -1,14 +1,19 @@
 /** Small synthesized sounds. No audio files to download. */
+/** Water against the quay: slow filtered noise that loops without a seam. Made once, in small bites, before anyone clicks. */
+const RATE = 24000, wash = new Float32Array(RATE * 6);
+let made = 0, level = 0;
+function make(until: number) { for (; made < until; made++) { level = level * 0.985 + (Math.random() * 2 - 1) * 0.015; wash[made] = level * 6 * (0.6 + 0.4 * Math.sin((made / wash.length) * Math.PI * 4)); } }
+function prepare() { if (made >= wash.length) return; make(Math.min(wash.length, made + 6000)); setTimeout(prepare, 30); }
+setTimeout(prepare, 1500);
+
 let ctx: AudioContext | undefined, master: GainNode | undefined, on = localStorage.getItem('breach:sound') !== 'off';
 
 function ready(): AudioContext | undefined {
   if (!on) return;
   if (!ctx) {
     ctx = new AudioContext(); master = ctx.createGain(); master.gain.value = 0.32; master.connect(ctx.destination);
-    // Water against the quay: slow filtered noise.
-    const len = ctx.sampleRate * 6, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0); let b = 0;
-    for (let i = 0; i < len; i++) { b = b * 0.985 + (Math.random() * 2 - 1) * 0.015; d[i] = b * 6 * (0.6 + 0.4 * Math.sin((i / len) * Math.PI * 4)); }
-    for (let i = 0; i < 4000; i++) { const f = i / 4000; d[i] = d[i] * f + d[len - 4000 + i] * (1 - f); }
+    make(wash.length); const loop = wash.slice(), blend = 2000; for (let i = 0; i < blend; i++) { const f = i / blend; loop[i] = loop[i] * f + loop[loop.length - blend + i] * (1 - f); }
+    const buf = ctx.createBuffer(1, loop.length - blend, RATE); buf.copyToChannel(loop.subarray(0, loop.length - blend), 0);
     const src = ctx.createBufferSource(), low = ctx.createBiquadFilter(), g = ctx.createGain();
     src.buffer = buf; src.loop = true; low.type = 'lowpass'; low.frequency.value = 420; g.gain.value = 0.32; src.connect(low).connect(g).connect(master); src.start();
   }

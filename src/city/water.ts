@@ -3,7 +3,7 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 import { WATER_Y } from './layout';
 
 /** A real mirror of the city, broken up by moving ripples and smeared downward the way lights are on night water. */
-export function createWater(size: number): { mesh: Reflector; tick(time: number): void; every: number } {
+export function createWater(size: number, swap: (mirror: boolean) => void): { mesh: Reflector; tick(time: number): void; every: number } {
   const mesh = new Reflector(new PlaneGeometry(1800, 1800), {
     textureWidth: size, textureHeight: Math.round(size * 0.6), clipBias: 0.02, multisample: 0,
     shader: {
@@ -45,6 +45,6 @@ export function createWater(size: number): { mesh: Reflector; tick(time: number)
   // The mirror is a second drawing of the whole city, so slower devices refresh it less often, or not at all.
   const mirror = mesh.onBeforeRender; let n = 0;
   const water = { mesh, every: 1, tick(time: number) { u.uTime.value = time; u.uMirror.value = water.every ? 1 : 0; n++; } };
-  mesh.onBeforeRender = (...args) => { if (water.every && n % water.every === 0) mirror.apply(mesh, args); };
+  mesh.onBeforeRender = (...args) => { if (!water.every || n % water.every) return; swap(true); mirror.apply(mesh, args); swap(false); };
   return water;
 }

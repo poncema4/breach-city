@@ -76,7 +76,7 @@ function paint(i: Island, lamps: Spot[]): { map: CanvasTexture; light: CanvasTex
   return { map, light };
 }
 
-export function createGround(px: number, models: ReadonlyMap<string, Object3D>): { group: Group; lampLight: { set(v: number): void }; /** Takes street furniture away from in front of an open building, or puts it all back. */ clearFront(at: { x: number; z: number; size: number } | null): void } {
+export function createGround(px: number, models: ReadonlyMap<string, Object3D>): { group: Group; /** Trees and lamps, left out of the reflection. */ detail: Group; lampLight: { set(v: number): void }; /** Takes street furniture away from in front of an open building, or puts it all back. */ clearFront(at: { x: number; z: number; size: number } | null): void } {
   PX = px;
   const group = new Group(), lampMats: MeshStandardMaterial[] = [];
   const stone = new MeshStandardMaterial({ color: '#57534c', roughness: 0.95 });
@@ -128,21 +128,22 @@ export function createGround(px: number, models: ReadonlyMap<string, Object3D>):
   const pier = new Mesh(new BoxGeometry(5, 0.5, 13), new MeshStandardMaterial({ color: '#6b5440', roughness: 0.95 }));
   pier.position.set(DOCK.x + 6, -1.4, DOCK.z + 5.5); pier.castShadow = pier.receiveShadow = true; group.add(pier);
 
+  const detail = new Group(); group.add(detail);
   const m = new Matrix4(), turn = new Matrix4(), power = { value: 1 };
   const greens = ['#3f5f49', '#4c6d4c', '#5d7347', '#80703f'].map((c) => new Color(c));
   const kinds = [1, 2, 3].map((k) => models.get(`tree-${k}`)).filter((k) => !!k);
   if (kinds.length) kinds.forEach((kind, n) => {
     const mine = trees.filter((_, k) => k % kinds.length === n), mesh = createProp(kind, mine.length, { tint: 'Leaf' });
     mine.forEach((t, k) => { mesh.setMatrixAt(k, m.makeScale(t.s * 1.15, t.s * 1.25, t.s * 1.15).multiply(turn.makeRotationY(r() * 6.28)).setPosition(t.x, 0, t.z)); mesh.setColorAt(k, greens[Math.floor(r() * 4)]); });
-    mesh.castShadow = mesh.receiveShadow = true; group.add(mesh);
+    mesh.castShadow = mesh.receiveShadow = true; detail.add(mesh);
   });
   else {
     const crown = new InstancedMesh(new IcosahedronGeometry(1, 1), new MeshStandardMaterial({ roughness: 1, flatShading: true }), trees.length);
     trees.forEach((t, k) => { crown.setMatrixAt(k, m.makeScale(t.s * 1.25, t.s * 1.5, t.s * 1.25).setPosition(t.x, 1.1 + t.s * 1.35, t.z)); crown.setColorAt(k, greens[Math.floor(r() * 4)]); });
-    crown.castShadow = true; group.add(crown);
+    crown.castShadow = true; detail.add(crown);
   }
   const lamp = models.get('lamp'); let lampMesh: InstancedMesh | undefined;
-  if (lamp) { const mesh = lampMesh = createProp(lamp, allLamps.length, { glow: { Light: [2.6, 1.25, 0.42] } }, power); allLamps.forEach((p, k) => mesh.setMatrixAt(k, m.makeTranslation(p.x, p.y ?? 0, p.z))); group.add(mesh); }
+  if (lamp) { const mesh = lampMesh = createProp(lamp, allLamps.length, { glow: { Light: [2.6, 1.25, 0.42] } }, power); allLamps.forEach((p, k) => mesh.setMatrixAt(k, m.makeTranslation(p.x, p.y ?? 0, p.z))); detail.add(mesh); }
 
   const post = new InstancedMesh(new CylinderGeometry(0.2, 0.26, 0.8, 7), coping, bollards.length);
   bollards.forEach((p, k) => post.setMatrixAt(k, m.makeTranslation(p.x, 0.4, p.z))); group.add(post);
@@ -151,5 +152,5 @@ export function createGround(px: number, models: ReadonlyMap<string, Object3D>):
     allLamps.forEach((p, k) => { const near = at && Math.abs(p.x - at.x) < at.size * 0.95 && p.z > at.z && p.z < at.z + at.size * 1.6; lampMesh!.setMatrixAt(k, near ? m.makeScale(0, 0, 0) : m.makeTranslation(p.x, p.y ?? 0, p.z)); });
     lampMesh.instanceMatrix.needsUpdate = true;
   };
-  return { group, clearFront, lampLight: { set: (v) => { for (const q of lampMats) q.emissiveIntensity = 0.42 * v; power.value = v; } } };
+  return { group, detail, clearFront, lampLight: { set: (v) => { for (const q of lampMats) q.emissiveIntensity = 0.42 * v; power.value = v; } } };
 }

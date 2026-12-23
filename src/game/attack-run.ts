@@ -26,7 +26,7 @@ function noticed(s: State, a: Act, kind: AlertKind, at: string, sure = false): v
   const n = a.noise ?? 0, endpoint = ['workstation'].includes(host(at).kind) || host(at).segment === 'core', near = host(at).segment === 'core';
   const edr = s.defenses.has('edr') && endpoint, logs = s.defenses.has('logging');
   const spy = s.scenario.id === 'trusted-update' ? 1.15 : 1;
-  addHeat(s, NOISE_HEAT[n] * s.tuning.heat * spy * (near ? 1.2 : 1) * (edr ? 1.3 : 1) * (logs ? 1.2 : 1));
+  addHeat(s, NOISE_HEAT[n] * s.tuning.heat * spy * (near ? 1.2 : host(at).segment === 'cloud' ? 1.25 : 1) * (edr ? 1.3 : 1) * (logs ? 1.2 : 1));
   const chance = Math.min(0.97, NOISE_SEEN[n] * (s.side === 'attacker' ? s.tuning.watch : s.tuning.detect) + (n && edr ? 0.3 : 0) + (n && logs ? 0.2 : 0) + (n && near ? 0.08 : 0));
   const loud = s.side === 'defender' ? FOE[s.scenario.id][s.difficulty].loud : 1;
   const hit = s.roll() < (chance + (kind === 'memory' && edr ? 0.35 : 0)) * loud;

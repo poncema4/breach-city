@@ -9,11 +9,12 @@ import type { GameView, HostView, Side } from './types';
  * only what it has learned. The computer players look through this same door.
  */
 export function viewFor(s: State, side: Side): GameView {
-  const attacker = side === 'attacker', over = s.phase === 'over';
+  const attacker = side === 'attacker', over = s.phase === 'over', open = new Map<string, number>();
+  if (!attacker) for (const a of s.alerts) if (a.state === 'new') open.set(a.host, (open.get(a.host) ?? 0) + 1);
   return {
     scenario: { ...s.scenario, briefing: { ...s.scenario.briefing }, goal: { ...s.scenario.goal }, targets: [...s.scenario.targets] },
     side, difficulty: s.difficulty, phase: s.phase, minute: s.minute,
-    hosts: Object.fromEntries(HOSTS.map((h) => [h.id, attacker ? attackerHost(s, h.id) : defenderHost(s, h.id)])),
+    hosts: Object.fromEntries(HOSTS.map((h) => [h.id, attacker ? attackerHost(s, h.id) : defenderHost(s, h.id, open.get(h.id) ?? 0)])),
     defenses: attacker && !over ? [...s.knownDefenses] : [...s.defenses],
     keys: attacker ? [...s.keys].map((id) => ({ id, ...KEYS[id] })) : [],
     heat: attacker ? Math.round(s.heat) : 0,
@@ -43,8 +44,8 @@ function attackerHost(s: State, id: string): HostView {
 }
 const memoryKind = (id: string) => host(id).kind === 'workstation' || ['jump', 'dc', 'erp-app', 'wms'].includes(id);
 
-function defenderHost(s: State, id: string): HostView {
-  const h = host(id), st = s.status[id], open = s.alerts.filter((a) => a.host === id && a.state === 'new').length;
+function defenderHost(s: State, id: string, open: number): HostView {
+  const h = host(id), st = s.status[id];
   const status: HostView['status'] = st === 'encrypted' || st === 'isolated' || st === 'damaged' ? st : s.confirmed.has(id) ? 'compromised' : open ? 'suspicious' : 'healthy';
   const facts: HostView['facts'] = [
     { label: h.kind === 'workstation' ? 'Who works here' : 'What it does', value: h.about },

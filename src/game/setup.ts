@@ -25,21 +25,26 @@ export interface Tuning {
 export const TUNING: Record<Difficulty, Tuning> = {
   guided: { heat: 0.72, attackDeadline: 1080, watch: 1.1, detect: 0.6, effort: 1.2, noise: 1, respond: 34, nerves: 1, think: 20, defendDeadline: 900, budget: 11 },
   standard: { heat: 1, attackDeadline: 960, watch: 0.95, detect: 0.35, effort: 1.8, noise: 2.6, respond: 24, nerves: 0.55, think: 9, defendDeadline: 900, budget: 9 },
-  expert: { heat: 1.05, attackDeadline: 960, watch: 0.85, detect: 0.3, effort: 2, noise: 3, respond: 16, nerves: 0.4, think: 5, defendDeadline: 780, budget: 7 },
+  expert: { heat: 1.05, attackDeadline: 960, watch: 0.85, detect: 0.3, effort: 2, noise: 3, respond: 16, nerves: 0.4, think: 8, defendDeadline: 780, budget: 7 },
 };
 
 /** Long routes need a slower security team to be fair, short ones a quicker team. */
-export const PACE: Record<ScenarioId, number> = { invoice: 0.8, 'forgotten-login': 1.9, 'trusted-update': 1.25, 'helpful-assistant': 1.3 };
+export const PACE: Record<ScenarioId, Record<Difficulty, number>> = {
+  invoice: { guided: 0.8, standard: 0.76, expert: 0.7 },
+  'forgotten-login': { guided: 1.2, standard: 1.02, expert: 1.5 },
+  'trusted-update': { guided: 1, standard: 0.98, expert: 1.3 },
+  'helpful-assistant': { guided: 1.5, standard: 1.5, expert: 2.2 },
+};
 
 /**
  * The computer attacker in each story. `loud` scales how often tools notice it, `entries` is how many ways in it tries.
  * A story whose first door is easy to shut needs a more stubborn attacker behind it.
  */
 export const FOE: Record<ScenarioId, Record<Difficulty, { loud: number; entries: number }>> = {
-  invoice: { guided: { loud: 1, entries: 3 }, standard: { loud: 1, entries: 5 }, expert: { loud: 0.9, entries: 5 } },
-  'forgotten-login': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.6, entries: 7 }, expert: { loud: 0.5, entries: 7 } },
-  'trusted-update': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.65, entries: 6 }, expert: { loud: 1.2, entries: 4 } },
-  'helpful-assistant': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.55, entries: 7 }, expert: { loud: 0.6, entries: 6 } },
+  invoice: { guided: { loud: 1, entries: 3 }, standard: { loud: 1, entries: 5 }, expert: { loud: 1.15, entries: 4 } },
+  'forgotten-login': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.6, entries: 7 }, expert: { loud: 1.9, entries: 3 } },
+  'trusted-update': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.65, entries: 6 }, expert: { loud: 1.05, entries: 4 } },
+  'helpful-assistant': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.5, entries: 6 }, expert: { loud: 0.35, entries: 6 } },
 };
 
 /** How often a hunt finds an intruder who is there. */

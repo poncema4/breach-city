@@ -50,12 +50,13 @@ export const BRIDGES: Bridge[] = [
   { id: 'core-edge', ax: xLine(core, 1), az: zLine(core, 3), bx: xLine(edge, 5), bz: zLine(edge, 0), a: 'core', b: 'edge' },
 ];
 
-export interface Cable { id: string; a: Vec3; b: Vec3; from: SegmentId }
+export interface Cable { id: string; a: Vec3; /** Over the rim of the platform. */ rim: Vec3; b: Vec3; from: SegmentId }
+const rimZ = cloud.cz + islandHalf(cloud).hz + 0.8;
 
 /** Cable cars up to the cloud. A stopped cable car is a blocked cloud connection. */
 export const CABLES: Cable[] = [
-  { id: 'office-cloud', from: 'office', a: { x: xLine(office, 5), y: 0, z: zLine(office, 0) }, b: { x: xLine(cloud, 0), y: cloud.y, z: zLine(cloud, 2) } },
-  { id: 'core-cloud', from: 'core', a: { x: xLine(core, 0), y: 0, z: zLine(core, 0) }, b: { x: xLine(cloud, 3), y: cloud.y, z: zLine(cloud, 2) } },
+  { id: 'office-cloud', from: 'office', a: { x: xLine(office, 5), y: 0, z: zLine(office, 0) }, rim: { x: xLine(cloud, 0), y: cloud.y + 0.4, z: rimZ }, b: { x: xLine(cloud, 0), y: cloud.y, z: zLine(cloud, 2) } },
+  { id: 'core-cloud', from: 'core', a: { x: xLine(core, 0), y: 0, z: zLine(core, 0) }, rim: { x: xLine(cloud, 3), y: cloud.y + 0.4, z: rimZ }, b: { x: xLine(cloud, 3), y: cloud.y, z: zLine(cloud, 2) } },
 ];
 
 /** The part of a bridge that is actually over water. */
@@ -92,8 +93,9 @@ for (const i of ISLANDS) {
 link(cross(office, 5, 3), cross(core, 0, 2), 'office-core');
 link(cross(office, 4, 5), cross(edge, 1, 0), 'office-edge');
 link(cross(core, 1, 3), cross(edge, 5, 0), 'core-edge');
-link(cross(office, 5, 0), cross(cloud, 0, 2), 'office-cloud');
-link(cross(core, 0, 0), cross(cloud, 3, 2), 'core-cloud');
+for (const [c, low, high] of [[CABLES[0], cross(office, 5, 0), cross(cloud, 0, 2)], [CABLES[1], cross(core, 0, 0), cross(cloud, 3, 2)]] as const) {
+  addNode(`rim:${c.id}`, c.rim.x, c.rim.z, c.rim.y); link(low, `rim:${c.id}`, c.id); link(`rim:${c.id}`, high);
+}
 
 const mailDoor = nodes.get('mail')!;
 export const DOCK: Vec3 = { x: mailDoor.x, y: 0, z: zLine(edge, 1) + ROAD / 2 + QUAY };

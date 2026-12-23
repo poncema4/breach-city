@@ -5,19 +5,21 @@ export interface PropLook { tint?: string; glow?: Record<string, [number, number
 
 /** Turns a small Blender model into one instanced mesh: a single draw call for every copy in the city. */
 export function createProp(root: Object3D, count: number, look: PropLook, power: IUniform<number> = { value: 1 }): InstancedMesh {
-  const pos: number[] = [], nor: number[] = [], col: number[] = [], part: number[] = [], v = new Vector3(), n = new Vector3(), turn = new Matrix3();
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], part: number[] = [], idx: number[] = [], v = new Vector3(), n = new Vector3(), turn = new Matrix3();
   root.updateMatrixWorld(true);
   root.traverse((o) => {
     const mesh = o as Mesh; if (!mesh.isMesh) return;
     const mat = mesh.material as MeshStandardMaterial, g = mesh.geometry, p = g.getAttribute('position'), q = g.getAttribute('normal'), ix = g.index, glow = look.glow?.[mat.name], c = glow ? new Color(...glow) : mat.color;
     turn.getNormalMatrix(mesh.matrixWorld);
-    for (let k = 0; k < (ix?.count ?? p.count); k++) {
-      const i = ix ? ix.getX(k) : k; v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld); n.fromBufferAttribute(q, i).applyMatrix3(turn).normalize();
+    const at = pos.length / 3; for (let k = 0; k < (ix?.count ?? p.count); k++) idx.push(at + (ix ? ix.getX(k) : k));
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld); n.fromBufferAttribute(q, i).applyMatrix3(turn).normalize();
       pos.push(v.x, v.y, v.z); nor.push(n.x, n.y, n.z); col.push(c.r, c.g, c.b); part.push(mat.name === look.tint ? 1 : 0, glow ? 1 : 0);
     }
   });
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new Float32BufferAttribute(nor, 3)); g.setAttribute('aCol', new Float32BufferAttribute(col, 3)); g.setAttribute('aPart', new Float32BufferAttribute(part, 2));
+  g.setIndex(idx);
   const m = new MeshStandardMaterial({ roughness: 0.6, metalness: 0.08 });
   m.onBeforeCompile = (s) => {
     s.uniforms.uPower = power;

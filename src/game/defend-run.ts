@@ -98,6 +98,7 @@ export function finishDefend(s: State, a: Act): void {
       [`memory:${to}`, `search:${to}`, `look:${to}`, `loud:${to}`].forEach((k) => s.done.delete(k));
       for (const [d, at] of s.packed) if (at === to && !s.sent.has(d)) s.packed.delete(d);
       if (s.rigged === to) s.rigged = undefined;
+      for (const x of s.alerts) if (x.host === to && x.state === 'new') { x.state = 'closed'; x.handled = s.minute; x.finding = 'The machine was wiped before anyone looked, so nobody will ever know.'; }
       note(s, to, 'Rebuilt from scratch', true);
       return say(`${cap(the(to))} is clean and back at work`, 'Everything on it was erased and set up fresh from a safe copy.', mine || s.known.has(to), [{ host: to, status: 'healthy' }]);
     case 'disable':

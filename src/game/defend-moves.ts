@@ -3,7 +3,7 @@ import { HOSTS } from '../sim/world';
 import { GAME_DEFENSES } from './defenses';
 import type { LessonId } from './lessons';
 import { disruptionOf } from './rules';
-import { the, who, whoIn, type Act, type State } from './state';
+import { host, the, who, whoIn, type Act, type State } from './state';
 
 /** Everything the defender can do right now. Uses only what their tools have told them. */
 
@@ -16,6 +16,20 @@ export function defendMoves(s: State, brief = false): Act[] {
   const list: Act[] = [];
   const quick = s.defenses.has('incident-response') ? 0.7 : 1;
   const add = (m: Init) => { m.side = 'defender'; m.minutes = Math.round(m.minutes * quick * (m.group === 'investigate' && s.side === 'defender' ? s.tuning.effort : 1)); list.push(m as Act); };
+
+  /** Looking, calling and cutting off read the same all game long, so they are written once per machine. */
+  const usual = (id: string): Act[] => {
+    const known = s.usual.get(id);
+    if (known) return known;
+    const from = list.length, h = host(id), cut = disruptionOf(id);
+    add({ id: `look:${h.id}`, kind: 'look', group: 'investigate', to: h.id, minutes: 15, disruption: 0, lesson: 'threat-hunting', label: `Search ${whoIn(h.id)} for intruders`, why: 'Go through the machine by hand. It takes time and gives a clear answer more often than any tool.' });
+    if (h.kind === 'workstation') add({ id: `call:${h.id}`, kind: 'call', group: 'investigate', to: h.id, minutes: 5, disruption: 0, lesson: 'T1204.002', label: `Call the person at ${who(h.id)}`, why: 'Ask if anything odd happened today. People often know, and it takes five minutes.' });
+    add({ id: `isolate:${h.id}`, kind: 'isolate', group: 'contain', to: h.id, minutes: 3, disruption: cut, lesson: 'network-isolation', label: `Take ${whoIn(h.id)} off the network`,
+      why: `Cut its connections so nobody can use it from outside. ${cut === 3 ? 'A large part of the company stops while it is off.' : cut === 2 ? 'Several teams will feel it.' : 'One small corner of the company stops work.'}` });
+    const made = list.splice(from);
+    s.usual.set(id, made);
+    return made;
+  };
 
   if (s.phase === 'prepare') {
     for (const d of GAME_DEFENSES) if (!s.defenses.has(d.id)) add({
@@ -33,7 +47,7 @@ export function defendMoves(s: State, brief = false): Act[] {
   const story = brief ? s.alerts.map((a) => `${a.host} ${a.finding ?? ''}`).join(' ') : '';
   for (const h of HOSTS) {
     if (brief && s.status[h.id] !== 'isolated' && !s.confirmed.has(h.id) && !story.includes(h.id) && !story.includes(the(h.id))) continue;
-    const st = s.status[h.id], sure = s.confirmed.has(h.id), cut = disruptionOf(h.id);
+    const st = s.status[h.id], sure = s.confirmed.has(h.id);
     if (st === 'encrypted' || st === 'damaged') {
       add({ id: `restore:${h.id}`, kind: 'restore', group: 'recover', to: h.id, minutes: 60, disruption: 0, lesson: 'immutable-backups', label: `Restore ${whoIn(h.id)} from backup`, why: 'Wipe it clean and bring back last night\'s copy.', ...(s.backupsDead ? { locked: 'There is no backup left to restore from.' } : {}) });
       continue;
@@ -43,10 +57,7 @@ export function defendMoves(s: State, brief = false): Act[] {
       add({ id: `reconnect:${h.id}`, kind: 'reconnect', group: 'recover', to: h.id, minutes: 3, disruption: 0, lesson: 'network-isolation', label: `Reconnect ${who(h.id)}`, why: sure ? 'The intruder was in here. If you plug it back in without cleaning it, you let them back in too.' : 'Work can continue here. Be sure it is clean first.' });
       continue;
     }
-    add({ id: `look:${h.id}`, kind: 'look', group: 'investigate', to: h.id, minutes: 15, disruption: 0, lesson: 'threat-hunting', label: `Search ${whoIn(h.id)} for intruders`, why: 'Go through the machine by hand. It takes time and gives a clear answer more often than any tool.' });
-    if (h.kind === 'workstation') add({ id: `call:${h.id}`, kind: 'call', group: 'investigate', to: h.id, minutes: 5, disruption: 0, lesson: 'T1204.002', label: `Call the person at ${who(h.id)}`, why: 'Ask if anything odd happened today. People often know, and it takes five minutes.' });
-    add({ id: `isolate:${h.id}`, kind: 'isolate', group: 'contain', to: h.id, minutes: 3, disruption: cut, lesson: 'network-isolation', label: `Take ${whoIn(h.id)} off the network`,
-      why: `Cut its connections so nobody can use it from outside. ${cut === 3 ? 'A large part of the company stops while it is off.' : cut === 2 ? 'Several teams will feel it.' : 'One small corner of the company stops work.'}` });
+    list.push(...usual(h.id));
   }
 
   for (const z of ['office', 'core', 'edge', 'cloud'] as SegmentId[]) add({ id: `hunt:${z}`, kind: 'hunt', group: 'investigate', minutes: 35, disruption: 0, lesson: 'threat-hunting', label: `Hunt across ${ZONES[z]}`, why: 'Do not wait for an alarm. Search every machine there for traces of someone who should not be. It may miss a careful one.' });

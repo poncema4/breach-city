@@ -233,10 +233,10 @@ const MAKERS: Record<Host['kind'], Make> = {
   'mail-gateway': mail, vpn, proxy, website, 'partner-api': partner,
 };
 
-export interface Buildings { mesh: Mesh; heights: number[]; time: IUniform<number>; update(hosts: HostLook[], hover: number, selected: number): void }
+export interface Buildings { mesh: Mesh; /** The same city in plain blocks, for the reflection in the water. */ twin: Mesh; heights: number[]; time: IUniform<number>; update(hosts: HostLook[], hover: number, selected: number): void }
 
 export function createBuildings(models: ReadonlyMap<string, Object3D>): Buildings {
-  const m = new MeshBuilder();
+  const m = new MeshBuilder(), plain = new MeshBuilder();
   HOSTS.forEach((h, i) => {
     const lot = lotOf(h.id);
     m.begin(i, lot.cx, lot.y, lot.cz);
@@ -244,6 +244,8 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
     if (model && plan) { const [main, trim] = FACADES[plan[2] ?? DEPT_FACADE[h.dept]]; m.model(model, plan[1] * Math.PI / 2, { main, trim }); }
     else if (model) m.model(model); else MAKERS[h.kind](m, lot.size, rng(i * 7919 + 13), h);
     m.end();
+    plain.begin(i, lot.cx, lot.y, lot.cz);
+    MAKERS[h.kind](plain, lot.size, rng(i * 7919 + 13), h); plain.end();
   });
 
   const n = HOSTS.length, data = new Float32Array(n * 3 * 4);
@@ -323,8 +325,9 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
 
   const mesh = new Mesh(m.geometry(), material);
   mesh.castShadow = mesh.receiveShadow = true;
+  const twin = new Mesh(plain.geometry(), material); twin.visible = false;
   return {
-    mesh, heights: m.heights, time,
+    mesh, twin, heights: m.heights, time,
     update(hosts, hover, selected) {
       hosts.forEach((h, i) => {
         data.set([h.infected, h.dark, h.damaged, h.isolated], i * 4);

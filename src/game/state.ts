@@ -70,6 +70,8 @@ export interface State {
   bridgeUp: boolean; cablesStopped: boolean; outsideBlocked: boolean; updatesOff: boolean;
   backupsLocked: boolean; backupsChecked: boolean;
   lostWork: number;
+  /** Moves that never change, kept so lists are quick to build. */
+  usual: Map<string, Act[]>;
 
   attackJob?: Job; attackIdleUntil: number;
   defendJob?: Job; defendIdleUntil: number; defendLast: Map<string, number>; leverUntil?: number;
@@ -99,7 +101,7 @@ export function createState(o: { scenario: ScenarioId; side: Side; difficulty: D
     heat: 0, peakHeat: 0, repaired: REPAIRED[Math.floor(roll() * REPAIRED.length)],
     deskFooled: false, updatePoisoned: false, backupsDead: false, entriesUsed: 0, waits: 0, hops: [], wiped: new Set(), everInfected: new Set(),
     alerts: [], arriving: [], confirmed: new Set(), checked: new Map(), staffSaid: new Map(), closed: new Set(), oldLoginFound: false,
-    bridgeUp: false, cablesStopped: false, outsideBlocked: false, updatesOff: false, backupsLocked: false, backupsChecked: false, lostWork: 0,
+    bridgeUp: false, cablesStopped: false, outsideBlocked: false, updatesOff: false, backupsLocked: false, backupsChecked: false, lostWork: 0, usual: new Map(),
     attackIdleUntil: 2 + Math.floor(roll() * 10), defendIdleUntil: Math.floor(tuning.respond / 2), defendLast: new Map(),
     events: [], moments: [],
   };
@@ -141,12 +143,17 @@ export interface EventInit {
 
 export function emit(s: State, side: Side, outcome: Outcome, e: EventInit): void {
   const effects = e.effects ?? [];
-  for (const f of effects) s.status[f.host] = f.status;
+  const seen = e.seen ?? s.side === side;
+  for (const f of effects) {
+    s.status[f.host] = f.status;
+    // What you watched happen, you know about.
+    if (seen) s.known.add(f.host);
+  }
   const t = side === 'attacker' && e.lesson ? technique(e.lesson) : undefined;
   s.events.push({
     index: s.events.length, at: s.minute, title: e.title, detail: e.detail, outcome,
     ...(t ? { technique: t } : {}), ...(e.from ? { from: e.from } : {}), ...(e.to ? { to: e.to } : {}), ...(e.by ? { by: e.by } : {}),
-    effects, side, seen: e.seen ?? s.side === side,
+    effects, side, seen,
   });
 }
 

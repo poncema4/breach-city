@@ -79,12 +79,14 @@ export function createInterior(options: InteriorOptions): Interior {
     u.uKeyMat.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(keyCam.projectionMatrix).multiply(keyCam.matrixWorldInverse);
   };
 
+  /** The harbor draws the city a second time for its reflection, from below. The cutaway sits that one out. */
+  const skipMirror = (mesh: Mesh, camera: Camera) => { const under = camera.matrixWorld.elements[13] < group.position.y - 1; mesh.geometry.setDrawRange(0, under ? 0 : Infinity); return under; };
   /** Runs just before the cutaway is drawn and refreshes the shadows if something moved. */
-  const before = (renderer: WebGLRenderer) => {
-    if (!live) return;
+  const before = (renderer: WebGLRenderer, _scene: Scene, camera: Camera) => {
+    if (!live || skipMirror(live.mesh, camera)) return;
     const map = shadowMap(); if (!map || !shadowDirty) return; shadowDirty = false;
     const target = renderer.getRenderTarget(), auto = renderer.autoClear, sm = renderer.shadowMap.autoUpdate; u.uShadow.value = null; renderer.shadowMap.autoUpdate = false;
-    renderer.setRenderTarget(map); renderer.autoClear = false; renderer.clear(true, true, false); renderer.render(live.depthScene, keyCam);
+    renderer.setRenderTarget(map); renderer.autoClear = false; renderer.clear(true, true, false); live.mesh.geometry.setDrawRange(0, Infinity); renderer.render(live.depthScene, keyCam);
     renderer.setRenderTarget(target); renderer.autoClear = auto; renderer.shadowMap.autoUpdate = sm; u.uShadow.value = map.depthTexture; u.uShadowOn.value = 1;
   };
 
@@ -100,7 +102,7 @@ export function createInterior(options: InteriorOptions): Interior {
   const open = (o: OpenOptions) => {
     close(); const t0 = performance.now(), floors = o.inside.floors.length, slots = layout(o.inside), size = fit(o.width, o.depth, floors), parts: Part[] = [];
     const b = new Builder(parts, 90000), g = new Builder(parts), h = new Builder(parts, 600); b.detail = g.detail = quality === 'high' ? 1 : quality === 'medium' ? 0.8 : 0.62; b.soft = quality === 'high' ? 0.19 : quality === 'medium' ? 0.32 : 0.6; const kit = new Kit(b, g, h), root = b.newPart(null);
-    const room = buildRoom(kit, root, o.inside, slots, o.tint), roots: Live['roots'] = [];
+    const room = buildRoom(kit, root, o.inside, slots, o.tint), roots: Live['roots'] = [], walls = b.ni;
     for (const s of slots) {
       const from = parts.length, part = b.newPart(room.slabs[s.floor], s.x, 0, s.z); makeItem(kit, part, s);
       kit.pool(part, s.floor, 0, 0.022, 0.02, s.hx * 2.5, s.hz * 2.5, '#ffb04a', 1, 4);
@@ -111,9 +113,10 @@ export function createInterior(options: InteriorOptions): Interior {
       roots.push({ part, from, to: parts.length });
     }
     if (quality !== 'low') for (let i = 0; i < 26; i++) { const f = i % floors; kit.halo(root, f, -4 + ((i * 2.618) % 9.6), floorY(f) + 0.5 + ((i * 0.77) % 2), -2.6 + ((i * 1.37) % 3.4), 0.016, '#ffd9a0', i / 26, 1); }
+    b.drawFirst(walls);
     const pose = new Float32Array(parts.length * 16), poseTex = new DataTexture(pose, 4, parts.length, RGBAFormat, FloatType); poseTex.minFilter = poseTex.magFilter = NearestFilter;
     const make = (geo: BufferGeometry, mat: Mesh['material'], order: number) => { const m = new Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = order; m.raycast = () => {}; m.castShadow = m.receiveShadow = false; group.add(m); return m; };
-    const mesh = make(b.geometry(), solid, -10), glass = make(g.geometry(), glassMat, 20), glow = make(h.geometry(), glowMat, 21); mesh.onBeforeRender = before as unknown as Mesh['onBeforeRender'];
+    const mesh = make(b.geometry(), solid, -10), glass = make(g.geometry(), glassMat, 20), glow = make(h.geometry(), glowMat, 21); mesh.onBeforeRender = before as unknown as Mesh['onBeforeRender']; for (const m of [glass, glow]) m.onBeforeRender = (_r, _s, camera) => { skipMirror(m, camera); };
     const depthScene = new Scene(), depth = new Mesh(mesh.geometry, depthMat); depth.frustumCulled = false; depthScene.add(depth);
     const sheet = roomSheet(o.inside.floors.map((f) => f.name), slots, room.extras);
     Object.assign(u.uPose, { value: poseTex }); u.uRoom.value = sheet; u.uTop.value = topOf(floors);
@@ -152,7 +155,7 @@ export function createInterior(options: InteriorOptions): Interior {
 
     L.root.node.updateMatrixWorld(true);
     for (const q of L.parts) { const e = q.node.matrixWorld.elements, o = q.id * 16; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) L.pose[o + r * 4 + c] = e[c * 4 + r]; L.pose[o + 12] = q.glow; L.pose[o + 13] = q.hi; }
-    L.poseTex.needsUpdate = true; if (p !== lastProgress || (!reduced && ++frame % (quality === 'high' ? 2 : 4) === 0)) shadowDirty = true; lastProgress = p;
+    L.poseTex.needsUpdate = true; if (p !== lastProgress || (!reduced && ++frame % (quality === 'high' ? 3 : 6) === 0)) shadowDirty = true; lastProgress = p;
   };
 
   const slotOf = (floor: number, item: number) => { const s = live?.slots.find((q) => q.floor === floor && q.item === item); if (!s) throw new Error(`No item ${item} on floor ${floor}`); return s; };
