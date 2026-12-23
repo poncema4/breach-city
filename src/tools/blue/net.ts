@@ -1,7 +1,8 @@
 import { h } from '../../ui/dom';
 import { dice } from '../kit';
 import type { Tool } from '../types';
-import { bench, between, clamp, covers, draw, LEVELS, paint } from './parts';
+import { odds, SURE, told } from './evidence';
+import { bench, guide, between, clamp, covers, draw, LEVELS, paint } from './parts';
 
 /** The tripwire net: a few listening posts have to stand where the roads come together. */
 
@@ -60,8 +61,8 @@ export const net: Tool = {
     };
     const listen = () => {
       if (b.over || posts.length < p.posts) return; const got = caught(p.walks, posts), s = netSkill(p, got); go.setAttribute('disabled', ''); nodes.forEach((n) => n.setAttribute('disabled', ''));
-      const text = got === p.best ? `${got} of ${p.walks.length} people passed a post, and no other spot does better. A few good places to listen beat a guard on every corner.` : `${got} of ${p.walks.length} people passed a post. ${p.best} were possible, because the roads come together elsewhere. Watch the narrow places first.`;
-      const finish = () => { if (s < 1) bestPosts(p).at.forEach((id) => nodes.find((n) => n.dataset.id === String(id))?.classList.add('better')); left.textContent = `${got} of ${p.walks.length} heard`; b.end(s, text, 1300); };
+      const ev = job.evidence, text = ev ? `${got} of ${p.walks.length} people passed a post. ${s >= SURE && !odds(ev).length ? 'Nobody strange was among them. A careful intruder can still slip past a hunt.' : told(ev, s >= SURE)}` : got === p.best ? `${got} of ${p.walks.length} people passed a post, and no other spot does better. A few good places to listen beat a guard on every corner.` : `${got} of ${p.walks.length} people passed a post. ${p.best} were possible, because the roads come together elsewhere. Watch the narrow places first.`;
+      const finish = () => { if (s < 1) bestPosts(p).at.forEach((id) => nodes.find((n) => n.dataset.id === String(id))?.classList.add('better')); left.textContent = `${got} of ${p.walks.length} heard`; const odd = ev && s >= SURE ? odds(ev)[0] : undefined, one = map.querySelector('.n-walker.heard'); if (ev && odd && one) { one.classList.add(ev.leads === 'intruder' ? 'thief' : 'plain'); left.textContent = `One of them is odd: ${odd.who ?? ev.where}`; } b.end(s, text, 1300); };
       if (job.calm) return finish();
       const people = p.walks.map((w) => { const [x, y] = at(0, w[0]), el = h('i', { class: 'n-walker', style: `left:${x}%;top:${y}%` }); map.append(el); return el; }); let step = 0;
       const walk = () => { step++; if (step >= p.cols) return finish(); people.forEach((el, i) => { const [x, y] = at(step, p.walks[i][step]); el.style.left = `${x}%`; el.style.top = `${y}%`; });
@@ -72,7 +73,7 @@ export const net: Tool = {
       const v = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key], from = document.activeElement as HTMLElement; if (!v || !nodes.includes(from as HTMLButtonElement)) return; e.preventDefault(); const a = Number(from.dataset.id), c0 = Math.floor(a / ROWS), r0 = a % ROWS;
       const near = nodes.map((n) => { const id = Number(n.dataset.id), dc = Math.floor(id / ROWS) - c0, dr = (id % ROWS) - r0, along = dc * v[0] + dr * v[1]; return { n, along, d: along + Math.abs(dc * v[1] + dr * v[0]) * 1.5 }; }).filter((q) => q.along > 0).sort((q, w) => q.d - w.d)[0]; near?.n.focus();
     });
-    tell(); nodes[0].focus({ preventScroll: true });
+    tell(); guide(b, map, [Number.parseFloat(nodes[Math.floor(nodes.length / 2)].style.left), Number.parseFloat(nodes[Math.floor(nodes.length / 2)].style.top)], 'press'); nodes[0].focus({ preventScroll: true });
     return { stop: b.stop };
   },
 };
