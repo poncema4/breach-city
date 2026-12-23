@@ -122,7 +122,7 @@ export function defendScore(m: Move, v: GameView): number {
   if (kind === 'isolate') return v.hosts[m.to!].status === 'compromised' ? 1000 - (m.disruption ?? 0) : -1;
   const arg = m.id.split(':')[1] ?? '', at = m.to ?? '', now = v.minute, { proven, hot, cut, findings, latest } = readRoom(v);
   const trouble = proven.length > 0 || hot.length > 0;
-  const checkedAt = (id: string) => { const f = v.hosts[id].facts.find((x) => x.label.startsWith('Checked at minute')); return f ? Number(f.label.split(' ').at(-1)) : -1; };
+  const checkedAt = (id: string) => { const f = v.hosts[id].facts.find((x) => x.label.startsWith('Checked at ')), t = f?.label.match(/(\d+)h (\d+)m/); return t ? Number(t[1]) * 60 + Number(t[2]) : -1; };
   const named = (id: string) => findings.includes(CALLED.get(id)!);
   switch (kind) {
     case 'disable': return 980;

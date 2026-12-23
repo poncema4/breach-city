@@ -182,7 +182,7 @@ describe('an honest story', () => {
   it('closes alerts about a machine that was dealt with, and marks machines the evidence names', () => {
     let closed = 0, pointed = 0;
     for (const s of SCENARIOS) for (let seed = 0; seed < 6; seed++) {
-      const g = start(s.id, 'defender', seed);
+      const g = start(s.id, 'defender', seed, 'standard');
       through(g, (v) => {
         if (v.phase !== 'live') return;
         for (const a of v.alerts) {
@@ -191,7 +191,7 @@ describe('an honest story', () => {
         for (const h of Object.values(v.hosts)) if (h.facts.some((f) => f.label === 'Evidence')) { pointed++; expect(h.status).toBe('suspicious'); expect(v.alerts.some((a) => a.mentions!.includes(h.id)) || g.history().some((e) => e.seen && e.mentions!.includes(h.id))).toBe(true); }
       });
     }
-    expect(closed).toBeGreaterThan(20); expect(pointed).toBeGreaterThan(3);
+    expect(closed).toBeGreaterThan(20); expect(pointed).toBeGreaterThan(30);
   }, 20_000);
 
   it('the meter knows what just happened', () => {

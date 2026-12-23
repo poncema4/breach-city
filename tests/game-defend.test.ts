@@ -7,7 +7,7 @@ import type { Difficulty, Game } from '../src/game/types';
 
 /** Bots play the defender through the public interface only. */
 
-const SEEDS = 40, HINT_SEEDS = 24;
+const SEEDS = 40, HINT_SEEDS = 60;
 const roads = new Map<string, number>();
 /** Steps on the road between two places. Throws when there is no road. */
 const road = (a: string, b: string) => { const k = `${a}>${b}`; if (!roads.has(k)) roads.set(k, route(a, b).points.length); return roads.get(k)!; };
@@ -62,18 +62,24 @@ describe('playing the defender', () => {
     if (table.length === 12) console.log(`DEFENDER WIN RATES\n${table.join('\n')}`);
   }, 30_000);
 
-  it('hints win guided games, and top marks take more than hints', () => {
-    for (const s of SCENARIOS) {
-      let wins = 0, top = 0;
-      for (let seed = 0; seed < HINT_SEEDS; seed++) {
-        const g = newGame({ scenario: s.id, side: 'defender', difficulty: 'guided', seed });
-        for (let n = 0; n < 500 && g.view().phase !== 'over'; n++) { const m = g.view().hint!.move; if (m) g.play(m); else g.advance(5); }
-        const e = g.view().ending!;
-        if (e.winner === 'defender') wins++;
-        if (e.grade === 'S') top++;
+  for (const s of SCENARIOS) it(`${s.id}: following the hints in guided play never loses`, () => {
+    const lost: string[] = []; let top = 0;
+    // Screens let time run in small or larger steps, and the promise holds for both.
+    for (const step of [1, 4]) for (let seed = 1; seed <= HINT_SEEDS; seed++) {
+      const g = newGame({ scenario: s.id, side: 'defender', difficulty: 'guided', seed }), searched = new Map<string, number>();
+      for (let n = 0; n < 2000; n++) {
+        const v = g.view(), move = v.hint?.move;
+        if (v.phase === 'over') break;
+        if (!move) { g.advance(step); continue; }
+        // A machine that was just searched is not worth searching again at once.
+        if (move.startsWith('look:') || move.startsWith('reset:')) { expect(v.minute - (searched.get(move) ?? -999), `${s.id} ${seed} repeats ${move}`).toBeGreaterThanOrEqual(60); }
+        g.play(move); searched.set(move, g.view().minute);
       }
-      expect(wins / HINT_SEEDS, s.id).toBeGreaterThanOrEqual(0.85);
-      expect(top / HINT_SEEDS, s.id).toBeLessThan(0.5);
+      const e = g.view().ending;
+      if (e?.winner !== 'defender') lost.push(`seed ${seed}, step ${step}: ${e?.title ?? 'never ended'}`);
+      if (e?.grade === 'S') top++;
     }
-  }, 20_000);
+    expect(lost).toEqual([]);
+    expect(top / (HINT_SEEDS * 2), 'top marks take more than hints').toBeLessThan(0.5);
+  }, 30_000);
 });

@@ -42,7 +42,7 @@ export const PACE: Record<ScenarioId, Record<Difficulty, number>> = {
  */
 export const FOE: Record<ScenarioId, Record<Difficulty, { loud: number; entries: number }>> = {
   invoice: { guided: { loud: 1, entries: 3 }, standard: { loud: 1.35, entries: 4 }, expert: { loud: 1.15, entries: 4 } },
-  'forgotten-login': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.6, entries: 7 }, expert: { loud: 1.9, entries: 3 } },
+  'forgotten-login': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.6, entries: 7 }, expert: { loud: 1.5, entries: 3 } },
   'trusted-update': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.65, entries: 6 }, expert: { loud: 1.05, entries: 4 } },
   'helpful-assistant': { guided: { loud: 1.4, entries: 3 }, standard: { loud: 0.8, entries: 5 }, expert: { loud: 0.35, entries: 6 } },
 };

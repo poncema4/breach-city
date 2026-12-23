@@ -113,9 +113,12 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
 
   /** Where the last turn began, so a question talks about what just happened and nothing older. */
   let turnStart = 0;
+  /** When the player last finished each move. */
+  const lastDone = new Map<string, number>();
+  const tired = (id: string) => s.minute - (lastDone.get(id) ?? -999) < REPEAT(id);
   /** Counts everything that can change the choices, so they hold still while the player thinks. */
   const turn = () => s.seed * 31 + s.events.length * 7 + s.minute + s.alerts.length * 3 + s.budget * 5;
-  const nudge = (v: GameView) => (s.difficulty === 'guided' ? hintFor(v, list().map(publicMove), turn(), s.events.slice(turnStart).filter((e) => e.seen && e.outcome !== 'info').at(-1)) : undefined);
+  const nudge = (v: GameView) => (s.difficulty === 'guided' ? hintFor(v, list().map(publicMove), turn(), s.events.slice(turnStart).filter((e) => e.seen && e.outcome !== 'info').at(-1), tired) : undefined);
   /** After a guided choice, the first thing the player sees also says how good the choice was. */
   const judged = (events: GameEvent[], act: Act, before: GameView, hint: GameView['hint'], options: Move[]): GameEvent[] => {
     if (events.length && hint?.choices) events[0].feedback = feedbackFor(before, options, act.id, hint.move!, events);
@@ -150,6 +153,7 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
         run(s, act.minutes);
         if (s.phase === 'live') finishDefend(s, act);
       }
+      lastDone.set(id, s.minute);
       judge(s);
       return judged(since(n), act, before, hint, options);
     },
