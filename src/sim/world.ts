@@ -1,4 +1,4 @@
-import type { DefenseId, Host, HostKind } from './types';
+import type { Host, HostKind } from './types';
 
 export const COMPANY = 'Orlo Freight';
 
@@ -59,13 +59,3 @@ export const HOSTS: Host[] = [
 ];
 
 export const HOST_BY_ID: ReadonlyMap<string, Host> = new Map(HOSTS.map((h) => [h.id, h]));
-
-export interface Defense { id: DefenseId; name: string; what: string }
-
-export const DEFENSES: Defense[] = [
-  { id: 'least-privilege', name: 'Least privilege', what: 'Every laptop has its own admin password, and help desk logins are never left behind on them.' },
-  { id: 'segmentation', name: 'Network segmentation', what: 'Laptops cannot remote-control each other, and only IT can reach the admin door to the servers.' },
-  { id: 'edr', name: 'Endpoint detection', what: 'Every machine reports password theft, and the security team cuts it off the network.' },
-  { id: 'mfa', name: 'Multi-factor login', what: 'Reaching the servers takes a physical key as well as a password.' },
-  { id: 'immutable-backups', name: 'Locked backups', what: 'Backups cannot be changed or deleted, even by an administrator.' },
-];

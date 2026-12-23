@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { attackScore, best, playAttack, playDefense } from '../src/game/bots';
 import { GAME_DEFENSES } from '../src/game/defenses';
+import { attackMoves } from '../src/game/attack-moves';
 import { createGame, newGame } from '../src/game/game';
 import { LESSON_IDS } from '../src/game/lessons';
+import { attackHolds } from '../src/game/rules';
 import { SCENARIOS } from '../src/game/scenarios';
+import { createState } from '../src/game/state';
 import { COMPANY_DEFENSES } from '../src/game/setup';
 import type { Difficulty, Game, GameEvent, ScenarioId, Side } from '../src/game/types';
 import type { DefenseId } from '../src/sim/types';
@@ -184,6 +187,56 @@ describe('the cost of defending', () => {
       if (e.recoverable) { alive++; expect(e.summary).toContain('The backups survived'); } else { dead++; expect(e.summary).toContain('backups are gone'); }
     }
     expect(alive).toBeGreaterThan(0); expect(dead).toBeGreaterThan(0);
+  });
+});
+
+describe('what the game teaches is true', () => {
+  it('names the right technique for each step', () => {
+    const seen = new Map<string, Set<string>>();
+    for (const s of SCENARIOS) for (let seed = 0; seed < 12; seed++) {
+      const g = attack(s.id, seed % 3 ? [] : ['mfa'], seed), spy: Game = { ...g, play: (id) => { const m = has(g, id)!, k = id.startsWith('copy') ? (m.lesson === 'T1560' ? 'copy' : 'copy-other') : id; const e = g.play(id); for (const x of e) if (x.side === 'attacker' && x.technique) { if (!seen.has(k)) seen.set(k, new Set()); seen.get(k)!.add(x.technique.id); } return e; } };
+      playAttack(spy);
+    }
+    const want: Record<string, string> = { 'forge:dc': 'T1606.002', spare: 'T1136.002', copy: 'T1560', 'rig:dc': 'T1484.001', 'desk:itd-01': 'T1566.004' };
+    for (const [id, t] of Object.entries(want)) expect([...(seen.get(id) ?? [])], id).toEqual([t]);
+    // Talking to an assistant is not an attachment and not a network scan.
+    for (const id of ['note:mail', 'ask-where:assistant']) expect(seen.has(id), id).toBe(false);
+    const g = attack('invoice'); expect(reach(g, 'rig:patch').find((e) => e.side === 'attacker')!.technique!.id).toBe('T1072');
+  });
+
+  it('does not blame least privilege for a login that belongs on the machine', () => {
+    let told = 0;
+    for (let seed = 0; seed < 12; seed++) {
+      const g = attack('trusted-update', [], seed); reach(g, 'wake:itd-01');
+      if (!has(g, 'memory:itd-01')) continue;
+      g.play('memory:itd-01');
+      playAttack(g);
+      for (const t of g.view().ending!.turningPoints) if (t.title === 'Powerful logins were left lying around' && t.lesson.includes('memory on ITD-01')) { told++; expect(t.lesson).toContain('laptop admin password'); expect(t.lesson).not.toContain('help desk login'); }
+    }
+    expect(told).toBeGreaterThan(0);
+  });
+
+  it('never promises that one defense would have ended it', () => {
+    for (let seed = 0; seed < 8; seed++) { const g = attack('invoice', [], seed); playAttack(g); for (const t of g.view().ending!.turningPoints) expect(t.lesson).not.toContain('would have stopped you'); }
+  });
+
+  it('office tools do not report on the cloud', () => {
+    const cloud = new Set(HOSTS.filter((h) => h.segment === 'cloud').map((h) => h.id)); let shared = 0;
+    for (const s of SCENARIOS) for (let seed = 0; seed < 10; seed++) {
+      const g = defend(s.id, seed); g.play('open-doors'); while (g.view().phase === 'live') g.advance(20);
+      for (const a of g.view().alerts) { if (cloud.has(a.host)) expect(a.raw).not.toMatch(/^Proxy log/); if (a.raw.includes('sharing link')) { shared++; expect(cloud).toContain(a.host); } }
+    }
+    expect(shared).toBeGreaterThan(0);
+  });
+
+  it('a sleeping copy cannot wake while the supplier\'s program is off', () => {
+    const s = createState({ scenario: 'trusted-update', side: 'defender', difficulty: 'guided', seed: 1 });
+    s.phase = 'live'; s.updatePoisoned = true; s.infected.set('patch', 'admin'); s.status.patch = 'compromised'; s.done.add('listen');
+    const wake = () => attackMoves(s).find((m) => m.id === 'wake:itd-02')!;
+    expect(wake().locked).toBeUndefined();
+    s.updatesOff = true;
+    expect(wake().locked).toContain('cannot wake');
+    expect(attackHolds(s, wake())).toBe(false);
   });
 });
 

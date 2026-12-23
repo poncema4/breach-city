@@ -55,7 +55,7 @@ function words(s: State, winner: Side, r: Reason): { title: string; summary: str
 function backups(s: State): string {
   if (!s.done.has('encrypted')) return '';
   if (s.backupsDead) return 'The backups are gone too, so there is nothing to rebuild from. ';
-  return `The backups survived, so the company can rebuild its machines in days or weeks without paying for a key. ${s.sent.size ? 'What was stolen stays stolen, and that is the threat that remains. ' : ''}`;
+  return `The backups survived, so the company can rebuild its machines in weeks or months without paying for a key. ${s.sent.size ? 'What was stolen stays stolen, and that is the threat that remains. ' : ''}`;
 }
 
 function defenderMoments(s: State, winner: Side, work: number): void {
@@ -79,10 +79,10 @@ function attackerMoments(s: State, winner: Side, r: Reason): void {
   if (r === 'lights-out') moment(s, { title: 'They had a way back', learn: 'immutable-backups', good: false, weight: 9, tag: 'end', lesson: 'You turned out the lights while clean backups still existed and nothing had been stolen. A company that can restore does not have to pay.' });
   if (r === 'locked-out') moment(s, { title: 'No second way in', learn: 'incident-response', good: false, weight: 9, tag: 'end', lesson: `At minute ${s.minute} the last machine was cut off and there was nothing to fall back on. Defenders win by finding every foothold, not only the first.` });
   if (r === 'settled') moment(s, { title: 'You stopped early', learn: 'T1486', good: false, weight: 8, tag: 'end', lesson: 'Locking a few laptops hurts, but the company goes on. That is why defenders work so hard to keep one lost laptop from becoming a lost company.' });
-  if (winner === 'attacker' && s.peakHeat < 50) moment(s, { title: 'Nobody noticed', learn: 'logging', good: true, weight: 6, tag: 'quiet', lesson: `Suspicion never went above ${Math.round(s.peakHeat)} out of 100. Many real intruders stay inside for weeks this way, which is why defenders search without waiting for an alarm.` });
+  if (winner === 'attacker' && s.peakHeat < 50) moment(s, { title: 'Nobody noticed', learn: 'logging', good: true, weight: 6, tag: 'quiet', lesson: `Suspicion never went above ${Math.round(s.peakHeat)} out of 100. Some real intruders stay inside for weeks this way, which is why defenders search without waiting for an alarm.` });
   else if (s.peakHeat > 60) moment(s, { title: 'It got warm', learn: 'threat-hunting', good: false, weight: 5, tag: 'warm', lesson: `Suspicion climbed to ${Math.round(s.peakHeat)} out of 100. A few quieter choices would have kept the security team busy with something else.` });
   fill(s, { title: 'One machine was never the point', learn: 'segmentation', good: winner === 'attacker', weight: 1, lesson: 'The first machine you touched was worth almost nothing. The danger is in what it can reach, and that is exactly what walls inside a network limit.' });
-  fill(s, { title: 'Passwords open more than holes do', learn: 'least-privilege', good: winner === 'attacker', weight: 0.5, lesson: 'Most of an attack is ordinary logins used by the wrong person. The fewer powerful logins lie around, the shorter the attack.' });
+  fill(s, { title: 'Real logins did most of the work', learn: 'least-privilege', good: winner === 'attacker', weight: 0.5, lesson: 'Once inside, an attacker mostly uses ordinary logins that belong to someone else. The fewer powerful logins lie around, the harder the next step gets.' });
   fill(s, { title: 'Someone was watching', learn: 'logging', good: false, weight: 0.4, lesson: 'Every step leaves a trace somewhere. If the records are kept in one safe place, the whole story can be read later.' });
 }
 

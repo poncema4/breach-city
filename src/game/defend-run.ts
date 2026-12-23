@@ -82,7 +82,7 @@ export function finishDefend(s: State, a: Act): void {
       const cost = importance(to);
       say(`${cap(the(to))} is off the network`, bad && s.confirmed.has(to) ? 'The machine is dark on every map. Whoever was steering it is holding a dead rope.' : 'It cannot reach anything, and nothing can reach it.', mine || bad, [{ host: to, status: 'isolated' }]);
       if (bad) moment(s, { title: `${cap(the(to))} was cut off`, learn: 'network-isolation', good: mine, weight: 6 + (host(to).segment === 'core' ? 2 : 0), tag: `cut:${s.moments.filter((m) => m.tag?.startsWith('cut:')).length < 2 ? to : 'more'}`,
-        lesson: `At minute ${s.minute} ${the(to)} was taken off the network with the intruder still inside. ${mine ? 'That is the move that ends attacks.' : 'A second foothold somewhere else is what keeps an attack alive after this.'}` });
+        lesson: `At minute ${s.minute} ${the(to)} was taken off the network with the intruder still inside. ${mine ? 'That ends their hold on this machine. The next question is where else they are.' : 'A second foothold somewhere else is what keeps an attack alive after this.'}` });
       else if (mine && !s.confirmed.has(to)) moment(s, { title: `${cap(the(to))} was healthy`, learn: 'network-isolation', good: false, weight: cost >= 5 ? 8 : 3, tag: cost >= 5 ? `clean:${to}` : 'clean', lesson: `At minute ${s.minute} you cut off ${the(to)}, and nobody was in it. ${cost >= 5 ? 'Many people lost their tools for nothing.' : 'One team lost time.'} Ten minutes of checking would have told you.` });
       return;
     }
@@ -110,13 +110,13 @@ export function finishDefend(s: State, a: Act): void {
       const which = a.id.slice(6), sets: Record<string, KeyId[]> = { staff: ['staff'], admins: ['local-admin', 'helpdesk', 'domain-admin', 'spare', 'token'], programs: ['service', 'build-key', 'cloud-key'] };
       s.lostWork += which === 'staff' ? 1.5 : 3.5;
       if (which === 'admins') s.deskFooled = false;
-      killKeys(s, sets[which], say, which === 'staff' ? 'Office passwords changed' : which === 'admins' ? 'Administrator passwords changed' : 'Program keys changed', 'Anything stolen before this minute is worthless now. Anyone already inside a machine is still there.');
+      killKeys(s, sets[which], say, which === 'staff' ? 'Office passwords changed' : which === 'admins' ? 'Administrator passwords changed' : 'Program keys changed', `${which === 'programs' ? 'The old keys open nothing now.' : 'The old passwords are dead, and open sessions were closed too.'} Anyone already inside a machine is still there.`);
       return;
     }
     case 'bridge': s.bridgeUp = !s.bridgeUp; return say(s.bridgeUp ? 'The server bridge goes up' : 'The server bridge comes down', s.bridgeUp ? 'Nothing crosses to the server island. Most of the company is waiting.' : 'The offices and the servers are joined again.', true);
     case 'cables': s.cablesStopped = !s.cablesStopped; return say(s.cablesStopped ? 'The cable cars stop' : 'The cable cars run again', s.cablesStopped ? 'Nothing moves between the city and the cloud.' : 'The way up to the cloud is open.', true);
     case 'outside': s.outsideBlocked = !s.outsideBlocked; return say(s.outsideBlocked ? 'The harbor closes' : 'The harbor opens', s.outsideBlocked ? 'Web, VPN and partner connections are cut. Orders from outside no longer arrive.' : 'The city talks to the world again.', true);
-    case 'updates': s.updatesOff = !s.updatesOff; return say(s.updatesOff ? 'Software updates stop' : 'Software updates run again', s.updatesOff ? 'Nothing new is installed anywhere until you say so.' : 'Machines get their fixes again.', true);
+    case 'updates': s.updatesOff = !s.updatesOff; return say(s.updatesOff ? 'Updates and the supplier\'s program stop' : 'Updates and the supplier\'s program run again', s.updatesOff ? 'Nothing new is installed, and copies that came in with an update cannot wake.' : 'Machines get their fixes again.', true);
     case 'check-backups': {
       s.backupsChecked = true;
       const safe = s.defenses.has('immutable-backups') || s.backupsLocked;
@@ -125,7 +125,7 @@ export function finishDefend(s: State, a: Act): void {
     case 'lock-backups':
       if (s.backupsDead) return say('Too late for the backups', 'The copies were deleted before you could unplug one.', mine);
       s.backupsLocked = true;
-      if (mine) moment(s, { title: 'A copy went offline', learn: 'immutable-backups', good: true, weight: 6, tag: 'offline', lesson: `At minute ${s.minute} you unplugged a full backup. From then on nobody could make this unfixable.` });
+      if (mine) moment(s, { title: 'A copy went offline', learn: 'immutable-backups', good: true, weight: 6, tag: 'offline', lesson: `At minute ${s.minute} you unplugged a full backup. From then on they could not take away your way back.` });
       return say('One full backup is offline', 'It sits in a locked cupboard. No password in the world can reach it.', mine);
   }
 }
@@ -139,7 +139,7 @@ function killKeys(s: State, keys: KeyId[], say: Say, title: string, detail: stri
   const dead = keys.filter((k) => s.keys.delete(k));
   // New logins get used on the same machines, so a machine the intruder still holds can give them up again.
   if (dead.length) for (const k of [...s.done]) if (k.startsWith('memory:')) s.done.delete(k);
-  if (dead.length) moment(s, { title: 'Stolen passwords stopped working', learn: 'password-reset', good: s.side === 'defender', weight: 6, tag: 'reset', lesson: `At minute ${s.minute} ${dead.map((k) => KEYS[k].name[0].toLowerCase() + KEYS[k].name.slice(1)).join(' and ')} became useless because the password was changed.` });
+  if (dead.length) moment(s, { title: 'Stolen passwords stopped working', learn: 'password-reset', good: s.side === 'defender', weight: 6, tag: 'reset', lesson: `At minute ${s.minute} ${dead.map((k) => KEYS[k].name[0].toLowerCase() + KEYS[k].name.slice(1)).join(' and ')} stopped working when the locks were changed.` });
   say(title, detail, s.side === 'defender' || dead.length > 0);
 }
 

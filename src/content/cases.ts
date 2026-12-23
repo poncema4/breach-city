@@ -30,7 +30,7 @@ export const CASES: RealCase[] = [
       { when: 'May 12', what: 'The pipeline begins to restart in the evening. By then there has been panic buying and fuel shortages on the East Coast.' },
       { when: 'June 7', what: 'The Justice Department announces that it has taken back 63.7 of the bitcoins.' },
     ],
-    damage: 'The main fuel pipeline to the East Coast stood still for about five days. The company\'s chief executive told Congress that paying was the right choice for the country. He also said the company had good backups, and that the criminals\' unlocking tool was not perfect. How much the payment helped is still argued about.',
+    damage: 'The main fuel pipeline to the East Coast stood still for about five days. The company\'s chief executive told Congress that paying was the right choice for the country. He also said the company had good backups, and that the criminals\' unlocking tool was not perfect. An outside investigator told Congress that the tool worked but was not needed in the end, because the backups did the job.',
     lesson: 'One forgotten door, one password and no second proof. Close old accounts and old gateways, and require a second proof on every way in. In his testimony, the chief executive agreed that was the right advice.',
     sources: [
       { title: 'Testimony of Joseph Blount, June 8, 2021', publisher: 'U.S. Senate Homeland Security Committee', url: 'https://www.hsgac.senate.gov/wp-content/uploads/imo/media/doc/Testimony-Blount-2021-06-08.pdf' },
@@ -42,7 +42,7 @@ export const CASES: RealCase[] = [
     id: 'solarwinds-2020', name: 'The SolarWinds update', year: 2020,
     who: 'SolarWinds, which makes a network monitoring product called Orion, and the government agencies and companies that used it.',
     story: [
-      { when: 'By September 2019', what: 'Intruders are inside SolarWinds. The company\'s own timeline starts here. A U.S. government audit office says it began as early as January 2019.' },
+      { when: 'By September 2019', what: 'Intruders are inside SolarWinds. The company\'s own timeline starts here. A U.S. government audit report, citing the company\'s chief executive, says it began as early as January 2019.' },
       { when: 'October 2019', what: 'A release of Orion contains small changes that look like a test. Could they slip code in without being caught?' },
       { when: 'February 20, 2020', what: 'A tool built for the job starts adding a hidden back door while Orion is being assembled. The finished updates carry a real SolarWinds signature.' },
       { when: 'From March 2020', what: 'Customers install the updates. The back door can lie still for up to two weeks, then quietly calls home.' },
@@ -90,7 +90,7 @@ export const CASES: RealCase[] = [
       { when: 'February 15, 2018', what: 'The UK and U.S. governments blame the Russian military. Russia denies it.' },
     ],
     damage: 'Maersk reported losses of 250 to 300 million dollars. The White House said NotPetya caused billions of dollars in damage worldwide and called it the most destructive and costly cyberattack in history. The chairman said volume fell by only about 20 percent, thanks to people working by hand.',
-    lesson: 'You can be wrecked by an attack that was never meant for you. Walls between offices slow the spread. Offline copies of the systems that check logins decide how fast you can rebuild.',
+    lesson: 'You can be wrecked by an attack that was never meant for you. Walls between offices slow the spread. Offline copies of your most important systems help you rebuild.',
     sources: [
       { title: 'Annual Report 2017', publisher: 'A.P. Moller - Maersk', url: 'https://investor.maersk.com/static-files/250c3398-7850-4c00-8afe-4dbd874e2a85' },
       { title: 'Petya Ransomware alert (TA17-181A)', publisher: 'CISA', url: 'https://www.cisa.gov/news-events/alerts/2017/07/01/petya-ransomware' },
@@ -127,7 +127,7 @@ export const CASES: RealCase[] = [
       { when: 'July 17', what: 'A security researcher tells the bank about the problem through its public reporting program.' },
       { when: 'July 19', what: 'The bank confirms the theft, fixes the mistake and works with the FBI. She is arrested soon after.' },
       { when: 'June 2022', what: 'A jury convicts her of wire fraud and computer crimes. It finds her not guilty on two other charges.' },
-      { when: '2025', what: 'An appeals court throws out her sentence as too light. The trial judge hears the case again and gives the same one: time served, supervision and home confinement.' },
+      { when: '2025', what: 'An appeals court throws out her sentence as too light. The trial judge holds a new sentencing hearing and gives the same one: time served, supervision and home confinement.' },
     ],
     damage: 'Capital One counted about 100 million people in the United States and 6 million in Canada. Most of the data came from credit card applications. The bank says the government found no evidence it was used for fraud. A regulator fined the bank 80 million dollars.',
     lesson: 'Nobody broke the cloud. One setting was wrong, and one key could read far too much. Check your settings the way a stranger would, and give each key as little as possible. An easy way to report problems helps too. That is how the bank found out.',

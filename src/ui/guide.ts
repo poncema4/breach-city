@@ -1,17 +1,25 @@
 import { CASES, caseById, LESSONS, lessonById } from '../content';
-import { plainName } from '../content/names';
+import { currentId, plainName } from '../content/names';
 import type { Lesson, RealCase, Source } from '../content/types';
 import { h, icon } from './dom';
 
 const sources = (list: Source[]) => h('div', { class: 'sources' }, h('h4', {}, 'Where this comes from'), h('ul', {}, ...list.map((s) => h('li', {}, h('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer' }, s.title), ` ${s.publisher}`))));
 
+/** The heading over each part of a lesson, chosen so that the words under it make sense. */
+export function headings(l: Pick<Lesson, 'id' | 'kind'>): { how: string; signs: string; stops: string } {
+  const good = l.kind === 'defense' || l.id === 'zero-trust';
+  if (l.id === 'domain-controller') return { how: 'How it works', signs: 'What to watch for', stops: 'How to protect it' };
+  return good ? { how: 'How it works', signs: 'What to watch for', stops: 'What it helps stop' } : { how: 'How it happens', signs: 'What a defender can see', stops: 'What stops it' };
+}
+
 export function lessonBody(l: Lesson): HTMLElement {
+  const head = headings(l);
   return h('article', { class: 'lesson' },
-    h('h2', {}, plainName(l.id)), /^T\d/.test(l.id) && h('p', { class: 'ref' }, `Security teams call this ${l.name}. MITRE ATT&CK ${l.id}`),
+    h('h2', {}, plainName(l.id)), /^T\d/.test(l.id) && h('p', { class: 'ref' }, `Security teams call this ${l.name}. MITRE ATT&CK ${currentId(l.id)}`),
     h('p', { class: 'simple' }, l.simple),
-    h('h3', {}, l.kind === 'defense' ? 'How it works' : 'How it happens'), h('p', {}, l.how),
-    h('h3', {}, l.kind === 'defense' ? 'How you know it is working' : 'What a defender can see'), h('p', {}, l.signs),
-    l.stops.length > 0 && h('h3', {}, l.kind === 'defense' ? 'What it needs from you' : 'What stops it'), l.stops.length > 0 && h('ul', { class: 'stops' }, ...l.stops.map((s) => h('li', {}, s))),
+    h('h3', {}, head.how), h('p', {}, l.how),
+    h('h3', {}, head.signs), h('p', {}, l.signs),
+    l.stops.length > 0 && h('h3', {}, head.stops), l.stops.length > 0 && h('ul', { class: 'stops' }, ...l.stops.map((s) => h('li', {}, s))),
     sources(l.sources));
 }
 

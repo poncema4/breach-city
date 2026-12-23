@@ -109,7 +109,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   const cuts = new Float32Array(HOSTS.length), pad = { l: 0, r: 0, t: 0, b: 0 }, padTo = { l: 0, r: 0, t: 0, b: 0 };
   const boxes = HOSTS.map((h, i) => { const l = lotOf(h.id), k = l.size * 0.46; return new Box3(new Vector3(l.cx - k, l.y, l.cz - k), new Vector3(l.cx + k, l.y + buildings.heights[i] * 0.94, l.cz + k)); });
   let manual = () => {}, timeline: Timeline | undefined, loaded = -1, time = 0, hover = -1, selected = -1, shadowed = false, at = -1, mode: CameraMode = 'orbit';
-  let open = false, opening = 0, squeeze = 1, room: HostStatus = 'healthy';
+  let dusk = 1, open = false, opening = 0, squeeze = 1, room: HostStatus = 'healthy';
 
   const wide = () => Math.max(1, 1.45 / (free().w / free().h));
   const free = () => ({ w: Math.max(200, canvas.clientWidth - padTo.l - padTo.r), h: Math.max(200, canvas.clientHeight - padTo.t - padTo.b) });
@@ -221,7 +221,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
       const b = timeline?.beats[v.beat], sailing = b?.path && b.event.from === 'internet' && b.path.points[0].y < 0, sea = sailing ? along(b.path!, Math.min(v.trails.find((t) => t.beat === v.beat)?.head ?? 0, 112)) : null;
       boats.tick(time, sea, sea ? 1 : 0);
       if (timeline) { if (loaded !== timeline.version) { trails.load(timeline); loaded = timeline.version; } trails.update(v, timeline, time); }
-      const alive = 1 - v.hosts.reduce((s, h) => s + h.dark, 0) / v.hosts.length; ground.lampLight.set(0.45 + alive * 0.55);
+      const alive = 1 - v.hosts.reduce((s, h) => s + h.dark, 0) / v.hosts.length; ground.lampLight.set(0.1 + alive * 0.9); dusk += ((alive < 0.45 ? 0.72 : 1) - dusk) * Math.min(1, dt * 0.7); renderer.toneMappingExposure = 1.32 * dusk;
       for (const q of beams) { q.mesh.rotation.y = time * q.speed; const h = v.hosts[q.host]; q.mat.uniforms.uPower.value = (1 - h.dark) * (1 - h.isolated) * (1 - h.fog) * (1 - h.cut) * (open ? 1 - opening : 1); q.mesh.visible = q.mat.uniforms.uPower.value > 0.01; }
       if (!shadowed) { renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true; shadowed = true; }
       composer.render(dt);

@@ -22,15 +22,17 @@ const T = {
   memory: { severity: 'high', title: (h) => `Something read the password memory on ${name(h)}`, raw: (h) => `Credential access alert. Host ${name(h)}. Protected login process opened by an unknown program.`,
     plain: 'A program looked at the place where the computer keeps passwords of people who logged in.', innocent: ['It was the antivirus program checking the same memory. The vendor confirmed it.', 'A help desk repair tool did this, with a ticket to prove it.'] },
   remote: { severity: 'medium', title: (h) => `Remote control session on ${name(h)}`, raw: (h, t) => `Admin session opened. Target ${name(h)}. Source ${t}. Outside the usual pattern.`,
-    plain: 'Somebody is steering this machine from another computer. IT does this for repairs, and so do intruders.', innocent: ['The help desk was fixing a printer for this person. The ticket matches.', 'An administrator was installing a new program, as planned.'] },
+    plain: 'Somebody is steering this machine from another computer. IT does this for repairs, and so do intruders.', innocent: ['The help desk was fixing a fault here. The ticket matches.', 'An administrator was installing a new program, as planned.'] },
   login: { severity: 'medium', title: (h) => `Unusual login on ${name(h)}`, raw: (h, t) => `Login accepted. Target ${name(h)}. Source ${t}. Time and place differ from history.`,
     plain: 'The password was right, but the time or the place is odd for this account.', innocent: ['A manager logged in from a hotel. She answered the phone and confirmed it.', 'Someone started work early to beat the traffic. It was really them.'] },
   scan: { severity: 'low', title: (h) => `${name(h)} is asking about other machines`, raw: (h) => `Discovery pattern. Host ${name(h)} contacted 20 or more addresses in two minutes.`,
     plain: 'This computer knocked on many doors in a short time. It may be lost, or it may be looking for something.', innocent: ['A new program was searching for printers.', 'The inventory tool counts machines every week. This was that.'] },
   web: { severity: 'low', title: (h) => `Steady web traffic from ${name(h)}`, raw: (h) => `Proxy log. Source ${name(h)}. Regular small requests to a new address every few minutes.`,
-    plain: 'It keeps calling the same unknown address, like a clock. Many apps do this. So does a hidden remote control.', innocent: ['A weather widget was updating itself.', 'A music player was checking for new songs.'] },
+    plain: 'It keeps calling the same unknown address, like a clock. Many apps do this. So does a hidden remote control.', innocent: ['A program was checking for its own updates.', 'A monitoring tool was reporting that all is well.'] },
+  share: { severity: 'low', title: (h) => `Something new can leave from ${the(h)}`, raw: (h) => `Cloud audit. Source ${name(h)}. New outside connection or sharing link.`,
+    plain: 'This part of the cloud can now send files to a new place, or let strangers open them. Teams do this for good reasons. So do thieves.', innocent: ['Sales had shared a brochure with a customer through a public link.', 'The portal team had connected a new map service, as planned.'] },
   bulk: { severity: 'high', title: (h) => `Large upload from ${name(h)}`, raw: (h) => `Data volume alert. Source ${name(h)}. Outbound traffic 40 times the daily normal.`,
-    plain: 'A lot of data is going out to the internet from here.', innocent: ['Marketing was sending a video to the printer company.', 'A yearly report was being shared with the accountants.'] },
+    plain: 'A lot of data is going out to the internet from here.', innocent: ['A planned copy was going to a storage service the company pays for.', 'A yearly report was being shared with the accountants.'] },
   copy: { severity: 'medium', title: (h) => `Many files opened on ${name(h)}`, raw: (h) => `File access alert. Host ${name(h)}. 4,000 files read by one account in ten minutes.`,
     plain: 'One account opened more files in ten minutes than most people open in a year.', innocent: ['Someone was moving a department folder to a new place.', 'The search tool was rebuilding its index overnight.'] },
   change: { severity: 'high', title: (h) => `New rule for every machine on ${name(h)}`, raw: (h) => `Configuration change. Host ${name(h)}. A setting that applies to all computers was added.`,
@@ -51,7 +53,7 @@ const T = {
     plain: 'Someone deleted the diary of this machine. Honest people almost never do that.', innocent: ['The disk was full and a technician cleared some space the wrong way.'] },
   mass: { severity: 'high', title: (h) => `Files are being scrambled on ${name(h)}`, raw: (h) => `Ransomware pattern. Host ${name(h)}. Rapid file changes.`, plain: 'Files here are being locked one after another.', innocent: ['A backup program was compressing old files.'] },
   report: { severity: 'medium', title: (h) => `${name(h)} reported a strange email`, raw: (h) => `User report. Mailbox ${name(h)}. Subject: urgent document.`, plain: 'A person looked at an email, did not trust it and told you. That is exactly what you want people to do.', innocent: ['It was a clumsy newsletter from a real supplier.', 'It was a real message from the bank, written badly.'] },
-  desk: { severity: 'medium', title: () => 'A security key was replaced by phone', raw: () => 'Help desk ticket. Administrator reported a lost key. Replacement issued after a call.', plain: 'Someone called, said they lost their key and got a new one. The voice on the phone could be anyone.', innocent: ['The administrator really did leave the key in a taxi.'] },
+  desk: { severity: 'medium', title: () => 'A security key was replaced by phone', raw: () => 'Help desk ticket. Administrator reported a lost key. New key registered after a call.', plain: 'Someone called, said they lost their key and had a new one registered. The voice on the phone could be anyone.', innocent: ['The administrator really did leave the key in a taxi.'] },
   blocked: { severity: 'low', title: (h) => `Blocked attempt near ${name(h)}`, raw: (h) => `Denied by policy. Related host ${name(h)}. One attempt.`, plain: 'One of your defenses said no to something. It worked. The question is who was asking.', innocent: ['A wrongly configured printer keeps knocking on doors it may not use.', 'Someone typed an old password three times.'] },
 } satisfies Record<string, Template>;
 export type AlertKind = keyof typeof T;
@@ -70,14 +72,14 @@ export function deliver(s: State, a: TrueAlert): void {
   s.alerts.push(a);
 }
 
-const FALSE_KINDS: AlertKind[] = ['web', 'web', 'scan', 'scan', 'login', 'login', 'login', 'remote', 'remote', 'script', 'script', 'weblog', 'blocked', 'copy', 'cloudkey', 'report', 'memory', 'bulk', 'update', 'assistant'];
+const FALSE_KINDS: AlertKind[] = ['web', 'share', 'scan', 'scan', 'login', 'login', 'login', 'remote', 'remote', 'script', 'script', 'weblog', 'blocked', 'copy', 'cloudkey', 'report', 'memory', 'bulk', 'update', 'assistant'];
 const byZone = (z: string) => HOSTS.filter((h) => h.segment === z).map((h) => h.id);
 const OFFICE = byZone('office'), CORE = ['wms', 'erp-app', 'files', 'hr-app', 'intranet', 'print', 'patch'], CLOUD = ['cloud-app', 'storage', 'data', 'build'];
 
 export function falseAlarm(s: State): void {
   const pick = <X>(xs: X[]) => xs[Math.floor(s.roll() * xs.length)];
   const kind = pick(FALSE_KINDS), a = s.roll();
-  const h = kind === 'assistant' ? 'assistant' : kind === 'weblog' ? pick(['website', 'partner', 'cloud-app', 'intranet']) : kind === 'cloudkey' ? pick(CLOUD) : kind === 'copy' ? pick(['files', 'wms', 'storage'])
+  const h = kind === 'assistant' ? 'assistant' : kind === 'weblog' ? pick(['website', 'partner', 'cloud-app', 'intranet']) : kind === 'cloudkey' ? pick(CLOUD) : kind === 'share' ? pick(['assistant', ...CLOUD]) : kind === 'copy' ? pick(['files', 'wms', 'storage'])
     : kind === 'script' || kind === 'report' ? pick(OFFICE) : a < 0.7 ? pick(OFFICE) : pick(CORE);
   const source = pick(OFFICE);
   if (s.status[h] === 'isolated' || s.status[h] === 'encrypted') return;

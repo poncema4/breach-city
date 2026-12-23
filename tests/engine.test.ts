@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { loginAccepted, networkAllows, PATIENT_ZERO, simulate } from '../src/sim/engine';
 import type { DefenseId, HostStatus } from '../src/sim/types';
-import { DEFENSES, HOSTS, HOST_BY_ID } from '../src/sim/world';
+import { HOSTS, HOST_BY_ID } from '../src/sim/world';
 
-const ALL = DEFENSES.map((d) => d.id);
+const ALL: DefenseId[] = ['least-privilege', 'segmentation', 'edr', 'mfa', 'immutable-backups'];
 const subsets = Array.from({ length: 1 << ALL.length }, (_, bits) => ALL.filter((_, i) => bits & (1 << i)));
 const count = (final: Record<string, HostStatus>, s: HostStatus) => Object.values(final).filter((x) => x === s).length;
 

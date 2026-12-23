@@ -55,7 +55,7 @@ export function attackMoves(s: State): Act[] {
     const id = s.scenario.id;
     if (id === 'forgotten-login' && s.keys.has('contractor')) add({
       kind: 'go', id: 'go:contractor:vpn', key: 'contractor', group: 'get-in', from: 'internet', to: 'vpn', minutes: 10, noise: 1, lesson: 'T1133',
-      label: 'Log in with the forgotten password', why: 'The contractor used one password everywhere, and it leaked years ago. Nobody closed the account. To the gate you look like a man coming back to work.',
+      label: 'Log in with the forgotten password', why: 'The contractor used one password everywhere, and it leaked years ago. Nobody closed the account. To the gate you look like someone coming back to work.',
       ...lockedBy('mfa'), ...shut('vpn') });
     if (id === 'trusted-update' && !s.done.has('prep')) add({
       kind: 'prep', id: 'prep:partner', group: 'look-around', from: 'internet', to: 'partner', minutes: 20, noise: 0, lesson: 'T1195.002',
@@ -86,7 +86,7 @@ export function attackMoves(s: State): Act[] {
       label: 'Come back with your own account', why: 'You made this account while you were inside. If nobody noticed it, the front gate still knows you.', ...lockedBy('mfa'), ...shut('vpn') });
     if (!s.done.has('flaw:website') && up('website')) add({
       kind: 'flaw', group: 'get-in', from: 'internet', to: 'website', minutes: 30, noise: 2, lesson: 'patching',
-      label: 'Use an old hole in the public website', why: 'No person has to make a mistake for this one. If the website missed an update, it lets you in. Websites are watched, so it is louder.', ...lockedBy('patching'), ...shut('website') });
+      label: 'Use an old hole in the public website', why: 'This one needs nobody inside to open anything. If the website missed an update, it lets you in. Websites are watched, so it is louder.', ...lockedBy('patching'), ...shut('website') });
   }
 
   // Mail still works from outside, so an attacker on the servers can always try for a laptop as well.
@@ -96,7 +96,7 @@ export function attackMoves(s: State): Act[] {
     for (const r of readers) add({
       kind, group: 'get-in', from: 'internet', to: r, minutes: filtered ? 45 : 20, noise: r === 'itd-01' ? 2 : 1, lesson: 'T1566.001',
       label: filtered ? `Slip into a real conversation with ${who(r)}` : `Send a fake document to ${who(r)}`,
-      why: filtered ? `The filter catches strange attachments, so reply inside a conversation that already exists. It takes longer and looks real. ${READERS[r].why}` : READERS[r].why,
+      why: filtered ? `The filter catches most strange attachments, so write from a stolen mailbox, inside a conversation that already exists. It takes longer and looks real. ${READERS[r].why}` : READERS[r].why,
       ...lockedBy('app-allowlisting'), ...shut(r) });
   }
 
@@ -180,8 +180,8 @@ export function attackMoves(s: State): Act[] {
     }
   }
   if (K.has('mfa') && !s.deskFooled && !s.done.has('desk') && (s.keys.has('helpdesk') || s.keys.has('domain-admin'))) add({
-    kind: 'desk', id: 'desk:itd-01', group: 'spread', from: 'internet', to: 'itd-01', minutes: 25, noise: 2, lesson: 'mfa',
-    label: 'Phone the help desk and say you lost your key', why: 'You have the password but not the physical key. Pretend to be a locked-out administrator and ask for a new one. It works about six times in ten, and only once.', ...lockedBy('incident-response') });
+    kind: 'desk', id: 'desk:itd-01', group: 'spread', from: 'internet', to: 'itd-01', minutes: 25, noise: 2, lesson: 'T1566.004',
+    label: 'Phone the help desk and say you lost your key', why: 'You have the password but not the physical key. Pretend to be a locked-out administrator and ask them to register a new one. In this game it works about six times in ten, and only once.', ...lockedBy('incident-response') });
   if (s.updatePoisoned && H.includes('patch') && !s.done.has('listen')) add({
     kind: 'listen', id: 'listen:patch', group: 'look-around', from: 'patch', to: 'patch', minutes: 20, noise: 0, lesson: 'T1018',
     label: 'See which machines took the update', why: 'Your copy landed almost everywhere and is fast asleep. Read the delivery list and pick who is worth waking. Every machine you wake is one more that can be noticed.' });
@@ -190,7 +190,7 @@ export function attackMoves(s: State): Act[] {
     const cut = cutOff(s, 'patch', to);
     add({
       kind: 'wake', group: 'spread', from: 'patch', to, minutes: 20, noise: 1, lesson: 'T1195.002', label: `Wake up on ${who(to)}`, why: WAKE[to],
-      ...(s.updatesOff ? { locked: 'They stopped all software updates. Your sleeping copies hear nothing.' } : cut ? { locked: 'The server bridge is up. Your signal cannot cross.' } : {}) });
+      ...(s.updatesOff ? { locked: 'They switched off the supplier\'s program everywhere. Your sleeping copies cannot wake.' } : cut ? { locked: 'The server bridge is up. Your signal cannot cross.' } : {}) });
   }
 
   // ---------------------------------------------------------------- the prize
@@ -200,17 +200,17 @@ export function attackMoves(s: State): Act[] {
   const reader = H.find((h) => h === 'exe-01' || h === 'exe-02') ?? (s.keys.has('token') ? H.find((h) => host(h).segment !== 'cloud') : undefined);
   if (reader && want.includes('mail')) places.push({ set: 'mail', from: reader, ok: true });
   for (const p of places) if (want.includes(p.set) && lost(p.set) && !s.sent.has(p.set)) add({
-    kind: 'copy', id: `copy:${p.set}`, group: 'steal', from: p.from, to: p.set === 'mail' ? 'mail' : p.from, minutes: 30, noise: 1, lesson: p.set === 'mail' ? 'T1114' : p.set === 'storage' || p.set === 'data' ? 'T1530' : 'T1078',
+    kind: 'copy', id: `copy:${p.set}`, group: 'steal', from: p.from, to: p.set === 'mail' ? 'mail' : p.from, minutes: 30, noise: 1, lesson: p.set === 'mail' ? 'T1114' : p.set === 'storage' || p.set === 'data' ? 'T1530' : 'T1560',
     label: `Pack up ${DATASETS[p.set]}`, why: 'Copy it and squeeze it into one bundle. Nothing has left the city yet, so this step is easy to miss.' });
   const doors = needsDoor(s), spy = s.scenario.id === 'trusted-update', packedAt = [...s.packed].find(([d, at]) => !s.sent.has(d) && H.includes(at))?.[1];
   if (doors && packedAt) {
     const out = spy ? 'proxy' : packedAt === 'cloud-app' ? 'storage' : 'cloud-app', guard = packedAt === 'assistant' ? lockedBy('ai-guardrails') : {};
     if (!s.done.has('door:quiet')) add({
-      kind: 'door', id: 'door:quiet', group: 'hide', from: packedAt, to: out, minutes: 30, noise: 1, lesson: spy ? 'T1071.001' : 'T1567.002',
+      kind: 'door', id: 'door:quiet', group: 'hide', from: packedAt, to: out, minutes: 30, noise: 1, lesson: spy ? 'T1071.001' : 'T1567',
       label: spy ? 'Dress your traffic up as supplier traffic' : 'Hide the data in picture links',
       why: spy ? 'The supplier\'s program calls home every day. Make your messages look like those calls, and nobody has a reason to look closer.' : 'When a chat shows a picture, the computer fetches it from somewhere. Put a little data in each picture\'s address and it leaves by itself. Slow and hard to see.', ...guard });
     if (!s.done.has('door:quick')) add({
-      kind: 'door', id: 'door:quick', group: 'hide', from: packedAt, to: out, minutes: 10, noise: 2, lesson: 'T1567.002',
+      kind: 'door', id: 'door:quick', group: 'hide', from: packedAt, to: out, minutes: 10, noise: 2, lesson: spy ? 'T1071.001' : 'T1567',
       label: spy ? 'Open a plain connection to the web' : 'Make a public sharing link',
       why: spy ? 'No disguise, just a new address on the internet. It is ready in minutes, and it looks exactly as strange as it is.' : 'One link that anyone on the internet can open. It is ready in minutes, and it shows up in the sharing list for the cloud team to see.', ...guard });
   }
@@ -220,10 +220,10 @@ export function attackMoves(s: State): Act[] {
     const lock = !H.includes(at) ? { locked: `The bundle is on ${the(at)}, and you cannot reach that machine now.` } : cut ? { locked: 'That way out is closed right now.' } : at === 'assistant' ? lockedBy('ai-guardrails') : {};
     const need = (d: string, text: string) => (doors && !s.done.has(d) ? { locked: text } : {});
     add({ kind: 'send', id: `send:${set}`, group: 'finish', from: at, to, minutes: 25, noise: 3, lesson: 'T1567.002', label: `Send ${DATASETS[set]} out fast`, why: 'One big transfer to a storage site on the internet. It is over in minutes, and it is the loudest thing you can do.', ...need('door:quick', 'You need a wide open way out for this. Make one first.'), ...lock });
-    add({ kind: 'drip', id: `drip:${set}`, group: 'finish', from: at, to, minutes: 110, noise: 1, lesson: 'T1567.002', label: `Trickle ${DATASETS[set]} out slowly`, why: 'Small pieces that look like people browsing the web. Hard to spot, but it takes two hours and they may find you first.', ...need('door:quiet', 'You need a disguise for this. Prepare one first.'), ...lock });
+    add({ kind: 'drip', id: `drip:${set}`, group: 'finish', from: at, to, minutes: 110, noise: 1, lesson: cloud ? 'T1567' : 'T1041', label: `Trickle ${DATASETS[set]} out slowly`, why: 'Small pieces that look like people browsing the web. Hard to spot, but it takes two hours and they may find you first.', ...need('door:quiet', 'You need a disguise for this. Prepare one first.'), ...lock });
   }
   if (H.includes('dc') && !s.keys.has('token') && (want.includes('mail') || want.includes('storage'))) add({
-    kind: 'forge', id: 'forge:dc', group: 'steal', from: 'dc', to: 'dc', minutes: 20, noise: 1, lesson: 'T1550.001',
+    kind: 'forge', id: 'forge:dc', group: 'steal', from: 'dc', to: 'dc', minutes: 20, noise: 1, lesson: 'T1606.002',
     label: 'Forge a staff pass', why: 'This server vouches for people. With it you can print a pass in anyone\'s name, and mail and cloud storage will believe it.' });
 
   // ---------------------------------------------------------------- ransomware
@@ -235,7 +235,7 @@ export function attackMoves(s: State): Act[] {
       ...(!boss ? { locked: 'Needs the domain administrator login and a machine on the server island.' } : {}), ...lockedBy('immutable-backups') });
     const riggable = [H.includes('dc') ? 'dc' : '', H.includes('patch') && s.infected.get('patch') === 'admin' ? 'patch' : ''].filter(Boolean);
     if (!s.rigged || !H.includes(s.rigged)) for (const r of riggable) add({
-      kind: 'rig', group: 'finish', from: r, to: r, minutes: 20, noise: 2, lesson: r === 'dc' ? 'T1484.001' : 'T1486',
+      kind: 'rig', group: 'finish', from: r, to: r, minutes: 20, noise: 2, lesson: r === 'dc' ? 'T1484.001' : 'T1072',
       label: r === 'dc' ? 'Prepare the final order' : 'Load the update server', why: r === 'dc' ? 'Every machine obeys rules from the domain controller. Write one more rule that says: run this. Nothing happens until you give the word.' : 'Every machine installs what this server hands out. Put your program in the queue. Nothing happens until you give the word.',
       ...(r === 'patch' ? lockedBy('app-allowlisting') : {}) });
     if (H.length) {
@@ -253,7 +253,7 @@ export function attackMoves(s: State): Act[] {
     label: `Wipe your tracks on ${who(h)}`, why: 'Erase the records of what you did here. If someone comes to look, the story will have a hole in it. It fails if they keep copies elsewhere.', ...lockedBy('logging') });
   const maker = H.find((h) => h === 'dc' || h === 'jump' || h === 'itd-01' || h === 'itd-02');
   if (maker && !s.keys.has('spare') && !s.done.has('spare')) add({
-    kind: 'spare', id: 'spare', group: 'hide', from: maker, to: maker, minutes: 15, noise: 1, lesson: 'T1078.002',
+    kind: 'spare', id: 'spare', group: 'hide', from: maker, to: maker, minutes: 15, noise: 1, lesson: 'T1136.002',
     label: 'Make yourself a spare account', why: 'If they find you and throw you out, you can walk back in through the gate under a name nobody checked.' });
   add({ kind: 'wait', id: 'lay-low', group: 'wait', minutes: 45, noise: 0, lesson: 'threat-hunting', label: 'Lay low', why: 'Do nothing for a while. Alerts get old, people go to lunch and suspicion fades. The clock keeps running.' });
   if (H.length) add({
@@ -285,12 +285,12 @@ const NEEDS: Record<string, { lock: string; why: string; lesson: LessonId }> = {
 function goText(to: string, key: KeyId): Pick<Act, 'label' | 'why' | 'minutes' | 'noise'> & { lesson: LessonId } {
   const k = KEYS[key].name[0].toLowerCase() + KEYS[key].name.slice(1);
   if (to === 'jump') return { label: 'Cross the bridge to the admin jump server', why: `Use ${k}. Administrators come through here every day, so their logins are on the other side.`, minutes: 12, noise: 2, lesson: 'T1021.001' };
-  if (to === 'dc') return { label: 'Take the domain controller', why: `Use ${k}. This server decides who can log in to what. After this, every door is yours.`, minutes: 12, noise: 2, lesson: 'T1078.002' };
+  if (to === 'dc') return { label: 'Take the domain controller', why: `Use ${k}. This server decides who can log in to what. After this, almost every machine here will obey you.`, minutes: 12, noise: 2, lesson: 'T1078.002' };
   if (key === 'contractor') return { label: 'Open the warehouse system', why: 'The contractor used to work on it, and his login still opens it. You get in as an ordinary user.', minutes: 12, noise: 1, lesson: 'T1078' };
   if (key === 'service') return { label: `Log in to ${who(to)} as a program`, why: 'Programs log in to each other all day with a password that never changes. Nobody is asked for a second key, because a program has no hands.', minutes: 12, noise: 1, lesson: 'T1078' };
   if (host(to).segment === 'cloud') {
     if (key === 'staff') return { label: 'Open the AI assistant as an employee', why: 'You have a worker\'s login, so the assistant takes your questions. It may be able to read more than that worker should.', minutes: 10, noise: 1, lesson: 'T1078.004' };
-    return { label: `Open ${who(to)}`, why: `Use ${k}. The cloud does not care where you stand. It only checks the key.`, minutes: 12, noise: 1, lesson: 'T1078.004' };
+    return { label: `Open ${who(to)}`, why: `Use ${k}. The cloud does not care where you stand. It only checks the key.`, minutes: 12, noise: 1, lesson: key === 'token' ? 'T1550.001' : 'T1078.004' };
   }
   if (key === 'staff') return { label: `Open ${who(to)} as an employee`, why: 'This login is allowed to open shared folders, so it looks like a normal working day.', minutes: 8, noise: 1, lesson: 'T1078' };
   return { label: `Take over ${who(to)}`, why: `${cap(k)} may open this machine too. ${host(to).dept === 'IT' ? 'It belongs to IT, so better logins could be waiting.' : `It is used in ${host(to).dept}.`}`, minutes: 12, noise: key === 'domain-admin' ? 1 : 2, lesson: 'T1021.002' };

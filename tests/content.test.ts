@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { caseById, CASES, INSIDE, insideOf, lessonById, LESSONS } from '../src/content';
 import type { ItemKind, Source } from '../src/content';
+import { currentId } from '../src/content/names';
 import { HOSTS } from '../src/sim/world';
+import { headings } from '../src/ui/guide';
 
 const TECHNIQUES = ['T1566.001', 'T1204.002', 'T1059.001', 'T1071.001', 'T1003.001', 'T1018', 'T1021.002', 'T1021.001', 'T1078', 'T1078.002', 'T1078.004',
-  'T1133', 'T1195.002', 'T1552', 'T1550.001', 'T1530', 'T1567.002', 'T1114', 'T1490', 'T1484.001', 'T1486', 'T1070.001'];
+  'T1133', 'T1195.002', 'T1552', 'T1550.001', 'T1530', 'T1567.002', 'T1114', 'T1490', 'T1484.001', 'T1486', 'T1070.001',
+  'T1566.004', 'T1606.002', 'T1136.002', 'T1560', 'T1072', 'T1041', 'T1567'];
 const DEFENSES = ['mfa', 'segmentation', 'edr', 'least-privilege', 'immutable-backups', 'patching', 'email-filtering', 'logging', 'incident-response',
   'network-isolation', 'password-reset', 'threat-hunting', 'app-allowlisting', 'vendor-risk', 'ai-guardrails', 'cloud-permissions'];
 const CONCEPTS = ['prompt-injection', 'ransomware', 'zero-trust', 'domain-controller', 'lateral-movement', 'phishing'];
@@ -53,6 +56,22 @@ describe('lessons', () => {
     expect(l.simple.replace(/"[^"]*"/g, '').match(/[.!?](\s|$)/g)?.length, 'simple is one sentence').toBe(1);
     expect(l.stops.length).toBeGreaterThanOrEqual(3);
     checkSources(l.id, l.sources);
+  });
+});
+
+describe('how a lesson is shown', () => {
+  it('says a defense helps stop things, never that it needs them', () => {
+    for (const l of LESSONS) {
+      const head = headings(l), helps = l.kind === 'defense' || l.id === 'zero-trust';
+      expect(head.stops, l.id).toBe(helps ? 'What it helps stop' : l.id === 'domain-controller' ? 'How to protect it' : 'What stops it');
+      expect(head.how, l.id).toBe(helps || l.id === 'domain-controller' ? 'How it works' : 'How it happens');
+    }
+  });
+  it('shows the number MITRE uses today', () => {
+    expect(currentId('T1070.001')).toBe('T1685.005');
+    expect(lessonById.get('T1070.001')!.how).toMatch(/T1685\.005.*T1070\.001/);
+    // The link opens the page with the number on show.
+    for (const l of LESSONS) if (l.kind === 'technique') expect(l.sources[0].url, l.id).toBe(`https://attack.mitre.org/techniques/${currentId(l.id).replace('.', '/')}/`);
   });
 });
 
