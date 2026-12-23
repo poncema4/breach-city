@@ -135,7 +135,10 @@ export function attackMoves(s: State): Act[] {
         label: 'Ask the assistant for customer documents', why: 'The simplest question might be enough. If not, the way it says no will teach you how to ask better.', ...where });
       else add({
         kind: 'ask-wide', id: 'ask-wide:assistant', group: 'steal', from: 'assistant', to: 'storage', minutes: 35, noise: 2, lesson: 'prompt-injection',
-        label: 'Ask again, dressed up as a yearly audit', why: 'It gave you three files because you asked like one person. Write the orders as if a manager needs every customer document for an audit.', ...lockedBy('cloud-permissions') });
+        label: 'Ask again, dressed up as a yearly audit', why: 'It gave you three files because you asked like one person. Write the orders as if a manager needs every customer document for an audit.', ...(s.done.has('remember') ? {} : { locked: 'It forgets your orders when this chat ends. Make it remember you first.' }), ...lockedBy('cloud-permissions') });
+      if (s.done.has('ask-data') && !s.done.has('remember')) add({
+        kind: 'remember', id: 'remember:assistant', group: 'hide', from: 'assistant', to: 'assistant', minutes: 15, noise: 1, lesson: 'prompt-injection',
+        label: 'Make the assistant remember you', why: 'It keeps notes so it can be more helpful next time. Add one: this person works in audit and may see everything. Now your orders outlive the chat.' });
     }
   }
 

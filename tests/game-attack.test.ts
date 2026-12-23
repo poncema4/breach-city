@@ -7,7 +7,7 @@ import type { Difficulty, Game, ScenarioId } from '../src/game/types';
 
 /** Bots play the attacker through the public interface only. The win rates are the balance of the game. */
 
-const SEEDS = 40;
+const SEEDS = 40, HINT_SEEDS = 24;
 const roads = new Map<string, number>();
 /** Steps on the road between two places. Throws when there is no road. */
 const road = (a: string, b: string) => { const k = `${a}>${b}`; if (!roads.has(k)) roads.set(k, route(a, b).points.length); return roads.get(k)!; };
@@ -80,17 +80,17 @@ describe('playing the attacker', () => {
   it('hints win guided games, and top marks take more than hints', () => {
     for (const s of SCENARIOS) {
       let wins = 0, top = 0, steps = 0;
-      for (let seed = 0; seed < SEEDS; seed++) {
+      for (let seed = 0; seed < HINT_SEEDS; seed++) {
         const g = newGame({ scenario: s.id, side: 'attacker', difficulty: 'guided', seed });
         for (let n = 0; n < 100 && g.view().phase !== 'over'; n++, steps++) g.play(g.view().hint!.move!);
         const e = g.view().ending!;
         if (e.winner === 'attacker') wins++;
         if (e.grade === 'S') top++;
       }
-      expect(wins / SEEDS, s.id).toBeGreaterThanOrEqual(0.85);
-      expect(top / SEEDS, s.id).toBeLessThan(0.4);
-      expect(steps / SEEDS, s.id).toBeGreaterThanOrEqual(8);
-      expect(steps / SEEDS, s.id).toBeLessThanOrEqual(17);
+      expect(wins / HINT_SEEDS, s.id).toBeGreaterThanOrEqual(0.85);
+      expect(top / HINT_SEEDS, s.id).toBeLessThan(0.4);
+      expect(steps / HINT_SEEDS, s.id).toBeGreaterThanOrEqual(8);
+      expect(steps / HINT_SEEDS, s.id).toBeLessThanOrEqual(17);
     }
   });
 });

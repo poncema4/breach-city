@@ -45,6 +45,7 @@ export function attackScore(m: Move, v: GameView): number {
     case 'prep': case 'probe': return 620;
     case 'listen': return 760;
     case 'ask-where': return 760;
+    case 'remember': return stealing ? 924 : 5;
     case 'ask-wide': return stealing ? 925 : 5;
     case 'door': return v.hosts[m.from!].access === 'none' ? 3 : key === 'quiet' ? 940 : heat < 25 ? 945 : 935;
     case 'support': return 400;

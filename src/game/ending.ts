@@ -26,8 +26,8 @@ function grade(s: State, winner: Side, encrypted: number, work: number): Ending[
     if (!won) return goals(s).some((g) => g.done) || s.done.has('took-dc') ? 'C' : 'D';
     // Top marks are for a job nobody noticed, not for a fast one.
     const cut = s.moments.filter((m) => m.tag?.startsWith('cut:')).length, walls = s.moments.filter((m) => m.tag?.startsWith('block:')).length;
-    const x = 100 - s.peakHeat * 0.6 - (s.minute / s.deadline) * 12 - cut * 4 - walls * 3;
-    return x >= 82 ? 'S' : x >= 60 ? 'A' : x >= 45 ? 'B' : 'C';
+    const x = 100 - s.peakHeat * 0.6 - (s.minute / s.deadline) * 12 - cut * 3 - walls * 3;
+    return x >= 81 ? 'S' : x >= 60 ? 'A' : x >= 45 ? 'B' : 'C';
   }
   if (!won) return !s.backupsDead && s.sent.size === 0 && work > 60 ? 'C' : 'D';
   const x = 100 - s.everInfected.size * 2.5 - encrypted * 2 - s.sent.size * 20 - (100 - work) * 0.9;
