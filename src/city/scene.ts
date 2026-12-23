@@ -56,7 +56,7 @@ export interface City {
   quality(): Quality;
 }
 
-const HOME: Pose = { target: new Vector3(16, 6, -2), dist: 236, yaw: 0.26, pitch: 0.46 };
+const HOME: Readonly<Pose> = Object.freeze({ target: Object.freeze(new Vector3(16, 6, -2)), dist: 236, yaw: 0.26, pitch: 0.46 }); // frozen: moving it by accident throws
 
 export async function createCity(canvas: HTMLCanvasElement, progress: (f: number) => void, reduced: boolean): Promise<City> {
   const probe = document.createElement('canvas').getContext('webgl2'); if (!probe) throw new Error('WebGL 2 is not available');
@@ -116,7 +116,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   /** Panels above or below leave a shorter window, so everything has to be seen from further back. */
   const tall = () => canvas.clientHeight / free().h;
   const back = (c: { position: Vector3; target: Vector3 }): Pose => { const p = poseFrom(c.position, c.target); p.dist *= tall(); return p; };
-  const homePose = (): Pose => ({ ...HOME, dist: Math.min(455, HOME.dist * Math.min(1.9, wide()) * Math.min(1.35, tall())) });
+  const homePose = (): Pose => ({ ...HOME, target: HOME.target.clone(), dist: Math.min(455, HOME.dist * Math.min(1.9, wide()) * Math.min(1.35, tall())) });
   const hostPose = (i: number): Pose => {
     const lot = lotOf(HOSTS[i].id), h = Math.min(buildings.heights[i], 38);
     return { target: new Vector3(lot.cx, lot.y + h * 0.42, lot.cz), dist: (34 + Math.max(lot.size * 1.5, h * 1.55)) * Math.min(1.5, wide()) * Math.min(1.5, tall()), yaw: 0.36, pitch: 0.42 };
