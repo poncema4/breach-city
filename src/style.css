@@ -42,6 +42,8 @@ h1, h2, h3 { text-wrap: balance; } p { text-wrap: pretty; } ul, ol { list-style:
 .extras { position: absolute; z-index: 2; left: 44px; bottom: 26px; display: flex; gap: 26px; } .extras button { min-height: 44px; font-weight: 650; font-size: 16px; text-decoration: underline; text-decoration-color: #7d8f9b; text-underline-offset: 6px; text-decoration-thickness: 1px; }
 #corner { position: absolute; z-index: 4; right: var(--gap); top: 16px; display: flex; gap: 8px; } .round { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--panel); }
 
+[data-inside] .brand { display: none; } #app[data-inside]::before { display: none; }
+
 /* cases */
 .cases, .debrief { overflow-x: hidden !important; left: var(--gap); top: var(--gap); bottom: var(--gap); width: min(600px, calc(100vw - 40px)); padding: 16px 28px 28px; overflow: auto; animation: arrive-left .5s both; scrollbar-width: thin; scrollbar-color: #3b5565 transparent; }
 .panel.cases { width: min(900px, 62vw); } .panel.cases h2 { font-size: 34px; font-weight: 800; letter-spacing: -.025em; line-height: 1.08; margin: 4px 0 18px; }
