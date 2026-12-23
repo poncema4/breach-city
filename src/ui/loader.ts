@@ -43,11 +43,11 @@ export function createLoader(): Loader {
   // Counts only the time it really got to draw, so a long pause in the browser delays the lights instead of skipping them.
   const tick = (now: number) => {
     const dt = Math.min(48, now - (last || now)); last = now;
-    shown = Math.max(shown, Math.min(goal, shown + (goal - shown) * Math.min(1, dt / 130) + 0.0008 * dt)); text.textContent = `${Math.round(shown * 100)}%`;
+    shown = Math.max(shown, Math.min(goal, shown + (goal - shown) * Math.min(1, dt / 130) + (hurry ? 0.004 : 0.0008) * dt)); text.textContent = `${Math.round(shown * 100)}%`;
     if (paint) {
-      let moving = false; for (let k = 0; k < lit; k++) if (ages[k] < 650) { ages[k] += dt; moving = true; }
+      let moving = false; for (let k = 0; k < lit; k++) if (ages[k] < 650) { ages[k] += dt * (hurry ? 2.5 : 1); moving = true; }
       gap += dt;
-      while (lit < count && (lit + 0.6) / count <= shown && gap >= (hurry ? 32 : 70)) { ages[lit++] = 1; gap = 0; moving = true; }
+      while (lit < count && (lit + 0.6) / count <= shown && gap >= (hurry ? 12 : 70)) { ages[lit++] = 1; gap = 0; moving = true; }
       if (moving) paint(ages.map((ms) => warm(ms, calm)));
     }
     if (!over) frame = requestAnimationFrame(tick);
@@ -59,8 +59,8 @@ export function createLoader(): Loader {
     async done() {
       goal = 1; hurry = true; const start = performance.now();
       // Let the last lights come on, but never hold a ready city back for long.
-      while (performance.now() - start < 2000 && !(shown > 0.995 && (!paint || (lit === count && ages[count - 1] >= 600)))) await wait(40);
-      await wait(calm ? 100 : 260); view.style.transform = getComputedStyle(view).transform; root.classList.add('gone'); await wait(calm ? 60 : 1250);
+      while (performance.now() - start < 800 && !(shown > 0.995 && (!paint || (lit === count && ages[count - 1] >= 600)))) await wait(40);
+      await wait(calm ? 60 : 120); view.style.transform = getComputedStyle(view).transform; root.classList.add('gone'); await wait(calm ? 60 : 1250);
       over = true; cancelAnimationFrame(frame); root.remove(); canvas.width = canvas.height = 0;
     },
     fail(title, body) {
