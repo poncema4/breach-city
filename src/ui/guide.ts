@@ -58,7 +58,7 @@ export const legend = () => h('ul', { class: 'legend' }, ...SIGNS.map(([k, name,
 const readCity = () => h('article', { class: 'lesson' }, h('h2', {}, 'How to read the city'), h('p', { class: 'simple' }, 'A network is a lot of computers that can talk to each other. Here each one is a building, and the streets are the wires.'),
   h('h3', {}, 'What the windows say'), legend(),
   h('h3', {}, 'What moves'), h('p', {}, 'Cars are everyday traffic: people reading mail, opening files and using the orders app. A burning red line is an attack on its way. A green ring means a defense just stopped one.'),
-  h('h3', {}, 'The four districts'), h('p', {}, 'Office island holds the laptops of the staff. Server island holds the machines everyone depends on. The harbor gate faces the internet, so everything from outside lands there first. The platform in the sky is the cloud: computers the company rents, reached by cable car.'),
+  h('h3', {}, 'The five districts'), h('p', {}, 'Office island holds the laptops of the staff. Server island holds the machines everyone depends on. The harbor gate faces the internet, so everything from outside lands there first. The port is where the cranes and pumps are run by computers. The platform in the sky is the cloud: computers the company rents, reached by cable car.'),
   h('h3', {}, 'The bridges'), h('p', {}, 'Traffic between islands has to cross a bridge or ride a cable car. That is where a firewall stands. When a defense says no, the bridge goes up.'));
 
 /** The field guide: every lesson and every real breach, one click away from anywhere. */

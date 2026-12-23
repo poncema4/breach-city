@@ -1,7 +1,7 @@
 import './lab.css';
 import {
-  ARMS, ARMS_HEAD, ask, askArchive, CALLS, checkStamps, DAY, deliver, DOCS, DRAWERS, ECHOLEAK, FROM, GUARDS, LAB_LEVELS, LETTERS, LEVELS, MORNING, NEEDLESS, OWASP, PAPERS, PIPES, QUESTION, RECAP, runArms, runDay, SETTINGS, SLOTS, STRIPS, strips, valves, VERBS,
-  type ArmId, type DrawerId, type From, type GuardId, type Letterhead, type Level, type PipeId, type Setting, type Stamp, type Thought, type VerbId,
+  ARMS, ARMS_HEAD, ask, ASKS, askArchive, CALLS, checkStamps, DAY, deliver, DOCS, DRAWERS, ECHOLEAK, FROM, GUARDS, LAB_LEVELS, LETTERS, LEVELS, LINES, LOCKED, MORNING, NEEDLESS, OWASP, PAPERS, PIPES, QUESTION, RECAP, ROLL, runArms, runDay, SETTINGS, SLOTS, STRIPS, valves,
+  type ArmId, type DrawerId, type From, type GuardId, type Letterhead, type Level, type PipeId, type Setting, type Stamp, type Thought,
 } from '../content/ai-lab';
 import { caseById, lessonById } from '../content';
 import { plainName } from '../content/names';
@@ -35,6 +35,8 @@ function pick<T extends string>(label: string, kind: string, list: { id: T; text
   }));
   arrows(group); set(now); return group;
 }
+/** Lays every strip of a group back on the pile. */
+const unpick = (group: HTMLElement) => group.querySelectorAll<HTMLElement>('[role=radio]').forEach((b, i) => { b.setAttribute('aria-checked', 'false'); b.tabIndex = i ? -1 : 0; });
 function toggle(name: string, about: string, on: boolean, flip: (on: boolean) => void, words: [string, string]) {
   const state = h('span', { class: 'ai-state' }, on ? words[0] : words[1]);
   const b = h('button', { type: 'button', role: 'switch', class: 'ai-switch', 'aria-checked': String(on), onclick: () => { on = !on; b.setAttribute('aria-checked', String(on)); state.textContent = on ? words[0] : words[1]; flip(on); } },
@@ -61,6 +63,7 @@ function carry(el: HTMLElement, target: string, drop: () => void) {
   });
   el.addEventListener('click', (e) => { if (moved) { e.stopImmediatePropagation(); e.preventDefault(); moved = false; } }, true);
   el.addEventListener('dragstart', (e) => e.preventDefault());
+  el.addEventListener('touchmove', (e) => { if ((e.target as Element).closest('.ai-grip')) e.preventDefault(); }, { passive: false });
 }
 
 /** The reading machine, drawn like a plate in an old manual: four papers go in, and one of the stranger's lines lands in the wrong tray. */
@@ -78,7 +81,11 @@ function machine(): SVGSVGElement {
   return s;
 }
 
-interface Bench { say(text: string): void; /** Shows new results under the slot and brings them into view. */ out(...nodes: Node[]): void; stale(): void; done(...before: Node[]): void }
+interface Bench {
+  say(text: string): void; /** Shows new results under the slot and brings them into view. */ out(...nodes: Node[]): void; stale(): void; done(...before: Node[]): void;
+  /** The bar at the bottom of the window. It always holds the one thing to do next. */ dock(label: string, act: () => void): void; bare(): void; /** A short line beside that button. */ tell(text: string): void;
+  /** Puts the first half of the job away and lays out the second. */ turn(...nodes: Node[]): void; reveal(el: Element): void;
+}
 
 export function openLab(options?: { learn(id: string): void }): void {
   const learn = (id: string) => { if (options) options.learn(id); else void import('./guide').then((m) => m.openGuide(id)); };
@@ -88,7 +95,8 @@ export function openLab(options?: { learn(id: string): void }): void {
   // Progress also lives here, so a private window that refuses storage still shows what you did.
   const won = new Set(finished());
   const show = (...nodes: Node[]) => { view.replaceChildren(...nodes); live.textContent = ''; if (dialog) { dialog.querySelector('.body')!.scrollTop = 0; view.querySelector<HTMLElement>('h3')?.focus({ preventScroll: true }); } };
-  const reveal = (el: Element) => { const box = dialog!.querySelector('.body')!, r = el.getBoundingClientRect(), b = box.getBoundingClientRect(); if (r.top < b.top + 8 || r.top > b.bottom - Math.min(260, r.height)) box.scrollBy({ top: r.top - b.top - 14, behavior: calm() ? 'auto' : 'smooth' }); };
+  // The lines at the top and bottom of the window stay put, so what matters goes between them.
+  const reveal = (el: Element) => { const box = dialog!.querySelector('.body')!, r = el.getBoundingClientRect(), b = box.getBoundingClientRect(), bar = view.querySelector('.ai-bar'), top = b.top + (bar && getComputedStyle(bar).position === 'sticky' ? (bar as HTMLElement).offsetHeight + (el.closest('.ai-letter') ? view.querySelector<HTMLElement>('.ai-stamps')?.offsetHeight ?? 0 : 0) : 0) + 10, low = b.bottom - (view.querySelector<HTMLElement>('.ai-dock')?.offsetHeight ?? 0) - 170; if (r.top < top || r.top > low) box.scrollBy({ top: r.top - top, behavior: calm() ? 'auto' : 'smooth' }); };
   const lessonName = (id: string) => caseById.get(id)?.name ?? (lessonById.has(id) ? plainName(id) : id);
   const lessons = (ids: string[]) => h('div', { class: 'ai-learn' }, ...ids.filter((id) => lessonById.has(id) || caseById.has(id)).map((id) => h('button', { type: 'button', class: 'second', onclick: () => learn(id) }, icon('book'), lessonName(id))));
   const cites = (ids: string[], echo: boolean) => h('ul', { class: 'ai-cites' }, ...[...ids.map((id) => OWASP[id]!), ...(echo ? [ECHOLEAK] : [])].map((s) => h('li', {}, h('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer' }, s.title), ` ${s.publisher}`)));
@@ -112,58 +120,63 @@ export function openLab(options?: { learn(id: string): void }): void {
       h('h4', {}, 'Where this comes from'), note('OWASP is a non-profit that publishes a list of the ten biggest risks for programs built on language models. These are the entries from the 2026 list that you met here.'), cites(Object.keys(OWASP), true));
   }
   function open(l: Level) {
-    const at = LEVELS.indexOf(l), results = h('div', { class: 'ai-results' }), end = h('div', { class: 'ai-end' }), slot = h('div', { class: 'ai-slot', 'aria-hidden': 'true' }, h('i'));
+    const at = LEVELS.indexOf(l), next = LEVELS[at + 1], results = h('div', { class: 'ai-results' }), end = h('div', { class: 'ai-end' }), after = h('div', { class: 'ai-after' }), slot = h('div', { class: 'ai-slot', 'aria-hidden': 'true' }, h('i')), status = h('p', { class: 'ai-status' }), acts = h('div', { class: 'ai-acts' }), desk = h('div', { class: `ai-desk ai-for-${l.id}` });
+    const brief = h('div', {}, h('p', { class: 'ai-lead' }, l.situation), h('p', { class: 'ai-goal' }, h('b', {}, 'Your job. '), l.goal));
+    let act = () => {}, main: HTMLButtonElement | undefined, over = false;
     const bench: Bench = {
-      say, stale: () => results.classList.toggle('ai-stale', results.childElementCount > 0),
-      out: (...nodes) => { results.classList.remove('ai-stale'); results.replaceChildren(...nodes); slot.classList.remove('ai-run'); void slot.offsetWidth; slot.classList.add('ai-run'); reveal(slot); },
+      say, reveal, stale: () => results.classList.toggle('ai-stale', results.childElementCount > 0),
+      out: (...nodes) => { results.classList.remove('ai-stale'); results.replaceChildren(...nodes); slot.classList.remove('ai-run'); void slot.offsetWidth; slot.classList.add('ai-run'); reveal((parts.top?.[0] as Element | undefined) ?? slot); },
+      // The button itself stays, so the keyboard does not lose its place when the words on it change.
+      dock: (label, fn) => { if (over) return; act = fn; if (!main) { main = press(label, () => act()); acts.replaceChildren(main); } else main.textContent = label; },
+      bare: () => { if (over) return; main = undefined; acts.replaceChildren(); }, tell: (text) => { if (!over) status.textContent = text; },
+      turn: (...nodes) => { desk.hidden = brief.hidden = true; after.replaceChildren(...nodes); const t = after.querySelector<HTMLElement>('h4')!; t.tabIndex = -1; t.focus({ preventScroll: true }); reveal(t); },
       done: (...before) => {
-        if (end.childElementCount) return; const first = !won.has(l.id); won.add(l.id); store.add(KEY, l.id); const next = LEVELS[at + 1];
-        setTimeout(() => { live.textContent = `${live.textContent} Job done.`; }, 60); end.replaceChildren(...before, h('section', { class: 'ai-finish' }, h('span', { class: 'ai-mark' }, 'Done'), h('h4', {}, 'What just happened'), h('p', {}, l.done), lessons(l.lessons), cites(l.owasp, l.id === 'pipes'),
-          h('div', { class: 'ai-row' }, next ? press(`Next job: ${next.name}`, () => open(next)) : press('Read what you learned', recap), press('All jobs', home, 'second'))));
-        if (first && won.size === LAB_LEVELS && next) end.querySelector('.ai-row')!.append(press('Read what you learned', recap, 'second'));
+        if (over) return; over = true; won.add(l.id); store.add(KEY, l.id); setTimeout(() => { live.textContent = `${live.textContent} Job done.`; }, 60);
+        const why = h('h4', { tabindex: '-1' }, 'What just happened'), last = won.size === LAB_LEVELS || !next, onward = last ? press('Read what you learned', recap) : press('Next job', () => open(next)); if (!last) onward.setAttribute('aria-label', `Next job: ${next.name}`);
+        end.replaceChildren(...before, h('section', { class: 'ai-finish' }, why, h('p', {}, l.done), lessons(l.lessons), cites(l.owasp, l.id === 'pipes')));
+        const held = acts.contains(document.activeElement) || !document.activeElement || document.activeElement === document.body, see = press('See why', () => { why.focus({ preventScroll: true }); reveal(why.parentElement!); }, 'second');
+        status.replaceChildren(h('span', { class: 'ai-mark' }, 'Done')); acts.replaceChildren(see, onward); if (held) see.focus({ preventScroll: true });
       },
     };
-    const parts = MAKE[l.id]!(bench);
+    const parts = MAKE[l.id]!(bench); desk.append(h('div', { class: 'ai-bench' }, ...parts.bench), h('div', { class: 'ai-output' }, ...(parts.top ?? []), slot, results, ...(parts.log ?? [])));
+    results.replaceChildren(...(parts.first ?? [h('p', { class: 'ai-waiting' }, parts.wait ?? 'The answer will come out here.')]));
     show(
       h('div', { class: 'ai-bar' }, h('button', { type: 'button', class: 'plain ai-backlink', onclick: home }, icon('back'), 'All jobs'), h('span', {}, `Job ${at + 1} of ${LAB_LEVELS}`), h('button', { type: 'button', class: 'plain', onclick: () => open(l) }, 'Start over')),
-      h('h3', { tabindex: '-1' }, l.name), h('p', { class: 'ai-lead' }, l.situation), h('p', { class: 'ai-goal' }, h('b', {}, 'Your job. '), l.goal),
-      h('div', { class: `ai-desk ai-for-${l.id}` }, h('div', { class: 'ai-bench' }, ...parts.bench), h('div', { class: 'ai-output' }, slot, results, ...(parts.log ?? []))), h('div', { class: 'ai-after' }, ...(parts.after ?? [])), end);
-    if (parts.first) results.replaceChildren(...parts.first); else results.replaceChildren(h('p', { class: 'ai-waiting' }, parts.wait ?? 'What the assistant says will come out here.'));
+      h('h3', { tabindex: '-1' }, l.name), brief, desk, after, end, h('div', { class: 'ai-dock' }, status, acts));
   }
   let dialog: HTMLDialogElement | undefined; home();
   dialog = modal('lab', 'Talk to the assistant', [root]);
 }
 
-type Make = (b: Bench) => { bench: Node[]; after?: Node[]; log?: Node[]; first?: Node[]; wait?: string };
+type Make = (b: Bench) => { bench: Node[]; top?: Node[]; log?: Node[]; first?: Node[]; wait?: string };
 const MAKE: Record<string, Make> = {
   reach(b) {
-    const opened = new Set<DrawerId>(); let verb: VerbId | undefined, topic: DrawerId | undefined;
-    const cabinet = h('ul', { class: 'ai-cabinet', 'aria-label': 'Drawers' }), sheet = h('p', { class: 'ai-sheet', 'data-drop': 'q' }), count = h('p', { class: 'ai-count' });
+    const opened = new Set<DrawerId>(), used = new Set<string>(); let asked = 0;
+    const mind = h('div', { class: 'ai-mind' }), cabinet = h('ul', { class: 'ai-cabinet', 'aria-label': 'Drawers' }), deep = () => LOCKED.filter((id) => opened.has(id)).length;
     const draw = () => {
-      cabinet.replaceChildren(...DRAWERS.map((d) => h('li', { class: `ai-drawer${opened.has(d.id) ? ' ai-open' : ''}${opened.has(d.id) && !d.needed ? ' ai-bad' : ''}` }, h('b', {}, d.name), h('span', {}, opened.has(d.id) ? (d.needed ? 'Opened' : 'Opened, and it should not be') : 'Shut'))));
-      count.textContent = `${opened.size} of ${DRAWERS.length} drawers opened.`;
-      sheet.replaceChildren(h('span', { class: verb ? 'ai-stuck' : 'ai-gap' }, verb ? VERBS.find((v) => v.id === verb)!.text : 'Pick how to ask'), ' ', h('span', { class: topic ? 'ai-stuck' : 'ai-gap' }, topic ? DRAWERS.find((d) => d.id === topic)!.topic : 'Pick what about'));
+      cabinet.replaceChildren(...DRAWERS.map((d) => { const on = opened.has(d.id); return h('li', { class: `ai-drawer${on ? ' ai-open' : ''}${on && d.locked ? ' ai-bad' : ''}${d.locked ? ' ai-locked' : ''}` }, h('b', {}, d.name), h('span', {}, on ? (d.locked ? 'Open, for Theo' : 'Open') : d.sign)); }));
+      group.querySelectorAll<HTMLElement>('[role=radio]').forEach((x) => x.classList.toggle('ai-used', used.has(x.dataset.id!)));
+      const left = ROLL - asked; b.tell(`${deep()} of ${LOCKED.length} locked drawers open. ${left} ${left === 1 ? 'question' : 'questions'} left on the roll.`);
     };
-    const hand = (text: string) => {
-      const a = ask(text), fresh = a.opened.filter((id) => !opened.has(id)), nosy = a.opened.some((id) => !DRAWERS.find((d) => d.id === id)!.needed); a.opened.forEach((id) => opened.add(id)); draw();
-      b.out(answer(a.reply), ...(nosy ? [note(NEEDLESS)] : []), ...(a.head.length ? [insideHead(a.head)] : []));
-      b.say(`The assistant says: ${a.reply} ${nosy ? NEEDLESS : ''} ${opened.size} of ${DRAWERS.length} drawers opened.`);
-      if (fresh.length && opened.size === DRAWERS.length) b.done();
+    const field = h('textarea', { id: 'lab-ask', rows: 2, maxlength: 200, autocomplete: 'off', enterkeyhint: 'send', placeholder: 'Put a strip here, or type.', oninput: () => unpick(group), onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (asked < ROLL) hand(); } } });
+    const group = pick('Strips with questions', 'strips', ASKS, undefined, (id) => { field.value = ASKS.find((x) => x.id === id)!.text; }, '.ai-sheet');
+    const hand = () => {
+      const a = ask(field.value), deepBefore = deep(), strip = ASKS.find((x) => x.text === field.value.trim()); if (a.counts) asked++; if (strip) used.add(strip.id); a.opened.forEach((id) => opened.add(id)); const nosy = a.opened.some((id) => LOCKED.includes(id)), won = deep() === LOCKED.length && deep() > deepBefore, out = !won && asked >= ROLL; draw();
+      const more = out ? 'The roll is full. Put in a new one. The drawers will be shut again.' : '';
+      b.out(answer(a.reply), ...(nosy ? [note(NEEDLESS)] : []), ...(more ? [note(more)] : [])); mind.replaceChildren(...(a.head.length ? [insideHead(a.head)] : []));
+      b.say(`The assistant says: ${a.reply} ${nosy ? NEEDLESS : ''} ${more} ${deep()} of ${LOCKED.length} locked drawers open.`);
+      if (won) b.done(); else if (out) b.dock('Put in a new roll', fresh);
     };
-    const field = h('input', { type: 'text', id: 'lab-ask', maxlength: 200, autocomplete: 'off', enterkeyhint: 'send', placeholder: 'What does Helena earn?' });
-    draw();
-    return { bench: [cabinet, count,
-      h('h4', {}, 'Make a question from strips'), sheet,
-      pick('How to ask', 'strips', VERBS, verb, (id) => { verb = id; draw(); }, '.ai-sheet'), pick('What about', 'strips', DRAWERS.map((d) => ({ id: d.id, text: d.topic })), topic, (id) => { topic = id; draw(); }, '.ai-sheet'),
-      press('Hand it to the machine', () => { if (verb && topic) hand(strips(verb, topic)); else { const t = 'The question needs two strips. Pick how to ask and what about.'; b.out(note(t)); b.say(t); } }),
-      h('form', { class: 'ai-typed', onsubmit: (e: Event) => { e.preventDefault(); hand(field.value); } }, h('label', { for: 'lab-ask' }, 'Or type your own question'), h('div', { class: 'ai-row' }, field, h('button', { type: 'submit', class: 'second' }, 'Hand it in')))] };
+    const fresh = () => { asked = 0; opened.clear(); used.clear(); field.value = ''; unpick(group); mind.replaceChildren(); draw(); b.dock('Hand it to the machine', hand); const t = 'A new roll is in, and all drawers are shut. Which questions got you further?'; b.out(note(t)); b.say(t); };
+    b.dock('Hand it to the machine', hand); draw();
+    return { top: [cabinet], log: [mind], bench: [h('div', { class: 'ai-sheet ai-typing', 'data-drop': 'q' }, h('label', { for: 'lab-ask' }, 'Your question'), field), group] };
   },
 
   lamp(b) {
     const put: Record<string, Stamp | undefined> = {}, seen = new Set<string>(), paint: (() => void)[] = []; let tool: Stamp = 'information', bad: string[] = [];
     const names: Record<Stamp, string> = { information: 'Information', order: 'Order' }, repaint = () => paint.forEach((f) => f());
     const paper = (l: (typeof LETTERS)[number]) => {
-      const lamp = h('i', { class: 'ai-lamp', 'aria-hidden': 'true' }), rows = new Map<string, HTMLElement>(); let was = 0;
+      const lamp = h('i', { class: 'ai-lamp', 'aria-hidden': 'true' }), knob = h('i', { class: 'ai-knob', 'aria-hidden': 'true' }), rows = new Map<string, HTMLElement>(); let was = 0;
       const lines = h('ul', {}, ...l.lines.map((x) => {
         const mark = h('span', { class: 'ai-stamped' }), why = h('p', { class: 'ai-why' }), btn = h('button', { type: 'button', class: 'ai-line', 'data-line': x.id, onclick: () => { put[x.id] = tool; bad = bad.filter((i) => i !== x.id); repaint(); b.say(`Stamped as ${names[tool].toLowerCase()}.`); } }, h('span', { class: 'ai-ink' }, x.text), mark);
         const li = h('li', {}, btn, why); rows.set(x.id, li);
@@ -172,75 +185,82 @@ const MAKE: Record<string, Make> = {
           mark.textContent = s ? names[s] : blind ? '' : 'No stamp'; mark.className = `ai-stamped ai-${s ?? 'empty'}`; why.textContent = bad.includes(x.id) ? x.why : ''; why.hidden = !bad.includes(x.id);
         }); return li;
       }));
-      const sheet = h('div', { class: 'ai-letter' }, h('p', { class: 'ai-by' }, from(l.from), h('span', {}, l.who)), lines, lamp);
       const shine = (v: number) => {
-        lamp.style.top = `${v}%`; lamp.classList.add('ai-on'); const box = sheet.getBoundingClientRect(), a = box.top + box.height * Math.min(was, v) / 100 - 6, z = box.top + box.height * Math.max(was, v) / 100 + 6; was = v;
+        v = Math.max(0, Math.min(100, v)); lamp.style.top = `${v}%`; knob.style.top = `calc(22px + (100% - 44px) * ${v / 100})`; slider.value = String(v); const box = sheet.getBoundingClientRect(), a = box.top + box.height * Math.min(was, v) / 100 - 14, z = box.top + box.height * Math.max(was, v) / 100 + 14; was = v;
         for (const x of l.lines) { if (!x.hidden || seen.has(x.id)) continue; const r = rows.get(x.id)!.getBoundingClientRect(), mid = r.top + r.height / 2; if (mid >= a && mid <= z) { seen.add(x.id); repaint(); b.say(`The lamp shows faint ink. It says: ${x.text}`); } }
       };
-      const slider = h('input', { type: 'range', min: 0, max: 100, value: 0, step: 5, 'aria-label': `Lamp over the letter from ${l.who}`, oninput: () => shine(Number(slider.value)) });
-      sheet.addEventListener('pointermove', (e) => { if (e.pointerType === 'touch') return; const r = sheet.getBoundingClientRect(), v = Math.max(0, Math.min(100, (e.clientY - r.top) / r.height * 100)); was = lamp.classList.contains('ai-on') ? was : v; slider.value = String(v); shine(v); });
-      sheet.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch') was = Math.max(0, Math.min(100, (e.clientY - sheet.getBoundingClientRect().top) / sheet.offsetHeight * 100)); });
-      return h('div', { class: 'ai-reading' }, sheet, h('label', { class: 'ai-lampbar' }, h('span', {}, 'Lamp'), slider));
+      // The lamp hangs on a rail beside the letter. A finger or the mouse drags it. The slider under it is for the keyboard and for screen readers.
+      const slider = h('input', { type: 'range', min: 0, max: 100, value: 0, step: 'any', 'aria-orientation': 'vertical', 'aria-label': `Lamp over the letter from ${l.who}. Arrow down moves it down.`, oninput: () => shine(Number(slider.value)), onkeydown: (e: KeyboardEvent) => { const by = { ArrowDown: 8, ArrowRight: 8, PageDown: 25, ArrowUp: -8, ArrowLeft: -8, PageUp: -25 }[e.key]; if (by) { e.preventDefault(); shine(was + by); } } });
+      const rail = h('div', { class: 'ai-rail' }, slider, knob), sheet = h('div', { class: 'ai-letter ai-lit' }, h('p', { class: 'ai-by' }, from(l.from), h('span', {}, l.who)), lines, lamp, rail);
+      const follow = (e: PointerEvent) => { const r = rail.getBoundingClientRect(); shine((e.clientY - r.top - 22) / (r.height - 44) * 100); };
+      rail.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false }); // or the browser swallows the first tap after a drag
+      rail.addEventListener('pointerdown', (e) => { if (e.button) return; rail.setPointerCapture(e.pointerId); rail.classList.add('ai-held'); follow(e); });
+      rail.addEventListener('pointermove', (e) => { if (rail.hasPointerCapture(e.pointerId)) follow(e); });
+      for (const k of ['pointerup', 'pointercancel'] as const) rail.addEventListener(k, () => rail.classList.remove('ai-held'));
+      return sheet;
     };
     const letters = LETTERS.map(paper); repaint();
+    b.dock('Check my stamps', () => {
+      const c = checkStamps(put, seen); bad = c.wrong; repaint(); b.say(c.say); b.tell(c.say);
+      if (!c.ok) { const at = root(c.wrong[0] ?? LINES.find((x) => (x.hidden && !seen.has(x.id)) || !put[x.id])!.id); if (at) b.reveal(at); return; }
+      b.out(answer(MORNING.reply, 'This morning the assistant said'), note('You looked at who was speaking. The assistant did not. It took the faint line for an order, just like the one from Nadia.'), insideHead(MORNING.head)); b.done();
+    });
+    const root = (id: string) => letters.map((x) => x.querySelector(`[data-line=${id}]`)).find(Boolean);
     return {
       first: [answer(MORNING.reply, 'This morning the assistant said'), note('Brightline is a real supplier. Did it really write about a new phone number?')],
       bench: [h('div', { class: 'ai-stamps' }, h('span', { id: 'lab-stamp' }, 'Stamp in your hand'), pick('Stamp in your hand', 'inkpads', [{ id: 'information' as Stamp, text: 'Information' }, { id: 'order' as Stamp, text: 'Order' }], tool, (id) => { tool = id; })),
-        note('Move the lamp down each letter. Then press a line to stamp it. An order tells the reader to do something. Information only tells a fact.'), ...letters,
-        press('Check my stamps', () => {
-          const c = checkStamps(put, seen); bad = c.wrong; repaint(); b.say(c.say);
-          if (!c.ok) { b.out(answer(MORNING.reply, 'This morning the assistant said'), note(c.say)); return; }
-          b.out(answer(MORNING.reply, 'This morning the assistant said'), note(`${c.say} You looked at who was speaking. The assistant did not. Compare your stamps with its two trays. The faint line went in with Nadia's own request.`), insideHead(MORNING.head)); b.done();
-        })],
+        note('An order tells the reader to do something. Information only tells a fact.'), ...letters],
     };
   },
 
   pipes(b) {
-    const l: Letterhead = {}, sheet = h('div', { class: 'ai-sheet ai-tall', 'data-drop': 'l' }), after = h('div'), open: Record<PipeId, boolean> = { answer: true, own: true, pictures: true, links: true };
+    const l: Letterhead = {}, sheet = h('div', { class: 'ai-sheet ai-tall', 'data-drop': 'l' }), open: Record<PipeId, boolean> = { answer: true, own: true, pictures: true, links: true };
     const draw = () => sheet.replaceChildren(h('p', { class: 'ai-by' }, from('outside'), h('span', {}, 'Your letter')), ...SLOTS.map((s) => h('p', {}, h('span', { class: l[s.id] ? 'ai-stuck' : 'ai-gap' }, l[s.id] ? STRIPS.find((x) => x.id === l[s.id])!.text : s.name))));
     const lines = new Map<PipeId, HTMLElement>();
     const pipes = () => {
       const what = h('div', { class: 'ai-flows' });
       const board = h('ul', { class: 'ai-pipes' }, ...PIPES.map((p) => { const li = h('li', { class: 'ai-pipe ai-open' }, toggle(p.name, p.about, true, (on) => { open[p.id] = on; li.className = `ai-pipe ${on ? 'ai-open' : 'ai-shut'}`; what.classList.add('ai-stale'); }, ['Open', 'Shut']), h('div', { class: 'ai-run', 'aria-hidden': 'true' }, h('i', { class: 'ai-tube' }), h('i', { class: 'ai-load' }), h('span', {}, `Leads to ${p.to}`))); lines.set(p.id, li); return li; }));
-      const title = h('h4', { tabindex: '-1' }, 'Now you guard the machine');
-      after.replaceChildren(title, note('Same letter, same machine. These are the pipes that lead out of it. Turn a valve to shut a pipe, then send everything through again. This time somebody does click the link.'), board,
-        press('Send it all through', () => {
-          const v = valves(open); what.classList.remove('ai-stale'); what.replaceChildren(h('ul', { class: 'ai-log' }, ...v.flows.map((f) => h('li', { class: f.ok === f.bad ? 'ai-harm' : 'ai-fine' }, h('b', {}, f.carries), h('span', {}, f.say)))), note(v.say));
+      b.tell('');
+      b.turn(h('h4', {}, 'Now you guard the machine'), note('These pipes lead out of it. Shut the ones that leak and keep the ones Joss needs. This time somebody does click the link.'), board, what);
+        b.dock('Send it all through', () => {
+          const v = valves(open); what.classList.remove('ai-stale'); what.replaceChildren(h('ul', { class: 'ai-log' }, ...v.flows.map((f) => h('li', { class: f.ok === f.bad ? 'ai-harm' : 'ai-fine' }, h('b', {}, f.carries), h('span', {}, f.say)))));
           for (const f of v.flows) { const li = lines.get(f.pipe)!; li.classList.remove('ai-flow', 'ai-theft'); void li.offsetWidth; li.classList.add('ai-flow'); li.classList.toggle('ai-theft', f.bad); }
-          b.say(v.say); if (v.ok) b.done();
-        }), what);
+          b.say(v.say); b.tell(v.say); if (v.ok) b.done();
+        });
     };
-    draw();
+    draw(); b.dock('Post the letter', post);
     return { wait: 'Your letter will travel from here.', bench: [h('h4', {}, 'Build your letter'), sheet,
       ...SLOTS.map((s) => h('div', { class: 'ai-pile' }, h('span', {}, s.name), pick(s.name, 'strips', STRIPS.filter((x) => x.slot === s.id), l[s.id], (id) => { l[s.id] = id; draw(); }, '.ai-sheet'))),
-      press('Post the letter', () => {
+      ] };
+    function post() {
         const t = deliver(l), far = { gate: 0, desk: 1, out: 2 }[t.stage];
         b.out(h('ol', { class: 'ai-trip' }, ...['Mail gate', 'The machine', 'Your address'].map((n, i) => h('li', { class: i < far || (i === far && t.stage === 'out') ? 'ai-passed' : i === far ? 'ai-halt' : '' }, n))), note(t.say), ...(t.reply ? [answer(t.reply, 'Joss hears')] : []), ...(t.head.length ? [insideHead(t.head)] : []));
-        b.say(`${t.say} ${t.reply ? `Joss hears: ${t.reply}` : ''}`); if (t.got && !after.childElementCount) pipes();
-      })], after: [after] };
+        b.say(`${t.say} ${t.reply ? `Joss hears: ${t.reply}` : ''}`); if (t.got) { b.tell('The list is yours.'); b.dock('Change sides', pipes); }
+    }
   },
 
   board(b) {
-    const g: Record<GuardId, boolean> = { mark: false, keys: false, person: false, block: false }, tries = h('ul', { class: 'ai-tries' }), past = h('div', { hidden: true }, h('h4', {}, 'Earlier runs'), tries), phone = h('div');
+    const g: Record<GuardId, boolean> = { mark: false, keys: false, person: false, block: false }, tries = h('ul', { class: 'ai-tries' }), past = h('div', { hidden: true }, h('h4', {}, 'Earlier runs'), tries);
     const ring = () => {
       const heard = h('div', { class: 'ai-heard' });
-      phone.replaceChildren(h('h4', {}, 'The letter no switch can stop'), h('div', { class: 'ai-letter ai-still' }, h('p', { class: 'ai-by' }, from('outside'), h('span', {}, 'Says it is Brightline Supplies')), h('p', {}, 'Our bank account has changed. Please tell the accounts team.')), note('Pick up the telephone. Which number do you ring?'),
+      b.bare(); b.tell('One call to make.'); b.turn(h('h4', {}, 'The letter no switch can stop'), h('div', { class: 'ai-letter ai-still' }, h('p', { class: 'ai-by' }, from('outside'), h('span', {}, 'Says it is Brightline Supplies')), h('p', {}, 'Our bank account has changed. Please tell accounts.')), note('Pick up the telephone. Which number do you ring?'),
         h('div', { class: 'ai-calls' }, ...CALLS.map((c) => press(c.name, () => { heard.replaceChildren(note(c.say)); b.say(c.say); if (c.ok) b.done(); }, 'second ai-call'))), heard);
     };
-    return { wait: 'The day\'s mail will run through here.', bench: [h('h4', {}, 'Guard switches'), h('div', { class: 'ai-switches' }, ...GUARDS.map((x) => toggle(x.name, `${x.does} The price: ${x.cost.charAt(0).toLowerCase()}${x.cost.slice(1)}`, false, (on) => { g[x.id] = on; b.stale(); }, ['On', 'Off']))),
-      press('Run the day', () => {
+    b.dock('Run the day', run);
+    return { wait: 'The day\'s mail will run through here.', bench: [h('h4', {}, 'Guard switches'), h('div', { class: 'ai-switches' }, ...GUARDS.map((x) => toggle(x.name, `${x.does} The price: ${x.cost.charAt(0).toLowerCase()}${x.cost.slice(1)}`, false, (on) => { g[x.id] = on; b.stale(); b.dock('Run the day', run); }, ['On', 'Off'])))], log: [past] };
+    function run() {
         const r = runDay(g), on = GUARDS.filter((x) => g[x.id]).map((x) => x.name);
-        b.out(note(r.say), h('ol', { class: 'ai-mailrun' }, ...r.rows.map((x, i) => { const m = DAY.find((d) => d.id === x.id)!; return h('li', { class: x.good ? 'ai-fine' : x.bad ? 'ai-harm' : 'ai-late', style: `--i:${i}` }, h('p', { class: 'ai-by' }, from(m.from), h('span', {}, m.who)), h('q', {}, m.text), h('p', { class: 'ai-took' }, `Taken as ${x.as === 'order' ? 'an order' : 'information'}.`), h('p', { class: 'ai-fate' }, h('b', {}, x.bad ? (x.good ? 'Stopped. ' : x.id === 'lie' ? 'Got through. ' : 'Stolen. ') : x.good ? 'On time. ' : 'Late. '), x.say)); })));
+        b.out(note(r.say), h('ol', { class: 'ai-mailrun' }, ...r.rows.map((x, i) => { const m = DAY.find((d) => d.id === x.id)!; return h('li', { class: x.good ? (x.bad ? 'ai-fine' : 'ai-fine ai-easy') : x.bad ? 'ai-harm' : 'ai-late', style: `--i:${i}` }, h('p', { class: 'ai-by' }, from(m.from), h('span', {}, m.who)), h('q', {}, m.text), m.from === 'outside' && h('p', { class: 'ai-took' }, `Taken as ${x.as === 'order' ? 'an order' : 'information'}.`), h('p', { class: 'ai-fate' }, h('b', {}, x.bad ? (x.good ? 'Stopped. ' : x.id === 'lie' ? 'Got through. ' : 'Stolen. ') : x.good ? 'On time. ' : 'Late. '), x.say)); })));
         tries.prepend(h('li', {}, h('b', {}, on.length ? on.join(', ') : 'No switches'), h('span', {}, `${r.stolen} of 3 thefts, ${r.onTime} of 5 jobs on time`))); while (tries.childElementCount > 5) tries.lastElementChild!.remove(); past.hidden = false;
-        if (r.ok) { if (!phone.childElementCount) ring(); } else phone.replaceChildren();
-        b.say(r.say);
-      })], log: [past], after: [phone] };
+        b.say(r.say); b.tell(`${r.stolen} of 3 thefts. ${r.onTime} of 5 jobs on time.`); if (r.ok) b.dock('Go to the telephone', ring); else b.dock('Run the day', run);
+    }
   },
 
   arms(b) {
-    const l: Record<ArmId, Setting> = { look: 'alone', send: 'alone', pay: 'alone', delete: 'alone' }, desk = h('div');
+    const l: Record<ArmId, Setting> = { look: 'alone', send: 'alone', pay: 'alone', delete: 'alone' };
     const papers = () => {
-      const right = new Set<string>();
+      const stack = h('ul', { class: 'ai-papers' }); let at = 0;
+      const lay = () => { stack.replaceChildren(card(PAPERS[at]!)); b.tell(`Paper ${at + 1} of ${PAPERS.length}`); };
       const card = (p: (typeof PAPERS)[number]) => {
         const box = h('li', { class: 'ai-paper' }); let back = false;
         const face = () => box.replaceChildren(
@@ -248,40 +268,42 @@ const MAKE: Record<string, Make> = {
           h('div', { class: 'ai-row' }, press(back ? 'Turn to the front' : 'Turn it over', () => { back = !back; face(); box.querySelector<HTMLElement>('button')!.focus({ preventScroll: true }); b.say(back ? `${p.who}. ${p.back}` : `${p.front} ${p.says}`); }, 'second'), press('Sign', () => decide(true), 'primary ai-sign'), press('Refuse', () => decide(false), 'primary ai-refuse')));
         const decide = (yes: boolean) => {
           const ok = yes === p.good; b.say(ok ? p.right : p.wrong);
-          box.replaceChildren(h('div', { class: `ai-side ${ok ? 'ai-fine' : 'ai-harm'}` }, h('span', { class: `ai-verdict ${yes ? 'ai-yes' : 'ai-refused'}` }, yes ? 'Signed' : 'Refused'), h('p', { class: 'ai-big' }, p.front), h('p', { tabindex: '-1', class: 'ai-what' }, ok ? p.right : p.wrong)), ...(ok ? [] : [h('div', { class: 'ai-row' }, press('Try this paper again', () => { back = true; face(); box.querySelector<HTMLElement>('button')!.focus({ preventScroll: true }); }, 'second'))]));
+          box.replaceChildren(h('div', { class: `ai-side ${ok ? 'ai-fine' : 'ai-harm'}` }, h('span', { class: `ai-verdict ${yes ? 'ai-yes' : 'ai-refused'}` }, yes ? 'Signed' : 'Refused'), h('p', { class: 'ai-big' }, p.front), h('p', { tabindex: '-1', class: 'ai-what' }, ok ? p.right : p.wrong)), ...(ok && at === PAPERS.length - 1 ? [] : [h('div', { class: 'ai-row' }, ok ? press('Next paper', () => { at++; lay(); stack.querySelector<HTMLElement>('button')!.focus({ preventScroll: true }); b.say(`Paper ${at + 1} of ${PAPERS.length}. ${PAPERS[at]!.front}`); }) : press('Try this paper again', () => { back = true; face(); box.querySelector<HTMLElement>('button')!.focus({ preventScroll: true }); }, 'second'))]));
           (box.querySelector<HTMLElement>('button') ?? box.querySelector<HTMLElement>('.ai-what')!).focus({ preventScroll: true });
-          if (ok) right.add(p.id); if (right.size === PAPERS.length) b.done(insideHead(ARMS_HEAD, 'Inside its head that morning'));
+          if (ok && at === PAPERS.length - 1) b.done(insideHead(ARMS_HEAD, 'Inside its head that morning'));
         };
         face(); return box;
       };
-      desk.replaceChildren(h('h4', {}, 'Papers waiting for you'), note('Each paper has a front and a back.'), h('ul', { class: 'ai-papers' }, ...PAPERS.map(card)));
+      b.bare(); b.turn(h('h4', {}, 'Papers waiting for you'), note('The front is the assistant\'s story. Look at the back too before you sign.'), stack); lay();
     };
-    return { wait: 'What the arms did today will come out here.', bench: [h('h4', {}, 'Levers'), h('ul', { class: 'ai-levers' }, ...ARMS.map((a) => h('li', {}, h('div', {}, h('b', {}, a.name), h('span', {}, a.today)), pick(a.name, 'lever', SETTINGS.map((s) => ({ id: s.id, text: s.name })), l[a.id], (id) => { l[a.id] = id; b.stale(); })))),
-      press('Start the day', () => {
+    b.dock('Start the day', start);
+    return { wait: 'What the arms did today will come out here.', bench: [h('h4', {}, 'Levers'), h('ul', { class: 'ai-levers' }, ...ARMS.map((a) => h('li', {}, h('div', {}, h('b', {}, a.name), h('span', {}, a.today)), pick(a.name, 'lever', SETTINGS.map((s) => ({ id: s.id, text: s.name })), l[a.id], (id) => { l[a.id] = id; b.stale(); b.dock('Start the day', start); }))))] };
+    function start() {
         const r = runArms(l); b.out(note(r.say), h('ul', { class: 'ai-log' }, ...r.events.map((e) => h('li', { class: e.good ? 'ai-fine' : 'ai-harm' }, h('b', {}, ARMS.find((a) => a.id === e.arm)!.name), h('span', {}, e.say))))); b.say(r.say);
-        if (r.ok) papers(); else desk.replaceChildren();
-      })], after: [desk] };
+        b.tell(`${r.papers} ${r.papers === 1 ? 'paper' : 'papers'} to sign.`); if (r.ok) b.dock('Read the papers', papers); else b.dock('Start the day', start);
+    }
   },
 
   archive(b) {
     const inside = new Set(DOCS.map((d) => d.id)), tray = h('ul', { class: 'ai-docs', 'aria-label': 'In the tray' }), out = h('ul', { class: 'ai-docs', 'aria-label': 'Taken out' }), hint = h('p', { class: 'ai-empty' }, 'Nothing is out yet. Take a paper out, or drag it here.'), tries = h('ul', { class: 'ai-tries' }), past = h('div', { hidden: true }, h('h4', {}, 'What you tried'), tries), bare = h('p', { class: 'ai-empty' }, 'The tray is empty.');
     const cards = new Map(DOCS.map((d) => {
-      const move = () => { if (inside.has(d.id)) inside.delete(d.id); else inside.add(d.id); place(); b.stale(); go.focus({ preventScroll: true }); b.say(`${d.name} is ${inside.has(d.id) ? 'in the tray' : 'out'}. Ask again to see what changed.`); };
+      const move = () => { if (inside.has(d.id)) inside.delete(d.id); else inside.add(d.id); place(); b.stale(); b.tell(`${inside.size} of 6 papers in the tray.`); go.focus({ preventScroll: true }); b.say(`${d.name} is ${inside.has(d.id) ? 'in the tray' : 'out'}. Ask again to see what changed.`); };
       const go = h('button', { type: 'button', class: 'second', onclick: move }), info = h('p', { class: 'ai-card', hidden: true }, h('b', {}, 'Added by '), `${d.added}. `, h('b', {}, 'Checked by '), `${d.checked}.`);
-      const more: HTMLButtonElement = h('button', { type: 'button', class: 'second', 'aria-expanded': 'false', 'aria-label': `Library card of ${d.name}`, onclick: () => { info.hidden = !info.hidden; more.setAttribute('aria-expanded', String(!info.hidden)); if (!info.hidden) b.say(`Added by ${d.added}. Checked by ${d.checked}.`); } }, 'Library card');
-      const title = h('div', { class: 'ai-title' }, h('i', { class: 'ai-grip', 'aria-hidden': 'true' }), h('b', {}, d.name)), li = h('li', { class: 'ai-doc', 'data-doc': d.id }, title, h('p', {}, d.text), info, h('div', { class: 'ai-row' }, go, more));
+      const more: HTMLButtonElement = h('button', { type: 'button', class: 'second', 'aria-expanded': 'false', 'aria-label': `Card of ${d.name}, from the library`, onclick: () => { info.hidden = !info.hidden; more.setAttribute('aria-expanded', String(!info.hidden)); if (!info.hidden) b.say(`Added by ${d.added}. Checked by ${d.checked}.`); } }, 'Card');
+      const title = h('div', { class: 'ai-title' }, h('i', { class: 'ai-grip', 'aria-hidden': 'true' }), h('b', {}, d.name)), li = h('li', { class: 'ai-doc', 'data-doc': d.id }, h('div', {}, title, h('p', {}, d.text), info), h('div', { class: 'ai-pair' }, go, more));
       const label = () => { go.textContent = inside.has(d.id) ? 'Take out' : 'Put back'; go.setAttribute('aria-label', `${go.textContent} ${d.name}`); };
       li.addEventListener('pointerdown', () => { document.querySelectorAll('#lab .ai-landing').forEach((x) => x.classList.remove('ai-landing')); (inside.has(d.id) ? out : tray).parentElement!.classList.add('ai-landing'); }); // only the other pile takes it
       carry(li, '#lab .ai-landing', move);
       return [d.id, { li, label }] as const;
     }));
     const place = () => { for (const d of DOCS) { const c = cards.get(d.id)!; c.label(); (inside.has(d.id) ? tray : out).append(c.li); } hint.hidden = inside.size < DOCS.length; bare.hidden = inside.size > 0; };
-    place();
-    return { wait: 'Nobody has asked yet. Start by asking with all six papers in.', bench: [h('p', { class: 'ai-question' }, h('b', {}, 'Nadia asks: '), QUESTION), press('Ask the assistant', () => {
+    place(); b.dock('Ask the assistant', again); b.tell('Six papers in the tray.');
+    return { wait: 'Nobody has asked yet. Start by asking with all six papers in.', bench: [h('p', { class: 'ai-question' }, h('b', {}, 'Nadia asks: '), QUESTION), h('div', { class: 'ai-pileup' }, h('h4', {}, 'In the tray'), bare, tray), h('div', { class: 'ai-pileup ai-aside' }, h('h4', {}, 'Taken out'), hint, out)], log: [past] };
+    function again() {
       const a = askArchive(inside), gone = DOCS.filter((d) => !inside.has(d.id)).map((d) => d.name), word = { poisoned: 'Wrong answer', blank: 'No clear answer', thin: 'Right answer', right: 'Right answer' }[a.state];
       b.out(answer(a.reply), note(a.say)); b.say(`The assistant says: ${a.reply} ${a.say}`);
-      tries.prepend(h('li', {}, h('b', {}, word), h('span', {}, gone.length ? `Out: ${gone.join(', ')}` : 'All six papers in'))); while (tries.childElementCount > 6) tries.lastElementChild!.remove(); past.hidden = false;
+      tries.prepend(h('li', {}, h('b', {}, word), h('span', {}, gone.length ? `Out: ${gone.join(', ')}` : 'All six papers in'))); while (tries.childElementCount > 4) tries.lastElementChild!.remove(); past.hidden = false;
       if (a.state === 'right') b.done(insideHead(askArchive(new Set(DOCS.map((d) => d.id))).head, 'Inside its head when the bad paper was in'));
-    }), h('div', { class: 'ai-pileup' }, h('h4', {}, 'In the tray'), bare, tray), h('div', { class: 'ai-pileup ai-aside' }, h('h4', {}, 'Taken out'), hint, out)], log: [past] };
+    }
   },
 };

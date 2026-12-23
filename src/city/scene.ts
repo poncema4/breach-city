@@ -172,7 +172,8 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
         if (b.event.from === 'internet' && b.path.points[0].y > 0) { want.target.set((q.x + end.x + MAST.x) / 3, 14, (q.z + end.z + MAST.z) / 3 + 10); want.dist = 262 * w; }
       } else { const lot = lotOf(b.event.to && b.event.to !== 'internet' ? b.event.to : 'dc'); want.target.set(lot.cx, lot.y + 8, lot.cz); want.dist = 84 * w; }
       const office = want.target.x < -14 && want.target.z < 36 && want.target.y < 20;
-      want.yaw = 0.42 + Math.sin(v.beat * 1.7) * 0.3; want.pitch = (office ? 0.86 : 0.6) + Math.cos(v.beat * 2.3) * 0.05;
+      const spot = b.event.to && b.event.to !== 'internet' ? hostIndex(b.event.to) : 0; // several moments at one building keep one view
+      want.yaw = 0.42 + Math.sin(spot * 1.7) * 0.3; want.pitch = (office ? 0.86 : 0.6) + Math.cos(spot * 2.3) * 0.05;
     } else if (b) { want.target.set(2, 2, 0); want.dist = 205 * w; want.yaw = 0.3; want.pitch = 0.6; }
     rig.chase(want, dt);
   };

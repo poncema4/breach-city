@@ -11,7 +11,7 @@ import { SCENARIO_BY_ID, SCENARIOS } from '../game/scenarios';
 import type { Alert, Difficulty, Game, GameEvent, GameView, Move, ScenarioId, Side } from '../game/types';
 import type { SimEvent } from '../sim/types';
 import { COMPANY, HOST_BY_ID, HOSTS } from '../sim/world';
-import type { Tool, ToolResult } from '../tools/types';
+import type { Tool, ToolJob, ToolResult } from '../tools/types';
 import { openAsk } from './ask';
 import { glyph, openBench } from './bench';
 import { createCoach, TIPS } from './coach';
@@ -55,7 +55,7 @@ export function createApp(city: City, reduced: boolean) {
   let screen: Screen = 'title', side: Side = 'attacker', scenario: ScenarioId = 'invoice', level: Difficulty = 'guided';
   let game: Game | undefined, view: GameView | undefined, moves: Move[] = [], world = new LiveCity(), film: Playback | undefined, filmTime = 0, filmOn = false;
   let selected = -1, hovered = -1, room: Inside | undefined, item: Item | null = null, hoverItem: Item | null = null;
-  let tools: Tool[] = [], tool: Tool | undefined, bench = false, mapOn = false, workNote = '';
+  let tools: Tool[] = [], tool: Tool | undefined, bench = false, mapOn = false, workNote = '', /** On phones: how much of the story the player has already gone past. */ readTo = 0, beltAt = '';
   let speed = 1, paused = true, owed = 0, skipping = false, stale: { view: GameView; moves: Move[] } | undefined, verdict: { good: boolean; text: string } | undefined, flash = 0, story: SimEvent | undefined, log: SimEvent[] = [], follow = false, tab: 'story' | 'moves' = 'moves', endAt = 0;
   const calm: CityView = { hosts: HOSTS.map(blankLook), trails: [], lift: {}, beat: -1, minutes: 0 };
   let shown: CityView = calm;
@@ -67,7 +67,7 @@ export function createApp(city: City, reduced: boolean) {
   /** Text with the names of buildings turned into links that fly there. */
   const NAMES = HOSTS.map((x, i) => ({ i, name: x.name })).sort((a, b) => b.name.length - a.name.length), NAME = new RegExp(`(${NAMES.map((n) => n.name).join('|')})`, 'gi');
   function rich(text: string): (Node | string)[] {
-    return text.split(NAME).map((part) => { const n = NAMES.find((q) => q.name.toLowerCase() === part.toLowerCase()); return n && statusOf(n.i).known ? h('button', { class: 'place', onclick: (e: Event) => { e.stopPropagation(); choose(n.i); } }, part) : part; });
+    return text.split(NAME).map((part) => { const n = NAMES.find((q) => q.name.toLowerCase() === part.toLowerCase()); return n && statusOf(n.i).known ? h('button', { class: 'place', onclick: (e: Event) => { e.stopPropagation(); choose(n.i); } }, part) : part.replace(/\($/, '(\u2060').replace(/^(?=[.,;:!?)’'])/, '\u2060'); }); // a button in a sentence must not leave its bracket or full stop behind
   }
 
   const round = (name: string, id: Parameters<typeof icon>[0], run: () => void) => h('button', { class: 'round', 'aria-label': name, title: name, onclick: run }, icon(id));
@@ -195,26 +195,26 @@ export function createApp(city: City, reduced: boolean) {
     try { if (navigator.share && touch()) await navigator.share({ title: 'Breach City', text, url }); else { await navigator.clipboard.writeText(`${text} ${url}`); say('Copied. Paste it anywhere.'); } } catch (err) { if ((err as Error).name !== 'AbortError') say('Your browser did not allow that.'); }
   }
 
-  // ------------------------------------------------------------ saved game: a reload should not cost anyone their city
+  // ------------------------------------------------------------ saved game: closing the page should not cost anyone their city
   interface Saved { scenario: ScenarioId; side: Side; level: Difficulty; seed: number; did: (string | number)[] }
   let saved: Saved | undefined; const SAVE = 'breach:game2';
-  const keep = (what: string | number) => { if (!saved) return; const last = saved.did.at(-1); if (typeof what === 'number' && typeof last === 'number') saved.did[saved.did.length - 1] = last + what; else saved.did.push(what); try { sessionStorage.setItem(SAVE, JSON.stringify(saved)); } catch { /* private mode */ } };
+  const keep = (what: string | number) => { if (!saved) return; const last = saved.did.at(-1); if (typeof what === 'number' && typeof last === 'number') saved.did[saved.did.length - 1] = last + what; else saved.did.push(what); try { localStorage.setItem(SAVE, JSON.stringify(saved)); } catch { /* private mode */ } };
   /** Only a game this version knows. A tab may stay open across an update, and storage can hold anything. */
   const valid = (q: Saved | null): q is Saved => !!q && SCENARIOS.some((x) => x.id === q.scenario) && (q.side === 'attacker' || q.side === 'defender') && LEVELS.some(([id]) => id === q.level) && Number.isFinite(q.seed) && Array.isArray(q.did) && q.did.every((d) => (typeof d === 'number' ? Number.isFinite(d) && d >= 0 : typeof d === 'string'));
   /** `fresh`: also a game without a single move yet, for carrying on after an update. */
-  const unfinished = (fresh = false): Saved | undefined => { try { const q = JSON.parse(sessionStorage.getItem(SAVE) ?? 'null') as Saved | null; return valid(q) && (fresh || q.did.length) ? q : undefined; } catch { return undefined; } };
-  const forget = () => { saved = undefined; try { sessionStorage.removeItem(SAVE); } catch { /* storage is blocked, so there is nothing to forget */ } };
+  const unfinished = (fresh = false): Saved | undefined => { try { const q = JSON.parse(localStorage.getItem(SAVE) ?? 'null') as Saved | null; return valid(q) && (fresh || q.did.length) ? q : undefined; } catch { return undefined; } };
+  const forget = () => { saved = undefined; try { localStorage.removeItem(SAVE); } catch { /* storage is blocked, so there is nothing to forget */ } };
   function resume(q: Saved) {
     const before = { scenario, side, level };
     try { ({ scenario, side, level } = q); begin(q.seed); for (const d of q.did) { if (view!.phase === 'over') break; if (typeof d === 'number') game!.advance(d); else { const [id, skill] = d.split('|'); if (game!.moves().some((m) => m.id === id && !m.locked)) game!.play(id, skill ? { skill: Number(skill) } : undefined); } } } catch (e) { console.warn('That game could not be opened again.', e); forget(); ({ scenario, side, level } = before); go('cases'); return; }
-    saved = q; view = game!.view(); moves = game!.moves(); world.reset(statusOf); syncLinks(); log = game!.history().filter((e) => e.seen); story = log.at(-1); if (view.phase === 'over') endAt = 0.5;
+    saved = q; view = game!.view(); moves = game!.moves(); world.reset(statusOf); syncLinks(); log = game!.history().filter((e) => e.seen); story = log.at(-1); readTo = log.length; if (view.phase === 'over') endAt = 0.5;
   }
 
   // ------------------------------------------------------------ play
   function begin(given?: unknown) {
     const seed = typeof given === 'number' ? given : Number(new URLSearchParams(location.search).get('seed')) || Math.floor(Math.random() * 1e9);
     const fresh = createGame({ scenario, side, difficulty: level, seed }); game = fresh; view = fresh.view(); moves = fresh.moves(); world = new LiveCity(); world.reset(statusOf);
-    story = undefined; stale = undefined; verdict = undefined; skipping = false; log = []; owed = 0; paused = true; speed = 1; endAt = 0; tab = 'moves'; go('play'); city.overview(1.6); syncLinks(); saved = { scenario, side, level, seed, did: [] }; try { sessionStorage.setItem(SAVE, JSON.stringify(saved)); } catch { /* storage is blocked */ } workNote = ''; tools = []; const mine = side; loadTools(mine).then((t) => { if (side === mine && game === fresh) tools = t; }).catch((e: unknown) => { console.error(e); }); if (history.state !== 'play') history.pushState('play', ''); if (typeof given !== 'number') tour(side === 'attacker' ? 'attacker' : 'prepare');
+    story = undefined; stale = undefined; verdict = undefined; skipping = false; log = []; owed = 0; paused = true; speed = 1; endAt = 0; tab = 'moves'; go('play'); city.overview(1.6); syncLinks(); saved = { scenario, side, level, seed, did: [] }; try { localStorage.setItem(SAVE, JSON.stringify(saved)); } catch { /* storage is blocked */ } workNote = ''; readTo = 0; tools = []; const mine = side; loadTools(mine).then((t) => { if (side === mine && game === fresh) tools = t; }).catch((e: unknown) => { console.error(e); }); if (history.state !== 'play') history.pushState('play', ''); if (typeof given !== 'number') tour(side === 'attacker' ? 'attacker' : 'prepare');
   }
 
   function syncLinks() {
@@ -254,9 +254,9 @@ export function createApp(city: City, reduced: boolean) {
   /** Does a move by hand: opens the right tool, and plays the move with how well it went. */
   function work(m: Move) {
     if (m.locked || !game || world.busy || bench) return; const t = toolOf(m); if (!t) { act(m); return; }
-    tool = t; bench = true; sound.open(); const host = (id?: string) => (id ? HOST_BY_ID.get(id) : undefined);
+    bench = true; sound.open(); let evidence: ToolJob['evidence'], habits: ToolJob['habits']; try { evidence = game.evidence(m.id); habits = [m.to, m.from].map((id) => (id && id !== 'internet' ? game!.habits(id) : undefined)).find(Boolean); } catch (e) { console.error(e); } const host = (id?: string) => (id ? HOST_BY_ID.get(id) : undefined);
     let seed = (saved?.seed ?? 1) + (saved?.did.length ?? 0) * 7919; for (const c of m.id) seed = (seed * 31 + c.charCodeAt(0)) >>> 0;
-    openBench(t, { move: m, side, level, view: view!, to: host(m.to), from: host(m.from), toName: hostName(m.to), fromName: hostName(m.from), seed, calm: reduced, learn: (id) => openGuide(id), sound: { tap: () => sound.tap(), good: () => sound.blocked(), bad: () => sound.spread() } }, (r) => { bench = false; if (r) act(m, r); });
+    openBench(t, { move: m, side, level, view: view!, to: host(m.to), from: host(m.from), toName: hostName(m.to), fromName: hostName(m.from), seed, calm: reduced, evidence, habits, learn: (id) => openGuide(id), sound: { tap: () => sound.tap(), good: () => sound.blocked(), bad: () => sound.spread() } }, (r) => { bench = false; if (r) act(m, r); });
   }
   function pickTool(t: Tool | undefined) {
     const next = t && t === tool ? undefined : t; if (city.inside) leave(); if (selected >= 0) choose(-1, false); tool = next; sound.tap(); if (!tool) return;
@@ -340,18 +340,20 @@ export function createApp(city: City, reduced: boolean) {
 
   const floorList = (): Node | null => !room ? null : h('div', { class: 'floors' }, h('h3', {}, 'What is in here'), ...[...room.floors].reverse().map((f) => { const fi = room!.floors.indexOf(f); return h('div', {}, h('b', {}, f.name), h('p', {}, f.about), h('div', { class: 'things' }, ...f.items.map((q, qi) => h('button', { 'data-key': `i${fi}-${qi}`, 'aria-pressed': String(item?.floor === fi && item.item === qi), class: [q.prize ? 'prize' : '', (q as RoomItem).state ?? ''].join(' ').trim(), onclick: () => showItem({ floor: fi, item: qi }) }, q.name)))); }));
 
-  function hostHead(i: number): Node[] {
+  /** On phones the details come after the jobs, so nobody has to scroll past them to play. */
+  function hostHead(i: number, part: 'all' | 'head' | 'rest' = 'all'): Node[] {
     const x = HOSTS[i], v = view?.hosts[x.id], s = statusOf(i), mine = side === 'attacker' && !!view && s.status === 'compromised';
-    const facts = (v?.facts ?? []).filter((f) => f.value !== x.about), it = room && item ? room.floors[item.floor].items[item.item] : undefined;
-    return [
+    const about = h('p', {}, `${x.about}.${x.segment === 'office' ? ` ${x.dept} department.` : ''}`), facts = (v?.facts ?? []).filter((f) => f.value !== x.about), it = room && item ? room.floors[item.floor].items[item.item] : undefined;
+    const head = [
       h('button', { class: 'plain backlink', 'data-key': 'back', onclick: () => { if (item && room) { item = null; city.showItem(null, true); } else if (room) leave(); else choose(-1); } }, icon('back'), item ? 'The whole building' : room ? 'Step outside' : 'The whole city'),
-      h('h2', {}, it ? it.name : hostName(x.id)), it ? h('p', {}, it.about) : h('p', {}, `${x.about}.${x.segment === 'office' ? ` ${x.dept} department.` : ''}`),
+      h('h2', {}, it ? it.name : hostName(x.id)), it ? h('p', {}, it.about) : part === 'all' ? about : null,
       it?.prize && !(it as RoomItem).state ? h('p', { class: 'prize' }, side === 'attacker' && view ? 'This is worth taking.' : 'An attacker would want this.') : null, !it && h('p', { class: 'state', 'data-s': s.status }, tag(mine ? 'held' : `status:${s.status}`, mine ? 'You hold this machine' : STATUS[s.status])),
-      !it && !room && facts.length > 0 && h('dl', { class: 'hostfacts' }, ...facts.map((f) => h('div', { class: f.good === undefined ? '' : f.good ? 'yes' : 'no' }, h('dt', {}, f.label), h('dd', {}, f.value)))),
+    ], rest = [
+      part === 'rest' && !it && about, !it && !room && facts.length > 0 && h('dl', { class: 'hostfacts' }, ...facts.map((f) => h('div', { class: f.good === undefined ? '' : f.good ? 'yes' : 'no' }, h('dt', {}, f.label), h('dd', {}, f.value)))),
       !it && !room && x.segment !== 'office' && h('p', {}, tag(`host:${x.id}`, 'What is this in a real company?')),
       !it && x.id === 'assistant' && screen === 'explore' && LAB && h('button', { class: 'primary wide', 'data-key': 'lab', onclick: () => void openLab() }, icon('ask'), 'Talk to the assistant'),
       !room && h('button', { class: 'second wide', 'data-key': 'enter', onclick: () => enter(i) }, icon('door'), 'Step inside'),
-    ].filter((n) => !!n) as Node[];
+    ]; return [...(part === 'rest' ? [] : head), ...(part === 'head' ? [] : rest)].filter((n) => !!n) as Node[];
   }
   function showItem(i: { floor: number; item: number }) { item = i; sound.tap(); city.showItem(i, true); }
 
@@ -370,7 +372,7 @@ export function createApp(city: City, reduced: boolean) {
   function drawPlay() {
     if (innerWidth < 900 && ++drawn % 12 === 0 && !city.inside && !mapOn) insets();
     const attack = side === 'attacker', busy = world.busy, small = innerWidth < 900;
-    if (!busy) { if (waiting.length) { const w = waiting; waiting = []; w.forEach((run) => run()); } if (stale) { stale = undefined; if (small && view!.phase === 'live') tab = attack || view!.alerts.every((a) => a.state !== 'new') ? 'moves' : 'story'; } }
+    if (!busy) { if (waiting.length) { const w = waiting; waiting = []; w.forEach((run) => run()); } if (stale) { stale = undefined; if (small && !attack && view!.phase === 'live' && view!.alerts.some((a) => a.state === 'new')) tab = 'story'; } }
     // While something is still on its way, the desk keeps showing what was true before. No spoilers.
     const v = busy && stale ? { ...stale.view, minute: attack ? stale.view.minute : view!.minute } : view!, list = busy && stale ? stale.moves : moves, prep = v.phase === 'prepare';
     root.dataset.tab = small ? tab : ''; root.dataset.busy = String(busy); root.dataset.phase = view!.phase;
@@ -384,27 +386,28 @@ export function createApp(city: City, reduced: boolean) {
     ]);
 
     const lit = world.time - flash < 3.5 ? story?.by : undefined;
-    regions.get('story')!.draw(JSON.stringify([story?.index, story?.title, log.length, v.alerts, v.keys, v.goals, prep, selected, busy, verdict, lit, v.defenses, v.meters, small]), () => {
-      const now = story, out: (Node | null)[] = [meters(v)], open = v.alerts.filter((a) => a.state === 'new' || a.state === 'confirmed').reverse(), done = v.alerts.filter((a) => a.state === 'closed' || a.state === 'false-alarm').reverse();
+    regions.get('story')!.draw(JSON.stringify([story?.index, story?.title, log.length, v.alerts, v.keys, v.goals, prep, selected, busy, verdict, lit, v.defenses, v.meters, small, readTo, workNote, v.news]), () => {
+      const now = story, unread = small && !busy && !prep && v.phase === 'live' && log.length > readTo, told = unread ? result(v) : null, out: (Node | null)[] = [meters(v)], open = v.alerts.filter((a) => a.state === 'new' || a.state === 'confirmed').reverse(), done = v.alerts.filter((a) => a.state === 'closed' || a.state === 'false-alarm').reverse();
       const latest = now && h('div', { class: 'now', 'data-o': now.outcome }, h('h2', {}, now.title), h('p', {}, ...rich(now.detail)), now.by && DEFENSE_BY_ID[now.by] ? h('p', { class: 'by' }, DEFENSE_BY_ID[now.by].name) : null, now.technique ? learn(now.technique.id, `Learn: ${plainName(now.technique.id)}`) : now.by ? learn(now.by, 'Learn how this works') : null);
       if (!attack && !prep) {
-        out.push(h('h2', {}, open.length ? plural(open.length, 'open alert') : 'No open alerts'), open.length ? null : h('p', { class: 'quiet' }, v.alerts.length ? 'Everything here has been checked. Quiet does not always mean safe.' : 'Nothing yet. Quiet does not always mean safe.'), ...open.map((a) => alertCard(a, busy)));
-        if (latest) out.push(latest); if (done.length) out.push(h('details', {}, h('summary', {}, `${done.length} already checked`), ...done.map((a) => alertCard(a, busy))));
+        if (told && latest) out.push(latest, told); out.push(h('h2', {}, open.length ? plural(open.length, 'open alert') : 'No open alerts'), open.length ? null : h('p', { class: 'quiet' }, v.alerts.length ? 'Everything here has been checked. Quiet does not always mean safe.' : 'Nothing yet. Quiet does not always mean safe.'), ...open.map((a) => alertCard(a, busy)));
+        if (latest && !told) out.push(latest); if (done.length) out.push(h('details', {}, h('summary', {}, `${done.length} already checked`), ...done.map((a) => alertCard(a, busy))));
         if (v.defenses.length) out.push(h('h3', {}, 'What you paid for'), h('ul', { class: 'owned' }, ...v.defenses.map((d) => h('li', { class: d === lit ? 'lit' : '' }, tag(`defense:${d}`, DEFENSE_BY_ID[d].name)))));
-      } else if (latest) out.push(latest);
+      } else if (latest) out.push(latest, told);
       else out.push(h('div', { class: 'now' }, h('h2', {}, attack ? 'You are the attacker' : 'Before anything happens'), h('p', {}, v.scenario.briefing[side]), attack ? null : h('p', {}, 'You cannot afford everything. Real companies cannot either. Think about how this attack would travel, and spend where it hurts.')), h('details', {}, h('summary', {}, 'What the colors mean'), legend()));
       if (attack && v.goals) out.push(h('h3', {}, 'What is left to do'), h('ul', { class: 'goals' }, ...v.goals.map((g) => h('li', { class: g.done ? 'done' : '' }, g.text))));
       if (attack && v.keys.length) out.push(h('h3', {}, 'Logins you have stolen'), h('ul', { class: 'keys' }, ...v.keys.map((k) => h('li', {}, icon('key'), h('div', {}, h('b', {}, k.name), h('span', {}, k.opens))))));
       if (log.length > 1) out.push(h('details', {}, h('summary', {}, 'Everything so far'), h('ol', { class: 'log' }, ...[...log].reverse().slice(1).map((e) => h('li', { 'data-o': e.outcome }, h('span', { class: 'num' }, clock(e.at)), e.title)))));
+      if (unread && latest) out.push(h('div', { class: 'stick' }, h('button', { class: 'primary', 'data-key': 'on', onclick: () => { readTo = log.length; tab = 'moves'; } }, 'Go on')));
       return out;
     });
 
     const right = regions.get('moves')!, place = `${selected}${room ? 'in' : ''}${item ? 'item' : ''}${busy ? '' : v.hint?.question ?? ''}${log.length}`; if (!busy && right.el.dataset.place !== place) { right.el.dataset.place = place; right.el.scrollTop = 0; }
-    right.draw(JSON.stringify([list, busy, selected, room, item, v.hint, tool?.id, tools.length, workNote, v.budget, v.hosts[HOSTS[selected]?.id], v.defenses, verdict, v.news, paused, story?.title]), () => {
+    right.draw(JSON.stringify([list, busy, selected, room, item, v.hint, tool?.id, tools.length, workNote, v.budget, v.hosts[HOSTS[selected]?.id], v.defenses, verdict, v.news, paused, story?.title, small, readTo]), () => {
       const id = HOSTS[selected]?.id, out: (Node | null)[] = [], hint = v.hint, best = hint?.move ? list.find((m) => m.id === hint.move && !m.locked) : undefined;
       /** Advice from a colleague, on the guided level. It points, it does not play. */
       const advice = (): Node | null => !hint ? null : h('div', { class: 'advice' }, h('p', {}, ...rich(hint.text)), best && !prep && h('button', { class: 'link', 'data-key': 'show', onclick: () => { const t = toolOf(best), at = spotOf(best); if (room) leave(); selected = -1; if (at) choose(hostIndex(at)); else home(); tool = t; if (innerWidth < 900) tab = 'moves'; } }, 'Show me'));
-      if (selected >= 0) out.push(...hostHead(selected));
+      const split = small && !prep && !item; if (selected >= 0) out.push(...hostHead(selected, split ? 'head' : 'all'));
       if (item) { const touch = list.filter((m) => m.item && m.item.room === id && m.item.floor === item!.floor && m.item.item === item!.item); return [...out, ...touch.map((m) => moveRow(m, 'choice', false)), floorList()]; }
       if (prep) {
         const start = list.find((m) => m.id === START_ID), sell = (d: string) => list.find((m) => m.id === `sell:${d}`), buy = list.filter((m) => m !== start && !m.id.startsWith('sell:'));
@@ -414,13 +417,13 @@ export function createApp(city: City, reduced: boolean) {
         return out;
       }
       const mine = selected >= 0 ? list.filter((m) => m.to === id || m.from === id) : list, idle = !attack && paused && !busy && (hint ? hint.wait || !best : v.alerts.every((a) => a.state !== 'new' && a.state !== 'confirmed'));
-      if (!busy) out.push(result(v));
+      if (!busy && !(small && log.length <= readTo)) out.push(result(v));
       if (idle) out.push(h('button', { class: 'primary wide run', 'data-key': 'run', onclick: () => { paused = false; skipping = true; } }, icon('next'), 'Let time run'));
       if (tool && !busy) { // a tool in hand: where can it be used?
-        const t = tool, fits = list.filter((m) => t.fits(m) && (selected < 0 || spotOf(m) === id || !spotOf(m))), can = fits.filter((m) => !m.locked), shut = fits.filter((m) => m.locked), glow = can.some(spotOf);
+        const t = tool, fits = list.filter((m) => t.fits(m) && (selected < 0 || spotOf(m) === id || !spotOf(m))), can = fits.filter((m) => !m.locked).sort((a, b) => Number(b === best) - Number(a === best)), shut = fits.filter((m) => m.locked), glow = can.some(spotOf);
         out.push(h('div', { class: 'inhand' }, h('span', { class: 'badge' }, glyph(t.icon)), h('div', {}, h('h2', {}, t.name), h('p', {}, t.what))), can.length > 0 && selected < 0 && glow ? h('p', { class: 'hinttext' }, `${touch() ? 'Tap' : 'Click'} a glowing building, or pick from the list.`) : null,
           ...can.slice(0, 8).map((m) => moveRow(m, m === best ? 'hint' : '', selected < 0)), can.length > 8 ? h('details', {}, h('summary', {}, `${can.length - 8} more`), ...can.slice(8).map((m) => moveRow(m, '', true))) : null,
-          can.length ? null : h('p', { class: 'quiet' }, 'There is nothing to use this on right now.'), shut.length ? h('details', {}, h('summary', {}, `${plural(shut.length, 'job')} you cannot do yet`), ...shut.map((m) => moveRow(m, '', selected < 0))) : null, h('button', { class: 'second wide', 'data-key': 'away', onclick: () => { tool = undefined; } }, 'Put it away'));
+          can.length ? null : h('p', { class: 'quiet' }, 'There is nothing to use this on right now.'), shut.length ? h('details', {}, h('summary', {}, `${plural(shut.length, 'job')} you cannot do yet`), ...shut.map((m) => moveRow(m, '', selected < 0))) : null, h('button', { class: 'second wide', 'data-key': 'away', onclick: () => { tool = undefined; } }, 'Put it away')); if (split && selected >= 0) out.push(...hostHead(selected, 'rest'));
         return out;
       }
       if (selected < 0) {
@@ -430,11 +433,12 @@ export function createApp(city: City, reduced: boolean) {
       const top = best && mine.includes(best) ? best : undefined; if (!top && !busy && best) out.push(advice()); if (top) out.push(moveRow(top, 'hint', false));
       const others = mine.filter((m) => m !== top); out.push(...(room && others.length > 3 ? [h('details', { class: 'others' }, h('summary', {}, `${others.length} more things you could do here`), ...moveList(others, false, v))] : moveList(others, false, v)));
       if (!mine.length) out.push(h('p', { class: 'quiet' }, attack ? 'Nothing you can do here right now.' : 'Nothing to do here right now.'));
-      out.push(floorList()); return out;
+      if (split) out.push(...hostHead(selected, 'rest')); out.push(floorList()); return out;
     });
     const belt = regions.get('belt')!, live = view!.phase === 'live'; belt.el.hidden = !live || !tools.length; root.toggleAttribute('data-belt', !belt.el.hidden);
     const ready = busy ? [] : tools.map((t) => list.filter((m) => !m.locked && t.fits(m)).length);
     belt.draw(JSON.stringify([ready, tool?.id, side, busy, best0(v, list)]), () => tools.map((t, k) => h('button', { 'data-key': `tool:${t.id}`, 'aria-pressed': String(tool === t), 'aria-disabled': busy || !ready[k] ? 'true' : undefined, 'data-hint': !busy && best0(v, list) === t.id, title: t.what, onclick: () => { if (world.busy) return; if (!moves.some((m) => !m.locked && t.fits(m))) { sound.tap(); say(`${t.name}: nothing to use it on right now.`); return; } pickTool(t); } }, glyph(t.icon), h('span', {}, t.name))));
+    const lead = busy || !small || tab !== 'moves' ? '' : tool?.id ?? best0(v, list) ?? ''; if (small && !busy && tab === 'moves' && lead !== beltAt) { beltAt = lead; const b = belt.el.querySelector<HTMLElement>(`[data-key="tool:${lead}"]`); if (b) belt.el.scrollTo({ left: b.offsetLeft - (belt.el.clientWidth - b.offsetWidth) / 2, behavior: reduced ? 'auto' : 'smooth' }); } // the tool that matters is never off screen
     aims = tool && !busy ? moves.filter((m) => !m.locked && tool!.fits(m)).map(spotOf).filter((x): x is string => !!x).map(hostIndex) : []; const key = aims.join(); if (key !== aimed) { aimed = key; city.setTargets(aims); }
     if (small) regions.get('tabs')!.draw(`${tab}${v.alerts.length}`, () => [h('button', { 'data-key': 't1', 'aria-pressed': String(tab === 'story'), onclick: () => { tab = 'story'; } }, attack ? 'Story' : 'Alerts'), h('button', { 'data-key': 't2', 'aria-pressed': String(tab === 'moves'), onclick: () => { tab = 'moves'; } }, 'Tools')]);
   }

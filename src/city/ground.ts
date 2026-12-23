@@ -1,6 +1,6 @@
 import {
   BoxGeometry, CanvasTexture, Color, CylinderGeometry, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, 
-  MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, type Object3D,
+  MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, type BufferGeometry, type Object3D,
 } from 'three';
 import { HOSTS } from '../sim/world';
 import { bake } from './bake';
@@ -100,7 +100,7 @@ export function createGround(px: number, models: ReadonlyMap<string, Object3D>):
       const gaps = BRIDGES.flatMap((b) => [[b.a, b.ax, b.az], [b.b, b.bx, b.bz]] as const)
         .filter(([id, x, z]) => id === i.id && Math.abs((horizontal ? z : x) - fixed) < ROAD / 2 + QUAY + 0.5 && (BRIDGES.some((b) => (horizontal ? b.ax === b.bx : b.az === b.bz) && (b.ax === x || b.bx === x) && (b.az === z || b.bz === z))))
         .map(([, x, z]) => (horizontal ? x : z)).sort((p, q) => p - q);
-      if (i.id === 'edge' && horizontal && fixed > i.cz) gaps.push(DOCK.x);
+      if (i.id === 'edge' && horizontal && fixed > i.cz) { gaps.push(DOCK.x, DOCK.x + 6); gaps.sort((p, q) => p - q); }
       let at = from;
       for (const q of [...gaps, Infinity]) {
         const end = Math.min(to, q - ROAD / 2 - 0.4), len = end - at;
@@ -128,8 +128,9 @@ export function createGround(px: number, models: ReadonlyMap<string, Object3D>):
   }
 
   // The mail pier
-  const pier = new Mesh(new BoxGeometry(5, 0.5, 13), new MeshStandardMaterial({ color: '#6b5440', roughness: 0.95 }));
-  pier.position.set(DOCK.x + 6, -1.4, DOCK.z + 5.5); pier.castShadow = pier.receiveShadow = true; group.add(pier);
+  const planks = ['#6b5440', '#75604a', '#5f4a38'].map((color) => new MeshStandardMaterial({ color, roughness: 0.95 })), part = (g: BufferGeometry, mat: MeshStandardMaterial, x: number, y: number, z: number) => { const q = new Mesh(g, mat); q.position.set(DOCK.x + 6 + x, y, DOCK.z + z); q.castShadow = q.receiveShadow = true; group.add(q); };
+  for (let k = 0; k < 17; k++) part(new BoxGeometry(4.6, 0.2, 0.7), planks[(k * 2 + (k >> 2)) % 3], 0, -0.1, k * 0.78 - 0.2);
+  for (const x of [-1.9, 1.9]) { part(new BoxGeometry(0.24, 0.3, 13), planks[2], x, -0.34, 6); for (const z of [1.2, 4.8, 8.4, 12]) part(new CylinderGeometry(0.24, 0.27, 5.4, 7), planks[2], x * 1.16, -1.9, z); }
 
   const detail = new Group(); group.add(detail);
   const m = new Matrix4(), turn = new Matrix4(), power = { value: 1 };

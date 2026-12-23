@@ -7,7 +7,7 @@ const pic = (name: string, alt: string) => h('img', { class: 'shot', src: `/pics
 const steps = (list: [string, string][]) => h('ol', { class: 'steps' }, ...list.map(([a, b]) => h('li', {}, h('b', {}, a), h('span', {}, b))));
 const pairs = (list: [string, string][]) => h('dl', { class: 'pairs' }, ...list.map(([a, b]) => h('div', {}, h('dt', {}, a), h('dd', {}, b))));
 
-const touch = () => matchMedia('(pointer: coarse)').matches;
+const touch = () => matchMedia('(pointer: coarse)').matches, small = () => innerWidth < 900;
 
 const PAGES: Page[] = [
   { id: 'idea', name: 'The idea', make: () => [
@@ -20,9 +20,9 @@ const PAGES: Page[] = [
     pic('attack', 'A castle with red windows: the attacker is inside the admin jump server'),
     h('p', { class: 'lead' }, 'You are the red team. Reach the goal before the security team finds you.'),
     steps([
-      ['Read what just happened', 'The panel on the left tells the story and shows what is left to do.'],
+      ['Read what just happened', `${small() ? 'The Story tab' : 'The panel on the left'} tells the story and shows what is left to do.`],
       ['Pick up a tool', 'The belt at the bottom holds your tools: a scanner, a letterbox, a key ring and more. The buildings where a tool works start to glow.'],
-      ['Do the job by hand', 'Click a glowing building and get to work. Clean work is quiet and quick. Clumsy work gets noticed.'],
+      ['Do the job by hand', `${touch() ? 'Tap' : 'Click'} a glowing building and get to work. Clean work is quiet and quick. Clumsy work gets noticed.`],
       ['Watch the meter', 'Loud moves fill the bar at the top. When it is full, they have caught you.'],
       ['Go deeper', 'One computer is never enough. Take its passwords, find the next door, and move on.'],
     ]),
@@ -45,7 +45,7 @@ const PAGES: Page[] = [
     touch() ? pairs([['Drag with one finger', 'Turn the city'], ['Pinch', 'Zoom in and out'], ['Drag with two fingers', 'Move along'], ['Tap a building', 'Fly to it. Tap it again to step inside'], ['Tap a thing in a room', 'See what it is and what you can do with it']])
       : pairs([['Drag', 'Turn the city'], ['Scroll', 'Zoom to where you point'], ['Right button and drag', 'Move along'], ['Click a building', 'Fly to it. Click it again to step inside'], ['Click a thing in a room', 'See what it is and what you can do with it'], ['Escape', 'Go back one step'], ['Space', 'Pause and run time, or play and pause the replay'], ['Tab and Enter', 'Reach and press every button'], ['M', 'Sound on and off'], ['?', 'Open this page']]),
     h('p', {}, 'The round buttons in the corner take you home, show the whole city, find a building by name, and open help, the field guide and the settings.'),
-    h('p', {}, 'Words with a dotted line explain themselves when you click them.'),
+    h('p', {}, 'Words with a dotted line explain themselves when you ' + (touch() ? 'tap' : 'click') + ' them.'),
   ] },
 ];
 
