@@ -1,16 +1,20 @@
-import {
-  BoxGeometry, CanvasTexture, Color, CylinderGeometry, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, 
-  MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, type BufferGeometry, type Object3D,
-} from 'three';
+import { BoxGeometry, CanvasTexture, Color, Group, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, type Vector3 } from 'three';
 import { HOSTS } from '../sim/world';
 import { bake } from './bake';
-import { BRIDGES, DOCK, ISLANDS, islandHalf, lotOf, QUAY, ROAD, SIDEWALK, xLine, zLine, type Island } from './layout';
+import { BRIDGES, CABLES, DOCK, ISLANDS, islandHalf, lotOf, QUAY, ROAD, SIDEWALK, xLine, zLine, type Island } from './layout';
+import { Crowd, type Models } from './lod';
 import { createProp } from './props';
 import { rng } from './rng';
 
 let PX = 14;
 
 interface Spot { x: number; z: number; y?: number }
+/** A piece of wall: its middle, the way it faces, and how much it is stretched to fit. */
+interface Bay { x: number; z: number; turn: number; stretch: number }
+/** Length of one bay of quay wall as modelled. */
+const BAY = 5.2;
+/** Cranes on the port's own quay. They need room to swing. */
+const CRANES = [{ x: 91, z: 114.6 }, { x: 122, z: 114.6 }];
 
 function lampsFor(i: Island): Spot[] {
   const out: Spot[] = [], off = ROAD / 2 + 0.55;
@@ -77,11 +81,11 @@ function paint(i: Island, lamps: Spot[]): { map: CanvasTexture; light: CanvasTex
   return { map, light };
 }
 
-export function createGround(px: number, models: ReadonlyMap<string, Object3D>): { group: Group; /** Trees and lamps, left out of the reflection. */ detail: Group; lampLight: { set(v: number): void }; /** Takes street furniture away from in front of an open building, or puts it all back. */ clearFront(at: { x: number; z: number; size: number } | null): void } {
+export function createGround(px: number, models: Models): { group: Group; /** Trees and lamps, left out of the reflection. */ detail: Group; /** Moves what lives on the quays, and draws in full what is near the camera. */ tick(time: number, eye: Vector3): void; lampLight: { set(v: number): void }; /** Takes street furniture away from in front of an open building, or puts it all back. */ clearFront(at: { x: number; z: number; size: number } | null): void } {
   PX = px;
   const group = new Group(), lampMats: MeshStandardMaterial[] = [];
   const stone = new MeshStandardMaterial({ color: '#57534c', roughness: 0.95 });
-  const coping = new MeshStandardMaterial({ color: '#8f897c', roughness: 0.9 });
+  const walls: Bay[] = [], copings: Bay[] = [];
   const allLamps: Spot[] = [], trees: (Spot & { s: number })[] = [], cargo: (Spot & { turn: number })[] = [], bollards: Spot[] = [], r = rng(77);
 
   for (const i of ISLANDS) {
@@ -95,17 +99,21 @@ export function createGround(px: number, models: ReadonlyMap<string, Object3D>):
     const base = new Mesh(new BoxGeometry(hx * 2, 6, hz * 2), stone); base.position.set(i.cx, -3.02, i.cz); group.add(base);
 
     // Low harbor wall, left open where a bridge lands.
-    const wall = (x: number, z: number, w: number, d: number) => { const m = new Mesh(new BoxGeometry(w, 0.55, d), coping); m.position.set(x, 0.27, z); m.castShadow = true; group.add(m); };
+    const row = (into: Bay[], horizontal: boolean, fixed: number, from: number, to: number, out: number, skip: readonly number[] = []) => {
+      const n = Math.max(1, Math.round((to - from) / BAY)), step = (to - from) / n; for (let k = 0; k < n; k++) { const mid = from + (k + 0.5) * step; if (skip.some((q) => Math.abs(q - mid) < 4)) continue; into.push({ x: horizontal ? mid : fixed, z: horizontal ? fixed : mid, turn: horizontal ? (out > 0 ? 0 : Math.PI) : out * Math.PI / 2, stretch: step / BAY }); }
+    };
     const side = (horizontal: boolean, fixed: number, from: number, to: number) => {
       const gaps = BRIDGES.flatMap((b) => [[b.a, b.ax, b.az], [b.b, b.bx, b.bz]] as const)
         .filter(([id, x, z]) => id === i.id && Math.abs((horizontal ? z : x) - fixed) < ROAD / 2 + QUAY + 0.5 && (BRIDGES.some((b) => (horizontal ? b.ax === b.bx : b.az === b.bz) && (b.ax === x || b.bx === x) && (b.az === z || b.bz === z))))
         .map(([, x, z]) => (horizontal ? x : z)).sort((p, q) => p - q);
       if (i.id === 'edge' && horizontal && fixed > i.cz) { gaps.push(DOCK.x, DOCK.x + 6); gaps.sort((p, q) => p - q); }
+      const out = fixed > (horizontal ? i.cz : i.cx) ? 1 : -1, bridge = new Set(BRIDGES.flatMap((b) => (horizontal ? [b.ax, b.bx] : [b.az, b.bz])));
+      row(walls, horizontal, fixed + out * 0.43, from, to, out, gaps.filter((q) => bridge.has(q))); // a bridge brings its own pier
       let at = from;
       for (const q of [...gaps, Infinity]) {
-        const end = Math.min(to, q - ROAD / 2 - 0.4), len = end - at;
-        if (len > 0.5) { const mid = at + len / 2; if (horizontal) wall(mid, fixed, len, 0.7); else wall(fixed, mid, 0.7, len); }
-        at = q + ROAD / 2 + 0.4;
+        const half = ROAD / 2 + (bridge.has(q) ? 1.85 : 0.4), end = Math.min(to, q - half), len = end - at; // the towers of a bridge take more room than its road
+        if (len > 0.5) row(copings, horizontal, fixed, at, end, out);
+        at = q + half;
       }
     };
     side(true, i.cz - hz + 0.35, i.cx - hx, i.cx + hx); side(true, i.cz + hz - 0.35, i.cx - hx, i.cx + hx);
@@ -127,38 +135,35 @@ export function createGround(px: number, models: ReadonlyMap<string, Object3D>):
     }
   }
 
-  // The mail pier
-  const planks = ['#6b5440', '#75604a', '#5f4a38'].map((color) => new MeshStandardMaterial({ color, roughness: 0.95 })), part = (g: BufferGeometry, mat: MeshStandardMaterial, x: number, y: number, z: number) => { const q = new Mesh(g, mat); q.position.set(DOCK.x + 6 + x, y, DOCK.z + z); q.castShadow = q.receiveShadow = true; group.add(q); };
-  for (let k = 0; k < 17; k++) part(new BoxGeometry(4.6, 0.2, 0.7), planks[(k * 2 + (k >> 2)) % 3], 0, -0.1, k * 0.78 - 0.2);
-  for (const x of [-1.9, 1.9]) { part(new BoxGeometry(0.24, 0.3, 13), planks[2], x, -0.34, 6); for (const z of [1.2, 4.8, 8.4, 12]) part(new CylinderGeometry(0.24, 0.27, 5.4, 7), planks[2], x * 1.16, -1.9, z); }
-
+  // The pylons of the cable cars stand on four feet, and no tree grows through them.
+  for (const c of CABLES) for (let k = trees.length - 1; k >= 0; k--) if (Math.abs(Math.abs(trees[k].x - c.a.x) - 3.1) < 1.1 && Math.abs(Math.abs(trees[k].z - c.a.z) - 3.1) < 1.1) trees.splice(k, 1);
   const detail = new Group(); group.add(detail);
-  const m = new Matrix4(), turn = new Matrix4(), power = { value: 1 };
-  const greens = ['#3f5f49', '#4c6d4c', '#5d7347', '#80703f'].map((c) => new Color(c));
-  const kinds = [1, 2, 3].map((k) => models.get(`tree-${k}`)).filter((k) => !!k);
-  if (kinds.length) kinds.forEach((kind, n) => {
-    const mine = trees.filter((_, k) => k % kinds.length === n), mesh = createProp(kind, mine.length, { tint: 'Leaf' });
-    mine.forEach((t, k) => { mesh.setMatrixAt(k, m.makeScale(t.s * 1.15, t.s * 1.25, t.s * 1.15).multiply(turn.makeRotationY(r() * 6.28)).setPosition(t.x, 0, t.z)); mesh.setColorAt(k, greens[Math.floor(r() * 4)]); });
-    mesh.castShadow = mesh.receiveShadow = true; detail.add(mesh);
-  });
-  else {
-    const crown = new InstancedMesh(new IcosahedronGeometry(1, 1), new MeshStandardMaterial({ roughness: 1, flatShading: true }), trees.length);
-    trees.forEach((t, k) => { crown.setMatrixAt(k, m.makeScale(t.s * 1.25, t.s * 1.5, t.s * 1.25).setPosition(t.x, 1.1 + t.s * 1.35, t.z)); crown.setColorAt(k, greens[Math.floor(r() * 4)]); });
-    crown.castShadow = true; detail.add(crown);
-  }
-  const boxes = models.get('container-stack'), lift = models.get('forklift');
-  if (boxes && cargo.length) { const mesh = createProp(boxes, cargo.length, {}); cargo.forEach((p, k) => mesh.setMatrixAt(k, m.makeRotationY(p.turn + (k % 3 === 0 ? Math.PI : 0)).setPosition(p.x, 0, p.z))); mesh.castShadow = mesh.receiveShadow = true; detail.add(mesh); }
-  if (lift && cargo.length) { const at = cargo.filter((_, k) => k % 3 === 1), mesh = createProp(lift, at.length, {}); at.forEach((p, k) => mesh.setMatrixAt(k, m.makeRotationY(p.turn + k).multiply(turn.makeScale(1.5, 1.5, 1.5)).setPosition(p.x + (p.turn ? 4 : 0), 0, p.z + (p.turn ? 0 : 4)))); mesh.castShadow = true; detail.add(mesh); }
-  const lamp = models.get('lamp');
-  if (lamp) { const mesh = createProp(lamp, allLamps.length, { glow: { Light: [2.6, 1.25, 0.42] } }, power); allLamps.forEach((p, k) => mesh.setMatrixAt(k, m.makeTranslation(p.x, p.y ?? 0, p.z))); detail.add(mesh); }
+  const m = new Matrix4(), turn = new Matrix4(), power = { value: 1 }, crowds: Crowd[] = [], lampGlow = { glow: { Light: [2.6, 1.25, 0.42], Lamp: [1.6, 0.6, 0.12], Window: [1.35, 0.8, 0.34] } } as const;
+  /** Puts copies of a model on the street. Those marked loose can be taken away from in front of an open building. */
+  const loose: Crowd[] = [], crowd = (name: string, count: number, look: ConstructorParameters<typeof Crowd>[3], reach?: number, fixed = false): Crowd | null => { if (!count || !models.has(name)) return null; const c = new Crowd(models, name, count, look, power, reach); crowds.push(c); if (!fixed) loose.push(c); detail.add(c.group); return c; };
 
-  const post = new InstancedMesh(new CylinderGeometry(0.2, 0.26, 0.8, 7), coping, bollards.length);
-  bollards.forEach((p, k) => post.setMatrixAt(k, m.makeTranslation(p.x, 0.4, p.z))); group.add(post);
-  // Everything loose on the streets: lamps, trees, containers, forklifts.
-  const loose = detail.children.filter((o): o is InstancedMesh => o instanceof InstancedMesh).map((mesh) => ({ mesh, home: mesh.instanceMatrix.array.slice() })), none = new Matrix4().makeScale(0, 0, 0).elements;
+  // The landing for the mail boat, joined to the quay, and the walls of the harbor
+  const jetty = models.get('jetty'); if (jetty) { const mesh = createProp(jetty, 1, lampGlow, power); mesh.setMatrixAt(0, m.makeTranslation(DOCK.x + 6, 0, DOCK.z)); mesh.castShadow = mesh.receiveShadow = true; group.add(mesh); }
+  for (const [name, list, y] of [['quay-wall', walls, 0], ['quay-coping', copings, 0]] as const) { const c = crowd(name, list.length, {}, 60, true); if (c) { list.forEach((b, k) => c.set(k, m.makeRotationY(b.turn).multiply(turn.makeScale(b.stretch, 1, 1)).setPosition(b.x, y, b.z))); c.shadow = true; } }
+
+  const greens = ['#5c7d58', '#6d8a52', '#86924c', '#a5863f'].map((c) => new Color(c));
+  [1, 2, 3].forEach((kind, n) => {
+    const mine = trees.filter((_, k) => k % 3 === n), c = crowd(`tree-${kind}`, mine.length, { tint: 'Leaf', coarse: true }); if (!c) return;
+    mine.forEach((t, k) => { c.set(k, m.makeScale(t.s * 1.15, t.s * 1.25, t.s * 1.15).multiply(turn.makeRotationY(r() * 6.28)).setPosition(t.x, 0, t.z)); c.tint(k, greens[Math.floor(r() * 4)]); c.phase(k, 'Sway', r()); });
+    c.shadow = true;
+  });
+  const free = cargo.filter((p) => CRANES.every((c) => Math.abs(c.x - p.x) > 8.6 || Math.abs(c.z - p.z) > 4)), stacks = crowd('container-stack', free.length, {}, 60);
+  if (stacks) { free.forEach((p, k) => stacks.set(k, m.makeRotationY(p.turn + (k % 3 === 0 ? Math.PI : 0)).setPosition(p.x, 0, p.z))); stacks.shadow = true; }
+  const busy = free.filter((_, k) => k % 3 === 1), trucks = crowd('forklift', busy.length, lampGlow);
+  if (trucks) { busy.forEach((p, k) => { trucks.set(k, m.makeRotationY(p.turn + k).multiply(turn.makeScale(1.5, 1.5, 1.5)).setPosition(p.x + (p.turn ? 4 : 0), 0, p.z + (p.turn ? 0 : 4))); trucks.phase(k, 'Lift', k * 0.37); }); trucks.shadow = true; }
+  const cranes = crowd('dock-crane', CRANES.length, lampGlow); if (cranes) { CRANES.forEach((p, k) => { cranes.set(k, m.makeTranslation(p.x, 0, p.z)); cranes.phase(k, 'Work', k * 0.45); }); cranes.shadow = true; }
+  const lamps = crowd('lamp', allLamps.length, lampGlow, 60); if (lamps) allLamps.forEach((p, k) => lamps.set(k, m.makeRotationY(k % 2 ? Math.PI / 2 : 0).setPosition(p.x, p.y ?? 0, p.z)));
+  const posts = crowd('bollard', bollards.length, {}); if (posts) bollards.forEach((p, k) => posts.set(k, m.makeTranslation(p.x, 0, p.z)));
+
   const clearFront = (at: { x: number; z: number; size: number } | null) => {
-    for (const { mesh, home } of loose) { const a = mesh.instanceMatrix.array; for (let k = 0; k < mesh.count; k++) { const x = home[k * 16 + 12], z = home[k * 16 + 14], near = at && Math.abs(x - at.x) < at.size * 0.62 + Math.max(0, z - at.z) * 0.42 && z > at.z + at.size * 0.2 && z < at.z + at.size * 3.4; for (let q = 0; q < 16; q++) a[k * 16 + q] = near ? none[q] : home[k * 16 + q]; } mesh.instanceMatrix.needsUpdate = true; }
+    for (const c of loose) c.hide(at && ((x, z) => Math.abs(x - at.x) < at.size * 0.62 + Math.max(0, z - at.z) * 0.42 && z > at.z + at.size * 0.2 && z < at.z + at.size * 3.4));
   };
+  const tick = (time: number, eye: Vector3) => { for (const c of crowds) { c.run('Sway', time); c.run('Lift', time); c.run('Work', time); c.aim(eye); } };
   bake(group);
-  return { group, detail, clearFront, lampLight: { set: (v) => { for (const q of lampMats) q.emissiveIntensity = 0.42 * v; power.value = v; } } };
+  return { group, detail, clearFront, tick, lampLight: { set: (v) => { for (const q of lampMats) q.emissiveIntensity = 0.42 * v; power.value = v; } } };
 }

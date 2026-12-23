@@ -1,4 +1,4 @@
-import { Color, BufferGeometry, DataTexture, FloatType, Group, Mesh, MeshStandardMaterial, NearestFilter, RGBAFormat, ShaderMaterial, type IUniform, type Object3D, Sphere, Vector3, Vector4 } from 'three';
+import { Color, BufferGeometry, DataArrayTexture, DataTexture, FloatType, Group, Mesh, MeshStandardMaterial, NearestFilter, RedFormat, RGBAFormat, ShaderMaterial, type IUniform, type Object3D, Sphere, Vector3, Vector4 } from 'three';
 import type { Host } from '../sim/types';
 import { HOSTS } from '../sim/world';
 import { lotOf } from './layout';
@@ -260,19 +260,20 @@ function createGlass(geo: BufferGeometry, slices: { start: number; count: number
       float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       void main() {
         if (${GRAIN} >= vCut * 1.03) discard; // the solid part is still standing here
-        float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0), window = step(0.5, vWin.z) * step(vWin.z, 1.5), lit = window * step(h21(floor(vWin.xy) + vHost * 3.17), 0.5);
+        float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0), window = step(0.5, vWin.z) * step(vWin.z, 1.5), lit = window * step(h21(floor(vWin.xy) + vHost * vec2(3.17, 1.31)), 0.56); // the same windows are lit as in the solid building
         vec2 f = abs(fract(vWin.xy) - 0.5); float pane = lit * step(max(f.x, f.y), 0.3);
         vec3 c = mix(vTone * 0.35 + vec3(0.09, 0.15, 0.2), mix(vec3(1.0, 0.6, 0.26), vec3(1.6, 0.16, 0.06), vRed), pane * 0.8);
-        gl_FragColor = vec4(c + vec3(0.18, 0.3, 0.38) * rim, 0.15 + rim * 0.24 + pane * 0.2);
+        gl_FragColor = vec4(c + vec3(0.18, 0.3, 0.38) * rim, 0.07 + rim * 0.17 + pane * 0.08);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
       }`,
   });
+  const depth = material.clone(); depth.uniforms = material.uniforms; depth.colorWrite = false; depth.depthWrite = true; material.depthWrite = false; // first only the outermost skin is measured, so nothing inside shows through
   for (const [i, { start, count }] of slices.entries()) {
     const lot = lotOf(HOSTS[i].id), g = new BufferGeometry(); g.boundingSphere = new Sphere(new Vector3(lot.cx, lot.y + 9, lot.cz), 24); // given here, or three.js would read through every corner of the whole city to find it
     for (const [name, a] of Object.entries(geo.attributes)) g.setAttribute(name, a);
     g.setIndex(geo.index); g.setDrawRange(start, count);
-    const mesh = new Mesh(g, material); mesh.renderOrder = 50; mesh.frustumCulled = false; mesh.visible = false; group.add(mesh);
+    const mesh = new Mesh(g, material), skin = new Mesh(g, depth); mesh.renderOrder = 50; skin.renderOrder = 49; mesh.frustumCulled = skin.frustumCulled = false; mesh.visible = false; mesh.add(skin); group.add(mesh);
   }
   return group;
 }
@@ -296,12 +297,13 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
   const time = { value: 0 }, curtain = { value: 0 };
   // The section of the one open building: per level the cutting plane, the back of the rooms and up to three stretches of rooms.
   const LEVELS = 128, cutData = new Float32Array(LEVELS * 4 * 4), cutTex = new DataTexture(cutData, 4, LEVELS, RGBAFormat, FloatType); cutTex.minFilter = cutTex.magFilter = NearestFilter; cutTex.needsUpdate = true;
+  const GRID = 80, keepData = new Uint8Array(GRID * GRID * LEVELS), keepTex = new DataArrayTexture(keepData, GRID, GRID, LEVELS), grid = { value: new Vector4(0, 0, 1, 0) }; keepTex.format = RedFormat; keepTex.minFilter = keepTex.magFilter = NearestFilter; keepTex.unpackAlignment = 1; keepTex.needsUpdate = true;
   const which = { value: -1 }, spot = { value: new Vector4(0, 0, 0, 1) }, tall = { value: 1 };
 
   const material = new MeshStandardMaterial({ roughness: 0.78, metalness: 0.05 });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uState = { value: tex };
-    Object.assign(shader.uniforms, { uTime: time, uCurtain: curtain, uCutHost: which, uSpot: spot, uTall: tall, uSection: { value: cutTex } });
+    Object.assign(shader.uniforms, { uTime: time, uCurtain: curtain, uCutHost: which, uSpot: spot, uTall: tall, uSection: { value: cutTex }, uKeep: { value: keepTex }, uGrid: grid });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec2 aWin; attribute vec4 aMeta; attribute vec4 aCol;
@@ -315,7 +317,7 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
         vS2 = texelFetch(uState, ivec2(int(aHost + 0.5), 2), 0);`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform float uTime, uCurtain, uCutHost, uTall; uniform vec4 uSpot; uniform highp sampler2D uSection;
+        uniform float uTime, uCurtain, uCutHost, uTall; uniform vec4 uSpot; uniform highp sampler2D uSection; uniform mediump sampler2DArray uKeep; uniform vec4 uGrid;
         varying vec3 vWin, vPlace; varying vec3 vTone; varying float vRise; varying float vHost; varying vec4 vS0; varying vec4 vS1; varying vec4 vS2;
         float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
@@ -323,12 +325,14 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
         float lip = 0.0; // the open building: its front is gone below the curtain, and nothing of the shell is left inside the rooms
         if (abs(vHost - uCutHost) < 0.5) {
           vec3 q = vPlace - uSpot.xyz; int level = int(floor(q.y / uSpot.w)); vec4 cut = texelFetch(uSection, ivec2(0, clamp(level, 0, 127)), 0); float up = uCurtain * (uTall + 1.0) - q.y;
-          if (cut.z > 0.5 && q.y > 0.0) {
+          float keep = uGrid.w < 0.5 ? 0.0 : texelFetch(uKeep, ivec3(ivec2(clamp((q.xz - uGrid.xy) / uGrid.z, vec2(0.0), vec2(79.0))), clamp(level, 0, 127)), 0).r; if (keep > 0.25 && keep < 0.75 && up > 0.0) discard; // 1 stays, a half goes
+          if (cut.z > 0.5 && q.y > 0.0 && q.z > cut.y) {
+            float front = 0.0; bool room = false; // only the stretches of front before the rooms open: a wing, a gate or a leg beside them stays
+            for (int i = 1; i < 4; i++) { vec4 r = texelFetch(uSection, ivec2(i, clamp(level, 0, 127)), 0); if (q.x > r.x && q.x < r.y) room = true; if (q.x > r.z && q.x < r.w) front = 1.0; }
             if (up > 0.0) {
-              if (q.z > cut.x) discard;
-              if (q.z > cut.y) for (int i = 1; i < 4; i++) { vec4 r = texelFetch(uSection, ivec2(i, clamp(level, 0, 127)), 0); if (r.z > 0.5 && q.x > r.x && q.x < r.y) discard; }
-              lip = smoothstep(cut.x - 0.14, cut.x - 0.05, q.z);
-            } else if (q.z > cut.x) lip = smoothstep(-0.32, -0.05, up) * 1.6 * step(uCurtain, 0.995);
+              if (q.z > cut.x) { if (front > 0.5 && keep < 0.5) discard; }
+              else { if (room) discard; lip = smoothstep(cut.x - 0.14, cut.x - 0.05, q.z) * front; }
+            } else if (q.z > cut.x) lip = smoothstep(-0.32, -0.05, up) * 1.6 * step(uCurtain, 0.995) * front;
           }
         }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -337,7 +341,8 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
         float infected = vS0.x, dark = vS0.y, damaged = vS0.z, isolated = vS0.w;
         vec2 cell = floor(vWin.xy), f = fract(vWin.xy), aa = fwidth(vWin.xy);
         float isWin = step(0.5, vWin.z) * step(vWin.z, 1.5), isLight = step(1.5, vWin.z);
-        vec2 seed = cell + vec2(vHost * 3.17 + floor(vNormal.x * 2.0 + 0.5) * 7.0, vHost * 1.31);
+        vec2 seed = cell + vec2(vHost * 3.17 + (vWin.y > 500.0 ? 0.0 : floor(vNormal.x * 2.0 + 0.5) * 7.0), vHost * 1.31); // windows of a model carry their own number
+        float distant = smoothstep(0.09, 0.3, length(fwidth(vPlace)) * 0.7); // a pane of two pixels must not flash on and off: from afar a wall shows its average light
         float r1 = h21(seed), r2 = h21(seed + 19.7), r3 = h21(seed + 41.3);
         float near = 1.0 - smoothstep(0.35, 0.95, max(aa.x, aa.y));
         vec2 e = clamp(aa, 0.001, 0.4);
@@ -361,7 +366,7 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
         float climb = smoothstep(vRise * 0.75 + r3 * 0.25, vRise * 0.75 + r3 * 0.25 + 0.05, infected * 1.06);
         float flick = 0.72 + 0.28 * sin(uTime * (3.0 + r2 * 7.0) + r1 * 40.0);
         vec3 red = vec3(3.0, 0.14, 0.045) * flick * (0.7 + r2);
-        vec3 glow = mix(warm * lit, red * step(r1, 0.8), climb);
+        vec3 glow = mix(mix(warm * lit, vec3(0.6, 0.3, 0.095), distant * 0.7), mix(red * step(r1, 0.8), vec3(2.2, 0.1, 0.034), distant * 0.7), climb);
         glow = mix(glow, vec3(0.2, 0.42, 0.62) * step(r1, 0.35) * 0.55, isolated);
         glow *= 1.0 - hurt;
         glow = mix(glow, vec3(0.10, 0.17, 0.26) * step(r1, 0.3), fogged);
@@ -396,7 +401,9 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
       const top = [...sum.values()].sort((p, q) => q.area - p.area)[0] ?? { r: 0.6, g: 0.55, b: 0.45 }, pattern = top.r > top.g * 1.75 ? 3 : top.b > top.r * 1.12 ? 5 : top.r > 0.62 ? 0 : 4; return { color: '#' + new Color(top.r, top.g, top.b).lerp(new Color(0.86, 0.8, 0.7), 0.22).multiplyScalar(top.g > 0.6 ? 0.82 : 1).getHexString(), pattern };
     },
     slice(i, s) {
-      which.value = i; cutData.fill(0); if (s) { const l = lotOf(HOSTS[i].id); spot.value.set(l.cx, l.y, l.cz, s.step); tall.value = s.top; s.cut.forEach((c, k) => { if (!c || k >= LEVELS) return; cutData.set([c.zf, c.zb, 1, 0], k * 16); c.runs.slice(0, 3).forEach(([a, b], j) => cutData.set([a, b, 1, 0], k * 16 + 4 + j * 4)); }); } cutTex.needsUpdate = true;
+      which.value = i; cutData.fill(0); grid.value.w = 0;
+      if (s?.keep) { const { at, drop, x0, z0, cell } = s.keep; grid.value.set(x0, z0, cell, 1); keepData.fill(0); for (let n = 0; n < at.length; n++) if (at[n] | drop[n]) for (let b = 0; b < 8; b++) keepData[n * 8 + b] = at[n] & (1 << b) ? 255 : drop[n] & (1 << b) ? 128 : 0; keepTex.needsUpdate = true; }
+      if (s) { const l = lotOf(HOSTS[i].id); spot.value.set(l.cx, l.y, l.cz, s.step); tall.value = s.top; s.cut.forEach((c, k) => { if (!c || k >= LEVELS) return; cutData.set([c.zf, c.zb, 1, 0], k * 16); c.fronts.slice(0, 3).forEach(([a, b], j) => cutData.set([c.runs[j]?.[0] ?? 0, c.runs[j]?.[1] ?? 0, a, b], k * 16 + 4 + j * 4)); }); } cutTex.needsUpdate = true;
     },
     update(hosts, hover, selected, targets, clearView = false) {
       glass.children.forEach((g, i) => { g.visible = !clearView && hosts[i].cut > 0.03 && hosts[i].fog < 0.5 && i !== selected; });

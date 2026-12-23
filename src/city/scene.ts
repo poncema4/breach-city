@@ -51,6 +51,8 @@ export interface City {
   /** The car under the pointer: which machine is talking to which. */
   pickCar(x: number, y: number): { from: string; to: string } | null;
   overview(seconds?: number): void;
+  /** Puts the camera anywhere, for close-ups by our own test tools. */
+  look?(x: number, y: number, z: number, dist: number, yaw: number, pitch: number): void;
   /** Flies to where all of these buildings can be seen. */
   gather(list: readonly number[]): void;
   visit(i: number): void;
@@ -98,7 +100,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   progress(0.66); await pause();
   const buildings = createBuildings(models); progress(0.74); await pause();
   const ground = createGround(start.ground, models); progress(0.82); await pause();
-  const bridges = createBridges(), cloud = createCloud(models), traffic = createTraffic(start.cars, models), boats = createBoats(models), trails = createTrails();
+  const bridges = createBridges(models), cloud = createCloud(models), traffic = createTraffic(start.cars, models), boats = createBoats(models), trails = createTrails();
   const interior = createInterior({ quality, reduced });
   const beacons = createBeacons(buildings.heights), fireworks = createFireworks();
   const water = createWater(start.mirror, (on) => { buildings.twin.visible = on; for (const o of [buildings.mesh, buildings.glass, ground.detail, traffic.group, interior.group, beacons.group]) o.visible = !on; });
@@ -132,7 +134,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   /** The platform, and the airships that carry it. */
   const platforms = [new Box3(new Vector3(sky.cx - half.hx, sky.y - 8, sky.cz - half.hz), new Vector3(sky.cx + half.hx, sky.y + 6, sky.cz + half.hz)), new Box3(new Vector3(sky.cx - half.hx - 14, sky.y + 14, sky.cz - half.hz * 0.9), new Vector3(sky.cx + half.hx + 14, sky.y + 27, sky.cz + half.hz * 0.9))];
   let manual = () => {}, timeline: Timeline | undefined, loaded = -1, time = 0, hover = -1, selected = -1, shadowed = false, at = -1, mode: CameraMode = 'orbit';
-  let lastOpen = -1, resting = false, touched = false, dusk = 1, open = false, opening = 0, squeeze = 1, room: HostStatus = 'healthy';
+  let refit = false, lastOpen = -1, resting = false, touched = false, dusk = 1, open = false, opening = 0, squeeze = 1, room: HostStatus = 'healthy';
 
   const wide = () => Math.max(1, 1.5 / (free().w / free().h));
   const free = () => ({ w: Math.max(200, view.w - padTo.l - padTo.r), h: Math.max(200, view.h - padTo.t - padTo.b) });
@@ -195,9 +197,10 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   /** Which rooms fit into each building. Worked out beside the city once it runs, or on the spot if somebody is quicker. */
   const plans = new Map<number, { section: Section; need: number }>(), wants = HOSTS.map((h) => { const inside = insideOf(h.id); return { need: needOf(inside), rooms: inside.floors.length }; });
   const planFor = (i: number) => { let p = plans.get(i); if (!p) plans.set(i, p = { section: section(buildings.shape(i), wants[i].need, wants[i].rooms), need: wants[i].need }); return p; };
+  let asked = -1; // the building somebody is looking at goes first
   const survey = () => {
     let worker: Worker; try { worker = new Worker(new URL('./outline-worker.ts', import.meta.url), { type: 'module' }); } catch { return; }
-    const next = () => { const id = HOSTS.findIndex((_, k) => !plans.has(k)); if (id < 0) { worker.terminate(); return; } const { pos, index, start, count, cx, cy, cz } = buildings.shape(id), out = new Float32Array(count * 3); for (let k = 0; k < count; k++) { const v = index[start + k] * 3; out[k * 3] = pos[v] - cx; out[k * 3 + 1] = pos[v + 1] - cy; out[k * 3 + 2] = pos[v + 2] - cz; } worker.postMessage({ id, pos: out, ...wants[id] } satisfies Task, [out.buffer]); };
+    const next = () => { const id = asked >= 0 && !plans.has(asked) ? asked : HOSTS.findIndex((_, k) => !plans.has(k)); if (id < 0) { worker.terminate(); return; } const { pos, index, start, count, cx, cy, cz } = buildings.shape(id), out = new Float32Array(count * 3); for (let k = 0; k < count; k++) { const v = index[start + k] * 3; out[k * 3] = pos[v] - cx; out[k * 3 + 1] = pos[v + 1] - cy; out[k * 3 + 2] = pos[v + 2] - cz; } worker.postMessage({ id, pos: out, ...wants[id] } satisfies Task, [out.buffer]); };
     worker.onmessage = (e: MessageEvent<Result>) => { if (!plans.has(e.data.id)) plans.set(e.data.id, { section: e.data.section, need: wants[e.data.id].need }); setTimeout(next, 30); }; worker.onerror = () => worker.terminate(); next();
   };
   let seen: Inside | null = null;
@@ -235,10 +238,11 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
       const c = all.getCenter(new Vector3()), s = all.getSize(new Vector3()), home = homePose(), f = free(), tan = Math.tan((camera.fov * Math.PI) / 360);
       open = false; at = -1; mode = 'free'; rig.fly({ target: c, yaw: home.yaw, pitch: 0.62, dist: Math.min(home.dist, Math.max(70, ((s.x + s.z * 0.3) / 2 / (tan * (f.w / f.h)) + s.z * 0.3) * tall(), ((s.z * 0.62 + s.y) / 2 / tan) * tall())) }, 1.5);
     },
+    look(x, y, z, dist, yaw, pitch) { open = false; at = -1; mode = 'free'; rig.fly({ target: new Vector3(x, y, z), dist, yaw, pitch }, 0.05); },
     overview(seconds) { open = false; at = -1; mode = 'free'; rig.fly(homePose(), seconds); },
-    visit(i) { open = false; at = i; mode = 'free'; rig.fly(hostPose(i)); },
+    visit(i) { asked = i; open = false; at = i; mode = 'free'; rig.fly(hostPose(i)); },
     enter(i, inside, status) {
-      const lot = lotOf(HOSTS[i].id); at = i; mode = 'free'; open = true; resting = touched = false; room = status; build(i, inside);
+      const lot = lotOf(HOSTS[i].id); at = i; mode = 'free'; open = true; resting = touched = refit = false; room = status; build(i, inside);
       ground.clearFront({ x: lot.cx, z: lot.cz, size: lot.size }); bridges.clearFront({ x: lot.cx, z: lot.cz });
       const c = interior.camera(free().w / free().h); rig.fly(back(c), 2);
     },
@@ -258,7 +262,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
     projectItem(i) { return open && opening > 0.9 ? screen(tmp.copy(interior.anchor(i.floor, i.item))) : null; },
     setInsideStatus(s) { if (s !== room) { room = s; interior.setStatus(s); } },
     openness: () => opening,
-    inset(l, r, t, b) { Object.assign(padTo, { l, r, t, b }); },
+    inset(l, r, t, b) { if (Math.abs(l - padTo.l) + Math.abs(r - padTo.r) + Math.abs(t - padTo.t) + Math.abs(b - padTo.b) > 4) refit = true; Object.assign(padTo, { l, r, t, b }); },
     celebrate(seconds) { fireworks.celebrate(seconds); }, quality: () => quality,
     resize() { view.w = canvas.clientWidth || innerWidth; view.h = canvas.clientHeight || innerHeight; camera.aspect = view.w / view.h; camera.updateProjectionMatrix(); applyQuality(); },
     frame(v, dt) {
@@ -275,6 +279,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
 
       const before = opening; opening = MathUtils.clamp(opening + (open ? (interior.ready ? dt / 2.3 : 0) : -dt / 1.2), 0, 1);
       if (open && opening < 0.02 && rig.flying) opening = Math.min(opening, 0.02);
+      if (refit && open && !touched) rig.fly(back(resting ? interior.rest(free().w / free().h) : interior.camera(free().w / free().h)), resting ? 0.9 : 1.6); refit = false; // a panel took or gave room
       if (opening >= 1 && open && !resting && !rig.flying) { resting = true; if (!touched) rig.fly(back(interior.rest(free().w / free().h)), 2.8); } // seen whole first, then near enough to touch
       if (opening > 0 || open) interior.update(opening, time, dt); else if (before > 0) { interior.close(); buildings.slice(-1, null); lastOpen = -1; ground.clearFront(null); bridges.clearFront(null); }
       if (freighter) freighter.visible = !(open && Math.abs(camera.position.x - 108) < 40 && Math.abs(camera.position.z - 125.5) < 15 && camera.position.y < 26); // never look through its rigging
@@ -283,7 +288,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
       // From far away, as on an upright phone, the haze would swallow the city.
       const haze = Math.min(1, 290 / Math.max(1, camera.position.distanceTo(controls.target))); (scene.fog as FogExp2).density = 0.0014 * haze; water.clear.value = haze;
       buildings.time.value = time; buildings.update(v.hosts, hover, open || opening > 0.4 ? -1 : selected, targets, opening > 0.05); buildings.curtain.value = stage.curtain(opening);
-      bridges.update(v.lift, time); cloud.update(v.lift, time, dt); traffic.tick(dt, v.hosts, v.lift); water.tick(time);
+      bridges.update(v.lift, time, camera.position); cloud.update(v.lift, time, dt); traffic.tick(dt, v.hosts, v.lift, camera.position); ground.tick(time, camera.position); water.tick(time);
       const b = timeline?.beats[v.beat], sailing = b?.path && b.event.from === 'internet' && b.path.points[0].y < 0, sea = sailing ? along(b.path!, Math.min(v.trails.find((t) => t.beat === v.beat)?.head ?? 0, SEA_LENGTH)) : null;
       boats.tick(time, sea, sea ? 1 : 0);
       if (timeline) { if (loaded !== timeline.version) { trails.load(timeline); loaded = timeline.version; } trails.update(v, timeline, time); }
