@@ -30,6 +30,8 @@ const SHOTS = {
   midattack: async (p) => { await play(p, 'invoice', 'attacker', 5); await run(p, 2.2); },
   bridge: async (p) => { await play(p, 'invoice', 'attacker', 7); await run(p, 2.4); },
   middefend: async (p) => { await play(p, 'invoice', 'defender', 7); await run(p, 3); },
+  alert: async (p) => { await p.evaluate(() => { const a = window.__breach.app; a.set({ scenario: 'invoice', side: 'defender', level: 'guided' }); a.begin(); for (let k = 0; k < 400; k++) { a.settle(); a.step(0.1, false); const t = a.state(); if (t.view.alerts.length) break; const m = t.moves.find((x) => x.id === t.view.hint?.move); if (m) a.act(m); else a.resume(); } }); await run(p, 5); },
+  fireworks: async (p) => { await play(p, 'invoice', 'defender', 99); for (let k = 0; k < 40; k++) { await run(p, 1); if ((await app(p, 'state')).screen === 'debrief') break; } await run(p, 5); },
   dark: async (p) => { await play(p, 'invoice', 'attacker', 99); await run(p, 3.6); },
   darkend: async (p) => { await play(p, 'invoice', 'attacker', 99); await run(p, 6.3); },
   replay: async (p) => { await play(p, 'invoice', 'defender', 99); await run(p, 14); await p.click('text=See what really happened'); await run(p, 9); },

@@ -68,8 +68,8 @@ describe('the promise in types.ts', () => {
   });
 
   it('names people on laptop moves', () => {
-    expect(has(attack('invoice'), 'mail:fin-03')!.label).toBe('Send a fake document to FIN-03, accounts payable');
-    for (const m of defend('invoice').moves()) if (m.to && /^(isolate|look|call)/.test(m.id) && HOSTS.find((h) => h.id === m.to)!.kind === 'workstation') expect(m.label).toMatch(/[A-Z]{3}-\d\d, [a-z]/);
+    expect(has(attack('invoice'), 'mail:fin-03')!.label).toBe('Send a fake document to Nadia in accounts payable (FIN-03)');
+    for (const m of defend('invoice').moves()) if (m.to && /^(isolate|look|call)/.test(m.id) && HOSTS.find((h) => h.id === m.to)!.kind === 'workstation') expect(m.label).toMatch(/([A-Z][a-z]+('s laptop| (in|on) [a-z' ]+)|night shift|demo|sales team).* \([A-Z]{3}-\d\d\)/);
   });
 });
 
@@ -98,7 +98,7 @@ describe('what a player may know', () => {
       const bad = g.history().find((e) => e.effects[0]?.status === 'compromised')?.effects[0].host;
       if (!bad || g.view().phase !== 'live') continue;
       g.play(`isolate:${bad}`);
-      const back = g.play(`reconnect:${bad}`).find((e) => e.title.includes('is back'))!;
+      const back = g.play(`reconnect:${bad}`).find((e) => e.title.startsWith('You reconnect'))!;
       expect(back.effects).toEqual([{ host: bad, status: 'healthy' }]);
       expect(g.view().hosts[bad].status).not.toBe('compromised');
       expect(g.history().filter((e) => e.title === back.title).at(-1)!.effects[0].status).toBe('compromised');
@@ -197,7 +197,8 @@ describe('what the game teaches is true', () => {
       const g = attack(s.id, seed % 3 ? [] : ['mfa'], seed), spy: Game = { ...g, play: (id) => { const m = has(g, id)!, k = id.startsWith('copy') ? (m.lesson === 'T1560' ? 'copy' : 'copy-other') : id; const e = g.play(id); for (const x of e) if (x.side === 'attacker' && x.technique) { if (!seen.has(k)) seen.set(k, new Set()); seen.get(k)!.add(x.technique.id); } return e; } };
       playAttack(spy);
     }
-    const want: Record<string, string> = { 'forge:dc': 'T1606.002', spare: 'T1136.002', copy: 'T1560', 'rig:dc': 'T1484.001', 'desk:itd-01': 'T1566.004' };
+    expect(reach(attack('invoice'), 'spare').find((e) => e.side === 'attacker')!.technique!.id).toBe('T1136.002');
+    const want: Record<string, string> = { 'forge:dc': 'T1606.002', copy: 'T1560', 'rig:dc': 'T1484.001', 'desk:itd-01': 'T1566.004' };
     for (const [id, t] of Object.entries(want)) expect([...(seen.get(id) ?? [])], id).toEqual([t]);
     // Talking to an assistant is not an attachment and not a network scan.
     for (const id of ['note:mail', 'ask-where:assistant']) expect(seen.has(id), id).toBe(false);
@@ -211,7 +212,7 @@ describe('what the game teaches is true', () => {
       if (!has(g, 'memory:itd-01')) continue;
       g.play('memory:itd-01');
       playAttack(g);
-      for (const t of g.view().ending!.turningPoints) if (t.title === 'Powerful logins were left lying around' && t.lesson.includes('memory on ITD-01')) { told++; expect(t.lesson).toContain('laptop admin password'); expect(t.lesson).not.toContain('help desk login'); }
+      for (const t of g.view().ending!.turningPoints) if (t.title === 'Powerful logins were left lying around' && t.lesson.includes('memory on Theo\'s laptop (ITD-01)')) { told++; expect(t.lesson).toContain('laptop admin password'); expect(t.lesson).not.toContain('help desk login'); }
     }
     expect(told).toBeGreaterThan(0);
   });

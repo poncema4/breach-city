@@ -15,13 +15,14 @@ await Promise.all(jobs.map(async (job) => {
   await page.evaluate(([s, d]) => { const a = window.__breach.app; a.set({ scenario: s, side: d, level: 'guided' }); a.begin(); }, [scenario, side]);
   const trail = []; let shot = 0;
   for (let n = 0; n < 160; n++) {
-    const s = await page.evaluate(() => { const a = window.__breach.app; a.settle(); for (let k = 0; k < 12; k++) a.step(1 / 20, false); const q = a.state(); return { screen: q.screen, hint: q.view?.hint, over: q.view?.phase, moves: q.moves.filter((m) => !m.locked).map((m) => m.id), minute: q.view?.minute }; });
+    const s = await page.evaluate(() => { const a = window.__breach.app; a.settle(); for (let k = 0; k < 12; k++) a.step(1 / 20, false); a.settle(); const q = a.state(); return { screen: q.screen, hint: q.view?.hint, over: q.view?.phase, moves: q.moves.filter((m) => !m.locked).map((m) => m.id), minute: q.view?.minute }; });
     if (s.screen === 'debrief') break;
     if (s.over === 'over') { await page.evaluate(() => { for (let k = 0; k < 200; k++) window.__breach.app.step(1 / 20, false); }); continue; }
     const id = s.hint?.move && s.moves.includes(s.hint.move) ? s.hint.move : null;
     if (id) { // click it the way a person would
-      const button = page.locator(`.right [data-key="${id}"]`).first();
-      if (await button.count()) await button.click({ timeout: 3000 }).catch((e) => errors.push(`could not click ${id}: ${e.message.slice(0, 160)}`)); else errors.push(`hinted move not on screen: ${id}`);
+      let button = page.locator(`.right [data-key="${id}"]`).first(); if (!(await button.count())) button = page.locator(`.left [data-key="a:${id}"]`).first(); if (!(await button.count())) { await page.evaluate(() => { const a = window.__breach.app; a.choose(-1); a.step(0.05, false); }); button = page.locator(`.right [data-key="${id}"]`).first(); }
+      await page.evaluate(() => document.querySelectorAll('.right details').forEach((d) => { d.open = true; }));
+      if (await button.count()) await button.click({ timeout: 9000 }).catch((e) => errors.push(`could not click ${id}: ${e.message.slice(0, 160)}`)); else { errors.push(`hinted move not on screen: ${id}`); await page.evaluate(() => { for (let k = 0; k < 30; k++) window.__breach.app.step(1 / 20); }); await page.screenshot({ path: `${out}/missing.png` }); }
       trail.push(id);
     } else if (side === 'defender') await page.evaluate(() => { const a = window.__breach.app; a.resume(); for (let k = 0; k < 60; k++) a.step(1 / 10, false); });
     else { errors.push(`no usable hint at ${s.minute}`); await page.evaluate((m) => { const a = window.__breach.app; a.act(a.state().moves.find((x) => x.id === m)); }, s.moves[0]); }

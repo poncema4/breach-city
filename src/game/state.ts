@@ -1,6 +1,7 @@
 import { rng } from '../city/rng';
 import type { DefenseId, Effect, HostStatus, Outcome } from '../sim/types';
 import { HOSTS, HOST_BY_ID } from '../sim/world';
+import { personAt } from '../content/inside';
 import { technique, type LessonId } from './lessons';
 import { SCENARIO_BY_ID } from './scenarios';
 import { COMPANY_DEFENSES, TUNING, type Tuning } from './setup';
@@ -29,6 +30,7 @@ export interface Job { act: Act; doneAt: number }
 
 export interface State {
   scenario: Scenario; side: Side; difficulty: Difficulty; tuning: Tuning; roll: () => number;
+  seed: number;
   phase: 'prepare' | 'live' | 'over';
   minute: number; fraction: number; deadline: number;
   defenses: Set<DefenseId>; budget: number;
@@ -57,12 +59,18 @@ export interface State {
   waits: number;
   hops: { from: string; to: string; minute: number }[];
   wiped: Set<string>;
+  /** Logins stolen from each machine, and what the traces there proved to the defender. */
+  stolen: Map<string, Set<KeyId>>; proven: Map<string, KeyId[]>;
   everInfected: Set<string>;
 
   // defender
   alerts: TrueAlert[];
   arriving: TrueAlert[];
   confirmed: Set<string>;
+  /** When an intruder was first proven on a machine, and when it was cut off. */
+  knewAt: Map<string, number>; cutAt: Map<string, number>;
+  /** Machines that evidence points at. */
+  suspected: Set<string>; accountsChecked: boolean;
   checked: Map<string, { minute: number; note: string; good: boolean }>;
   staffSaid: Map<string, string>;
   closed: Set<KeyId>;
@@ -92,15 +100,15 @@ export function createState(o: { scenario: ScenarioId; side: Side; difficulty: D
   const sets = COMPANY_DEFENSES[o.scenario][o.difficulty];
   const picked = sets[Math.floor(roll() * sets.length)];
   return {
-    scenario: SCENARIO_BY_ID[o.scenario], side: o.side, difficulty: o.difficulty, tuning, roll,
+    scenario: SCENARIO_BY_ID[o.scenario], side: o.side, difficulty: o.difficulty, seed: o.seed, tuning, roll,
     phase: attacking ? 'live' : 'prepare', minute: 0, fraction: 0, deadline: attacking ? tuning.attackDeadline : tuning.defendDeadline,
     defenses: new Set(over.defenses ?? (attacking ? picked : [])), budget: attacking ? 0 : over.budget ?? tuning.budget,
     status: Object.fromEntries(HOSTS.map((h) => [h.id, 'healthy'])),
     infected: new Map(), known: new Set(HOSTS.filter((h) => h.segment === 'edge').map((h) => h.id)), knownDefenses: new Set(),
     keys: new Set(o.scenario === 'forgotten-login' ? ['contractor'] : []), done: new Set(), packed: new Map(), sent: new Set(),
     heat: 0, peakHeat: 0, repaired: REPAIRED[Math.floor(roll() * REPAIRED.length)],
-    deskFooled: false, updatePoisoned: false, backupsDead: false, entriesUsed: 0, waits: 0, hops: [], wiped: new Set(), everInfected: new Set(),
-    alerts: [], arriving: [], confirmed: new Set(), checked: new Map(), staffSaid: new Map(), closed: new Set(), oldLoginFound: false,
+    deskFooled: false, updatePoisoned: false, backupsDead: false, entriesUsed: 0, waits: 0, hops: [], wiped: new Set(), stolen: new Map(), proven: new Map(), everInfected: new Set(),
+    alerts: [], arriving: [], confirmed: new Set(), knewAt: new Map(), cutAt: new Map(), suspected: new Set(), accountsChecked: false, checked: new Map(), staffSaid: new Map(), closed: new Set(), oldLoginFound: false,
     bridgeUp: false, cablesStopped: false, outsideBlocked: false, updatesOff: false, backupsLocked: false, backupsChecked: false, lostWork: 0, usual: new Map(),
     attackIdleUntil: 2 + Math.floor(roll() * 10), defendIdleUntil: Math.floor(tuning.respond / 2), defendLast: new Map(),
     events: [], moments: [],
@@ -109,24 +117,66 @@ export function createState(o: { scenario: ScenarioId; side: Side; difficulty: D
 
 export const host = (id: string) => HOST_BY_ID.get(id)!;
 export const name = (id: string) => host(id).name;
-/** "FIN-03" for laptops, "the file server" for everything else, ready for the middle of a sentence. */
-export function the(id: string): string {
-  const h = host(id);
-  if (h.kind === 'workstation') return h.name;
-  if (id === 'storage') return 'cloud storage';
-  return `the ${/^(VPN|HR|AI) /.test(h.name) ? h.name : h.name[0].toLowerCase() + h.name.slice(1)}`;
-}
-const ROLES: Record<string, string> = {
-  'dsp-01': 'route planning', 'dsp-02': 'truck tracking', 'dsp-03': 'driver booking', 'dsp-04': 'night shift', 'dsp-05': 'late deliveries',
-  'sal-01': 'new customers', 'sal-02': 'contract renewals', 'sal-03': 'sales pipeline', 'sal-04': 'regional sales lead', 'sal-05': 'shared demo laptop',
-  'fin-01': 'supplier payments', 'fin-02': 'invoicing', 'fin-03': 'accounts payable', 'fin-04': 'payroll', 'fin-05': 'head of finance',
-  'hrs-01': 'hiring', 'hrs-02': 'benefits', 'hrs-03': 'training records', 'leg-01': 'contract review', 'leg-02': 'customs paperwork',
-  'itd-01': 'help desk', 'itd-02': 'system administrator', 'itd-03': 'network administrator', 'exe-01': 'chief executive', 'exe-02': 'chief operating officer',
+/** Where each person works, ready to follow their name. */
+const PLACE: Record<string, string> = {
+  'dsp-01': 'in route planning', 'dsp-02': 'in truck tracking', 'dsp-03': 'in driver booking', 'dsp-05': 'in late deliveries',
+  'sal-01': 'in new customers', 'sal-02': 'in contract renewals', 'sal-03': 'in sales', 'sal-04': 'in regional sales',
+  'fin-01': 'in supplier payments', 'fin-02': 'in invoicing', 'fin-03': 'in accounts payable', 'fin-04': 'in payroll', 'fin-05': 'in the head of finance\'s office',
+  'hrs-01': 'in hiring', 'hrs-02': 'in benefits', 'hrs-03': 'in training', 'leg-01': 'in contracts', 'leg-02': 'in customs paperwork',
+  'itd-01': 'on the help desk', 'itd-02': 'in server administration', 'itd-03': 'in network administration', 'exe-01': 'in the chief executive\'s office', 'exe-02': 'in the operations chief\'s office',
 };
-/** For labels: a laptop code with the person behind it, "FIN-03, accounts payable". */
-export const who = (id: string) => (ROLES[id] ? `${name(id)}, ${ROLES[id]}` : the(id));
-/** The same in the middle of a sentence, with the closing comma: "FIN-03, accounts payable,". */
-export const whoIn = (id: string) => (ROLES[id] ? `${who(id)},` : the(id));
+const SHARED: Record<string, string> = { 'dsp-04': 'night shift', 'sal-05': 'demo' };
+/** A person in full, for the first mention: "Nadia in accounts payable (FIN-03)". Other machines get their name. */
+export function whoLong(id: string): string {
+  const p = personAt(id);
+  return p ? `${p} ${PLACE[id]} (${name(id)})` : the(id);
+}
+/** For tight places: "Nadia, FIN-03". */
+export function whoShort(id: string): string {
+  const p = personAt(id);
+  return p ? `${p}, ${name(id)}` : SHARED[id] ? `${cap(SHARED[id])}, ${name(id)}` : name(id);
+}
+const CALLED = new Map<string, string>();
+/** A machine in the middle of a sentence: "Nadia's laptop (FIN-03)" or "the file server". */
+export function the(id: string): string {
+  let text = CALLED.get(id);
+  if (!text) {
+    const h = host(id), p = personAt(id);
+    text = h.kind === 'workstation' ? `${p ? `${p}'s` : `the ${SHARED[id]}`} laptop (${h.name})`
+      : id === 'storage' ? 'cloud storage' : `the ${/^(VPN|HR|AI) /.test(h.name) ? h.name : h.name[0].toLowerCase() + h.name.slice(1)}`;
+    CALLED.set(id, text);
+  }
+  return text;
+}
+const NAMES_IN_TEXT = HOSTS.map((h) => ({ id: h.id, test: h.name.toLowerCase() }));
+const named = new Map<string, string[]>();
+/** Which machines a text talks about, so that names can be clicked. */
+export function mentionsIn(...texts: (string | undefined)[]): string[] {
+  const all = texts.join(' ');
+  let ids = named.get(all);
+  if (!ids) {
+    // The same texts are asked about at every redraw, so the answers are kept for a while.
+    if (named.size > 1000) named.clear();
+    const low = all.toLowerCase();
+    named.set(all, ids = NAMES_IN_TEXT.filter((n) => low.includes(n.test)).map((n) => n.id));
+  }
+  return [...ids];
+}
+
+/** The same clock the screen shows: "1h 39m". */
+export const clock = (m: number) => `${Math.floor(m / 60)}h ${String(Math.round(m) % 60).padStart(2, '0')}m`;
+/** A length of time in words: "1 hour and 26 minutes". */
+export function span(m: number): string {
+  const h = Math.floor(m / 60), r = Math.round(m) % 60;
+  return h ? `${plural(h, 'hour')}${r ? ` and ${plural(r, 'minute')}` : ''}` : plural(r, 'minute');
+}
+/** The attacker is "you" to themselves and "they" to everyone else. Both take the same verb. */
+export const They = (s: State) => (s.side === 'attacker' ? 'You' : 'They');
+export const they = (s: State) => They(s).toLowerCase();
+export const them = (s: State) => (s.side === 'attacker' ? 'you' : 'them');
+export const their = (s: State) => (s.side === 'attacker' ? 'your' : 'their');
+/** "a", "a and b", "a, b and c". */
+export const listed = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 export const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 

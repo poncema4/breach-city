@@ -6,7 +6,8 @@ import { DEFENSE_BY_ID } from './defenses';
 import { FOE } from './setup';
 import type { LessonId } from './lessons';
 import { attackHolds, DATASETS, memoryOf, neighbours, opens, pathAllowed, protocolFor, writtenOn } from './rules';
-import { addHeat, cap, emit, held, host, KEYS, moment, name, plural, the, type Act, type Dataset, type KeyId, type State } from './state';
+import { personAt } from '../content/inside';
+import { addHeat, cap, clock, emit, held, host, KEYS, listed, moment, plural, the, them, their, They, they, whoLong, type Act, type Dataset, type KeyId, type State } from './state';
 
 /** Carries out attack moves against the real city. The player's moves and the computer's go through here alike. */
 
@@ -15,10 +16,10 @@ const NOISE_SEEN = [0.05, 0.3, 0.55, 0.9];
 
 export function beginAttack(s: State, act: Act): void {
   if (act.kind === 'mail' || act.kind === 'thread') emit(s, 'attacker', 'info', {
-    title: act.kind === 'mail' ? 'A strange document arrives by email' : 'A reply lands in a real conversation', lesson: 'T1566.001', from: 'internet', to: 'mail',
-    detail: `It is addressed to ${the(act.to!)}. ${host(act.to!).about}. It looks like a normal working day.` });
-  if (act.id === 'note:document') emit(s, 'attacker', 'info', { title: 'A customs form is uploaded', lesson: 'prompt-injection', from: 'internet', to: 'cloud-app', detail: 'It looks like every other form in the portal. The small print is written for the AI assistant.' });
-  if (act.id === 'note:mail') emit(s, 'attacker', 'info', { title: 'An odd email arrives', lesson: 'prompt-injection', from: 'internet', to: 'mail', detail: 'A person would find it boring. Between the lines are orders meant for the AI assistant.' });
+    title: act.kind === 'mail' ? `${They(s)} send a fake document` : `${They(s)} reply inside a real conversation`, lesson: 'T1566.001', from: 'internet', to: 'mail',
+    detail: `It is addressed to ${personAt(act.to!) ? whoLong(act.to!) : the(act.to!)}. It looks like any other day at work.` });
+  if (act.id === 'note:document') emit(s, 'attacker', 'info', { title: `${They(s)} upload a customs form`, lesson: 'prompt-injection', from: 'internet', to: 'cloud-app', detail: 'It looks like every other form in the portal. The small print is written for the AI assistant.' });
+  if (act.id === 'note:mail') emit(s, 'attacker', 'info', { title: `${They(s)} send an odd email`, lesson: 'prompt-injection', from: 'internet', to: 'mail', detail: 'A person would find it boring. Between the lines are orders meant for the AI assistant.' });
 }
 
 /** Suspicion and alerts caused by one step. */
@@ -62,7 +63,7 @@ function blocked(s: State, a: Act, by: DefenseId, title: string, detail: string,
   deliver(s, makeAlert(s, o.kind ?? 'blocked', at, true, from, outside));
   const mine = s.side === 'defender';
   moment(s, { title: `${DEFENSE_BY_ID[by].name} held`, learn: by, good: mine, weight: mine ? 7 : 6, tag: `block:${by}`,
-    lesson: `At minute ${s.minute} ${mine ? 'the attacker' : 'you'} ran into ${DEFENSE_BY_ID[by].name.toLowerCase()} at ${the(to === 'internet' ? at : to!)}. ${PREFER[by] ?? ''}`.trim() });
+    lesson: `At ${clock(s.minute)} ${they(s)} ran into ${by === 'app-allowlisting' ? 'the list of approved programs' : lower(DEFENSE_BY_ID[by].name)} at ${the(to === 'internet' ? at : to!)}. ${PREFER[by] ?? ''}`.trim() });
 }
 
 /** What would have made a step that worked harder. Talked about at the end. */
@@ -70,7 +71,7 @@ function worked(s: State, missing: DefenseId, title: string, what: string, weigh
   if (s.defenses.has(missing)) return;
   const d = DEFENSE_BY_ID[missing], mine = s.side === 'attacker';
   moment(s, { title, learn: missing, good: mine, weight, tag: `miss:${missing}`,
-    lesson: `At minute ${s.minute} ${what} ${mine ? `This would have made it harder: ${lower(d.name)}. ${d.what}` : `${d.name} would have made this harder for them. ${d.what}`}` });
+    lesson: `At ${clock(s.minute)} ${what} ${mine ? `This would have made it harder: ${lower(d.name)}. ${d.what}` : `${d.name} would have made this harder for them. ${d.what}`}` });
 }
 const lower = (x: string) => (/^(AI|EDR)/.test(x) ? x : x[0].toLowerCase() + x.slice(1));
 
@@ -80,55 +81,58 @@ function infect(s: State, id: string, level: 'user' | 'admin', from?: string): {
   s.known.add(id);
   s.everInfected.add(id);
   s.waits = 0;
-  s.confirmed.delete(id);
+  // Better access to a machine that was held all along does not undo what the defender already proved.
+  if (!had || s.status[id] !== 'compromised') { s.confirmed.delete(id); s.knewAt.delete(id); s.cutAt.delete(id); }
   if (from && from !== id) s.hops.push({ from, to: id, minute: s.minute });
   if (id === 'dc') s.done.add('took-dc');
   return [{ host: id, status: 'compromised' }];
 }
 
-function gain(s: State, keys: KeyId[]): KeyId[] {
+function gain(s: State, keys: KeyId[], at?: string): KeyId[] {
+  if (at) s.stolen.set(at, new Set([...(s.stolen.get(at) ?? []), ...keys]));
   const fresh = keys.filter((k) => !s.keys.has(k) && !(k === 'contractor' && s.closed.has(k)));
   fresh.forEach((k) => s.keys.add(k));
   return fresh;
 }
-const listKeys = (ks: KeyId[]) => ks.map((k) => KEYS[k].name[0].toLowerCase() + KEYS[k].name.slice(1)).join(' and ');
+const listKeys = (ks: KeyId[]) => listed(ks.map((k) => KEYS[k].name[0].toLowerCase() + KEYS[k].name.slice(1)));
 
 export function finishAttack(s: State, a: Act): void {
   const D = s.defenses, to = a.to ?? '', from = a.from;
   if (!attackHolds(s, a)) {
-    emit(s, 'attacker', 'info', { title: 'The connection drops', detail: 'Something was cut before this could finish. A machine went offline, a password changed, or a way across was closed.' });
+    emit(s, 'attacker', 'info', { title: 'The connection drops', detail: `${They(s)} were cut off before this could finish. A machine went offline, a password changed, or a way across was closed.` });
     return;
   }
   switch (a.kind) {
     case 'mail': case 'thread': {
       s.done.add(a.id);
       s.entriesUsed++;
+      const reader = personAt(to) ? whoLong(to) : cap(the(to)).replace(' laptop', '');
       if (a.kind === 'mail' && D.has('email-filtering')) return blocked(s, a, 'email-filtering', 'The mail gateway opens it first', 'In a safe room the document tries to start a program. It is thrown away and the person never sees it.', { from: 'internet', to: 'mail', at: 'mail' });
       if (s.roll() > READERS[to].trust) {
-        emit(s, 'attacker', 'info', { title: `${name(to)} does not fall for it`, detail: 'The person reads it twice, does not trust it and tells the security team.', from: 'mail', to, lesson: 'T1566.001' });
+        emit(s, 'attacker', 'info', { title: `${reader} does not fall for it`, detail: 'The document gets read twice, looks wrong and goes to the security team.', from: 'mail', to, lesson: 'T1566.001' });
         addHeat(s, 9 * s.tuning.heat);
         const r = makeAlert(s, 'report', to, true, undefined, true);
         return deliver(s, r);
       }
       if (D.has('app-allowlisting')) return blocked(s, a, 'app-allowlisting', 'The document opens and nothing happens', 'It tries to start a hidden program. Only approved programs run here, so it just sits there.', { from: to, to, at: to, kind: 'script' });
-      emit(s, 'attacker', 'success', { title: `${name(to)} opens the document`, detail: 'It runs a hidden program and calls home through the web proxy. One laptop now belongs to someone else.', from: 'mail', to, lesson: 'T1204.002', effects: infect(s, to, 'user') });
-      if (a.kind === 'mail') worked(s, 'email-filtering', 'The document got through', `a person at ${name(to)} opened a booby-trapped document.`, 5);
-      else worked(s, 'app-allowlisting', 'The document ran', `a person at ${name(to)} opened a document that started a program.`, 5);
+      emit(s, 'attacker', 'success', { title: `${reader} opens the document`, detail: `A hidden program starts and calls home through the web proxy. ${They(s)} hold this laptop now.`, from: 'mail', to, lesson: 'T1204.002', effects: infect(s, to, 'user') });
+      if (a.kind === 'mail') worked(s, 'email-filtering', 'The document got through', `${reader} opened a booby-trapped document.`, 5);
+      else worked(s, 'app-allowlisting', 'The document ran', `${reader} opened a document that started a program.`, 5);
       return noticed(s, a, 'script', to);
     }
     case 'probe':
       s.done.add('probe');
       ['cloud-app', 'assistant'].forEach((h) => s.known.add(h));
-      emit(s, 'attacker', 'success', { title: 'The assistant tells you about itself', detail: 'It is proud of its job. It reads company mail, and it reads every document customers upload. It never said who may give it orders.', from: 'internet', to: 'cloud-app' });
+      emit(s, 'attacker', 'success', { title: `The assistant tells ${them(s)} about itself`, detail: 'It is proud of its job. It reads company mail, and it reads every document customers upload. It never said who may give it orders.', from: 'internet', to: 'cloud-app' });
       return noticed(s, a, 'weblog', 'cloud-app');
     case 'prep':
       s.done.add('prep');
-      emit(s, 'attacker', 'info', { title: 'Watches the supplier at work', detail: 'Built at noon, signed at one, sent at two. Nobody opens the box again after it is signed.', from: 'internet', to: 'partner', lesson: 'T1195.002' });
+      emit(s, 'attacker', 'info', { title: `${They(s)} watch the supplier at work`, detail: 'Built at noon, signed at one, sent at two. Nobody opens the box again after it is signed.', from: 'internet', to: 'partner', lesson: 'T1195.002' });
       return;
     case 'listen':
       s.done.add('listen');
       ['itd-01', 'itd-02', 'exe-01', 'files', 'dc'].forEach((h) => s.known.add(h));
-      emit(s, 'attacker', 'success', { title: 'Reads the delivery list', detail: 'The update reached the help desk, the system administrator, the chief executive and the file server. Each copy waits for a signal.', from, to: from, lesson: 'T1018' });
+      emit(s, 'attacker', 'success', { title: `${They(s)} read the delivery list`, detail: 'The update reached the help desk, the system administrator, the chief executive and the file server. Each copy waits for a signal.', from, to: from, lesson: 'T1018' });
       return noticed(s, a, 'update', 'patch');
     case 'note': {
       s.done.add(a.id); s.entriesUsed++;
@@ -141,7 +145,7 @@ export function finishAttack(s: State, a: Act): void {
     case 'ask-where':
       s.done.add('ask-where');
       ['storage', 'data', 'vault', 'build', 'cloud-app'].forEach((h) => s.known.add(h));
-      emit(s, 'attacker', 'success', { title: 'The assistant draws a map', detail: 'Documents are in cloud storage. Years of history are in the data warehouse. The build server and the key vault hold keys to both.', from, to: from, lesson: 'prompt-injection' });
+      emit(s, 'attacker', 'success', { title: `The assistant draws ${them(s)} a map`, detail: 'Documents are in cloud storage. Years of history are in the data warehouse. The build server and the key vault hold keys to both.', from, to: from, lesson: 'prompt-injection' });
       return noticed(s, a, 'assistant', 'assistant');
     case 'poison':
       s.done.add('poison'); s.entriesUsed++;
@@ -152,14 +156,14 @@ export function finishAttack(s: State, a: Act): void {
       return noticed(s, a, 'update', 'patch');
     case 'support':
       s.done.add('support'); s.entriesUsed++;
-      emit(s, 'attacker', 'success', { title: 'The supplier signs in to help', detail: 'The login is real and the visit is not. The partner gateway opens.', from: 'internet', to: 'partner', lesson: 'T1078', effects: infect(s, 'partner', 'user') });
+      emit(s, 'attacker', 'success', { title: `${They(s)} sign in as the supplier`, detail: 'The login is real and the visit is not. The partner gateway opens.', from: 'internet', to: 'partner', lesson: 'T1078', effects: infect(s, 'partner', 'user') });
       ['patch', 'itd-01'].forEach((h) => s.known.add(h));
       return noticed(s, a, 'login', 'partner');
     case 'flaw': {
       s.done.add(a.id);
       if (from === 'internet') s.entriesUsed++;
-      if (D.has('patching')) return blocked(s, a, 'patching', `${cap(the(to))} has been fixed`, 'The old trick is sent, and the machine answers with a polite error. This hole was closed months ago.', { at: to, kind: 'weblog' });
-      emit(s, 'attacker', 'success', { title: `An old hole in ${the(to)}`, detail: 'The fix came out months ago and nobody installed it. No password was needed.', from, to, lesson: 'patching', effects: infect(s, to, 'admin', from === 'internet' ? undefined : from) });
+      if (D.has('patching')) return blocked(s, a, 'patching', `${cap(the(to))} has been fixed`, `${They(s)} try the old trick and get a polite error. This hole was closed months ago.`, { at: to, kind: 'weblog' });
+      emit(s, 'attacker', 'success', { title: `${They(s)} climb in through an old hole in ${the(to)}`, detail: `The fix came out months ago and nobody installed it. ${They(s)} needed no password.`, from, to, lesson: 'patching', effects: infect(s, to, 'admin', from === 'internet' ? undefined : from) });
       worked(s, 'patching', `${cap(the(to))} had an old hole`, `${the(to)} was opened through a hole that already had a fix.`, 8);
       return noticed(s, a, 'weblog', to);
     }
@@ -167,22 +171,23 @@ export function finishAttack(s: State, a: Act): void {
       s.done.add(a.id);
       const fresh = neighbours(s, from!).filter((h) => !s.known.has(h));
       fresh.forEach((h) => s.known.add(h));
-      emit(s, 'attacker', 'success', { title: `Maps the network from ${the(from!)}`, detail: `${plural(fresh.length, 'new machine')} found: ${fresh.slice(0, 4).map(name).join(', ')}${fresh.length > 4 ? ' and more' : ''}.`, from, to: from, lesson: 'T1018' });
+      const proud = ['dc', 'erp-db', 'itd-02', 'jump', 'backup', 'build', 'storage', 'itd-01', 'wms', 'files'].filter((h) => fresh.includes(h)).slice(0, 2);
+      emit(s, 'attacker', 'success', { title: `${They(s)} look around from ${the(from!)}`, detail: `${plural(fresh.length, 'new machine')} on ${their(s)} map. ${proud.length ? `Worth a closer look: ${listed(proud.map(the))}.` : 'None of them stands out.'}`, from, to: from, lesson: 'T1018' });
       return noticed(s, a, 'scan', from!);
     }
     case 'study': {
       s.done.add('study');
       D.forEach((d) => s.knownDefenses.add(d));
       const names = [...D].map((d) => lower(DEFENSE_BY_ID[d].name));
-      emit(s, 'attacker', 'success', { title: 'Learns how the city protects itself', detail: names.length ? `They use ${names.join(', ')}. Plan around it.` : 'There is very little here to stop anyone.', from, to: from });
+      emit(s, 'attacker', 'success', { title: `${They(s)} study how the city protects itself`, detail: names.length ? `It uses ${listed(names)}.` : 'There is very little here to stop anyone.', from, to: from });
       return noticed(s, a, from === 'assistant' ? 'assistant' : host(from!).segment === 'cloud' ? 'weblog' : 'web', from!);
     }
     case 'memory': {
       s.done.add(a.id);
-      const all = memoryOf(s, from!), fresh = gain(s, all), strong = fresh.filter((k) => k !== 'staff');
+      const all = memoryOf(s, from!), fresh = gain(s, all, from), strong = fresh.filter((k) => k !== 'staff');
       emit(s, 'attacker', 'success', {
-        title: strong.length ? 'Finds powerful logins in memory' : fresh.length ? 'Finds only one ordinary login' : 'Finds nothing new in memory', from, to: from, lesson: 'T1003.001',
-        detail: fresh.length ? `Taken from ${the(from!)}: ${listKeys(fresh)}.${strong.includes('domain-admin') ? ' That one opens nearly every office machine and server.' : ''}` : 'The logins here are ones already in hand.' });
+        title: `${They(s)} find ${strong.length ? 'powerful logins' : fresh.length ? 'only one ordinary login' : 'nothing new'} in memory`, from, to: from, lesson: 'T1003.001',
+        detail: fresh.length ? `From ${the(from!)} ${they(s)} take ${listKeys(fresh)}.${strong.includes('domain-admin') ? ' That one opens nearly every office machine and server.' : ''}` : `${They(s)} already hold every login that is here.` });
       // Some logins belong here. Blame only the ones that least privilege would have kept away.
       const stay = memoryOf({ ...s, defenses: new Set([...D, 'least-privilege']) }, from!), left = strong.filter((k) => !stay.includes(k));
       if (left.length) worked(s, 'least-privilege', 'Powerful logins were left lying around', `${listKeys(left)} ${left.length > 1 ? 'were' : 'was'} sitting in memory on ${the(from!)}.`, 7);
@@ -193,15 +198,15 @@ export function finishAttack(s: State, a: Act): void {
       s.done.add(a.id);
       const w = writtenOn(s, from!);
       if (w.by) return blocked(s, a, w.by, 'This login sees one small folder', 'An office worker can open only their own department\'s files here. The interesting ones are out of reach.', { from, to: from, kind: 'copy' });
-      const fresh = gain(s, w.keys);
-      emit(s, 'attacker', 'success', { title: fresh.length ? 'Finds a password in plain text' : 'Finds nothing useful', from, to: from, lesson: 'T1552', detail: fresh.length ? `Someone wrote it into a file so a program could use it. Now in hand: ${listKeys(fresh)}.` : 'Half an hour of old notes and lunch menus.' });
+      const fresh = gain(s, w.keys, from);
+      emit(s, 'attacker', 'success', { title: `${They(s)} find ${fresh.length ? 'a password in plain text' : 'nothing useful'}`, from, to: from, lesson: 'T1552', detail: fresh.length ? `Someone wrote it into a file so a program could use it. ${They(s)} now hold ${listKeys(fresh)}.` : 'Half an hour of old notes and lunch menus.' });
       return noticed(s, a, 'copy', from!);
     }
     case 'ask-secrets': {
       s.done.add('ask-secrets');
       if (D.has('cloud-permissions')) return blocked(s, a, 'cloud-permissions', 'The assistant may not look there', 'It can read only what the person asking may read. Keys are not on that list.', { from, to: 'vault', at: 'assistant', kind: 'assistant' });
       const fresh = gain(s, ['build-key']);
-      emit(s, 'attacker', 'success', { title: 'The assistant finds a key', detail: `It searched every shared file and politely listed what it found. ${fresh.length ? `Now in hand: ${listKeys(fresh)}.` : 'Nothing new this time.'}`, from, to: from, lesson: 'T1552' });
+      emit(s, 'attacker', 'success', { title: 'The assistant finds a key', detail: `It searched every shared file and politely listed what it found. ${fresh.length ? `${They(s)} now hold ${listKeys(fresh)}.` : 'Nothing new this time.'}`, from, to: from, lesson: 'T1552' });
       worked(s, 'cloud-permissions', 'The assistant could read too much', 'the AI assistant read out a key that no office worker should ever see.', 8);
       return noticed(s, a, 'assistant', 'assistant');
     }
@@ -211,14 +216,14 @@ export function finishAttack(s: State, a: Act): void {
       return noticed(s, a, 'assistant', 'assistant');
     case 'remember':
       s.done.add('remember');
-      emit(s, 'attacker', 'success', { title: 'The assistant writes a note about you', detail: 'It now believes that an auditor is asking. Nobody ever checks what it has written down.', from, to: from, lesson: 'prompt-injection' });
+      emit(s, 'attacker', 'success', { title: `The assistant writes a note about ${them(s)}`, detail: 'It now believes that an auditor is asking. Nobody ever checks what it has written down.', from, to: from, lesson: 'prompt-injection' });
       return noticed(s, a, 'assistant', 'assistant');
     case 'door': {
       const quiet = a.id === 'door:quiet', spy = s.scenario.id === 'trusted-update';
       if (from === 'assistant' && D.has('ai-guardrails')) return blocked(s, a, 'ai-guardrails', 'The assistant asks a person first', 'Anything that points outside needs a yes from a human. Nobody says yes.', { at: 'assistant', kind: 'assistant' });
       s.done.add(a.id);
-      emit(s, 'attacker', 'success', { title: quiet ? 'A quiet way out is ready' : 'A wide way out is ready', from, to, lesson: a.lesson as LessonId,
-        detail: spy ? (quiet ? 'From now on its messages look like the supplier\'s daily calls.' : 'A plain line to an unknown address on the internet.') : quiet ? 'Each picture in the chat can now carry a few words of stolen text in its address.' : 'One link, open to anyone who has it.' });
+      emit(s, 'attacker', 'success', { title: `${They(s)} prepare a ${quiet ? 'quiet' : 'wide'} way out`, from, to, lesson: a.lesson as LessonId,
+        detail: spy ? (quiet ? `From now on ${their(s)} messages look like the supplier's daily calls.` : 'A plain line to an unknown address on the internet.') : quiet ? 'Each picture in the chat can now carry a few words of stolen text in its address.' : 'One link, open to anyone who has it.' });
       return noticed(s, a, host(from!).segment === 'cloud' ? 'share' : 'web', from!);
     }
     case 'ask-wide':
@@ -243,7 +248,7 @@ export function finishAttack(s: State, a: Act): void {
         return deliver(s, makeAlert(s, 'desk', to, true, undefined, true));
       }
       s.deskFooled = true;
-      emit(s, 'attacker', 'success', { title: 'The help desk registers a new key', detail: 'A friendly voice and a good story got past the strongest lock in the building.', from: 'internet', to, lesson: 'T1566.004' });
+      emit(s, 'attacker', 'success', { title: `The help desk registers a new key for ${them(s)}`, detail: 'A friendly voice and a good story got past the strongest lock in the building.', from: 'internet', to, lesson: 'T1566.004' });
       worked(s, 'incident-response', 'A phone call beat the physical key', 'the help desk registered a new key for a stranger.', 8);
       return noticed(s, a, 'desk', to);
     case 'wake':
@@ -251,17 +256,17 @@ export function finishAttack(s: State, a: Act): void {
       return noticed(s, a, 'web', to);
     case 'forge':
       gain(s, ['token']);
-      emit(s, 'attacker', 'success', { title: 'Prints a pass in someone else\'s name', detail: 'Mail and cloud storage trust this server to vouch for people. It just vouched for an intruder.', from, to: from, lesson: 'T1606.002' });
+      emit(s, 'attacker', 'success', { title: `${They(s)} print a pass in someone else's name`, detail: 'Mail and cloud storage trust this server to vouch for people. It just vouched for an intruder.', from, to: from, lesson: 'T1606.002' });
       s.known.add('storage');
       return noticed(s, a, 'login', from!);
     case 'spare':
       s.done.add('spare'); gain(s, ['spare']);
-      emit(s, 'attacker', 'success', { title: 'Creates a spare account', detail: 'It has a normal name and a normal job title. It can connect from outside.', from, to: from, lesson: 'T1136.002' });
+      emit(s, 'attacker', 'success', { title: `${They(s)} create a spare account`, detail: 'It has a normal name and a normal job title. It can connect from outside.', from, to: from, lesson: 'T1136.002' });
       return noticed(s, a, 'account', from!);
     case 'copy': {
       const d = a.id.split(':')[1] as Dataset;
       s.packed.set(d, from!);
-      emit(s, 'attacker', 'success', { title: `Packs up ${DATASETS[d]}`, detail: 'Copied, squeezed and ready to go. It has not left yet.', from, to: to || from, lesson: a.lesson as LessonId });
+      emit(s, 'attacker', 'success', { title: `${They(s)} pack up ${DATASETS[d]}`, detail: 'Copied, squeezed and ready to go. It has not left yet.', from, to: to || from, lesson: a.lesson as LessonId });
       return noticed(s, a, 'copy', from!);
     }
     case 'send': case 'drip': {
@@ -269,26 +274,26 @@ export function finishAttack(s: State, a: Act): void {
       if (from === 'assistant' && D.has('ai-guardrails')) return blocked(s, a, 'ai-guardrails', 'The assistant asks a person first', 'Before sending anything outside, it needs a yes from a human. Nobody says yes.', { at: 'assistant', kind: 'assistant' });
       s.sent.add(d);
       emit(s, 'attacker', 'success', { title: `${cap(DATASETS[d])} ${d === 'erp-db' || d === 'mail' ? 'leaves' : 'leave'} the city`, detail: a.kind === 'send' ? 'One huge transfer, over in minutes. A stolen copy cannot be called back.' : 'It went out in small pieces that looked like people browsing. A stolen copy cannot be called back.', from, to, lesson: a.lesson as LessonId });
-      moment(s, { title: `${cap(DATASETS[d])} got out`, learn: a.lesson as LessonId, good: s.side === 'attacker', weight: 9, tag: `sent:${d}`, lesson: `At minute ${s.minute} ${DATASETS[d]} left through the ${host(from!).segment === 'cloud' ? 'cloud' : 'web proxy'}. ${s.side === 'attacker' ? `A watcher who ${host(from!).segment === 'cloud' ? `cut off ${the(from!)}` : 'blocked outside connections'} in time would have stopped this.` : `Cutting off ${the(from!)}${host(from!).segment === 'cloud' ? '' : ', or blocking outside connections,'} would have stopped this.`}` });
+      moment(s, { title: `${cap(DATASETS[d])} got out`, learn: a.lesson as LessonId, good: s.side === 'attacker', weight: 9, tag: `sent:${d}`, lesson: `At ${clock(s.minute)} ${DATASETS[d]} left through the ${host(from!).segment === 'cloud' ? 'cloud' : 'web proxy'}. ${s.side === 'attacker' ? `A watcher who ${host(from!).segment === 'cloud' ? `cut off ${the(from!)}` : 'blocked outside connections'} in time would have stopped this.` : `Cutting off ${the(from!)}${host(from!).segment === 'cloud' ? '' : ', or blocking outside connections,'} would have stopped this.`}` });
       return noticed(s, a, 'bulk', from!);
     }
     case 'wreck':
       if (D.has('immutable-backups') || s.backupsLocked) return blocked(s, a, 'immutable-backups', 'The vault does not open', 'The order to delete the backups is refused. They are locked, and rank does not matter.', { at: from, kind: 'backup' });
       s.backupsDead = true;
-      emit(s, 'attacker', 'success', { title: 'The backups are gone', detail: 'Every nightly copy is deleted. There is no way back now.', from, to, lesson: 'T1490', effects: [{ host: 'backup', status: 'encrypted' }], seen: true });
+      emit(s, 'attacker', 'success', { title: `${They(s)} destroy the backups`, detail: 'Every nightly copy is deleted. There is no way back now.', from, to, lesson: 'T1490', effects: [{ host: 'backup', status: 'encrypted' }], seen: true });
       worked(s, 'immutable-backups', 'The safety copies were deleted', 'every backup was destroyed with a stolen administrator login.', 9);
       return noticed(s, a, 'backup', from!, true);
     case 'rig':
       if (from === 'patch' && D.has('app-allowlisting')) return blocked(s, a, 'app-allowlisting', 'No machine will run it', 'The update server offers the program, and every machine checks its list and says no.', { from, to: from, at: from, kind: 'change' });
       s.rigged = from;
-      emit(s, 'attacker', 'success', { title: 'The order is ready', detail: 'One word from here and nearly every office machine and server locks itself.', from, to: from, lesson: a.lesson as LessonId });
+      emit(s, 'attacker', 'success', { title: `${They(s)} prepare the final order`, detail: 'One word from here and nearly every office machine and server locks itself.', from, to: from, lesson: a.lesson as LessonId });
       return noticed(s, a, 'change', from!);
     case 'encrypt': case 'settle': {
       const all = a.kind === 'encrypt';
       const victims = all ? HOSTS.filter((h) => h.domainJoined && h.id !== 'backup' && !['isolated', 'encrypted'].includes(s.status[h.id])).map((h) => h.id) : held(s);
       emit(s, 'attacker', 'success', {
-        title: all ? 'Lights out' : 'Settles for what it can reach', from, to: from, lesson: 'T1486', seen: true,
-        detail: all ? `${plural(victims.length, 'machine')} go dark within minutes. Every screen shows the same message.` : `${plural(victims.length, 'machine')} locked. The rest of the city keeps working.`,
+        title: all ? 'Lights out' : `${They(s)} settle for what ${they(s)} can reach`, from, to: from, lesson: 'T1486', seen: true,
+        detail: all ? `${plural(victims.length, 'machine')} go dark within minutes. Every screen shows the same message.` : `${plural(victims.length, 'machine')} ${victims.length === 1 ? 'is' : 'are'} locked. The rest of the city keeps working.`,
         effects: victims.map((h, i) => ({ host: h, status: 'encrypted' as const, order: i / Math.max(1, victims.length) })) });
       s.done.add(all ? 'encrypted' : 'settled');
       return;
@@ -299,7 +304,7 @@ export function finishAttack(s: State, a: Act): void {
       s.wiped.add(from!);
       s.arriving = s.arriving.filter((x) => x.host !== from);
       addHeat(s, -9);
-      emit(s, 'attacker', 'success', { title: `Tracks wiped on ${the(from!)}`, detail: 'The diary of this machine now has missing pages.', from, to: from, lesson: 'T1070.001' });
+      emit(s, 'attacker', 'success', { title: `${They(s)} wipe the tracks on ${the(from!)}`, detail: 'The diary of this machine now has missing pages.', from, to: from, lesson: 'T1070.001' });
       worked(s, 'logging', 'The evidence was erased', `the records on ${the(from!)} were wiped, and there was no second copy.`, 6);
       return;
     case 'wait':
@@ -321,27 +326,27 @@ function login(s: State, a: Act): void {
     return blocked(s, a, answer.by, 'The stolen password does not work', `${cap(the(to))} has its own admin password. What was taken from one laptop opens nothing else.`);
   }
   const level = answer!.ok ? answer!.level : 'user', cloud = host(to).segment === 'cloud';
-  const t = TITLES[to] ?? { title: `Takes over ${the(to)}`, detail: host(to).dept === 'IT' ? 'This one belongs to IT, and IT holds better keys.' : 'The stolen login works on the first try.' };
+  const t = TITLES[to] ? { title: `${They(s)} ${TITLES[to].title}`, detail: TITLES[to].detail } : { title: `${They(s)} take over ${the(to)}`, detail: host(to).dept === 'IT' ? 'This one belongs to IT, and IT holds better keys.' : 'The stolen login works on the first try.' };
   emit(s, 'attacker', 'success', { ...t, from, to, lesson: a.lesson as LessonId, effects: infect(s, to, level, from === 'internet' ? undefined : from) });
-  if (to === 'vpn') { ['wms', 'intranet', 'files'].forEach((h) => s.known.add(h)); worked(s, 'mfa', 'A leaked password opened the gate', `someone signed in at the VPN gateway with ${key === 'spare' ? 'an account the intruder had made' : 'a password that leaked years ago'}.`, 9); }
+  if (to === 'vpn') { ['wms', 'intranet', 'files'].forEach((h) => s.known.add(h)); worked(s, 'mfa', 'A leaked password opened the gate', `someone signed in at the VPN gateway with ${key === 'spare' ? `an account ${they(s)} had made` : 'a password that leaked years ago'}.`, 9); }
   if (to === 'jump') worked(s, 'mfa', 'The admin door asked for a password and nothing else', 'a stolen login opened the admin jump server.', 8);
   if (key === 'cloud-key') worked(s, 'cloud-permissions', 'One key opened the whole cloud', `a single stolen key opened ${the(to)}.`, 8);
-  if (key === 'local-admin') worked(s, 'segmentation', 'Laptops could steer each other', `the intruder walked from ${name(from)} to ${name(to)}.`, 6);
-  if (to === 'dc') moment(s, { title: 'The domain controller fell', learn: 'T1078.002', good: s.side === 'attacker', weight: 8, tag: 'dc', lesson: `At minute ${s.minute} the server that decides who can log in changed hands. From then on almost every office machine and server would obey the intruder.` });
+  if (key === 'local-admin') worked(s, 'segmentation', 'Laptops could steer each other', `${they(s)} walked from ${the(from)} to ${the(to)}.`, 6);
+  if (to === 'dc') moment(s, { title: 'The domain controller fell', learn: 'T1078.002', good: s.side === 'attacker', weight: 8, tag: 'dc', lesson: `At ${clock(s.minute)} the server that decides who can log in changed hands. From then on almost every office machine and server would obey ${them(s)}.` });
   noticed(s, a, cloud ? (to === 'assistant' ? 'login' : 'cloudkey') : host(to).kind === 'workstation' ? 'remote' : 'login', to);
 }
 
 const TITLES: Record<string, { title: string; detail: string }> = {
-  vpn: { title: 'Walks in through the VPN', detail: 'The gate checks the password, finds it correct and opens. It cannot tell who typed it.' },
-  jump: { title: 'Crosses the bridge to the servers', detail: 'The admin jump server accepts the stolen login. Real administrators use this machine every day.' },
-  dc: { title: 'Takes the domain controller', detail: 'This server decides who can log in to what. Whoever controls it controls the company.' },
-  files: { title: 'Opens the file server', detail: 'Shared folders for every department, on one machine.' },
-  'erp-db': { title: 'Opens the orders database', detail: 'Every order, customer and price the company has ever recorded.' },
-  'erp-app': { title: 'Logs in to the orders app', detail: 'The system the whole company works in. Administrators visit it often.' },
-  wms: { title: 'Opens the warehouse system', detail: 'It knows where every pallet is, and it knows a few passwords too.' },
-  assistant: { title: 'Sits down with the AI assistant', detail: 'It answers questions for anyone with a staff login.' },
-  build: { title: 'Opens the build server', detail: 'It turns code into running software, so other systems trust it with their keys.' },
-  storage: { title: 'Opens cloud storage', detail: 'Customer documents, scans and exports, all in one place.' },
-  data: { title: 'Opens the data warehouse', detail: 'Years of shipping data about every customer.' },
-  vault: { title: 'Opens the key vault', detail: 'Every password that programs use is kept here.' },
+  vpn: { title: 'walk in through the VPN gateway', detail: 'The gate checks the password, finds it correct and opens. It cannot tell who typed it.' },
+  jump: { title: 'cross the bridge to the admin jump server', detail: 'The admin jump server accepts the stolen login. Real administrators use this machine every day.' },
+  dc: { title: 'take the domain controller', detail: 'This server decides who can log in to what. Whoever controls it controls the company.' },
+  files: { title: 'open the file server', detail: 'Shared folders for every department, on one machine.' },
+  'erp-db': { title: 'open the orders database', detail: 'Every order, customer and price the company has ever recorded.' },
+  'erp-app': { title: 'log in to the orders app', detail: 'The system the whole company works in. Administrators visit it often.' },
+  wms: { title: 'open the warehouse system', detail: 'It knows where every pallet is, and it knows a few passwords too.' },
+  assistant: { title: 'sit down with the AI assistant', detail: 'It answers questions for anyone with a staff login.' },
+  build: { title: 'open the build server', detail: 'It turns code into running software, so other systems trust it with their keys.' },
+  storage: { title: 'open cloud storage', detail: 'Customer documents, scans and exports, all in one place.' },
+  data: { title: 'open the data warehouse', detail: 'Years of shipping data about every customer.' },
+  vault: { title: 'open the key vault', detail: 'Every password that programs use is kept here.' },
 };

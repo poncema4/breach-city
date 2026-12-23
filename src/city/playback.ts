@@ -22,13 +22,15 @@ export interface HostLook {
   suspicious: number;
   /** Sliced open, or cleared out of the camera's way. */
   cut: number;
+  /** 1: an unchecked alert. 2: a known intruder. */
+  beacon: number;
 }
 export interface TrailView { beat: number; head: number; glow: number }
 export interface CityView { hosts: HostLook[]; trails: TrailView[]; lift: Record<string, number>; beat: number; minutes: number }
 
 const HOST_INDEX = new Map(HOSTS.map((h, i) => [h.id, i]));
 export const hostIndex = (id: string) => HOST_INDEX.get(id)!;
-export const blankLook = (): HostLook => ({ infected: 0, dark: 0, damaged: 0, isolated: 0, pulse: 0, shield: 0, fog: 0, suspicious: 0, cut: 0 });
+export const blankLook = (): HostLook => ({ infected: 0, dark: 0, damaged: 0, isolated: 0, pulse: 0, shield: 0, fog: 0, suspicious: 0, cut: 0, beacon: 0 });
 
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 export const smooth = (x: number) => { const t = clamp01(x); return t * t * (3 - 2 * t); };

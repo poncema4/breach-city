@@ -10,6 +10,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import type { Inside } from '../content/types';
 import type { HostStatus } from '../sim/types';
 import { HOSTS } from '../sim/world';
+import { createBeacons, createFireworks } from './beacons';
 import { createBridges } from './bridges';
 import { createBuildings } from './buildings';
 import { createCloud } from './clouds';
@@ -45,12 +46,15 @@ export interface City {
   visit(i: number): void;
   enter(i: number, inside: Inside, status: HostStatus): void;
   leave(): void;
+  /** Rebuilds the open room in place when the game changed something in it. */
+  refresh(inside: Inside): void;
   pickItem(x: number, y: number): Item | null;
   showItem(i: Item | null, close?: boolean): void;
   projectItem(i: Item): { x: number; y: number } | null;
   setInsideStatus(s: HostStatus): void;
   /** Screen space covered by panels, so the subject sits in the middle of what is left. */
   inset(left: number, right: number, top: number, bottom: number): void;
+  celebrate(seconds: number): void;
   onManual(cb: () => void): void;
   resize(): void;
   quality(): Quality;
@@ -83,9 +87,10 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   const ground = createGround(start.ground, models); progress(0.82); await pause();
   const bridges = createBridges(), cloud = createCloud(models), traffic = createTraffic(start.cars, models), boats = createBoats(models), trails = createTrails();
   const interior = createInterior({ quality, reduced });
-  const water = createWater(start.mirror, (on) => { buildings.twin.visible = on; for (const o of [buildings.mesh, ground.detail, traffic.group, interior.group]) o.visible = !on; });
+  const beacons = createBeacons(buildings.heights), fireworks = createFireworks();
+  const water = createWater(start.mirror, (on) => { buildings.twin.visible = on; for (const o of [buildings.mesh, ground.detail, traffic.group, interior.group, beacons.group]) o.visible = !on; });
   water.every = start.mirrorEvery;
-  scene.add(ground.group, buildings.mesh, buildings.twin, bridges.group, cloud.group, traffic.group, boats.group, trails.group, water.mesh, interior.group);
+  scene.add(ground.group, buildings.mesh, buildings.twin, bridges.group, cloud.group, traffic.group, boats.group, trails.group, water.mesh, interior.group, beacons.group, fireworks.points);
 
   const beam = (host: string, x: number, y: number, len: number, color: string, speed: number) => {
     const lot = lotOf(host), geo = new ConeGeometry(len * 0.075, len, 28, 1, true).translate(0, -len / 2, 0).rotateX(-Math.PI / 2 + 0.05);
@@ -166,6 +171,8 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   };
   const governor = new Governor(quality, (q, s) => { quality = q; squeeze = s; applyQuality(); });
 
+  const build = (i: number, inside: Inside) => { const lot = lotOf(HOSTS[i].id), size = lot.size * 0.98; interior.open({ inside, x: lot.cx, y: lot.y + 0.05, z: lot.cz, width: size, depth: size * 0.8, height: MathUtils.clamp(buildings.heights[i], 11, 19), status: room }); };
+
   const city: City = {
     canvas,
     get mode() { return mode; },
@@ -183,11 +190,11 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
     overview(seconds) { open = false; at = -1; mode = 'free'; rig.fly(homePose(), seconds); },
     visit(i) { open = false; at = i; mode = 'free'; rig.fly(hostPose(i)); },
     enter(i, inside, status) {
-      const lot = lotOf(HOSTS[i].id), size = lot.size * 0.98; at = i; mode = 'free'; open = true; room = status;
-      interior.open({ inside, x: lot.cx, y: lot.y + 0.05, z: lot.cz, width: size, depth: size * 0.8, height: MathUtils.clamp(buildings.heights[i], 11, 19), status });
-      ground.clearFront({ x: lot.cx, z: lot.cz, size: lot.size });
+      const lot = lotOf(HOSTS[i].id); at = i; mode = 'free'; open = true; room = status; build(i, inside);
+      ground.clearFront({ x: lot.cx, z: lot.cz, size: lot.size }); bridges.clearFront({ x: lot.cx, z: lot.cz });
       const c = interior.camera(free().w / free().h); rig.fly(back(c), 2);
     },
+    refresh(inside) { if (!open || at < 0) return; interior.close(); build(at, inside); interior.update(opening, time, 0); },
     leave() { if (!open) return; open = false; interior.highlight(null); if (at >= 0) rig.fly(hostPose(at), 1.6); },
     pickItem(x, y) { if (!open || opening < 0.9) return null; aim(x, y); return interior.pick(ray); },
     showItem(i, close) {
@@ -198,7 +205,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
     projectItem(i) { return open && opening > 0.9 ? screen(tmp.copy(interior.anchor(i.floor, i.item))) : null; },
     setInsideStatus(s) { if (s !== room) { room = s; interior.setStatus(s); } },
     inset(l, r, t, b) { Object.assign(padTo, { l, r, t, b }); },
-    quality: () => quality,
+    celebrate(seconds) { fireworks.celebrate(seconds); }, quality: () => quality,
     resize() { camera.aspect = canvas.clientWidth / canvas.clientHeight; camera.updateProjectionMatrix(); applyQuality(); },
     frame(v, dt) {
       const began = performance.now(); time += dt;
@@ -213,7 +220,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
 
       const before = opening; opening = MathUtils.clamp(opening + (open ? dt / 1.9 : -dt / 1.1), 0, 1);
       if (open && opening < 0.02 && rig.flying) opening = Math.min(opening, 0.02);
-      if (opening > 0) interior.update(opening, time, dt); else if (before > 0) { interior.close(); ground.clearFront(null); }
+      if (opening > 0) interior.update(opening, time, dt); else if (before > 0) { interior.close(); ground.clearFront(null); bridges.clearFront(null); }
       clear(dt); v.hosts.forEach((h, i) => { h.cut = cuts[i]; });
 
       buildings.time.value = time; buildings.update(v.hosts, hover, selected);
@@ -221,6 +228,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
       const b = timeline?.beats[v.beat], sailing = b?.path && b.event.from === 'internet' && b.path.points[0].y < 0, sea = sailing ? along(b.path!, Math.min(v.trails.find((t) => t.beat === v.beat)?.head ?? 0, 112)) : null;
       boats.tick(time, sea, sea ? 1 : 0);
       if (timeline) { if (loaded !== timeline.version) { trails.load(timeline); loaded = timeline.version; } trails.update(v, timeline, time); }
+      beacons.update(v.hosts, time, dt); fireworks.update(time, dt);
       const alive = 1 - v.hosts.reduce((s, h) => s + h.dark, 0) / v.hosts.length; ground.lampLight.set(0.1 + alive * 0.9); dusk += ((alive < 0.45 ? 0.72 : 1) - dusk) * Math.min(1, dt * 0.7); renderer.toneMappingExposure = 1.32 * dusk;
       for (const q of beams) { q.mesh.rotation.y = time * q.speed; const h = v.hosts[q.host]; q.mat.uniforms.uPower.value = (1 - h.dark) * (1 - h.isolated) * (1 - h.fog) * (1 - h.cut) * (open ? 1 - opening : 1); q.mesh.visible = q.mat.uniforms.uPower.value > 0.01; }
       if (!shadowed) { renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true; shadowed = true; }
@@ -238,7 +246,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   renderer.setRenderTarget(composer.renderTarget1); // programs differ by where they draw, so prepare them for the real target
   await interior.warm(renderer, camera); await pause();
   city.load(first); trails.load(first); trails.update(first.at(3), first, 0);
-  buildings.twin.visible = true; await renderer.compileAsync(scene, camera); buildings.twin.visible = false; renderer.setRenderTarget(null); progress(0.94); await pause();
+  buildings.twin.visible = fireworks.points.visible = true; await renderer.compileAsync(scene, camera); buildings.twin.visible = fireworks.points.visible = false; renderer.setRenderTarget(null); progress(0.94); await pause();
   city.frame(first.at(4), 0.016); progress(0.98); await pause();
   city.load(new Timeline()); city.frame(calm, 0.016); time = 0; last = 0; progress(1);
   return city;

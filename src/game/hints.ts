@@ -1,6 +1,7 @@
 import { attackScore, best, defendScore } from './bots';
 import { START } from './defend-moves';
-import type { GameView, Move } from './types';
+import { choicesFor, questionFor } from './choices';
+import type { GameEvent, GameView, Move } from './types';
 
 /** One short nudge for guided play, built from what the player can already see. */
 
@@ -19,8 +20,16 @@ const LOGIN: Record<string, string> = {
   'erp-db': 'The orders database is in reach.', storage: 'The customer documents are in reach.', data: 'The data warehouse is in reach.', build: 'The build server is trusted with powerful cloud keys.', files: 'Shared folders are allowed for this login, so it looks normal.',
 };
 
-export function hintFor(v: GameView, moves: Move[]): GameView['hint'] {
+/** `turn` changes only when something happens, so the same moment always offers the same choices in the same order. */
+export function hintFor(v: GameView, moves: Move[], turn = 0, last?: GameEvent): GameView['hint'] {
   if (v.difficulty !== 'guided' || v.phase === 'over') return undefined;
+  const nudge = tip(v, moves);
+  if (!nudge?.move) return nudge;
+  const choices = choicesFor(v, moves, nudge.move, turn);
+  return choices ? { ...nudge, question: questionFor(v, moves.find((m) => m.id === nudge.move)!, last), choices } : nudge;
+}
+
+function tip(v: GameView, moves: Move[]): { text: string; move?: string } | undefined {
   if (v.side === 'attacker') {
     const { move } = best(moves, (m) => attackScore(m, v));
     if (!move) return undefined;

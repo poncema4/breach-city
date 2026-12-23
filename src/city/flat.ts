@@ -42,6 +42,7 @@ export function createFlatCity(canvas: HTMLCanvasElement, progress: (f: number) 
       else pane([S(x1, up, z1 - (z1 - z0) * t0), S(x1, up, z1 - (z1 - z0) * t1), S(x1, low, z1 - (z1 - z0) * t1), S(x1, low, z1 - (z1 - z0) * t0)], col);
     }
     for (const [col, path] of paint) { g.fillStyle = col; g.fill(path); }
+    if (s.beacon) { const [px, py] = S(cx, top, cz), tall = 46 * view.zoom * 0.86, light = g.createLinearGradient(0, py, 0, py - tall); light.addColorStop(0, s.beacon > 1 ? 'rgba(255,80,45,.75)' : 'rgba(255,190,70,.75)'); light.addColorStop(1, 'rgba(255,190,70,0)'); g.fillStyle = light; g.fillRect(px - view.zoom * 1.4, py - tall, view.zoom * 2.8, tall); }
     const mark = Math.max(s.pulse, s.shield); if (mark > 0.02) { g.strokeStyle = s.shield > s.pulse ? '#74e2bd' : '#ff6f4d'; g.globalAlpha = mark; g.lineWidth = 3; const [px, py] = S(cx, y, cz), w = size * view.zoom * (0.9 + ((time * 0.7) % 1) * 0.5); g.beginPath(); g.ellipse(px, py, w, w * 0.55, 0, 0, 7); g.stroke(); g.globalAlpha = 1; }
   };
   const visit = (i: number, zoom: number) => { const l = lotOf(HOSTS[i].id); to.x = l.cx - l.y * 0.9; to.z = l.cz - l.y * 0.9; to.zoom = zoom; at = i; };
@@ -64,9 +65,9 @@ export function createFlatCity(canvas: HTMLCanvasElement, progress: (f: number) 
     pick(x, y) { for (const b of [...blocks].reverse()) { const s = b.lot.size * 0.42, [cx, top] = S(b.lot.cx, b.lot.y + b.h, b.lot.cz), [, low] = S(b.lot.cx + s, b.lot.y, b.lot.cz + s); if (Math.abs(x - cx) < s * 1.3 * view.zoom && y > top - s * 0.6 * view.zoom && y < low) return b.i; } return -1; },
     project(i) { const b = blocks.find((q) => q.i === i)!, [x, y] = S(b.lot.cx, b.lot.y + b.h + 1, b.lot.cz); return { x, y }; },
     overview() { inside = false; at = -1; mode = 'free'; home(); }, visit(i) { inside = false; mode = 'free'; visit(i, Math.max(6, fit() * 2.6)); },
-    enter(i) { inside = true; mode = 'free'; visit(i, 11); }, leave() { inside = false; if (at >= 0) visit(at, Math.max(6, fit() * 2.6)); },
+    enter(i) { inside = true; mode = 'free'; visit(i, 11); }, refresh() {}, leave() { inside = false; if (at >= 0) visit(at, Math.max(6, fit() * 2.6)); },
     pickItem: (): Item | null => null, showItem() {}, projectItem: () => null, setInsideStatus() {},
-    inset(l, q, t, b) { Object.assign(pad, { l, r: q, t, b }); if (at < 0) home(); }, onManual(cb) { manual = cb; }, quality: () => 'low',
+    inset(l, q, t, b) { Object.assign(pad, { l, r: q, t, b }); if (at < 0) home(); }, onManual(cb) { manual = cb; }, quality: () => 'low', celebrate() {},
     resize() { W = canvas.clientWidth; H = canvas.clientHeight; ratio = Math.min(devicePixelRatio, 2); canvas.width = W * ratio; canvas.height = H * ratio; if (at < 0) home(); },
     frame(v, dt) {
       time += dt; if (++frames % 2) return; dt *= 2; const k = 1 - Math.exp(-dt * 4);

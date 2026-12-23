@@ -28,8 +28,8 @@ export function attackScore(m: Move, v: GameView): number {
     case 'rig': return key === 'patch' && mine('dc') ? 5 : 860;
     case 'wreck': return todo.includes('leverage') ? 850 : 5;
     case 'forge': return stealing ? (sc === 'trusted-update' ? 890 : 700) : 5;
-    case 'lay-low': return left < 150 ? 58 : heat > 72 ? 915 : heat > 60 ? 660 : 59;
-    case 'clean': return heat > 45 ? 905 : 20;
+    case 'lay-low': return left < 150 ? 58 : heat > 77 ? 915 : heat > 68 ? 660 : 59;
+    case 'clean': return heat > 66 ? 905 : 20;
     case 'spare': return heat < 55 ? 610 : 300;
     case 'settle': return 1;
     case 'study': return v.defenses.length ? 100 : v.difficulty === 'expert' ? 695 : 400;
@@ -107,7 +107,7 @@ const rooms = new WeakMap<GameView, Room>();
 function readRoom(v: GameView): Room {
   let r = rooms.get(v);
   if (!r) {
-    const proven = v.alerts.filter((a) => a.state === 'confirmed'), hosts = Object.values(v.hosts);
+    const proven = v.alerts.filter((a) => a.finding?.includes('Someone else controls')), hosts = Object.values(v.hosts);
     r = { proven, hot: hosts.filter((h) => h.status === 'compromised'), cut: hosts.filter((h) => h.status === 'isolated'), findings: proven.map((a) => a.finding ?? '').join(' '), latest: Math.max(-1, ...proven.map((a) => a.minute)) };
     rooms.set(v, r);
   }
