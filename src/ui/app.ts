@@ -155,7 +155,8 @@ export function createApp(city: City, reduced: boolean) {
     const before = view!; if (!world.busy) stale = { view: before, moves }; view = game!.view(); moves = game!.moves(); syncLinks(); helped = false;
     const seen = events.filter((e) => e.seen); if (seen.length) skipping = false;
     const told = seen.find((e) => e.feedback)?.feedback; if (told) verdict = told; else if (seen.length) verdict = undefined;
-    world.push(seen, statusOf, side === 'attacker' ? 0.72 : 0.6, (e) => {
+    if (before.phase === 'prepare') { for (const e of seen) { story = e; log.push(e); live.textContent = `${e.title}. ${e.detail}`; } stale = undefined; if (view.phase === 'prepare') return; } // shopping happens at once
+    else world.push(seen, statusOf, side === 'attacker' ? 0.72 : 0.6, (e) => {
       story = e; log.push(e); if (e.by) flash = world.time; live.textContent = `${e.title}. ${e.detail}`;
       if (e.effects.some((f) => f.status === 'encrypted')) sound.dark(); else if (e.outcome === 'blocked') sound.blocked(); else if (e.outcome === 'success' && e.effects.length) sound.spread(); else sound.tap();
     });
@@ -239,16 +240,17 @@ export function createApp(city: City, reduced: boolean) {
       open && (check || call || cut) && h('div', { class: 'acts' }, button(check, 'Check it'), button(call, 'Call them'), button(cut, 'Cut it off')));
   }
 
+  const floorList = (): Node | null => !room ? null : h('div', { class: 'floors' }, h('h3', {}, 'What is in here'), ...[...room.floors].reverse().map((f) => { const fi = room!.floors.indexOf(f); return h('div', {}, h('b', {}, f.name), h('p', {}, f.about), h('div', { class: 'things' }, ...f.items.map((q, qi) => h('button', { 'data-key': `i${fi}-${qi}`, 'aria-pressed': String(item?.floor === fi && item.item === qi), class: [q.prize ? 'prize' : '', (q as RoomItem).state ?? ''].join(' ').trim(), onclick: () => showItem({ floor: fi, item: qi }) }, q.name)))); }));
+
   function hostHead(i: number): Node[] {
     const x = HOSTS[i], v = view?.hosts[x.id], s = statusOf(i), mine = side === 'attacker' && !!view && s.status === 'compromised';
     const facts = v?.facts ?? [], it = room && item ? room.floors[item.floor].items[item.item] : undefined;
     return [
       h('button', { class: 'plain backlink', 'data-key': 'back', onclick: () => { if (item && room) { item = null; city.showItem(null, true); } else if (room) leave(); else choose(-1); } }, icon('back'), item ? 'The whole building' : room ? 'Step outside' : 'The whole city'),
       h('h2', {}, it ? it.name : hostName(x.id)), it ? h('p', {}, it.about) : h('p', {}, `${x.about}.${x.segment === 'office' ? ` ${x.dept} department.` : ''}`),
-      it?.prize ? h('p', { class: 'prize' }, side === 'attacker' && view ? 'This is worth taking.' : 'An attacker would want this.') : null, !it && h('p', { class: 'state', 'data-s': s.status }, mine ? 'You hold this machine' : STATUS[s.status]),
+      it?.prize && !(it as RoomItem).state ? h('p', { class: 'prize' }, side === 'attacker' && view ? 'This is worth taking.' : 'An attacker would want this.') : null, !it && h('p', { class: 'state', 'data-s': s.status }, mine ? 'You hold this machine' : STATUS[s.status]),
       !it && !room && facts.length > 0 && h('dl', { class: 'hostfacts' }, ...facts.map((f) => h('div', { class: f.good === undefined ? '' : f.good ? 'yes' : 'no' }, h('dt', {}, f.label), h('dd', {}, f.value)))),
       !room && h('button', { class: 'second wide', 'data-key': 'enter', onclick: () => enter(i) }, icon('door'), 'Step inside'),
-      room && h('div', { class: 'floors' }, ...[...room.floors].reverse().map((f) => { const fi = room!.floors.indexOf(f); return h('div', {}, h('b', {}, f.name), h('p', {}, f.about), h('div', { class: 'things' }, ...f.items.map((q, qi) => h('button', { 'data-key': `i${fi}-${qi}`, 'aria-pressed': String(item?.floor === fi && item.item === qi), class: [q.prize ? 'prize' : '', (q as RoomItem).state ?? ''].join(' ').trim(), onclick: () => showItem({ floor: fi, item: qi }) }, q.name)))); })),
     ].filter((n) => !!n) as Node[];
   }
   function showItem(i: { floor: number; item: number }) { item = i; sound.tap(); city.showItem(i, true); }
@@ -257,7 +259,7 @@ export function createApp(city: City, reduced: boolean) {
     const attack = side === 'attacker', busy = world.busy, small = innerWidth < 900;
     if (!busy) { if (waiting.length) { const w = waiting; waiting = []; w.forEach((run) => run()); } if (stale) { stale = undefined; if (small && view!.phase === 'live') tab = attack || view!.alerts.every((a) => a.state !== 'new') ? 'moves' : 'story'; } }
     // While something is still on its way, the desk keeps showing what was true before. No spoilers.
-    const v = busy && stale ? stale.view : view!, list = busy && stale ? stale.moves : moves, prep = v.phase === 'prepare';
+    const v = busy && stale ? { ...stale.view, minute: attack ? stale.view.minute : view!.minute } : view!, list = busy && stale ? stale.moves : moves, prep = v.phase === 'prepare';
     root.dataset.tab = small ? tab : ''; root.dataset.busy = String(busy); root.dataset.phase = view!.phase;
     regions.get('top')!.draw(JSON.stringify([v.heat, Math.round(v.uptime), Math.round(v.minute), paused, speed, skipping, prep, v.goals, v.timeLeft]), () => [
       h('div', { class: 'mission' }, h('b', {}, v.scenario.title), h('span', {}, v.scenario.goal[side])),
@@ -287,7 +289,7 @@ export function createApp(city: City, reduced: boolean) {
     right.draw(JSON.stringify([list, busy, selected, room, item, v.hint, helped, v.budget, v.hosts[HOSTS[selected]?.id], v.defenses]), () => {
       const id = HOSTS[selected]?.id, out: (Node | null)[] = [], hint = v.hint, best = hint?.move ? list.find((m) => m.id === hint.move && !m.locked) : undefined;
       if (selected >= 0) out.push(...hostHead(selected));
-      if (item) { const here = list.filter((m) => m.item && m.item.room === id && m.item.floor === item!.floor && m.item.item === item!.item); return [...out, ...here.map((m) => moveRow(m, '', false))]; }
+      if (item) { const here = list.filter((m) => m.item && m.item.room === id && m.item.floor === item!.floor && m.item.item === item!.item); return [...out, ...here.map((m) => moveRow(m, 'choice', false)), floorList()]; }
       if (prep) {
         const start = list.find((m) => m.id === START_ID), buy = list.filter((m) => m !== start);
         out.push(h('h2', {}, `${plural(v.budget, 'point')} to spend`), hint && !hint.choices ? h('p', { class: 'hinttext' }, hint.text) : null, v.defenses.length ? h('ul', { class: 'owned' }, ...v.defenses.map((d) => h('li', {}, DEFENSE_BY_ID[d].name))) : null, ...buy.map((m) => moveRow(m, m === best && !hint?.choices ? 'hint' : '', true)));
@@ -304,7 +306,7 @@ export function createApp(city: City, reduced: boolean) {
       const top = best && mine.includes(best) ? best : undefined; if (hint && selected < 0) out.push(h('p', { class: 'hinttext' }, hint.text)); if (top) out.push(moveRow(top, 'hint', selected < 0));
       out.push(...moveList(mine.filter((m) => m !== top), selected < 0, v));
       if (selected >= 0 && !mine.length) out.push(h('p', { class: 'quiet' }, attack ? 'Nothing you can do here right now.' : 'Nothing to do here right now.'));
-      return out;
+      out.push(floorList()); return out;
     });
     if (small) regions.get('tabs')!.draw(`${tab}${v.alerts.length}`, () => [h('button', { 'data-key': 't1', 'aria-pressed': String(tab === 'story'), onclick: () => { tab = 'story'; } }, attack ? 'Story' : 'Alerts'), h('button', { 'data-key': 't2', 'aria-pressed': String(tab === 'moves'), onclick: () => { tab = 'moves'; } }, 'Actions')]);
   }
@@ -361,7 +363,7 @@ export function createApp(city: City, reduced: boolean) {
     }
     if (draw) city.frame(shown, dt);
     if (screen === 'play') drawPlay(); else if (screen === 'replay') drawReplay();
-    else if (screen === 'explore') { const r = regions.get('moves')!; r.el.hidden = selected < 0; r.draw(JSON.stringify([selected, room?.host, item]), () => (selected >= 0 ? hostHead(selected) : [])); }
+    else if (screen === 'explore') { const r = regions.get('moves')!; r.el.hidden = selected < 0; r.draw(JSON.stringify([selected, room?.host, item]), () => (selected >= 0 ? [...hostHead(selected), floorList()] : [])); }
     const beat = screen === 'replay' ? film?.beats[shown.beat]?.event : world.busy ? story : undefined, ends = [beat?.to, beat?.from].map((id) => (id && id !== 'internet' ? hostIndex(id) : -1));
     if (city.inside) { labels.hide(); const q = hoverItem ?? item; if (q && room) labels.item(city, room.floors[q.floor].items[q.item].name, city.projectItem(q)); }
     else { labels.item(city, null, null); if (screen === 'title' || screen === 'cases') labels.hide(); else labels.draw(city, shown, [hovered, selected, ...ends], false); }

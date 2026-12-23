@@ -228,6 +228,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
       const b = timeline?.beats[v.beat], sailing = b?.path && b.event.from === 'internet' && b.path.points[0].y < 0, sea = sailing ? along(b.path!, Math.min(v.trails.find((t) => t.beat === v.beat)?.head ?? 0, 112)) : null;
       boats.tick(time, sea, sea ? 1 : 0);
       if (timeline) { if (loaded !== timeline.version) { trails.load(timeline); loaded = timeline.version; } trails.update(v, timeline, time); }
+      for (const o of trails.group.children) if (opening > 0.4 && !(o as { isLight?: boolean }).isLight) o.visible = false; // never the light: a changed light count rebuilds every material
       beacons.update(v.hosts, time, dt); fireworks.update(time, dt);
       const alive = 1 - v.hosts.reduce((s, h) => s + h.dark, 0) / v.hosts.length; ground.lampLight.set(0.1 + alive * 0.9); dusk += ((alive < 0.45 ? 0.72 : 1) - dusk) * Math.min(1, dt * 0.7); renderer.toneMappingExposure = 1.32 * dusk;
       for (const q of beams) { q.mesh.rotation.y = time * q.speed; const h = v.hosts[q.host]; q.mat.uniforms.uPower.value = (1 - h.dark) * (1 - h.isolated) * (1 - h.fog) * (1 - h.cut) * (open ? 1 - opening : 1); q.mesh.visible = q.mat.uniforms.uPower.value > 0.01; }
