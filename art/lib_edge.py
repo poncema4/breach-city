@@ -12,7 +12,7 @@ from mathutils import Vector
 from mathutils.geometry import tessellate_polygon
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MODELS = os.path.join(ROOT, 'public', 'models')
+MODELS = os.environ.get('ART_OUT') or os.path.join(ROOT, 'art', 'export')  # raw exports; ART_OUT redirects drafts
 Z = Vector((0, 0, 1))
 TAU = math.pi * 2
 
@@ -126,6 +126,7 @@ class B:
         self.names = list(palette)
         self.v, self.f, self.m, self.s, self.uv = [], [], [], [], []
         self.panes = 0
+        self.share = False  # True: all panes of one opening light together
 
     # ---- polygons -------------------------------------------------------
     def face(self, pts, mat, uv=None):
@@ -148,12 +149,15 @@ class B:
         self.s.append(smooth)
         self.uv.append(uv)
 
-    def pane(self, pts, mat='Window'):
-        if mat != 'Window':
-            return self.face(pts, mat)
-        n = self.panes
-        self.panes += 1
+    def pane(self, pts, n=None):
+        """One glass face. n repeats an earlier light number; without it the pane gets its own."""
+        if n is None:
+            n = self.light()
         self.face(pts, 'Window', ((n % 64) + 0.35, (n // 64) + 0.5))
+
+    def light(self):
+        self.panes += 1
+        return self.panes - 1
 
     # ---- solids ---------------------------------------------------------
     def box(self, x0, x1, y0, y1, z0, z1, mat, skip='b', top=None):
@@ -322,12 +326,13 @@ class B:
             rows = [x.y + (sp - x.y) * i / x.ny for i in range(x.ny + 1)] + [x.y + x.h]
         else:
             rows = [x.y + x.h * i / x.ny for i in range(x.ny + 1)]
+        n = self.light() if self.share else None
         for r in range(len(rows) - 1):
             for k in range(x.nx):
                 l = x.x - x.w / 2 + x.w * k / x.nx
                 q = clip(inner, l + half, l + x.w / x.nx - half, rows[r] + (half if r else 0), rows[r + 1] - half)
                 if len(q) > 2:
-                    self.pane([P(*c, base - depth + 0.035) for c in q])
+                    self.pane([P(*c, base - depth + 0.035) for c in q], n)
 
     def _door(self, fr, x, out, c):
         """Boarded double door with strap lines and, if arched, a glazed fanlight."""
@@ -341,10 +346,11 @@ class B:
             q = clip(inner, l + 0.02, l + x.w / n - 0.02, x.y, sp - 0.03)
             self._tess(fr, [q], c + 0.05, mat)
         if x.arch == 'r':
+            m = self.light() if self.share else None
             for k in range(2):
                 l = x.x - x.w / 2 + x.w * k / 2
                 q = clip(inner, l + 0.03, l + x.w / 2 - 0.03, sp + 0.04, 99)
-                if len(q) > 2: self.pane([fr.p(*z, c + 0.05) for z in q])
+                if len(q) > 2: self.pane([fr.p(*z, c + 0.05) for z in q], m)
 
     def proud_window(self, fr, x, smat, fmat, wall_gap=0.25, out=0.1):
         """A framed window standing slightly out of a curved wall."""

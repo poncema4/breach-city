@@ -1,4 +1,4 @@
-import { BufferGeometry, Color, Float32BufferAttribute, type Mesh, type MeshStandardMaterial, type Object3D } from 'three';
+import { BufferGeometry, Color, Float32BufferAttribute, Matrix3, Vector3, type Mesh, type MeshStandardMaterial, type Object3D } from 'three';
 
 /** What the building shader does with a surface. */
 export const enum Surface { Solid = 0, Windows = 1, Light = 2 }
@@ -100,11 +100,13 @@ export class MeshBuilder {
     root.traverse((o) => {
       const mesh = o as Mesh; if (!mesh.isMesh) return;
       const mat = mesh.material as MeshStandardMaterial;
-      const g = (mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone()).applyMatrix4(mesh.matrixWorld);
+      const g = mesh.geometry, index = g.index, v = new Vector3(), k = new Vector3(), turn = new Matrix3().getNormalMatrix(mesh.matrixWorld);
       const s = mat.name.startsWith('Window') ? Surface.Windows : mat.name.startsWith('Light') ? Surface.Light : Surface.Solid;
       const p = g.getAttribute('position'), n = g.getAttribute('normal'), uv = g.getAttribute('uv');
-      for (let i = 0; i < p.count; i++) {
-        this.pos.push(p.getX(i) + this.ox, p.getY(i) + this.oy, p.getZ(i) + this.oz); this.nor.push(n.getX(i), n.getY(i), n.getZ(i));
+      for (let c = 0; c < (index?.count ?? p.count); c++) { // packed models store positions as small integers, so read them through the matrix
+        const i = index ? index.getX(c) : c;
+        v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld); k.fromBufferAttribute(n, i).applyMatrix3(turn).normalize();
+        this.pos.push(v.x + this.ox, v.y + this.oy, v.z + this.oz); this.nor.push(k.x, k.y, k.z);
         this.col.push(mat.color.r, mat.color.g, mat.color.b); this.host.push(this.id); this.rise.push(0);
         this.win.push(uv ? uv.getX(i) : 0.35, uv ? 1000 - uv.getY(i) : 0.5, s);
       }

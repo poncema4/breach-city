@@ -85,7 +85,7 @@ export function createGround(px: number): { group: Group; lampLight: { set(v: nu
   for (const i of ISLANDS) {
     const { hx, hz } = islandHalf(i), lamps = lampsFor(i); allLamps.push(...lamps.map((s) => ({ ...s, y: i.y })));
     const { map, light } = paint(i, lamps);
-    const mat = new MeshStandardMaterial({ map, roughness: 0.92, emissiveMap: light, emissive: new Color('#ffffff'), emissiveIntensity: 0.85 });
+    const mat = new MeshStandardMaterial({ map, roughness: 0.92, emissiveMap: light, emissive: new Color('#ffffff'), emissiveIntensity: 0.42 });
     lampMats.push(mat);
     const top = new Mesh(new PlaneGeometry(hx * 2, hz * 2).rotateX(-Math.PI / 2), mat);
     top.position.set(i.cx, i.y, i.cz); top.receiveShadow = true; group.add(top);
@@ -145,5 +145,5 @@ export function createGround(px: number): { group: Group; lampLight: { set(v: nu
 
   const post = new InstancedMesh(new CylinderGeometry(0.2, 0.26, 0.8, 7), coping, bollards.length);
   bollards.forEach((p, k) => post.setMatrixAt(k, m.makeTranslation(p.x, 0.4, p.z))); group.add(post);
-  return { group, lampLight: { set: (v) => { for (const q of lampMats) q.emissiveIntensity = 0.55 * v; (bulb.material as MeshBasicMaterial).color.setRGB(2.6 * v, 1.25 * v, 0.42 * v); } } };
+  return { group, lampLight: { set: (v) => { for (const q of lampMats) q.emissiveIntensity = 0.42 * v; (bulb.material as MeshBasicMaterial).color.setRGB(2.6 * v, 1.25 * v, 0.42 * v); } } };
 }

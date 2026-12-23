@@ -9,7 +9,7 @@ export type HostKind =
 /** Something that proves who you are. Whoever holds it can act as that account. */
 export type CredentialId = 'finance-user' | 'local-admin' | 'helpdesk' | 'domain-admin';
 
-export type DefenseId = 'mfa' | 'segmentation' | 'edr' | 'least-privilege' | 'immutable-backups';
+export type DefenseId = 'mfa' | 'segmentation' | 'edr' | 'least-privilege' | 'immutable-backups' | 'email-filtering' | 'patching' | 'app-allowlisting' | 'logging' | 'incident-response' | 'vendor-risk' | 'ai-guardrails' | 'cloud-permissions';
 
 export interface Host {
   id: string;

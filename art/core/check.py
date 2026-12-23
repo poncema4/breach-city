@@ -2,7 +2,12 @@
 import bpy, os, sys, json, struct, math
 from collections import defaultdict
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-NAMES = ['dc', 'erp-db', 'erp-app', 'backup', 'soc']
+# name: (lot width, triangle limit)
+SPEC = {**{n: (16, 14000) for n in ('dc', 'erp-db', 'erp-app', 'backup', 'soc')}, 'platform': (0, 26000),
+        **{n: (10, 8000) for n in ('cloud-app', 'storage', 'data', 'vault', 'assistant', 'build')},
+        **{n: (16, 9000) for n in ('wms', 'hr-app', 'intranet', 'patch', 'print')}, **{n: (12, 9000) for n in ('website', 'partner')}}
+NAMES = list(SPEC)
+OUT = os.environ.get('ART_OUT') or os.path.join(ROOT, 'art', 'export')
 only = (sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []) or NAMES
 fails = []
 
@@ -50,10 +55,12 @@ def coplanar(tris, gap=0.006):
 for name in only:
     def need(ok, what):
         if not ok: fails.append(f'{name}: {what}'); print('FAIL', name, what)
-    path = os.path.join(ROOT, 'public', 'models', name + '.glb')
+    path = os.path.join(OUT, name + '.glb')
+    lot, limit = SPEC[name]
+    sky = name == 'platform'  # hangs in the air, so it has its own rules
     raw = open(path, 'rb').read()
     js = json.loads(raw[20:20 + struct.unpack('<I', raw[12:16])[0]])
-    need(len(raw) <= 1.2e6, f'file size {len(raw)}')
+    need(len(raw) <= (1.8e6 if sky else 1.2e6), f'file size {len(raw)}')
     need(not any(k in js for k in ('animations', 'cameras', 'textures', 'images', 'extensionsRequired')), 'extra content in file')
     need(len(js['meshes']) == 1 and len(js['nodes']) == 1, 'more than one mesh or node')
     need(not {'translation', 'rotation', 'scale', 'matrix'} & set(js['nodes'][0]), 'node transform not applied')
@@ -74,10 +81,17 @@ for name in only:
     ob, me = obs[0], obs[0].data
     vs = [ob.matrix_world @ v.co for v in me.vertices]
     lo, hi = [min(v[i] for v in vs) for i in range(3)], [max(v[i] for v in vs) for i in range(3)]
-    need(min(lo[0], lo[1]) >= -8 and max(hi[0], hi[1]) <= 8, f'bounds {lo} {hi}')
-    need(abs(lo[2]) < 1e-3, f'base at {lo[2]}')
+    if sky:
+        for v in vs:  # only the rim railing may stand over the deck
+            if abs(v.x) < 33.4 and abs(v.y) < 24.4 and v.z > -.0601: need(False, f'something over the deck at {tuple(v)}'); break
+            # Nothing outside may hide a building from a camera in front of the platform.
+            if abs(v.x) < 34 and v.y < 24 and 1.5 < v.z < 30: need(False, f'blocks the view at {tuple(v)}'); break
+        need(any(abs(v.z + .06) < 1e-3 for v in vs), 'no deck surface at -0.06')
+    else:
+        need(min(lo[0], lo[1]) >= -lot / 2 and max(hi[0], hi[1]) <= lot / 2, f'bounds {lo} {hi}')
+        need(abs(lo[2]) < 1e-3, f'base at {lo[2]}')
     me.calc_loop_triangles()
-    need(len(me.loop_triangles) <= 14000, f'{len(me.loop_triangles)} triangles')
+    need(len(me.loop_triangles) <= limit, f'{len(me.loop_triangles)} triangles')
     uv, cells, sizes = me.uv_layers[0].data, defaultdict(list), []
     for t in me.loop_triangles:
         if me.materials[t.material_index].name.split('.')[0] == 'Window':
@@ -87,7 +101,7 @@ for name in only:
     n = len(cells)
     want = {(round(i % 64 + .35, 3), i // 64 + .5) for i in range(n)}
     need(wuv == want, 'pane uv cells do not follow the numbering')
-    need(all(len(c) == 2 and abs(c[0].normal.dot(c[1].normal)) > .999 for c in cells.values()), 'a pane is not one flat quad')
+    need(all(len(c) >= 2 and all(c[0].normal.dot(t.normal) > .999 for t in c) for c in cells.values()), 'a pane is not one flat face')
     for c in cells.values():
         ps = [me.vertices[v].co for t in c for v in t.vertices]
         z = [p.z for p in ps]; sizes.append((max((a.xy - b.xy).length for a in ps for b in ps), max(z) - min(z)))
@@ -99,7 +113,7 @@ for name in only:
     need(min(t.area for t in me.loop_triangles) > 1e-7, 'degenerate triangle')
     # Front: the low entrance lights must sit on the Blender -y side (glTF +z).
     marks = [vs[v].y for t in me.loop_triangles if me.materials[t.material_index].name.split('.')[0] == 'Light' and vs[t.vertices[0]].z < 7 for v in t.vertices]
-    need(marks and sum(marks) / len(marks) < -2, f'low entrance lights are not on the front ({len(marks)})')
+    need(sky or marks and sum(marks) / len(marks) < -1.5, f'low entrance lights are not on the front ({len(marks)})')
     w = sorted(s[0] for s in sizes); h = sorted(s[1] for s in sizes)
     print(f'CHECK {name}: size {hi[0] - lo[0]:.2f} x {hi[1] - lo[1]:.2f} x {hi[2]:.2f}, {len(me.loop_triangles)} tris, {n} panes (median {w[n // 2]:.2f} x {h[n // 2]:.2f}), {len(raw) / 1e6:.2f} MB, {names}')
 print(f'ALL GOOD, {len(only)} models' if not fails else f'{len(fails)} FAILURES')

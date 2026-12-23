@@ -43,6 +43,8 @@ export interface Move {
   noise?: 0 | 1 | 2 | 3;
   /** Defender only: how much normal work this interrupts. 0 none, 3 a lot. */
   disruption?: 0 | 1 | 2 | 3;
+  /** Prepare phase only: what it costs from the budget. */
+  cost?: number;
   /** Set when the move is shown but cannot be used yet, with the reason. */
   locked?: string;
 }
@@ -117,6 +119,12 @@ export interface GameView {
   /** Defender, prepare phase. */
   budget: number;
   uptime: number;
+  /** Attacker only: what is left to do. */
+  goals?: { id: string; text: string; done: boolean }[];
+  /** Attacker only: minutes until the attack is certain to be found. */
+  timeLeft?: number;
+  /** Which connections are open right now. False means raised, stopped or blocked. */
+  links?: { bridge: boolean; cables: boolean; outside: boolean };
   /** A nudge for guided play. */
   hint?: { text: string; move?: string };
   ending?: Ending;

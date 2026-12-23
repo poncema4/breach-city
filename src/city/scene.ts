@@ -99,7 +99,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   composer.addPass(new RenderPass(scene, camera)); composer.addPass(bloom); composer.addPass(new OutputPass());
 
   const controls = new OrbitControls(camera, canvas);
-  Object.assign(controls, { enableDamping: true, dampingFactor: 0.07, minDistance: 16, maxDistance: 340, minPolarAngle: 0.2, maxPolarAngle: 1.42, screenSpacePanning: false, zoomSpeed: 0.8, zoomToCursor: true });
+  Object.assign(controls, { enableDamping: true, dampingFactor: 0.07, minDistance: 16, maxDistance: 470, minPolarAngle: 0.2, maxPolarAngle: 1.42, screenSpacePanning: false, zoomSpeed: 0.8, zoomToCursor: true });
   const rig = new Rig(camera, HOME), ray = new Raycaster(), ndc = new Vector2(), tmp = new Vector3();
   const cuts = new Float32Array(HOSTS.length), pad = { l: 0, r: 0, t: 0, b: 0 }, padTo = { l: 0, r: 0, t: 0, b: 0 };
   let manual = () => {}, timeline: Timeline | undefined, loaded = -1, time = 0, hover = -1, selected = -1, shadowed = false, at = -1, mode: CameraMode = 'orbit';
@@ -123,7 +123,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
         const lot = lotOf(h.id), dx = target.cx - cam.x, dz = target.cz - cam.z, len2 = dx * dx + dz * dz || 1;
         const f = ((lot.cx - cam.x) * dx + (lot.cz - cam.z) * dz) / len2, side = Math.abs((lot.cx - cam.x) * dz - (lot.cz - cam.z) * dx) / Math.sqrt(len2);
         const sight = cam.y + (target.y + 2 - cam.y) * f;
-        if (f > -0.1 && f < 0.98 && side < lot.size * 0.62 + target.size * 0.62 && lot.y + buildings.heights[i] > sight - 2 && lot.y <= target.y + 1) want = 0.94;
+        if (f > -0.1 && f < 0.98 && side < lot.size * 0.62 + target.size * 0.62 && lot.y + buildings.heights[i] > sight - 2 && lot.y <= target.y + 1) want = 0.99;
       }
       if (i === at && opening > 0) cuts[i] = want; else cuts[i] += (want - cuts[i]) * k;
     });

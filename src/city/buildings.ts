@@ -306,7 +306,7 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
         vec3 hit = mix(vec3(1.0, 0.16, 0.05), vec3(0.35, 1.0, 0.75), step(vS1.x, vS1.y));
         totalEmissiveRadiance += hit * band * max(vS1.x, vS1.y) * 0.55;
         totalEmissiveRadiance += vec3(0.95, 0.12, 0.04) * infected * (1.0 - gone) * exp(-vRise * 5.0) * 0.32;
-        totalEmissiveRadiance += vec3(0.85, 0.9, 1.0) * vS1.z * 0.1;
+        totalEmissiveRadiance += vec3(0.85, 0.9, 1.0) * vS1.z * 0.035;
         totalEmissiveRadiance += vec3(1.5, 0.85, 0.3) * smoothstep(0.035, 0.0, edgeCut - vRise) * step(0.02, vS2.z) * step(vS2.z, 0.93);`);
   };
 
