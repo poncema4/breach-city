@@ -502,7 +502,7 @@ export function createApp(city: City, reduced: boolean) {
         if (e.winner === side) sound.win(); forget(); go('debrief'); city.overview(2.4); if (e.winner === 'defender' && side === 'defender') city.celebrate(14);
       }
     }
-    if (draw) city.frame(shown, dt);
+    if (draw) city.frame(shown, dt); root.toggleAttribute('data-inside', !!room);
     sound.music(screen === 'debrief' ? (view?.ending?.winner === 'defender' ? 'saved' : 'dark') : screen !== 'play' || !view ? 'title' : side === 'attacker' ? (view.heat >= 60 ? 'danger' : 'red') : view.alerts.some((a) => a.state === 'confirmed') ? 'danger' : 'blue'); coach.place();
     if (screen === 'play') drawPlay(); else if (screen === 'replay') drawReplay();
     else if (screen === 'explore') { const r = regions.get('moves')!; r.el.hidden = selected < 0; r.draw(JSON.stringify([selected, room?.host, item]), () => (selected >= 0 ? [...hostHead(selected), floorList()] : [])); }
