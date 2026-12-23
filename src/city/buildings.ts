@@ -276,8 +276,9 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
         float gone = smoothstep(sweep - 0.06, sweep + 0.02, dark * 1.08);
         diffuseColor.rgb *= mix(1.0, 0.36, gone);
         float hurt = max(gone, step(r3, damaged * 0.55));`)
+      .replace('#include <opaque_fragment>', 'outgoingLight = min(outgoingLight, vec3(2.6));\n#include <opaque_fragment>')
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = mix(roughnessFactor, 0.16, pane);`)
+        roughnessFactor = mix(roughnessFactor, 0.34, pane);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         float lit = step(r1, 0.56);
         vec3 warm = mix(vec3(1.0, 0.36, 0.07), vec3(1.0, 0.62, 0.24), r2) * (0.4 + r3 * 1.3);

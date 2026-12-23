@@ -55,7 +55,7 @@ export function createTrails(): { group: Group; load(p: Playback): void; update(
         const q = along(b.path, live.head), color = b.event.outcome === 'defender' ? DEFEND : ATTACK, stopped = b.event.outcome === 'blocked' && live.head > b.reach - 0.5;
         head.visible = b.event.from !== 'internet' || live.head > 100;
         head.position.set(q.x, q.y + 0.8, q.z); head.scale.setScalar(live.glow * (stopped ? 0.8 + 0.35 * Math.sin(time * 14) : 1)); headMat.color.copy(color);
-        glow.position.set(q.x, q.y + 3.4, q.z); glow.intensity = 230 * live.glow; glow.color.set(b.event.outcome === 'defender' ? '#56ffc4' : '#ff4a22');
+        glow.position.set(q.x, q.y + 5, q.z); glow.intensity = 150 * live.glow; glow.color.set(b.event.outcome === 'defender' ? '#56ffc4' : '#ff4a22');
       } else { head.visible = false; glow.intensity = 0; }
 
       const s = HOSTS.findIndex((h) => { const q = v.hosts[hostIndex(h.id)]; return q.shield > 0.01; });

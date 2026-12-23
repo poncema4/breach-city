@@ -11,13 +11,13 @@ const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const canvas = $<HTMLCanvasElement>('#city'), story = $('#story'), hostCard = $('#host'), labels = $('#labels');
 const params = new URLSearchParams(location.search), capture = params.has('capture');
 
-$('#company').textContent = `${COMPANY}: ${HOSTS.length} buildings, ${HOSTS.length} computers`;
+$('#company').textContent = `${COMPANY}: ${HOSTS.length} computers`;
 const icon = { play: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2.5v15l12-7.5z"/></svg>', pause: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 3h4.5v14H4zM11.5 3H16v14h-4.5z"/></svg>' };
 
 $('#defenses').innerHTML = `<button id="more" aria-expanded="false" aria-controls="panel">Defenses</button><div class="body" id="panel"><h2>Defenses</h2><p>Switch some on, then attack again.</p><ul>${
   DEFENSES.map((d) => `<li><label title="${d.what}">${d.name}<input type="checkbox" value="${d.id}"><span class="track"></span></label></li>`).join('')
 }</ul><button id="launch">Launch the attack</button></div>`;
-$('#transport').innerHTML = `<button id="play" aria-label="Play">${icon.play}</button><div id="clock" class="num"><b>0h 00m</b><span>since the email</span></div>
+$('#transport').innerHTML = `<button id="play" aria-label="Play">${icon.play}</button><div id="clock" class="num"><b>0h 00m</b><span>elapsed</span></div>
   <div id="rail"><div class="bar"><i></i></div><div id="ticks"></div><input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Move through the attack"></div>
   <button id="follow" aria-pressed="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 6.5h9v7H2zM11 9l6-3v8l-6-3"/></svg>Follow the attack</button>`;
 

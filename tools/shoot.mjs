@@ -32,7 +32,8 @@ if (mode === 'film') {
     const { data } = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 95, optimizeForSpeed: true });
     if (!ff.stdin.write(Buffer.from(data, 'base64'))) await new Promise((r) => ff.stdin.once('drain', r)); frames++;
   };
-  await page.evaluate((n) => { for (let k = 0; k < n; k++) window.__breach.step(1 / 15); }, 15);
+  const first = s.cuts.find((c) => c.defend)?.defend, at = Array.isArray(s.cuts[0]) ? s.cuts[0][0] : 0;
+  await page.evaluate(([n, a, d]) => { if (d) window.__breach.defend(d); window.__breach.seek(a); for (let k = 0; k < n; k++) window.__breach.step(1 / 15); }, [45, at, first]);
   for (const cut of s.cuts) {
     if (cut.defend) await page.evaluate((d) => window.__breach.defend(d), cut.defend);
     if (cut.idle) { for (let k = 0; k < cut.idle * s.fps; k++) { await page.evaluate((d) => window.__breach.step(d), dt); await shoot(); } continue; }

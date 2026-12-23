@@ -1,0 +1,105 @@
+"""Check every exported landmark: blender -b --factory-startup --python-exit-code 1 -P art/core/check.py"""
+import bpy, os, sys, json, struct, math
+from collections import defaultdict
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+NAMES = ['dc', 'erp-db', 'erp-app', 'backup', 'soc']
+only = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else NAMES
+fails = []
+
+
+def clip(poly, a, b):
+    out = []
+    for p, q in zip(poly, poly[1:] + poly[:1]):
+        s, t = ((b[0] - a[0]) * (r[1] - a[1]) - (b[1] - a[1]) * (r[0] - a[0]) for r in (p, q))
+        if s >= 0: out.append(p)
+        if s * t < 0:
+            k = s / (s - t); out.append((p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k))
+    return out
+
+
+def area(p):
+    return sum(a[0] * b[1] - a[1] * b[0] for a, b in zip(p, p[1:] + p[:1])) / 2 if len(p) > 2 else 0
+
+
+def coplanar(tris, gap=0.006):
+    """Total area where two triangles face the same way and share a plane (would flicker)."""
+    groups, bad = defaultdict(list), []
+    for t, n, mat in tris:
+        d = n.dot(t[0])
+        k = tuple(round(c * 200) for c in n)
+        ax = max(range(3), key=lambda i: abs(n[i]) + i * .01)
+        u, v = [i for i in range(3) if i != ax]
+        q = [(p[u], p[v]) for p in t]
+        if area(q) < 0: q.reverse()
+        item = (d, q, min(p[0] for p in q), max(p[0] for p in q), min(p[1] for p in q), max(p[1] for p in q), mat, t[0])
+        groups[k].append(item)
+    for g in groups.values():
+        g.sort(key=lambda i: i[0])
+        for i, a in enumerate(g):
+            for b in g[i + 1:]:
+                if b[0] - a[0] > gap: break
+                if a[2] >= b[3] - 1e-4 or b[2] >= a[3] - 1e-4 or a[4] >= b[5] - 1e-4 or b[4] >= a[5] - 1e-4: continue
+                p = a[1]
+                for s, e in zip(b[1], b[1][1:] + b[1][:1]):
+                    p = clip(p, s, e)
+                    if len(p) < 3: break
+                if area(p) > 2e-3: bad.append((round(area(p), 3), a[6], b[6], tuple(round(c, 2) for c in a[7])))
+    return bad
+
+
+for name in only:
+    def need(ok, what):
+        if not ok: fails.append(f'{name}: {what}'); print('FAIL', name, what)
+    path = os.path.join(ROOT, 'public', 'models', name + '.glb')
+    raw = open(path, 'rb').read()
+    js = json.loads(raw[20:20 + struct.unpack('<I', raw[12:16])[0]])
+    need(len(raw) <= 1.2e6, f'file size {len(raw)}')
+    need(not any(k in js for k in ('animations', 'cameras', 'textures', 'images', 'extensionsRequired')), 'extra content in file')
+    need(len(js['meshes']) == 1 and len(js['nodes']) == 1, 'more than one mesh or node')
+    need(not {'translation', 'rotation', 'scale', 'matrix'} & set(js['nodes'][0]), 'node transform not applied')
+    names = [m['name'] for m in js['materials']]
+    need(len(names) <= 10 and 'Window' in names and all(n in ('Window', 'Light') or n.startswith('Wall_') for n in names), f'materials {names}')
+    need(all('baseColorFactor' in m['pbrMetallicRoughness'] for m in js['materials']), 'material without a base color')
+    # Orientation straight from the file: the front (entrance side) must be +z in glTF.
+    bin0 = 28 + struct.unpack('<I', raw[12:16])[0]
+    wuv = set()
+    for prim in js['meshes'][0]['primitives']:
+        if js['materials'][prim['material']]['name'] == 'Window':
+            a = js['accessors'][prim['attributes']['TEXCOORD_0']]; bv = js['bufferViews'][a['bufferView']]
+            f = struct.unpack_from(f"<{a['count'] * 2}f", raw, bin0 + bv.get('byteOffset', 0) + a.get('byteOffset', 0))
+            wuv |= {(round(f[i], 3), round(f[i + 1], 3)) for i in range(0, len(f), 2)}
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=path)
+    obs = [o for o in bpy.context.scene.objects if o.type == 'MESH']
+    ob, me = obs[0], obs[0].data
+    vs = [ob.matrix_world @ v.co for v in me.vertices]
+    lo, hi = [min(v[i] for v in vs) for i in range(3)], [max(v[i] for v in vs) for i in range(3)]
+    need(min(lo[0], lo[1]) >= -8 and max(hi[0], hi[1]) <= 8, f'bounds {lo} {hi}')
+    need(abs(lo[2]) < 1e-3, f'base at {lo[2]}')
+    me.calc_loop_triangles()
+    need(len(me.loop_triangles) <= 14000, f'{len(me.loop_triangles)} triangles')
+    uv, cells, sizes = me.uv_layers[0].data, defaultdict(list), []
+    for t in me.loop_triangles:
+        if me.materials[t.material_index].name.split('.')[0] == 'Window':
+            c = {(round(uv[l].uv[0], 3), round(uv[l].uv[1], 3)) for l in t.loops}
+            need(len(c) == 1, f'pane with mixed uv {c}')
+            cells[c.pop()].append(t)
+    n = len(cells)
+    want = {(round(i % 64 + .35, 3), i // 64 + .5) for i in range(n)}
+    need(wuv == want, 'pane uv cells do not follow the numbering')
+    need(all(len(c) == 2 and abs(c[0].normal.dot(c[1].normal)) > .999 for c in cells.values()), 'a pane is not one flat quad')
+    for c in cells.values():
+        ps = [me.vertices[v].co for t in c for v in t.vertices]
+        z = [p.z for p in ps]; sizes.append((max((a.xy - b.xy).length for a in ps for b in ps), max(z) - min(z)))
+    # Front: the entrance side reaches further out than the back, and is what the script calls the front.
+    bad = coplanar([([vs[v] for v in t.vertices], t.normal.copy(), me.materials[t.material_index].name) for t in me.loop_triangles])
+    dup = len(me.loop_triangles) - len({tuple(sorted(tuple(round(c, 3) for c in vs[v]) for v in t.vertices)) for t in me.loop_triangles})
+    need(not bad, f'{len(bad)} coplanar overlaps, e.g. {sorted(bad, reverse=True)[:6]}')
+    need(not dup, f'{dup} duplicate triangles')
+    need(min(t.area for t in me.loop_triangles) > 1e-7, 'degenerate triangle')
+    marks = [vs[v].y for t in me.loop_triangles if me.materials[t.material_index].name.split('.')[0] == 'Light' and vs[t.vertices[0]].z < 7 for v in t.vertices]
+    need(marks and sum(marks) / len(marks) < -2, f'low entrance lights are not on the front ({len(marks)})')
+    w = sorted(s[0] for s in sizes); h = sorted(s[1] for s in sizes)
+    print(f'CHECK {name}: size {hi[0] - lo[0]:.2f} x {hi[1] - lo[1]:.2f} x {hi[2]:.2f}, {len(me.loop_triangles)} tris, {n} panes (median {w[n // 2]:.2f} x {h[n // 2]:.2f}), {len(raw) / 1e6:.2f} MB, {names}')
+print('ALL GOOD' if not fails else f'{len(fails)} FAILURES')
+if fails: raise SystemExit(1)
