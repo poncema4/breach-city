@@ -15,20 +15,21 @@ let ctx: AudioContext | undefined, master: GainNode | undefined, effects: GainNo
 const EFFECTS = 0.46, MUSIC = 0.8;
 
 /** Starting the sound system can take a third of a second, so it happens behind the loading screen. It stays silent until the first click. */
+let broken = false;
 function build() {
-  if (ctx) return;
-  {
+  if (ctx || broken) return;
+  try {
     ctx = new AudioContext(); master = ctx.createGain(); effects = ctx.createGain(); score = ctx.createGain();
     effects.gain.value = prefs.effects * EFFECTS; score.gain.value = prefs.music * MUSIC; effects.connect(master); score.connect(master); master.connect(ctx.destination);
     make(wash.length); const loop = wash.slice(), blend = 2000; for (let i = 0; i < blend; i++) { const f = i / blend; loop[i] = loop[i] * f + loop[loop.length - blend + i] * (1 - f); }
     const buf = ctx.createBuffer(1, loop.length - blend, RATE); buf.copyToChannel(loop.subarray(0, loop.length - blend), 0);
     const src = ctx.createBufferSource(), low = ctx.createBiquadFilter(), g = ctx.createGain();
     src.buffer = buf; src.loop = true; low.type = 'lowpass'; low.frequency.value = 420; g.gain.value = 0.26; src.connect(low).connect(g).connect(effects); src.start();
-  }
+  } catch (e) { broken = true; ctx = undefined; console.warn('This device has no sound for us. The game goes on without it.', e); } // a click must never fail because of a sound
 }
 function ready(): AudioContext | undefined {
-  if (!on || !awake) return; build();
-  if (ctx!.state === 'suspended' && !document.hidden) void ctx!.resume();
+  if (!on || !awake) return; build(); if (!ctx) return;
+  if (ctx.state === 'suspended' && !document.hidden) ctx.resume().catch(() => {});
   return ctx;
 }
 
@@ -62,10 +63,10 @@ function follow() {
 /** Browsers allow sound only after the visitor has touched the page. */
 const wake = () => { awake = true; ready(); follow(); };
 addEventListener('pointerup', wake, { passive: true }); addEventListener('keydown', wake);
-document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) void ctx.suspend(); else if (on) void ctx.resume(); });
+document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend().catch(() => {}); else if (on) ctx.resume().catch(() => {}); });
 
 export const sound = {
-  prepare() { if (on) try { build(); } catch { /* no sound on this device */ } },
+  prepare() { if (on) build(); },
   get on() { return on; },
   toggle() {
     on = !on; store.set('sound', on ? 'on' : 'off'); if (on) { awake = true; ready(); follow(); }

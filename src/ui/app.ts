@@ -121,7 +121,7 @@ export function createApp(city: City, reduced: boolean) {
   function go(next: Screen) {
     setMap(false); coach.stop(); tool = undefined; city.setTargets([]);
     if (city.inside) city.leave(); if (screen === 'play' && next !== 'debrief' && next !== 'play') notice.classList.remove('on');
-    screen = next; delete root.dataset.phase; selected = -1; root.removeAttribute('data-picked'); city.setSelected(-1); room = undefined; item = null; regions.clear(); root.dataset.screen = next; root.dataset.side = next === 'play' || next === 'cases' || next === 'debrief' ? side : '';
+    screen = next; delete root.dataset.phase; delete root.dataset.tab; delete root.dataset.busy; root.removeAttribute('data-belt'); selected = -1; root.removeAttribute('data-picked'); city.setSelected(-1); room = undefined; item = null; regions.clear(); root.dataset.screen = next; root.dataset.side = next === 'play' || next === 'cases' || next === 'debrief' ? side : '';
     if (next === 'title' || next === 'explore') { game = undefined; view = undefined; world = new LiveCity(); film = undefined; }
     city.load(film && next === 'replay' ? film : world.timeline);
     city.mode = next === 'title' || next === 'cases' ? 'orbit' : next === 'replay' ? 'follow' : 'free';
