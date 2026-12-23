@@ -46,8 +46,8 @@ export interface City {
   visit(i: number): void;
   enter(i: number, inside: Inside, status: HostStatus): void;
   leave(): void;
-  /** Rebuilds the open room in place when the game changed something in it. */
-  refresh(inside: Inside): void;
+  /** Lets the open room act out what the game changed in it. Returns what happened, for sounds. */
+  refresh(inside: Inside): string[];
   pickItem(x: number, y: number): Item | null;
   showItem(i: Item | null, close?: boolean): void;
   projectItem(i: Item): { x: number; y: number } | null;
@@ -194,7 +194,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
       ground.clearFront({ x: lot.cx, z: lot.cz, size: lot.size }); bridges.clearFront({ x: lot.cx, z: lot.cz });
       const c = interior.camera(free().w / free().h); rig.fly(back(c), 2);
     },
-    refresh(inside) { if (!open || at < 0) return; interior.close(); build(at, inside); interior.update(opening, time, 0); },
+    refresh(inside) { return open && at >= 0 ? interior.change(inside).map((c) => c.effect) : []; },
     leave() { if (!open) return; open = false; interior.highlight(null); if (at >= 0) rig.fly(hostPose(at), 1.6); },
     pickItem(x, y) { if (!open || opening < 0.9) return null; aim(x, y); return interior.pick(ray); },
     showItem(i, close) {

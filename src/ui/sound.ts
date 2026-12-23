@@ -35,6 +35,7 @@ export const sound = {
   tap() { tone(520, 0, 0.07, 0.12, 'triangle', 420); },
   open() { tone(180, 0, 0.5, 0.18, 'sine', 320); tone(640, 0.12, 0.35, 0.05); },
   spread() { tone(110, 0, 0.7, 0.32, 'sawtooth', 62); tone(233, 0.05, 0.4, 0.06, 'square', 180); },
+  taken() { [1568, 2093, 1760, 2637].forEach((f, i) => tone(f, i * 0.07, 0.22, 0.09, 'triangle')); tone(150, 0.3, 0.5, 0.16, 'sine', 90); },
   alert() { tone(880, 0, 0.5, 0.16); tone(1318, 0.13, 0.7, 0.12); },
   blocked() { tone(392, 0, 0.18, 0.2, 'triangle'); tone(523, 0.12, 0.2, 0.2, 'triangle'); tone(784, 0.24, 0.5, 0.18, 'triangle'); },
   dark() { for (let i = 0; i < 6; i++) tone(220 - i * 26, i * 0.28, 0.6, 0.22, 'sawtooth', 40); },

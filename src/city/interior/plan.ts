@@ -25,6 +25,10 @@ export const MAX_WIDER = 1.35;
 export const floorY = (f: number) => BASE + f * STOREY;
 export const topOf = (floors: number) => BASE + floors * STOREY;
 
+export type ItemState = 'mystery' | 'taken' | 'empty' | 'locked' | 'on' | 'off';
+/** A room whose things may have been changed by the game. A plain Inside is one too. */
+export interface LiveInside { host: string; floors: { name: string; about: string; items: (Inside['floors'][number]['items'][number] & { state?: ItemState })[] }[] }
+
 export interface Slot {
   floor: number; item: number; kind: ItemKind; variant: number; prize: boolean;
   /** Center of the item's foot, and its half size. */
@@ -32,6 +36,9 @@ export interface Slot {
   /** True when it stands against the back wall. */
   wall: boolean;
   seed: number;
+  state?: ItemState;
+  /** What stood here first. The furniture around it follows this, so a room never rearranges itself when something is taken. */
+  home: ItemKind;
 }
 
 /** Width, height and depth of every model, per variant. A model never leaves this box. */
@@ -55,16 +62,21 @@ export function hash(text: string): number {
   return h >>> 0;
 }
 
-export function layout(inside: Inside): Slot[] {
+/** Remembers what stood where, per host. */
+export type Memory = Map<string, ItemKind[][]>;
+
+export function layout(inside: LiveInside, memory?: Memory): Slot[] {
+  const known = memory?.get(inside.host), homes = inside.floors.map((fl, f) => fl.items.map((it, i) => { const was = known?.[f]?.[i]; return was && it.kind === 'key' && it.state ? was : it.kind; })); memory?.set(inside.host, homes);
   const seen: Partial<Record<ItemKind, number>> = {}, out: Slot[] = [], start = hash(inside.host);
   inside.floors.forEach((fl, f) => {
     const n = fl.items.length, step = (ITEMS_R - ITEMS_L) / Math.max(1, n), r = rng(start + f * 101);
     fl.items.forEach((it, i) => {
-      const count = seen[it.kind] ?? start % 3; seen[it.kind] = count + 1;
-      const variant = count % 3, s = SIZE[it.kind][variant], hx = Math.min(s.w / 2, step / 2 - 0.03), hz = s.d / 2;
+      const home = homes[f][i], count = seen[home] ?? start % 3; seen[home] = count + 1;
+      const variant = count % 3, s = SIZE[home][variant], hx = Math.min(s.w / 2, step / 2 - 0.03), hz = s.d / 2;
       const free = step / 2 - hx, x = ITEMS_L + step * (i + 0.5) + (r() - 0.5) * Math.min(free, 0.5);
       const z = s.wall ? IN_BACK + 0.12 + hz : Math.min(OPEN_Z - 0.45 - hz, -1.15 + ((i + f) % 2) * 0.4 + (r() - 0.5) * 0.2);
-      out.push({ floor: f, item: i, kind: it.kind, variant, prize: !!it.prize, x, y: floorY(f), z, hx, hz, h: s.h, wall: s.wall, seed: (start + f * 977 + i * 131) >>> 0 });
+      const own = home === it.kind ? variant : s.wall ? 0 : 1;
+      out.push({ floor: f, item: i, kind: it.kind, variant: own, home, state: it.state, prize: !!it.prize, x, y: floorY(f), z, hx, hz, h: it.state === 'mystery' ? 1.7 : SIZE[it.kind][own].h, wall: s.wall, seed: (start + f * 977 + i * 131) >>> 0 });
     });
   });
   return out;

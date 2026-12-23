@@ -2,7 +2,7 @@ import type { Inside } from '../../content/types';
 import { rng } from '../rng';
 import { plateUV } from './art';
 import { K, paint, type Paint, type Part } from './geo';
-import { BACK, BASE, CLEAR, floorY, FRONT, hash, IN_BACK, IN_L, IN_R, ITEMS_L, ITEMS_R, LIFT, OPEN_Z, SLAB, STOREY, topOf, W, WALL, type Slot } from './plan';
+import { BACK, BASE, CLEAR, floorY, FRONT, hash, IN_BACK, IN_L, IN_R, ITEMS_L, ITEMS_R, LIFT, OPEN_Z, SLAB, STOREY, topOf, W, WALL, type LiveInside, type Slot } from './plan';
 import { AMBER, BLACK, BRASS, CREAM, CREAMM, DARK, DTEAL, fabric, GREY, INK, IRON, Kit, LAMP, LEAFA, LEAFB, NAVY, OAK, OCHRE, pick, PICTURE, RED, SHEET, SOIL, STEEL, TEAL, TERRA, WALNUT, WALNUTV } from './props';
 
 /** The building around the clickable things: walls, floors, lift, furniture, roof, and the front that folds away. */
@@ -35,9 +35,10 @@ export interface Room {
 }
 const FRONTS: [string, string, string][] = [['#a2634c', '#e0cfae', '#2f6d6a'], ['#c2a882', '#eadfc6', '#8d3c2d'], ['#5f7f88', '#dfd6c2', '#a8522f'], ['#3f5f72', '#e2d5b8', '#cf943b'], ['#cdb58e', '#f0e6cf', '#22405a'], ['#7f5a52', '#d8c6a4', '#2f6d6a']];
 
-export function buildRoom(k: Kit, root: Part, inside: Inside, slots: Slot[], tint?: string): Room {
-  const b = k.b, n = inside.floors.length, seed = hash(inside.host), r = rng(seed + 1), look = themes(inside).map((t) => THEMES[t]), top = topOf(n);
+export function buildRoom(k: Kit, root: Part, inside: LiveInside, slots: Slot[], tint?: string): Room {
+  const b = k.b, n = inside.floors.length, seed = hash(inside.host), look = themes({ host: inside.host, floors: inside.floors.map((fl, f) => ({ ...fl, items: slots.filter((s) => s.floor === f).map((s) => ({ kind: s.home, name: '', about: '' })) })) }).map((t) => THEMES[t]), top = topOf(n);
   const [frontHex, trimHex, accentHex] = FRONTS[seed % FRONTS.length], stone = paint(tint ?? frontHex, K.Wall, 3), trim = paint(trimHex), accent = paint(accentHex, K.Gloss);
+  let r = rng(seed + 1);
   const lamps: Room['lamps'] = [], extras: Room['extras'] = [];
 
   // ------------------------------------------------------------ base and forecourt
@@ -86,6 +87,7 @@ export function buildRoom(k: Kit, root: Part, inside: Inside, slots: Slot[], tin
   // ------------------------------------------------------------ floors
   const slabs: Part[] = [], hung: Room['hung'] = [], dress: Part[][] = [], xL = LIFT.x + LIFT.half, zL = LIFT.z + LIFT.half;
   for (let f = 0; f < n; f++) {
+    r = rng(seed + 11 + f * 37); // its own dice, so a change on one floor leaves the others alone
     const t = look[f], slab = b.newPart(root, 0, floorY(f), 0); slabs.push(slab);
     b.on(slab, f, () => {
       const flat = (x0: number, x1: number, z0: number, z1: number) => { const v = (x: number, z: number) => b.v(x, 0.002, z, 0, 1, 0, t.floor); b.quad(v(x0, z1), v(x1, z1), v(x1, z0), v(x0, z0)); }; flat(xL, IN_R, IN_BACK, OPEN_Z); flat(IN_L, xL, zL, OPEN_Z);
@@ -112,7 +114,7 @@ export function buildRoom(k: Kit, root: Part, inside: Inside, slots: Slot[], tin
         const c = x + Math.min(w, left) / 2, y0 = floorY(f) - BASE; x += w + 0.06;
         if (id === 0) { windows++; windowAt(f, c, 1.2); put(c, zB + 0.12, 0.6, 0.12, () => { for (let i = 0; i < 9; i++) b.box(-0.48 + i * 0.12, 0.08, 0, 0.095, 0.62, 0.13, CREAM, 0.035); b.box(0, 0.13, 0, 1.06, 0.05, 0.08, CREAM, 0.015); b.rod([0.56, 0, 0], [0.56, 0.24, 0], 0.022, BRASS); }); }
         else if (id === 1) put(c, zB + 0.18, 0.6, 0.18, () => { const wd = pick(r, [WALNUT, OAK]); for (const u of [-0.58, 0.58]) b.box(u, 0, 0, 0.05, 2.05, 0.34, wd, 0.012); b.box(0, 0, -0.14, 1.14, 2.05, 0.03, DARK, 0); for (let j = 0; j < 6; j++) { b.box(0, j * 0.4, 0, 1.14, 0.035, 0.33, wd, 0.008); if (j < 5) { if ((j + f) % 4 === 3) { b.ball(-0.3, j * 0.4 + 0.15, 0.02, 0.1, 0.12, 0.1, pick(r, [OCHRE, TEAL, RED]), 10); k.books(0.18, j * 0.4 + 0.035, 0.02, 0.6, r, 0.3); } else k.books(0, j * 0.4 + 0.035, 0.02, 1.06, r, 0.32); } } b.box(0, 2.04, 0, 1.24, 0.07, 0.4, wd, 0.02); });
-        else if (id === 2) { put(c, zB + 0.22, 0.66, 0.22, () => { const wd = pick(r, [WALNUT, TEAL, OAK, CREAM]); b.box(0, 0.16, 0, 1.3, 0.6, 0.42, wd, 0.025); b.box(0, 0.76, 0, 1.36, 0.045, 0.46, WALNUT, 0.015); k.legs(1.2, 0.34, 0.17, 0.05, BRASS); for (const u of [-0.32, 0.32]) k.front(u, 0.2, 0.21, 0.6, 0.52, wd, 'knob'); b.lathe(-0.36, 0.8, 0, [[0, 0], [0.07, 0], [0.11, 0.1], [0.05, 0.24], [0.06, 0.28], [0.045, 0.28], [0, 0.2]], pick(r, [TEAL, OCHRE, CREAM]), 12); for (let i = 0; i < 6; i++) b.rod([-0.36, 1.04, 0], [-0.36 + Math.sin(i * 1.1) * 0.13, 1.3 + (i % 3) * 0.06, Math.cos(i * 1.1) * 0.08], 0.008, LEAFB, 0.02, 4); b.box(0.2, 0.8, 0, 0.3, 0.05, 0.22, RED, 0.01); b.box(0.22, 0.85, 0, 0.27, 0.045, 0.2, NAVY, 0.01); }); b.on(shell, f, () => k.picture(c + 0.05, y0 + 1.78, IN_BACK + 0.03, 0.92, 0.66, pick(r, ['harbor', 'world', 'plan', 'wave']), pick(r, [BRASS, WALNUT]))); }
+        else if (id === 2) { put(c, zB + 0.22, 0.66, 0.22, () => { const wd = pick(r, [WALNUT, TEAL, OAK, CREAM]); b.box(0, 0.16, 0, 1.3, 0.6, 0.42, wd, 0.025); b.box(0, 0.76, 0, 1.36, 0.045, 0.46, WALNUT, 0.015); k.legs(1.2, 0.34, 0.17, 0.05, BRASS); for (const u of [-0.32, 0.32]) k.front(u, 0.2, 0.21, 0.6, 0.52, wd, 'knob'); b.lathe(-0.36, 0.8, 0, [[0, 0], [0.07, 0], [0.11, 0.1], [0.05, 0.24], [0.06, 0.28], [0.045, 0.28], [0, 0.2]], pick(r, [TEAL, OCHRE, CREAM]), 12); for (let i = 0; i < 6; i++) b.rod([-0.36, 1.04, 0], [-0.36 + Math.sin(i * 1.1) * 0.13, 1.3 + (i % 3) * 0.06, Math.cos(i * 1.1) * 0.08], 0.008, LEAFB, 0.02, 4); b.box(0.2, 0.8, 0, 0.3, 0.05, 0.22, RED, 0.01); b.box(0.22, 0.85, 0, 0.27, 0.045, 0.2, NAVY, 0.01); }); b.on(shell, f, () => k.picture(c + 0.05, y0 + 1.78, IN_BACK + 0.03, 0.92, 0.66, pick(r, ['harbor', 'plan', 'wave', 'harbor']), pick(r, [BRASS, WALNUT]))); }
         else if (id === 3) { b.on(shell, f, () => k.picture(c, y0 + 1.74, IN_BACK + 0.03, 0.6, 0.8, pick(r, ['portrait', 'leaf', 'wave', 'poster']), pick(r, [BRASS, WALNUT, INK]))); put(c, zB + 0.2, 0.3, 0.2, () => { b.cyl(0, 0.4, 0, 0.26, 0.26, 0.06, fabric(pick(r, ['#8d3c2d', '#2c6562', '#c39a55'])), 18, 0.02); for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.78; b.rod([Math.sin(a) * 0.12, 0.4, Math.cos(a) * 0.12], [Math.sin(a) * 0.21, 0.02, Math.cos(a) * 0.21], 0.022, WALNUTV, 0.016, 6); } }); }
         else if (id === 4) put(c, zB + 0.24, 0.24, 0.2, () => k.plant(0, 0, r));
         else if (id === 5) put(c, zB + 0.18, 0.26, 0.17, () => { b.box(0, 0, 0, 0.46, 0.4, 0.3, WALNUT, 0.02); b.box(0, 0.4, 0, 0.36, 0.95, 0.24, WALNUTV, 0.02); b.box(0, 1.35, 0, 0.48, 0.52, 0.3, WALNUT, 0.03); b.plate(0, 1.87, 0, [[-0.26, 0], [0.26, 0], [0, 0.16]], 0.28, WALNUT); b.card(0, 1.62, 0.153, 0.38, 0.38, PICTURE, [192 / 512, 352 / 512, 288 / 512, 448 / 512]); b.box(0, 0.5, 0.122, 0.22, 0.72, 0.01, BLACK, 0); const q = k.part(at(c), f, c, 1.2, zB + 0.18 + 0.14, () => { b.rod([0, 0, 0], [0, -0.48, 0], 0.01, BRASS, 0.01, 5); b.ball(0, -0.52, 0, 0.065, 0.065, 0.02, BRASS, 12); }); k.anim((m) => { q.node.rotation.z = Math.sin(m.t * 3.1) * 0.13; }); for (const [l, a] of [[0.1, 0.9], [0.15, -1.1]]) b.at(0, 1.62, 0.158, () => b.box(0, 0, 0, 0.016, l, 0.006, BLACK, 0), 0, 1, 0, a); });

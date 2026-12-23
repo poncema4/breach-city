@@ -12,7 +12,7 @@ export function paint(hex: string, k: K = K.Matte, e = 0): Paint {
 }
 
 /** A piece that can move. The geometry stays in one buffer; only this small matrix changes. */
-export interface Part { id: number; node: Object3D; glow: number; hi: number }
+export interface Part { id: number; node: Object3D; glow: number; hi: number; /** 0 solid, 1 gone. */ fade: number; /** 0 as it is, 1 unlit. */ dim: number }
 
 type P3 = [number, number, number];
 const v0 = new Vector3(), v1 = new Vector3(), v2 = new Vector3(), q0 = new Quaternion(), e0 = new Euler();
@@ -45,7 +45,7 @@ export class Builder {
 
   newPart(parent: Part | null, x = 0, y = 0, z = 0): Part {
     const node = new Object3D(); node.position.set(x, y, z); node.matrixAutoUpdate = true; parent?.node.add(node);
-    const p: Part = { id: this.parts.length, node, glow: 1, hi: 0 }; this.parts.push(p); return p;
+    const p: Part = { id: this.parts.length, node, glow: 1, hi: 0, fade: 0, dim: 0 }; this.parts.push(p); return p;
   }
   /** Everything built inside fn belongs to this part, in its own coordinates. */
   on(p: Part, floor: number, fn: () => void) {
