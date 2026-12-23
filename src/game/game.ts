@@ -10,11 +10,13 @@ import { finishGame } from './ending';
 import { newsFor, remember, takenAway } from './news';
 import { feedbackFor, Voice } from './verdicts';
 import { hintFor } from './hints';
+import { noteProgress } from './tasks';
+import { surprise } from './surprises';
 import { evidenceFor } from './evidence';
 import { habitsOf } from './people';
-import { attackHolds, goals, outage } from './rules';
-import { FOE, PACE } from './setup';
-import { addHeat, alive, createState, emit, held, listed, mentionsIn, type Act, type Overrides, type State } from './state';
+import { attackHolds, goals, outage, disruptionOf } from './rules';
+import { foeOf, paceOf } from './setup';
+import { addHeat, alive, createState, emit, held, listed, mentionsIn, varied, type Act, type Overrides, type State } from './state';
 import type { CreateGame, Game, GameEvent, GameView, Move } from './types';
 import type { DefenseId } from '../sim/types';
 import { canContinue, viewFor } from './view';
@@ -26,6 +28,7 @@ const WORK_FLOOR = 40;
 
 function judge(s: State): void {
   if (s.phase !== 'live') return;
+  noteProgress(s);
   if (goals(s).every((g) => g.done)) return finishGame(s, 'attacker', 'goal');
   if (s.done.has('encrypted')) return finishGame(s, 'defender', 'lights-out');
   if (s.done.has('settled')) return finishGame(s, 'defender', 'settled');
@@ -50,7 +53,7 @@ function computerAttacks(s: State): void {
   v.heat = Math.round(v.heat * s.tuning.nerves);
   const emergency = s.facts.has('shielded') || s.portUp || s.paymentsHeld || s.bridgeUp || s.cablesStopped || s.outsideBlocked;
   const story = storyOf(s), waiting = !!story && (s.facts.has('shielded') || s.portUp || s.paymentsHeld || s.phonesFrozen);
-  if (!held(s).length && !story?.foothold?.(s) && !s.outsideBlocked && !waiting && s.entriesUsed >= FOE[s.scenario.id][s.difficulty].entries) return finishGame(s, 'defender', 'gave-up');
+  if (!held(s).length && !story?.foothold?.(s) && !s.outsideBlocked && !waiting && s.entriesUsed >= foeOf(s).entries) return finishGame(s, 'defender', 'gave-up');
   const pick = best(attackMoves(s), (m) => { const x = attackScore(m, v); return x > 60 ? x + s.roll() * 70 : x; });
   const act = pick.move as Act;
   if (act.kind === 'wait' && pick.score < 60 && !emergency && ++s.waits > 2) {
@@ -60,7 +63,7 @@ function computerAttacks(s: State): void {
     return;
   }
   beginAttack(s, act);
-  s.attackJob = { act, doneAt: s.minute + Math.max(2, Math.round(act.minutes * (FOE[s.scenario.id][s.difficulty].haste ?? 1))) };
+  s.attackJob = { act, doneAt: s.minute + Math.max(2, Math.round(act.minutes * (foeOf(s).haste ?? 1))) };
 }
 
 function computerDefends(s: State): void {
@@ -69,8 +72,17 @@ function computerDefends(s: State): void {
     if (s.minute < job.doneAt) return;
     s.defendJob = undefined;
     finishDefend(s, job.act);
-    s.defendIdleUntil = s.minute + Math.round(s.tuning.respond * PACE[s.scenario.id][s.difficulty] * (0.6 + s.roll() * 0.8));
+    s.defendIdleUntil = s.minute + Math.round(s.tuning.respond * paceOf(s) * (0.6 + s.roll() * 0.8));
     return;
+  }
+  // A port that stands still costs too much, so its bridge comes down again after a few hours, ready or not.
+  if (!s.portUp) s.portUntil = undefined; else s.portUntil ??= s.minute + 150;
+  const lower = s.portUntil !== undefined && s.minute >= s.portUntil && defendMoves(s).find((m) => m.id === 'lower-port');
+  if (lower) { s.defendJob = { act: lower, doneAt: s.minute + lower.minutes }; return; }
+  // The same goes for a server that everybody needs. After two hours somebody sets it up again.
+  if (varied(s) && s.minute >= s.defendIdleUntil) {
+    const needed = Object.keys(s.status).find((h) => s.status[h] === 'isolated' && disruptionOf(h) >= 2 && s.minute - (s.cutAt.get(h) ?? s.minute) > 120), rebuild = needed && defendMoves(s).find((m) => m.id === `restore:${needed}`);
+    if (rebuild && !rebuild.locked) { s.defendJob = { act: rebuild, doneAt: s.minute + rebuild.minutes }; return; }
   }
   // When suspicion is very high someone pulls the big lever, and lets go again when things calm down.
   const lever = classic(s) && s.heat > 78 && !s.bridgeUp && s.scenario.id !== 'helpful-assistant' && !s.done.has('lever');
@@ -113,6 +125,7 @@ function run(s: State, minutes: number, stop: () => boolean = () => false): void
     // Holding everything shut does not make an attacker go home, it only makes them wait.
     if (s.side === 'defender' && (s.bridgeUp || s.outsideBlocked || s.portUp || s.paymentsHeld || s.facts.has('shielded'))) s.deadline++;
     tellTime(s);
+    surprise(s);
     // Cold goods forgive an hour without orders, and not much more.
     if (s.portUp || s.status.tos === 'isolated') { if (++s.coldMinutes === 90 && !s.onPaper) { s.lostWork += 4; emit(s, 'defender', 'info', { title: 'The first containers get warm', detail: 'Food and medicine wait for a truck that nobody can call. The paper plan or the bridge would help.', from: 'reefer', to: 'reefer', show: 'cold-alarm', seen: true }); } } else s.coldMinutes = 0;
     if (s.minute % 12 === 0) addHeat(s, -1);
@@ -191,6 +204,7 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
       before = remember(s, list());
       ready = undefined;
       turnStart = n;
+      s.turnAt = s.minute;
       const skill = Number.isFinite(work?.skill) ? Math.max(0, Math.min(1, work!.skill)) : 0.5;
       s.skill = skill;
       // Clean work saves a few minutes and clumsy work costs some. Waiting is waiting, however well it is done.
@@ -205,6 +219,7 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
       if (act.kind === 'sell') { sell(s, id.slice(5) as DefenseId); return []; }
       if (act.kind === 'start') {
         s.phase = 'live';
+        noteProgress(s);
         // The replay opens with the finished plan and not with the shopping.
         s.events.length = 0;
         const owned = [...s.defenses].map((d) => { const t = DEFENSE_BY_ID[d].name; return /^AI/.test(t) ? t : t[0].toLowerCase() + t.slice(1); });

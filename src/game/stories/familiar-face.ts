@@ -27,9 +27,6 @@ export const familiarFace: Story = {
   id: 'familiar-face', classic: false, cast: ['fin-01', 'fin-02', 'fin-04', 'fin-05', 'exe-01', 'itd-01'],
   tools: ['check', 'call', 'review'],
   foothold: inTouch,
-  goals: (s) => [
-    { id: 'paid', text: 'Get the company to send the money', done: s.facts.has('paid') },
-    { id: 'gone', text: 'Move it on before the bank can call it back', done: s.facts.has('gone') }],
   steps: [
     { id: 'chain:website', family: 'research', group: 'look-around', from: 'internet', to: 'website', label: 'Find out who pays the bills', why: 'You need one name: the person who presses the button. Job pages and company news give it away.', lesson: 'T1591', minutes: 20, noise: 0,
       title: '{They} find the person who pays', detail: 'Grace handles supplier payments, and Margot runs finance. Grace follows Margot\'s orders, and both names are public.', gives: ['chain'], outcome: 'info', maps: ['fin-01', 'fin-05', 'fin-04', 'exe-01'], spot: ['website', 'door'], want: 700,

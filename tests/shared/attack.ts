@@ -79,7 +79,7 @@ describe(`playing the attacker`, () => {
     for (const [name, off] of Object.entries(ROUTES[s.id])) {
       let wins = 0;
       for (let seed = 0; seed < 12; seed++) {
-        const g = newGame({ scenario: s.id, side: 'attacker', difficulty: 'guided', seed });
+        const g = newGame({ scenario: s.id, side: 'attacker', difficulty: 'guided', seed, task: 'classic' });
         playAttack(g, (id) => off.some((x) => id.startsWith(x)));
         if (g.view().ending!.winner === 'attacker') wins++;
       }
@@ -99,7 +99,8 @@ describe(`playing the attacker`, () => {
       }
       expect(wins / HINT_SEEDS, s.id).toBeGreaterThanOrEqual(0.85);
       expect(top / HINT_SEEDS, s.id).toBeLessThan(0.4);
-      expect(steps / HINT_SEEDS, s.id).toBeGreaterThanOrEqual(7);
+      // On most days somebody already knows the window, so that story begins one step later.
+      expect(steps / HINT_SEEDS, s.id).toBeGreaterThanOrEqual(s.id === 'unlocked-window' ? 6 : 7);
       expect(steps / HINT_SEEDS, s.id).toBeLessThanOrEqual(17);
     }
   });

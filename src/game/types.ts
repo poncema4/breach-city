@@ -174,6 +174,8 @@ export interface Ending {
   /** Percent of normal work that kept running. */
   uptime: number;
   turningPoints: TurningPoint[];
+  /** How it went: clean, with a price, almost, over early, or simply over. */
+  outcome?: 'clean' | 'price' | 'near' | 'early' | 'over';
   /** What counts in this story, in the order to show it. Shown in place of machines, data, backups and work. */
   facts?: { value: string; label: string }[];
 }
@@ -194,6 +196,16 @@ export interface GameView {
   minute: number;
   hosts: Record<string, HostView>;
   defenses: DefenseId[];
+  /** The assignment of this game. Pass its id back to createGame when a saved game is opened again. */
+  task: { id: string; title: string; text: string };
+  /** The building that matters in this game, and the one where it begins. */
+  want: string; start: string;
+  /** Four short steps, and how many of them are done. */
+  plan: { steps: [string, string, string, string]; done: number };
+  /** What is special about this day. Another one in every game, the same for both sides, and it changes what is wise. */
+  today: { id: string; title: string; text: string };
+  /** Attacker only: something that has just come up and lasts for a while. `fresh` until the player has made a move. */
+  now?: { id: string; title: string; text: string; tip: string; until: number; host?: string; fresh?: boolean };
   /** Attacker: stolen logins, in plain words. */
   keys: { id: string; name: string; opens: string }[];
   /** Attacker: 0..100, how close the security team is. Reaching 100 ends it. */
@@ -234,4 +246,5 @@ export interface Game {
   history(): GameEvent[];
 }
 
-export type CreateGame = (options: { scenario: ScenarioId; side: Side; difficulty: Difficulty; seed: number }) => Game;
+/** `task` asks for one assignment, for example "classic" for a first game. `avoid` leaves out the one from last time. Unknown ids are ignored. */
+export type CreateGame = (options: { scenario: ScenarioId; side: Side; difficulty: Difficulty; seed: number; task?: string; avoid?: string }) => Game;

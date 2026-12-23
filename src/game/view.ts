@@ -2,6 +2,7 @@ import { HOSTS } from '../sim/world';
 import { attackMoves } from './attack-moves';
 import { cutOff, disruptionOf, goals, importance, uptime } from './rules';
 import { storyOf } from './stories';
+import { progress } from './tasks';
 import { hasMemory, roomFor } from './rooms';
 import { clock, held, host, KEYS, mentionsIn, type State } from './state';
 import type { GameView, HostView, Side } from './types';
@@ -13,11 +14,17 @@ import type { GameView, HostView, Side } from './types';
 export function viewFor(s: State, side: Side, rooms = false): GameView {
   const attacker = side === 'attacker', over = s.phase === 'over', open = new Map<string, number>();
   if (!attacker) for (const a of s.alerts) if (a.state === 'new') open.set(a.host, (open.get(a.host) ?? 0) + 1);
+  const mine = attacker ? s.aim : s.task;
   return {
     scenario: { ...s.scenario, briefing: { ...s.scenario.briefing }, goal: { ...s.scenario.goal }, targets: [...s.scenario.targets] },
     side, difficulty: s.difficulty, phase: s.phase, minute: s.minute,
     hosts: Object.fromEntries(HOSTS.map((h) => [h.id, attacker ? attackerHost(s, h.id) : defenderHost(s, h.id, open.get(h.id) ?? 0)])),
     defenses: attacker && !over ? [...s.knownDefenses] : [...s.defenses],
+    task: { id: mine.id, title: mine.title, text: mine.text },
+    want: mine.want, start: s.lead,
+    plan: { steps: [...mine.plan], done: attacker === (s.side === 'attacker') ? progress(s) : 0 },
+    today: { id: s.day.id, title: s.day.title, text: s.day.text },
+    ...(attacker && s.now && s.phase === 'live' ? { now: { id: s.now.id, title: s.now.title, text: s.now.text, tip: s.now.tip, until: s.now.until, ...(s.now.host ? { host: s.now.host } : {}), ...(s.now.since >= s.turnAt ? { fresh: true } : {}) } } : {}),
     keys: attacker ? [...s.keys].map((id) => ({ id, ...KEYS[id] })) : [],
     heat: attacker ? Math.round(s.heat) : 0,
     alerts: attacker ? [] : s.alerts.map((a) => ({

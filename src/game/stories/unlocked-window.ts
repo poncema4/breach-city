@@ -6,6 +6,8 @@ import type { Story, Wall } from '../story';
  * The attacker races toward the data. The defender decides what is worth switching off before a fix exists.
  */
 
+/** Days on which the borrowed login belongs to a bigger partner, who may see two folders. */
+const BIG = new Set(['leak', 'visit', 'customer', 'audit']);
 const KINDS = ['pay', 'customs', 'quotes'];
 const taken = (s: State) => KINDS.filter((k) => s.facts.has(`got-${k}`)).length;
 const shut = (s: State) => (s.facts.has('shielded') ? 'They shut the partner door. Nothing goes in or out until they open it.' : undefined);
@@ -15,9 +17,6 @@ const fixed = (s: State) => s.facts.has('fixed') || (s.fixAt > 0 && s.minute >= 
 export const unlockedWindow: Story = {
   id: 'unlocked-window', classic: false, cast: ['partner', 'files', 'leg-02', 'exe-01', 'proxy', 'website', 'erp-db', 'intranet'],
   tools: ['check', 'look', 'call', 'isolate', 'reconnect', 'restore', 'hunt', 'outside'],
-  goals: (s) => [
-    { id: 'out', text: 'Carry two kinds of partner files out', done: s.facts.has('out') },
-    { id: 'demand', text: 'Tell the company what you have', done: s.facts.has('demand') }],
   update: (s) => { if (taken(s) >= 2) s.facts.add('two'); },
   tick: (s) => {
     if (s.minute === s.noticeAt) s.facts.add('public');
@@ -59,7 +58,7 @@ export const unlockedWindow: Story = {
       words: { ask: 'You are surrounded by folders. What do you take?', hint: 'Look at the names first. Two or three folders are worth more than all the others.', good: ['You looked for value and not for volume.', 'Ten minutes of reading saved an hour of copying.'], weak: ['Careful, and the clock is running.', 'You could have grabbed something already.'], because: 'you do not know which folders matter' } },
     ...([['pay', 'the payslips', 'Names, pay and bank details of 640 people. People care deeply about these.', 'Payslips of 640 people are in the bundle. Each one is a real person.'], ['customs', 'the customs papers', 'They show who ships what to whom. Partners will be furious.', 'The customs papers are in the bundle. Forty partner companies are in there by name.'], ['quotes', 'the price offers', 'Rivals would pay for these. The company would hate to see them online.', 'The price offers are in the bundle. They show what every customer really pays.']] as const).map(([k, what, why, detail], i) => ({
       id: `take-${k}:partner`, family: 'pack-data', group: 'steal' as const, to: 'partner', at: ['partner'], label: `Copy ${what}`, why, lesson: 'T1530' as const, minutes: 20, noise: 1 as const, needs: [['list', 'You do not know where they are yet. Read the folder names first.']] as [string, string][], until: ['out'], walls: [EMPTY],
-      closed: (s: State) => (s.facts.has('guest') && !s.facts.has('inside') && k !== 'customs' ? 'This login shows only the customs folder.' : undefined),
+      closed: (s: State) => (s.facts.has('guest') && !s.facts.has('inside') && k !== 'customs' && !(k === 'quotes' && BIG.has(s.day.id)) ? (BIG.has(s.day.id) ? 'This login shows customs papers and price offers, and nothing else.' : 'This login shows only the customs folder.') : undefined),
       title: `{They} copy ${what}`, detail, gives: [`got-${k}`], alert: { kind: 'copy' as const, at: 'partner' }, spot: ['partner', 'files'] as [string, string], want: (v: import('../types').GameView) => ((v.meters?.[1]?.value ?? 0) >= 100 ? 40 : 850 - i * 10),
       missing: { by: 'data-cleanup' as const, title: 'Old files were still there', what: 'files that partners had picked up long ago were still on the gateway.', weight: 8 },
       words: { ask: 'You know what is worth taking. What do you copy?', hint: 'Two kinds of files are enough to hurt. Copy the ones that people would miss.', good: ['Small, valuable and quick to copy.', 'You took what people would pay to keep quiet.'], weak: ['More is not always better, and copying takes time.', 'You may have enough already.'], because: 'those files are what gives you power over them' } })),

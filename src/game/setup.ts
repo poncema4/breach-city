@@ -37,10 +37,10 @@ export const PACE: Record<ScenarioId, Record<Difficulty, number>> = {
   'forgotten-login': { guided: 1.5, standard: 1.15, expert: 2.1 },
   'trusted-update': { guided: 1.35, standard: 1.02, expert: 1.55 },
   'helpful-assistant': { guided: 2.8, standard: 1.5, expert: 2 },
-  'cold-port': { guided: 1.6, standard: 1.1, expert: 1.4 },
-  'help-desk-call': { guided: 1.6, standard: 1.15, expert: 2.3 },
+  'cold-port': { guided: 1.6, standard: 1.1, expert: 1.2 },
+  'help-desk-call': { guided: 1.6, standard: 1.15, expert: 2.8 },
   'familiar-face': { guided: 3.2, standard: 2.5, expert: 4 },
-  'unlocked-window': { guided: 2.8, standard: 1.6, expert: 1.7 },
+  'unlocked-window': { guided: 3.8, standard: 1.6, expert: 1.7 },
 };
 
 /**
@@ -49,14 +49,18 @@ export const PACE: Record<ScenarioId, Record<Difficulty, number>> = {
  */
 export const FOE: Record<ScenarioId, Record<Difficulty, { loud: number; entries: number; haste?: number; charm?: number }>> = {
   invoice: { guided: { loud: 1, entries: 3 }, standard: { loud: 0.8, entries: 4 }, expert: { loud: 1.05, entries: 4 } },
-  'forgotten-login': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.6, entries: 7 }, expert: { loud: 1.5, entries: 4 } },
+  'forgotten-login': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.6, entries: 7 }, expert: { loud: 1.8, entries: 4 } },
   'trusted-update': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.78, entries: 6 }, expert: { loud: 1.35, entries: 4 } },
-  'helpful-assistant': { guided: { loud: 1.4, entries: 3 }, standard: { loud: 0.85, entries: 5 }, expert: { loud: 0.45, entries: 6 } },
-  'cold-port': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 1, entries: 6 }, expert: { loud: 1, entries: 9 } },
+  'helpful-assistant': { guided: { loud: 1.4, entries: 3 }, standard: { loud: 1.15, entries: 5 }, expert: { loud: 0.75, entries: 5 } },
+  'cold-port': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 1, entries: 6 }, expert: { loud: 1.1, entries: 8 } },
   'help-desk-call': { guided: { loud: 0.9, entries: 4 }, standard: { loud: 0.12, entries: 10, haste: 0.5 }, expert: { loud: 0.05, entries: 10, haste: 0.4 } },
   'familiar-face': { guided: { loud: 0.9, entries: 5, haste: 0.7 }, standard: { loud: 0.45, entries: 7, haste: 0.75 }, expert: { loud: 0.2, entries: 9, haste: 0.5, charm: 0.15 } },
-  'unlocked-window': { guided: { loud: 0.9, entries: 4 }, standard: { loud: 0.3, entries: 6, haste: 0.65 }, expert: { loud: 0.25, entries: 6, haste: 0.6 } },
+  'unlocked-window': { guided: { loud: 0.9, entries: 4 }, standard: { loud: 0.3, entries: 7, haste: 0.5, charm: 0.1 }, expert: { loud: 0.2, entries: 7, haste: 0.45, charm: 0.15 } },
 };
+
+type Game = { scenario: { id: ScenarioId }; difficulty: Difficulty };
+export const foeOf = (s: Game) => FOE[s.scenario.id][s.difficulty];
+export const paceOf = (s: Game): number => PACE[s.scenario.id][s.difficulty];
 
 /** When a hole becomes public, and when a fix exists, in minutes. */
 export const WINDOW: Record<Difficulty, { notice: number; fix: number }> = { guided: { notice: 130, fix: 300 }, standard: { notice: 110, fix: 300 }, expert: { notice: 120, fix: 330 } };

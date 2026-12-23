@@ -13,11 +13,17 @@ export function finishGame(s: State, winner: Side, reason: Reason): void {
   const stillIn = alive(s).length, stolen = s.sent.size > 0, work = uptime(s);
   const lost = encrypted + stillIn;
   const e: Ending = {
-    winner, ...(storyOf(s)?.ending?.(s, winner === s.side, reason) ?? words(s, winner, reason)), grade: grade(s, winner, encrypted, work),
+    winner, ...core(s, winner, reason), grade: grade(s, winner, encrypted, work),
     machinesLost: lost, dataStolen: stolen || s.facts.has('out'), recoverable: !s.backupsDead, uptime: work, turningPoints: [],
   };
   const facts = storyOf(s)?.report?.(s, work, lost);
   if (facts) e.facts = facts;
+  const how = outcome(s, winner === s.side, reason, work);
+  e.outcome = how;
+  const said = tale(s, winner === s.side, how, work);
+  if (said.title) e.title = said.title;
+  // The day gets a word when it really changed something.
+  e.summary = [e.summary, said.text, s.dayHits > 1 ? s.day.after : ''].filter(Boolean).join(' ');
   if (s.side === 'defender') defenderMoments(s, winner, work, reason); else attackerMoments(s, winner, reason);
   e.turningPoints = choose(s.moments, winner === s.side).map(({ minute, title, lesson, learn, good }) => ({ minute, title, lesson: untimed(lesson), learn, good }));
   s.ending = e;
@@ -34,6 +40,48 @@ function closing(s: State, reason: Reason): void {
   emit(s, 'defender', 'info', { title: why[0], detail: `${why[1]} ${rest}`, from: 'soc', to: 'soc', seen: true });
 }
 
+/** What happened, in the words of the story or of the assignment. */
+function core(s: State, winner: Side, reason: Reason): { title: string; summary: string } {
+  if (reason === 'goal' && s.aim.won) return { title: s.aim.won[0], summary: s.aim.won[s.side === 'attacker' ? 1 : 2] };
+  return storyOf(s)?.ending?.(s, winner === s.side, reason) ?? words(s, winner, reason);
+}
+const cuts = (s: State) => s.events.filter((e) => e.side === 'defender' && e.effects[0]?.status === 'isolated' && s.everInfected.has(e.effects[0].host));
+const broken = (s: State) => !!s.task.kept && !s.task.kept(s);
+
+/** Five ways a game can go. Read from what really happened in it. */
+function outcome(s: State, won: boolean, reason: Reason, work: number): NonNullable<Ending['outcome']> {
+  if (s.side === 'attacker') {
+    if (won) return cuts(s).length >= 2 || s.peakHeat >= 78 || s.minute > s.deadline * 0.75 ? 'price' : 'clean';
+    const left = s.aim.goals!(s).filter((g) => !g.done).length;
+    return s.reached >= 3 || left < s.aim.goals!(s).length ? 'near' : s.reached <= 1 && s.minute < 420 ? 'early' : 'over';
+  }
+  if (won) return broken(s) || work < 80 || s.everInfected.size >= 5 || s.facts.has('saved') ? 'price' : 'clean';
+  if (reason === 'stopped-work') return 'over';
+  return s.knewAt.size || s.facts.has('seen-admin') || s.alerts.some((a) => a.state === 'confirmed' || a.finding?.includes('Someone')) ? 'near' : 'early';
+}
+
+/** One or two sentences that belong to this game and to no other. */
+function tale(s: State, won: boolean, how: NonNullable<Ending['outcome']>, work: number): { title?: string; text: string } {
+  const lost = cuts(s), last = lost.at(-1)?.effects[0].host, first = s.first ? the(s.first) : undefined, time = span(s.minute), peak = Math.round(s.peakHeat);
+  const open = s.aim.goals!(s).find((g) => !g.done), low = (t: string) => t[0].toLowerCase() + t.slice(1), plain = s.aim.id === 'classic';
+  if (s.side === 'attacker') {
+    const took = plain && won ? '' : ` It took ${time}.`;
+    if (how === 'clean') return { text: `${took} ${lost.length ? `They cut you off once, at ${the(last!)}, and it changed nothing.` : peak < 45 ? `Suspicion never went above ${peak} of 100, and nobody ever cut you off.` : `Suspicion climbed to ${peak} of 100, and nobody ever cut you off.`}`.trim() };
+    if (how === 'price') return { title: 'You did it, and they will remember you', text: `${took} ${lost.length ? `They threw you out of ${plural(lost.length, 'machine')} on the way, the last time out of ${the(last!)}.` : `Suspicion reached ${peak} of 100, and somebody has your traces on a list.`}`.trim() };
+    if (how === 'near') return { title: 'One step short', text: `It ended after ${time}, and this was still open: ${low(open!.text)}.${last ? ` Losing ${the(last)} decided it.` : ''}` };
+    if (how === 'early') return { title: s.everInfected.size ? 'Over before it began' : 'You never got in', text: s.everInfected.size ? `After ${time} you had ${plural(s.everInfected.size, 'machine')} behind you and nothing in your hands.` : `After ${time} no door had opened for you.` };
+    return { text: `After all that time you were still busy with this: ${low(s.aim.plan[s.reached])}.` };
+  }
+  const promise = s.task.kept ? (broken(s) ? s.task.sorry! : won ? s.task.proud! : '') : '';
+  if (won) {
+    const story = first ? `It began at ${first}, and ${lost.length ? `you cut off ${lost.length === 1 ? the(last!) : plural(lost.length, 'machine')} to end it` : 'it ended there'}.` : s.entriesUsed ? `They tried ${plural(s.entriesUsed, 'way')} in within ${time}.` : `They never found a way in within ${time}.`;
+    return { ...(how === 'price' ? { title: broken(s) ? 'You won the day and lost the promise' : 'Saved, with a few scars' } : {}), text: `${story} ${promise || (work < 80 ? `Only ${work}% of the work got done.` : '')}`.trim() };
+  }
+  if (how === 'near') { const h = [...s.knewAt.entries()].at(-1); return { title: 'So close', text: `${h ? `You had found them on ${the(h[0])} after ${span(h[1])}, and they were still faster.` : `You knew who was behind it, and they were still faster.`} ${promise}`.trim() }; }
+  if (how === 'early') { const a = s.alerts.find((x) => x.real); return { title: 'They were faster', text: `${a ? `The first real alert came after ${span(a.minute)}, from ${the(a.host)}. Nobody ever found out what it meant.` : `No alarm rang in ${time}, and nobody went looking.`} ${promise}`.trim() }; }
+  return { text: promise };
+}
+
 /** Clean hands lift a grade, clumsy ones cost one. Ordinary work changes nothing. */
 const hands = (s: State) => (s.workCount ? s.workSum / s.workCount : 0.5);
 /** How many choices were close to the best one on offer. */
@@ -41,7 +89,7 @@ const sense = (s: State) => (s.picks ? s.wise / s.picks : 1);
 /** What the same work is worth in each story, so that ordinary work with good choices is a B everywhere. */
 const PAR: Record<State['scenario']['id'], Record<Side, number>> = {
   invoice: { attacker: 0, defender: -23 }, 'forgotten-login': { attacker: 1, defender: -23 }, 'trusted-update': { attacker: 1, defender: -24 }, 'helpful-assistant': { attacker: -11, defender: -26 },
-  'cold-port': { attacker: -1, defender: -25 }, 'help-desk-call': { attacker: 1, defender: -28 }, 'familiar-face': { attacker: -11, defender: -9 }, 'unlocked-window': { attacker: -14, defender: -23 },
+  'cold-port': { attacker: -6, defender: -25 }, 'help-desk-call': { attacker: 1, defender: -28 }, 'familiar-face': { attacker: -11, defender: -9 }, 'unlocked-window': { attacker: -14, defender: -23 },
 };
 /** Alerts nobody answered and machines nobody cleaned, when the day ends. */
 export const leftOpen = (s: State) => ({ alerts: s.alerts.filter((a) => a.state === 'new').length, machines: Object.entries(s.status).filter(([, x]) => x === 'isolated').map(([h]) => h) });
@@ -56,7 +104,7 @@ function grade(s: State, winner: Side, encrypted: number, work: number): Ending[
   } else {
     if (!won) return !s.backupsDead && s.sent.size === 0 && !s.facts.has('gone') && !s.facts.has('out') && work > 60 ? 'C' : 'D';
     const open = leftOpen(s);
-    x = 100 - s.everInfected.size * 2.5 - encrypted * 2 - s.sent.size * 20 - (storyOf(s)?.harm?.(s) ?? 0) - (100 - work) * 0.9 - Math.min(12, (open.alerts + open.machines.length) * 2) + own;
+    x = 100 - s.everInfected.size * 2.5 - encrypted * 2 - s.sent.size * 20 - (storyOf(s)?.harm?.(s) ?? 0) - (100 - work) * 0.9 - Math.min(12, (open.alerts + open.machines.length) * 2) - (broken(s) ? 14 : 0) + own;
   }
   // The best grade asks for all of it: a good result, clean hands and good choices.
   if (x >= 85 && hands(s) >= 0.7 && sense(s) >= 0.75) return 'S';

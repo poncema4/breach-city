@@ -1,5 +1,5 @@
 import type { DefenseId } from '../sim/types';
-import { cap, held, host, KEYS, the, whoLong, type Act, type Dataset, type KeyId, type State } from './state';
+import { cap, held, host, KEYS, the, whoLong, type Act, type Dataset, type KeyId, type State, varied } from './state';
 import { attackHolds, cutOff, DATASETS, goals, needsDoor, neighbours, opens, protocolFor, stage, wanted } from './rules';
 import { familyOf, hasMemory, hasNotes, itemOf } from './rooms';
 import { cluesFor } from './clues';
@@ -55,6 +55,9 @@ export function attackMoves(s: State): Act[] {
   const lost = (d: Dataset) => !s.packed.has(d) || !H.includes(s.packed.get(d)!);
   const up = (id: string) => s.status[id] === 'healthy' || s.status[id] === 'compromised';
 
+  /** Data leaves the cloud through the customer portal, or through another part of it when that one is off. */
+  const way = (from: string) => !varied(s) ? (from === 'cloud-app' ? 'storage' : 'cloud-app') : ['cloud-app', 'storage', 'data'].find((x) => x !== from && up(x)) ?? 'cloud-app';
+
   list.push(...stepMoves(s));
   const story = storyOf(s);
   if (story && !story.classic) {
@@ -100,7 +103,8 @@ export function attackMoves(s: State): Act[] {
       label: 'Come back with your own account', why: 'You made this account while you were inside. If nobody noticed it, the gate still opens.', ...lockedBy('mfa'), ...shut('vpn') });
     if (!s.done.has('research') && !s.everInfected.size && (id === 'invoice' || id === 'forgotten-login')) add({
       kind: 'research', id: 'research', group: 'look-around', from: 'internet', to: 'website', minutes: 20, noise: 0, lesson: 'phishing',
-      label: 'Read what the company says about itself', why: 'Names, jobs and suppliers are all public. An email that knows them is much easier to believe.' });
+      ...(s.day.id === 'leak' && id === 'forgotten-login' ? { label: 'Find out how the contractor picks passwords', why: 'The leaked one is a year old. A public profile often shows the habit behind it.' }
+        : { label: 'Read what the company says about itself', why: 'Names, jobs and suppliers are all public. An email that knows them is much easier to believe.' }) });
     if (!port && !s.done.has('flaw:website') && up('website')) add({
       kind: 'flaw', group: 'get-in', from: 'internet', to: 'website', minutes: 30, noise: 2, lesson: 'patching',
       label: 'Use an old hole in the public website', why: 'A missed update could let you in without fooling anyone. Websites are watched, so it is louder.', ...lockedBy('patching'), ...shut('website') });
@@ -109,7 +113,8 @@ export function attackMoves(s: State): Act[] {
   // Mail still works from outside, so an attacker on the servers can always try for a laptop as well.
   if (!H.some((h) => host(h).segment === 'office' || host(h).segment === 'port')) {
     const filtered = K.has('email-filtering'), kind = filtered ? 'thread' : 'mail';
-    const readers = READER_ORDER[s.scenario.id].filter((r) => up(r) && !s.done.has(`${kind}:${r}`)).slice(0, H.length ? 1 : s.scenario.id === 'invoice' || (s.done.size > 0 && !port) ? 3 : 1);
+    const first = s.day.reader?.[s.scenario.id], order = [...new Set([...(first ? [first] : []), ...READER_ORDER[s.scenario.id]])].filter((r) => !s.day.away?.includes(r));
+    const readers = order.filter((r) => up(r) && !s.done.has(`${kind}:${r}`)).slice(0, H.length ? 1 : s.scenario.id === 'invoice' || (s.done.size > 0 && !port) ? 3 : 1);
     for (const r of readers) add({
       kind, group: 'get-in', from: 'internet', to: r, minutes: filtered ? 45 : 20, noise: r === 'itd-01' ? 2 : 1, lesson: 'T1566.001',
       label: filtered ? `Slip into a real conversation with ${whoLong(r)}` : `Send a fake document to ${whoLong(r)}`,
@@ -177,8 +182,11 @@ export function attackMoves(s: State): Act[] {
     const at = stage(s, to, protocolFor(pick.k, to)), a = pick.a;
     const locked = !up(to) ? 'It is off the network and does not answer.' : !a.ok ? KNOWN_REASON[a.by] : at.why;
     add({
-      kind: 'go', id: `go:${pick.k}:${to}`, key: pick.k, group: 'spread', from: at.from ?? H[0], to, ...goText(to, pick.k, H.includes(to)), ...(locked ? { locked } : {}) });
+      kind: 'go', id: `go:${pick.k}:${to}`, key: pick.k, group: 'spread', from: at.from ?? H[0], to, ...goText(to, pick.k, s.infected.has(to)), ...(locked ? { locked } : {}) });
   }
+  if (s.now?.id === 'unlocked' && H.length && !s.infected.has(s.now.host!) && up(s.now.host!)) add({
+    kind: 'slip', id: `slip:${s.now.host}`, group: 'spread', from: H[0], to: s.now.host!, minutes: 8, noise: 0, lesson: 'T1078',
+    label: `Slip into ${the(s.now.host!)} while it is unlocked`, why: 'The owner is away, and the screen is on. You need no password, and only a few minutes.' });
   for (const to of ['intranet', 'patch']) {
     if (!s.known.has(to) || s.infected.get(to) === 'admin' || s.done.has(`flaw:${to}`) || !H.length || (to === 'patch' && s.scenario.id === 'helpful-assistant')) continue;
     if (!H.some((h) => host(h).segment !== 'cloud')) continue;
@@ -223,7 +231,7 @@ export function attackMoves(s: State): Act[] {
     label: `Pack up ${DATASETS[p.set]}`, why: 'Copy it into one bundle. Nothing leaves the city yet, so this step is easy to miss.' });
   const doors = needsDoor(s), spy = s.scenario.id === 'trusted-update', packedAt = [...s.packed].find(([d, at]) => !s.sent.has(d) && H.includes(at))?.[1];
   if (doors && packedAt) {
-    const out = spy ? 'proxy' : packedAt === 'cloud-app' ? 'storage' : 'cloud-app', guard = packedAt === 'assistant' ? lockedBy('ai-guardrails') : {};
+    const out = spy ? 'proxy' : way(packedAt!), guard = packedAt === 'assistant' ? lockedBy('ai-guardrails') : {};
     if (!s.done.has('door:quiet')) add({
       kind: 'door', id: 'door:quiet', group: 'hide', from: packedAt, to: out, minutes: 30, noise: 1, lesson: spy ? 'T1071.001' : 'T1567',
       label: spy ? 'Dress your traffic up as supplier traffic' : 'Hide the data in picture links',
@@ -234,7 +242,7 @@ export function attackMoves(s: State): Act[] {
       why: spy ? 'It is ready in minutes, and it looks exactly as strange as it is.' : 'Anyone with the link can open it. It is ready in minutes, and the cloud team can see it.', ...guard });
   }
   for (const [set, at] of s.packed) if (!s.sent.has(set)) {
-    const cloud = host(at).segment === 'cloud', to = !cloud ? 'proxy' : at === 'cloud-app' ? 'storage' : 'cloud-app';
+    const cloud = host(at).segment === 'cloud', to = !cloud ? 'proxy' : way(at);
     const cut = H.includes(at) ? cutOff(s, at, to) : undefined;
     const lock = !H.includes(at) ? { locked: `The bundle is on ${the(at)}, and you cannot reach that machine now.` } : cut ? { locked: 'That way out is closed right now.' } : at === 'assistant' ? lockedBy('ai-guardrails') : {};
     const need = (d: string, text: string) => (doors && !s.done.has(d) ? { locked: text } : {});
@@ -298,6 +306,8 @@ function dressed(s: State, all: Act[]): Act[] {
   const list = doors(s, all);
   // Nothing on offer may be impossible at the moment it is chosen.
   for (const m of list) if (!m.locked && !attackHolds(s, m)) m.locked = 'That way is closed right now.';
+  // Some doors are closed for a part of the day, or until somebody has done a little homework.
+  for (const x of s.day.shut ?? []) for (const m of list) if (!m.locked && m.id.startsWith(x.move) && (x.until ? s.minute < x.until : !s.done.has('research'))) m.locked = x.why;
   for (const m of list) { m.family = familyOf(m); m.item = itemOf(m); m.clues = cluesFor(s, m); }
   return list;
 }

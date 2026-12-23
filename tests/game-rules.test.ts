@@ -13,7 +13,7 @@ import type { Difficulty, Game, GameEvent, ScenarioId, Side } from '../src/game/
 import type { DefenseId } from '../src/sim/types';
 import { HOSTS } from '../src/sim/world';
 
-const attack = (scenario: ScenarioId, defenses: DefenseId[] = [], seed = 1, difficulty: Difficulty = 'guided') => newGame({ scenario, side: 'attacker', difficulty, seed }, { defenses });
+const attack = (scenario: ScenarioId, defenses: DefenseId[] = [], seed = 1, difficulty: Difficulty = 'guided') => newGame({ scenario, side: 'attacker', difficulty, seed, task: 'classic' }, { defenses, day: 'flu' });
 const defend = (scenario: ScenarioId, seed = 1, difficulty: Difficulty = 'standard') => newGame({ scenario, side: 'defender', difficulty, seed });
 const has = (g: Game, id: string) => g.moves().find((m) => m.id === id);
 /** Plays toward one move with the bot's judgement for the steps in between. */

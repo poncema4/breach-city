@@ -1,4 +1,5 @@
 import { attackScore, best, defendScore, FIRST_BUY } from './bots';
+import { DAY_BY_ID } from './day';
 import { careFor, stepFor } from './stories';
 import { START } from './defend-moves';
 import { choicesFor, questionFor } from './choices';
@@ -35,10 +36,17 @@ const fill = (text: string, m: Move) => text.replace(/\{(to|from)\}/g, (_, end: 
 /** `turn` changes only when something happens, so the same moment always offers the same choices in the same order. */
 export function hintFor(v: GameView, moves: Move[], turn = 0, last?: GameEvent, tired: (id: string) => boolean = () => false): GameView['hint'] {
   if (v.difficulty !== 'guided' || v.phase === 'over') return undefined;
-  const nudge = tip(v, moves, tired);
+  const nudge = told(v, tip(v, moves, tired));
   if (!nudge?.move) return nudge;
   const choices = choicesFor(v, moves, nudge.move, turn);
   return choices ? { ...nudge, question: questionFor(v, moves.find((m) => m.id === nudge.move)!, last), choices } : nudge;
+}
+
+/** The first advice of a game says what is special about today. Later on, a surprise gets a word as long as it is new. */
+function told(v: GameView, nudge: GameView['hint']): GameView['hint'] {
+  const day = DAY_BY_ID.get(v.today.id), first = v.side === 'attacker' ? v.minute === 0 : v.phase === 'prepare' && !v.defenses.length;
+  const word = first ? day?.tip[v.side === 'attacker' ? 0 : 1] : v.now?.fresh ? v.now.tip : v.side === 'defender' && v.task.id !== 'classic' && nudge?.move?.startsWith('check:') && v.alerts.find((a) => `check:${a.id}` === nudge.move)?.host === v.want ? 'This is about the one place you promised to protect.' : undefined;
+  return nudge && word ? { ...nudge, text: `${word} ${nudge.text}` } : nudge;
 }
 
 /** `tired` rules out what the player did a short while ago, so the same slow job is not suggested over and over. */
@@ -52,7 +60,9 @@ function tip(v: GameView, moves: Move[], tired: (id: string) => boolean): GameVi
     return { text: kind === 'go' ? (v.hosts[move.to!].access === 'user' ? 'We are only a guest here, and one of our logins changes that.' : LOGIN[move.to!]) ?? fill('One of our logins opens {to}. A better one may be waiting there.', move) : ATTACK[kind] ? fill(ATTACK[kind], move) : move.why, move: move.id };
   }
   if (v.phase === 'prepare') {
-    const need = FIRST_BUY[v.scenario.id].find((d) => moves.some((m) => m.id === `buy:${d.id}` && !m.locked));
+    // The best things to own stay the same, and the day decides which of them comes first.
+    const day = DAY_BY_ID.get(v.today.id)?.first ?? [];
+    const need = [...FIRST_BUY[v.scenario.id]].sort((a, b) => Number(day.includes(b.id)) - Number(day.includes(a.id))).find((d) => moves.some((m) => m.id === `buy:${d.id}` && !m.locked));
     return need ? { text: need.text, move: `buy:${need.id}` } : { text: 'That is all we can afford. Open the city and keep your eyes open.', move: START };
   }
   const { move, score } = best(moves, (m) => (tired(m.id) ? -1 : defendScore(m, v)));

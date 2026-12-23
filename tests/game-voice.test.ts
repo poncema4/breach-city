@@ -88,12 +88,15 @@ describe('the voice', () => {
   }
 
   it('is "you" for the attacker and "they" in the replay for a defender', () => {
-    everyGame(4, (g, side) => {
+    // A short game can be told entirely by the person who was called, so this is asked of each story and not of each game.
+    const told = new Set<string>();
+    everyGame(4, (g, side, scenario) => {
       if (side === 'attacker') playAttack(g); else playDefense(g);
       const mine = g.history().filter((e) => e.side === 'attacker');
       for (const e of mine) if (side === 'attacker') { expect(e.title).not.toMatch(/^They |the attacker|the intruder/i); expect(e.detail).not.toMatch(/the attacker|the intruder/i); } else expect(`${e.title} ${e.detail}`).not.toMatch(/\b(You|you|your)\b/);
-      expect(mine.some((e) => e.title.startsWith(side === 'attacker' ? 'You ' : 'They '))).toBe(true);
+      if (mine.some((e) => e.title.startsWith(side === 'attacker' ? 'You ' : 'They '))) told.add(`${scenario} ${side}`);
     });
+    expect(told.size).toBe(SCENARIOS.length * SIDES.length);
   });
 
   it('puts the person before the code, and uses hours and minutes', () => {
