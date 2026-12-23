@@ -235,3 +235,4 @@ details { margin-top: 16px; } summary { cursor: pointer; font-size: 14.5px; font
 [data-calm] *, [data-calm] *::before, [data-calm] *::after { animation: none !important; transition: none !important; }
 @media (max-width: 360px) and (max-height: 620px) { .brand.big p { display: none; } }
 @media (max-width: 960px) and (max-height: 500px) and (orientation: landscape) { .sides { bottom: 76px; } }
+@media (min-width: 900px) and (max-width: 1180px) { [data-side=defender] .top { grid-template-columns: minmax(0, 1fr) 150px auto auto; gap: 14px; padding: 0 14px; } .speeds button { width: 36px; } .mission b { font-size: 15px; } }
