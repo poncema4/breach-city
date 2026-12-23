@@ -236,7 +236,7 @@ const MAKERS: Record<Host['kind'], Make> = {
   'terminal-system': plainServer('#7f8890', '#c9d3da', 13), 'control-room': soc, historian: erpDb, 'crane-controller': partner, 'gate-system': plainServer('#a09078', '#d2c3a8', 7), 'cold-store': plainServer('#a9b5bd', '#e2e5ea', 9), 'engineering-station': fileServer, 'safety-system': plainServer('#9a4a38', '#d2c1a3', 13),
 };
 
-export interface Buildings { mesh: Mesh; /** The same city in plain blocks, for the reflection in the water. */ twin: Mesh; /** Buildings that step aside for the one you visit stay visible as glass. */ glass: Group; heights: number[]; /** Which part of the index each building uses. */ slices: { start: number; count: number }[]; time: IUniform<number>;
+export interface Buildings { mesh: Mesh; /** The same city in plain blocks, for the reflection in the water. */ twin: Mesh; /** See-through copies, for the moment in which a building steps aside for the one you visit. */ glass: Group; heights: number[]; /** Which part of the index each building uses. */ slices: { start: number; count: number }[]; time: IUniform<number>;
   /** The triangles of one building, measured from the middle of its lot. */
   shape(i: number): Shape;
   /** What its walls are made of, for the face where they are cut: 0 plaster, 3 brick, 4 stone, 5 steel. */
@@ -248,8 +248,8 @@ export interface Buildings { mesh: Mesh; /** The same city in plain blocks, for 
 
 /** One see-through copy per building. They share the corners of the big mesh and only differ in which part they draw. */
 /** A fine even grain over the screen, for one building fading into another state in place. */
-/** From here on the glass copy stands in for the building. It starts just as solid and then fades, so nothing breaks up into dots. */
-const HANDOVER = 0.02;
+/** From here on a see-through copy stands in for the building. It starts just as solid and then fades away completely, so nothing lies across the building you look at. */
+const HANDOVER = 0.02, AWAY = 0.93;
 function createGlass(geo: BufferGeometry, slices: { start: number; count: number }[], state: DataTexture): Group {
   const group = new Group(), material = new ShaderMaterial({
     transparent: true, uniforms: { uState: { value: state }, uGone: { value: 0 }, uSky: { value: new Color('#8fa6c2').multiplyScalar(0.7 / Math.PI) }, uEarth: { value: new Color('#2b2c30').multiplyScalar(0.7 / Math.PI) }, uSun: { value: new Color('#ff9a6a').multiplyScalar(0.9 / Math.PI) }, uMoon: { value: new Color('#b4c6de').multiplyScalar(1.05 / Math.PI) } }, // the lights of scene.ts
@@ -260,15 +260,13 @@ function createGlass(geo: BufferGeometry, slices: { start: number; count: number
     fragmentShader: `uniform float uGone; uniform vec3 uSky, uEarth, uSun, uMoon; varying vec3 vN, vV, vTone, vWin, vUp; varying float vCut, vRise, vRed, vHost, vFog, vDark;
       float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       void main() {
-        float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0), window = step(0.5, vWin.z) * step(vWin.z, 1.5), lit = window * step(h21(floor(vWin.xy) + vHost * vec2(3.17, 1.31)), 0.56); // the same windows are lit as in the solid building
+        float window = step(0.5, vWin.z) * step(vWin.z, 1.5), lit = window * step(h21(floor(vWin.xy) + vHost * vec2(3.17, 1.31)), 0.56); // the same windows are lit as in the solid building
         vec2 f = abs(fract(vWin.xy) - 0.5); float shape = window * step(max(f.x, f.y), 0.3), pane = shape * step(0.5, lit) * (1.0 - vFog) * (1.0 - vDark);
         vec3 up = normalize(vUp), wall = mix(vTone, vec3(0.035, 0.05, 0.07), shape * 0.9);
         wall = mix(wall, vec3(dot(wall, vec3(0.3, 0.5, 0.2))) * vec3(0.42, 0.52, 0.66), vFog * 0.85);
         vec3 solid = wall * (mix(uEarth, uSky, up.y * 0.5 + 0.5) + uSun * max(0.0, dot(up, normalize(vec3(-150.0, 78.0, -165.0)))) + uMoon * max(0.0, dot(up, normalize(vec3(120.0, 150.0, 95.0)))));
         vec3 glow = mix(vec3(1.0, 0.52, 0.17), vec3(1.6, 0.16, 0.06), vRed);
-        vec3 clear = mix(wall * 0.35 + vec3(0.09, 0.15, 0.2), glow, pane * 0.8) + vec3(0.18, 0.3, 0.38) * rim;
-        float t = smoothstep(0.02, 0.85, vCut), ghost = 0.07 + rim * 0.17 + pane * 0.08;
-        gl_FragColor = vec4(mix(solid + glow * pane * 0.75, clear, t), mix(1.0, ghost, t) * (1.0 - uGone));
+        gl_FragColor = vec4(solid + glow * pane * 0.75, (1.0 - smoothstep(0.02, 0.9, vCut)) * (1.0 - uGone));
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
       }`,
@@ -326,7 +324,7 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
         varying vec3 vWin, vPlace; varying vec3 vTone; varying float vRise; varying float vHost; varying vec4 vS0; varying vec4 vS1; varying vec4 vS2;
         float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-        if (vS2.z > ${HANDOVER}) discard; // turns to glass where it stands: a building never sinks or shrinks
+        if (vS2.z > ${HANDOVER}) discard; // fades where it stands: a building never sinks or shrinks
         float lip = 0.0; // the open building: its front is gone below the curtain, and nothing of the shell is left inside the rooms
         if (abs(vHost - uCutHost) < 0.5) {
           vec3 q = vPlace - uSpot.xyz; int level = int(floor(q.y / uSpot.w)); vec4 cut = texelFetch(uSection, ivec2(0, clamp(level, 0, 127)), 0); float up = uCurtain * (uTall + 1.0) - q.y;
@@ -412,7 +410,7 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
     },
     update(hosts, hover, selected, targets, clearView = false) {
       const veil = ((glass.children[0] as Mesh).material as ShaderMaterial).uniforms.uGone; veil.value += ((clearView ? 1 : 0) - veil.value) * 0.12; if (clearView && veil.value > 0.985) veil.value = 1;
-      glass.children.forEach((g, i) => { g.visible = hosts[i].cut > HANDOVER && veil.value < 1; });
+      glass.children.forEach((g, i) => { g.visible = hosts[i].cut > HANDOVER && hosts[i].cut < AWAY && veil.value < 1; });
       hosts.forEach((h, i) => {
         data.set([h.infected, h.dark, h.damaged, h.isolated], i * 4);
         data.set([h.pulse, h.shield, i === selected ? 1 : i === hover ? 0.6 : 0, 0], (n + i) * 4);

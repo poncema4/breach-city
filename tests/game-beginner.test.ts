@@ -15,7 +15,7 @@ describe('a first game', () => {
     for (const s of SCENARIOS) for (const side of SIDES) for (const skill of [0.5, 0.9]) for (let seed = 0; seed < 12; seed++) guided(s.id, side, seed, skill, true, ({ events, first }) => {
       if (first) expect(events.filter((e) => e.side === side).every((e) => e.outcome !== 'blocked' && !FAILED.test(e.title)), `${s.id} ${side} ${seed}: ${events[0]?.title}`).toBe(true);
     });
-  }, 100_000);
+  });
   it('never praises a job that failed', () => {
     let failed = 0;
     for (const s of SCENARIOS) for (const side of SIDES) for (let seed = 0; seed < 6; seed++) guided(s.id, side, seed, 0.15, true, ({ events }) => {
@@ -23,7 +23,7 @@ describe('a first game', () => {
       failed++; expect(f.text, events[0].title).not.toMatch(/^(Good move|Right|Sound choice|Well played|Yes)\./); if (f.good) expect(f.text, events[0].title).toMatch(/hands|hasty|rushed|careful|people are not|fails now|quickly|skipped|Take your time/);
     });
     expect(failed).toBeGreaterThan(30);
-  }, 100_000);
+  });
   it('never lets a call succeed after the other side has hung up', () => {
     let hung = 0;
     for (const s of SCENARIOS) for (const difficulty of ['guided', 'expert'] as const) for (let seed = 0; seed < 8; seed++) {

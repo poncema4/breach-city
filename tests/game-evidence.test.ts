@@ -51,7 +51,7 @@ describe('evidence', () => {
       if (ev.leads === 'intruder') expect(ev.lines.some((l) => l.odd && l.because), where).toBe(true);
     });
     expect(n).toBeGreaterThan(700); expect([...leads].sort()).toEqual(['harmless', 'intruder', 'tried', 'unclear']);
-  }, 100_000);
+  });
   it('names the person, the machine and the time of the alert', () => {
     everyLook(2, ({ m, ev, was, e }, where) => {
       if (m.family !== 'check-alert') return;
@@ -113,7 +113,7 @@ describe('evidence', () => {
       const act = defendMoves(s).find((m) => m.kind === 'check')!, ev = evidenceFor(s, act)!, text = JSON.stringify(ev.lines);
       expect(ev.says!.includes('records were erased')).toBe(!logging); expect(text.includes('lost some pages')).toBe(!logging); expect(/Nadia|jump server/.test(text), text).toBe(logging);
     }
-  }, 100_000);
+  });
   it('reads who and what as one sentence for logins, proofs, traffic and refusals', () => {
     const joined = new Set(['login', 'proof', 'traffic', 'blocked']), list = new Set<string>(), check = (kind: string, l: Evidence['lines'][number]) => {
       if (!joined.has(kind)) return;
@@ -128,7 +128,7 @@ describe('evidence', () => {
     }
     everyLook(2, ({ ev }) => { for (const l of ev.lines) check(ev.kind, l); });
     expect(list.size).toBeGreaterThan(60);
-  }, 100_000);
+  });
   it('is written for people', () => {
     const text = new Set<string>();
     everyLook(2, ({ ev }) => { for (const l of ev.lines) for (const t of [l.who, l.what, l.usual, l.because]) if (t) text.add(t); for (const t of Object.values(ev.letter ?? {})) text.add(t); });

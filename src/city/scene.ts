@@ -149,7 +149,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
 
   /** Lowers whatever stands between the camera and the building being visited. */
   const clear = (dt: number) => {
-    const k = 1 - Math.exp(-dt * 5), target = at >= 0 ? lotOf(HOSTS[at].id) : undefined;
+    const k = 1 - Math.exp(-dt * 7), target = at >= 0 ? lotOf(HOSTS[at].id) : undefined;
     const cam = camera.position;
     HOSTS.forEach((h, i) => {
       let want = 0; // the building being visited is opened by its section, never lowered
@@ -157,7 +157,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
         const lot = lotOf(h.id), dx = target.cx - cam.x, dz = target.cz - cam.z, len2 = dx * dx + dz * dz || 1;
         const f = ((lot.cx - cam.x) * dx + (lot.cz - cam.z) * dz) / len2, side = Math.abs((lot.cx - cam.x) * dz - (lot.cz - cam.z) * dx) / Math.sqrt(len2);
         const sight = cam.y + (target.y + 2 - cam.y) * f;
-        if (f > -0.1 && f < 0.98 && side < (lot.size + target.size) * (open ? 0.8 : 0.62) && lot.y + buildings.heights[i] > sight - (open ? 9 : 2) && lot.y <= target.y + 1) want = 0.99;
+        if (f > -0.1 && f < 0.98 && side < (lot.size + target.size) * (open ? 0.8 : 0.62) * (cuts[i] > 0.3 ? 1.2 : 1) && lot.y + buildings.heights[i] > sight - (open ? 9 : 2) - (cuts[i] > 0.3 ? 5 : 0) && /* what has stepped aside stays aside until it is clearly out of the way, so nothing hovers halfway */ lot.y <= target.y + 1) want = 0.99;
         if (open && Math.hypot(lot.cx - cam.x, lot.cz - cam.z) < lot.size && cam.y < lot.y + buildings.heights[i] + 14 && cam.y > lot.y) want = 0.99; // the camera stands inside this one
       }
       cuts[i] += (want - cuts[i]) * k;
@@ -215,9 +215,9 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
     setHover(i) { hover = i; }, setSelected(i) { selected = i; }, setTargets(list) { targets = new Set(list); },
     onManual(cb) { manual = cb; },
     pick(x, y) {
-      aim(x, y); let best = -1, near = Infinity, ghost = -1, close = Infinity; // simple boxes: testing a million corners on every mouse move would stutter
-      boxes.forEach((b, i) => { if (i === at && opening > 0.3) return; if (!ray.ray.intersectBox(b, tmp)) return; const d = tmp.distanceTo(camera.position); if (cuts[i] > 0.5) { if (d < close && i !== at) { close = d; ghost = i; } } else if (d < near) { near = d; best = i; } });
-      return best >= 0 ? best : ghost; // a glass building can be clicked too, but never gets in the way of a solid one
+      aim(x, y); let best = -1, near = Infinity; // simple boxes: testing a million corners on every mouse move would stutter
+      boxes.forEach((b, i) => { if (i === at && opening > 0.3) return; if (!ray.ray.intersectBox(b, tmp)) return; const d = tmp.distanceTo(camera.position); if (cuts[i] <= 0.5 && d < near) { near = d; best = i; } });
+      return best; // what has stepped aside cannot be clicked by accident
     },
     project(i) {
       const lot = lotOf(HOSTS[i].id); if (cuts[i] > 0.5 || (i === lastOpen && opening > 0.3)) return null; tmp.set(lot.cx, lot.y + buildings.heights[i] * 0.85, lot.cz);
