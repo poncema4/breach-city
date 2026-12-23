@@ -1,4 +1,4 @@
-import { alive, moment, name, plural, the, type Moment, type State } from './state';
+import { alive, cap, clock, moment, plural, span, the, type Moment, type State } from './state';
 import { DEFENSE_BY_ID } from './defenses';
 import { goals, uptime } from './rules';
 import type { Ending, Side } from './types';
@@ -15,7 +15,7 @@ export function finishGame(s: State, winner: Side, reason: Reason): void {
     winner, ...words(s, winner, reason), grade: grade(s, winner, encrypted, work),
     machinesLost: lost, dataStolen: stolen, recoverable: !s.backupsDead, uptime: work, turningPoints: [],
   };
-  if (s.side === 'defender') defenderMoments(s, winner, work); else attackerMoments(s, winner, reason);
+  if (s.side === 'defender') defenderMoments(s, winner, work, reason); else attackerMoments(s, winner, reason);
   e.turningPoints = choose(s.moments, winner === s.side).map(({ minute, title, lesson, learn, good }) => ({ minute, title, lesson, learn, good }));
   s.ending = e;
 }
@@ -26,8 +26,8 @@ function grade(s: State, winner: Side, encrypted: number, work: number): Ending[
     if (!won) return goals(s).some((g) => g.done) || s.done.has('took-dc') ? 'C' : 'D';
     // Top marks are for a job nobody noticed, not for a fast one.
     const cut = s.moments.filter((m) => m.tag?.startsWith('cut:')).length, walls = s.moments.filter((m) => m.tag?.startsWith('block:')).length;
-    const x = 100 - s.peakHeat * 0.6 - (s.minute / s.deadline) * 12 - cut * 3 - walls * 3;
-    return x >= 81 ? 'S' : x >= 60 ? 'A' : x >= 45 ? 'B' : 'C';
+    const x = 100 - s.peakHeat * 0.5 - (s.minute / s.deadline) * 12 - cut * 2 - walls * 2;
+    return x >= 86 ? 'S' : x >= 54 ? 'A' : x >= 42 ? 'B' : 'C';
   }
   if (!won) return !s.backupsDead && s.sent.size === 0 && work > 60 ? 'C' : 'D';
   const x = 100 - s.everInfected.size * 2.5 - encrypted * 2 - s.sent.size * 20 - (100 - work) * 0.9;
@@ -35,11 +35,12 @@ function grade(s: State, winner: Side, encrypted: number, work: number): Ending[
 }
 
 function words(s: State, winner: Side, r: Reason): { title: string; summary: string } {
-  const me = s.side === 'attacker', t = plural(s.minute, 'minute'), n = plural(s.everInfected.size, 'machine');
+  const me = s.side === 'attacker', t = span(s.minute), n = plural(s.everInfected.size, 'machine'), dark = Object.values(s.status).filter((x) => x === 'encrypted').length;
+  const toll = s.done.has('encrypted') ? `${n} to break in, ${dark} locked` : n;
   switch (r) {
     case 'goal':
-      if (me) return { title: s.done.has('encrypted') ? 'The city goes dark' : 'You got what you came for', summary: `It took ${t} and ${n}. ${backups(s)}Now look at the moments where one ordinary defense would have ended it.` };
-      return { title: s.done.has('encrypted') ? 'The city goes dark' : 'They got what they came for', summary: `The attack took ${t} and passed through ${n}. ${s.done.has('encrypted') ? 'Every screen shows the same message.' : 'The stolen data cannot be called back.'} ${backups(s)}There were moments when it could have been stopped.` };
+      if (me) return { title: s.done.has('encrypted') ? 'The city goes dark' : 'You got what you came for', summary: `It took ${t}: ${toll}. ${backups(s)}Now look at the moments where one ordinary defense would have ended it.` };
+      return { title: s.done.has('encrypted') ? 'The city goes dark' : 'They got what they came for', summary: `The attack took ${t}: ${toll}. ${s.done.has('encrypted') ? 'Every screen shows the same message.' : 'The stolen data cannot be called back.'} ${backups(s)}There were moments when it could have been stopped.` };
     case 'lights-out': return me ? { title: 'Dark, but not beaten', summary: 'You locked the machines without finishing the job. They restore from clean copies and never pay you.' } : { title: 'Dark, but not beaten', summary: 'The machines were locked, but the attackers did not get everything they needed. You have clean copies, so the company rebuilds instead of paying.' };
     case 'settled': return me ? { title: 'You settle for scraps', summary: `You lock ${plural(Object.values(s.status).filter((x) => x === 'encrypted').length, 'machine')} and leave. It is a bad day for a few people and not the end of the company.` } : { title: 'They leave with little', summary: 'Every way forward was closed, so they locked what they could reach and left. The company keeps going.' };
     case 'caught': return { title: 'They found you', summary: `After ${t} the security team had seen enough. They cut every line at once, and you are out.` };
@@ -58,14 +59,27 @@ function backups(s: State): string {
   return `The backups survived, so the company can rebuild its machines in weeks or months without paying for a key. ${s.sent.size ? 'What was stolen stays stolen, and that is the threat that remains. ' : ''}`;
 }
 
-function defenderMoments(s: State, winner: Side, work: number): void {
+function defenderMoments(s: State, winner: Side, work: number, reason: Reason): void {
+  // Knowing and not acting costs more than never having seen it, so say which one it was.
+  const known = [...s.knewAt].filter(([h, at]) => s.infected.has(h) && !s.cutAt.has(h) && s.minute - at >= 10)
+    .map(([h, at]) => ({ h, at, since: new Set(s.hops.filter((x) => x.from === h && x.minute > at).map((x) => x.to)).size })).sort((a, b) => b.since - a.since);
+  for (const { h, at, since } of known.slice(0, 2)) moment(s, { minute: at, title: `You knew about ${the(h)}, and left it connected`, learn: 'network-isolation', good: false, weight: 10 + since, tag: `knew:${h}`,
+    lesson: `At ${clock(at)} you had proof of an intruder on ${the(h)}. It was still connected ${span(s.minute - at)} later. ${since ? `From there they reached ${plural(since, 'more machine')}.` : 'Cutting it off takes a few minutes.'}` });
+
+  let waits = 0;
   for (const a of s.alerts) if (a.real && !a.stopped) {
+    const knew = s.knewAt.get(a.host);
+    if (a.handled === undefined && knew !== undefined) continue;
     const until = a.handled ?? s.minute, wait = until - a.minute, spread = new Set(s.hops.filter((h) => h.minute > a.minute && h.minute <= until).map((h) => h.to)).size;
     const more = spread ? `While it waited they reached ${plural(spread, 'more machine')}.` : 'You were lucky that they did not move on in that time.';
-    if (a.handled === undefined && wait >= 10) moment(s, { minute: a.minute, title: `Nobody looked at ${name(a.host)}`, learn: 'incident-response', good: false, weight: 8 + spread, tag: `wait:${s.moments.filter((m) => m.tag?.startsWith('wait')).length < 2 ? a.host : 'more'}`, lesson: `At minute ${a.minute} an alert about ${the(a.host)} came in, and it was real. It was never checked. ${spread ? more : 'The attackers were free to carry on.'}` });
-    else if (a.handled !== undefined && wait >= 20) moment(s, { minute: a.minute, title: `${name(a.host)} had to wait`, learn: 'incident-response', good: false, weight: 6 + spread, tag: `wait:${s.moments.filter((m) => m.tag?.startsWith('wait')).length < 2 ? a.host : 'more'}`, lesson: `The alert about ${the(a.host)} at minute ${a.minute} waited ${wait} minutes. ${more}` });
-    else if (a.handled !== undefined && a.state === 'confirmed') moment(s, { minute: until, title: `Quick eyes on ${name(a.host)}`, learn: 'incident-response', good: true, weight: 5, tag: 'quick', lesson: `The alert about ${the(a.host)} was checked within ${plural(Math.max(1, wait), 'minute')}. The faster you know, the less there is to clean up.` });
+    const tag = `wait:${waits < 2 ? a.host : 'more'}`;
+    if (a.handled === undefined && wait >= 10) { waits++; moment(s, { minute: a.minute, title: `Nobody looked at ${the(a.host)}`, learn: 'incident-response', good: false, weight: 8 + spread, tag, lesson: `At ${clock(a.minute)} an alert about ${the(a.host)} came in, and it was real. It was never checked. ${spread ? more : 'The attackers were free to carry on.'}` }); }
+    else if (a.handled !== undefined && wait >= 20) { waits++; moment(s, { minute: a.minute, title: `${cap(the(a.host))} had to wait`, learn: 'incident-response', good: false, weight: 6 + spread, tag, lesson: `The alert about ${the(a.host)} at ${clock(a.minute)} waited ${span(wait)}. ${more}` }); }
+    else if (a.handled !== undefined && a.finding?.includes('Someone else controls')) moment(s, { minute: until, title: `Quick eyes on ${the(a.host)}`, learn: 'incident-response', good: true, weight: 5, tag: 'quick', lesson: `The alert about ${the(a.host)} was checked within ${span(Math.max(1, wait))}. The faster you know, the less there is to clean up.` });
   }
+  // Only the last cut ends an attack, and only when it really did.
+  const last = s.moments.filter((m) => m.tag?.startsWith('cut:')).at(-1);
+  if (reason === 'gave-up' && last) { last.lesson = last.lesson.replace(/That ended their hold.*$/, 'By the end they had nothing left to hold on to.'); last.weight += 2; }
   if (work < 80) moment(s, { title: 'The company paid for the safety', learn: 'network-isolation', good: false, weight: 7, tag: 'work', lesson: `Only ${work}% of normal work got done. Cutting everything off does stop an attacker, and it stops everyone else too. Cut small, cut early, and reconnect clean machines quickly.` });
   else if (winner === 'defender') moment(s, { title: 'Work went on', learn: 'incident-response', good: true, weight: 3, tag: 'work', lesson: `${work}% of normal work got done during an attack. Most people went home without knowing how close it was.` });
   if (!s.defenses.has('logging')) fill(s, { title: 'Too many alarms, too little detail', learn: 'logging', good: false, weight: 1, lesson: 'Without central logging every tool tells its own small story, and false alarms eat the time you need for real ones.' });
@@ -74,10 +88,10 @@ function defenderMoments(s: State, winner: Side, work: number): void {
 }
 
 function attackerMoments(s: State, winner: Side, r: Reason): void {
-  if (r === 'caught') moment(s, { title: 'The noise added up', learn: 'edr', good: false, weight: 9, tag: 'end', lesson: `By minute ${s.minute} too many loud steps had come too close together. Lying low, or choosing the slower move, would have let the alerts grow old.` });
+  if (r === 'caught') moment(s, { title: 'The noise added up', learn: 'edr', good: false, weight: 9, tag: 'end', lesson: `By ${clock(s.minute)} too many loud steps had come too close together. Lying low, or choosing the slower move, would have let the alerts grow old.` });
   if (r === 'time') moment(s, { title: 'Too slow', learn: 'threat-hunting', good: false, weight: 9, tag: 'end', lesson: 'Waiting is safe for a while. But every hour inside is another hour in which somebody might look, and sooner or later somebody does.' });
   if (r === 'lights-out') moment(s, { title: 'They had a way back', learn: 'immutable-backups', good: false, weight: 9, tag: 'end', lesson: 'You turned out the lights while clean backups still existed and nothing had been stolen. A company that can restore does not have to pay.' });
-  if (r === 'locked-out') moment(s, { title: 'No second way in', learn: 'incident-response', good: false, weight: 9, tag: 'end', lesson: `At minute ${s.minute} the last machine was cut off and there was nothing to fall back on. Defenders win by finding every foothold, not only the first.` });
+  if (r === 'locked-out') moment(s, { title: 'No second way in', learn: 'incident-response', good: false, weight: 9, tag: 'end', lesson: `At ${clock(s.minute)} the last machine was cut off and there was nothing to fall back on. Defenders win by finding every foothold, not only the first.` });
   if (r === 'settled') moment(s, { title: 'You stopped early', learn: 'T1486', good: false, weight: 8, tag: 'end', lesson: 'Locking a few laptops hurts, but the company goes on. That is why defenders work so hard to keep one lost laptop from becoming a lost company.' });
   if (winner === 'attacker' && s.peakHeat < 50) moment(s, { title: 'Nobody noticed', learn: 'logging', good: true, weight: 6, tag: 'quiet', lesson: `Suspicion never went above ${Math.round(s.peakHeat)} out of 100. Some real intruders stay inside for weeks this way, which is why defenders search without waiting for an alarm.` });
   else if (s.peakHeat > 60) moment(s, { title: 'It got warm', learn: 'threat-hunting', good: false, weight: 5, tag: 'warm', lesson: `Suspicion climbed to ${Math.round(s.peakHeat)} out of 100. A few quieter choices would have kept the security team busy with something else.` });

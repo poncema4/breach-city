@@ -1,12 +1,13 @@
 import { hostIndex, type CityView } from '../city/playback';
 import type { City } from '../city/scene';
+import { whoShort } from '../game';
 import { HOSTS } from '../sim/world';
 
 const NAMED = ['dc', 'files', 'erp-app', 'erp-db', 'backup', 'jump', 'soc', 'mail', 'vpn', 'website', 'proxy', 'assistant', 'storage', 'data', 'vault', 'cloud-app', 'build', 'partner'].map(hostIndex);
 
 /** Name plates over buildings. A plate that would touch a panel or another plate stays hidden. */
 export function createLabels(root: HTMLElement, panels: () => Iterable<Element>) {
-  const tags = HOSTS.map((x) => { const el = document.createElement('div'); el.className = 'label'; el.textContent = x.name; root.append(el); return { el, w: 0, h: 0 }; });
+  const tags = HOSTS.map((x) => { const el = document.createElement('div'); el.className = 'label'; el.textContent = x.kind === 'workstation' ? whoShort(x.id) : x.name; root.append(el); return { el, w: 0, h: 0 }; });
   const itemTag = document.createElement('div'); itemTag.className = 'label item'; root.append(itemTag);
   let tick = 0, boxes: number[][] = [];
   const hide = () => tags.forEach((t) => t.el.classList.remove('on'));

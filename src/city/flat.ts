@@ -65,7 +65,7 @@ export function createFlatCity(canvas: HTMLCanvasElement, progress: (f: number) 
     pick(x, y) { for (const b of [...blocks].reverse()) { const s = b.lot.size * 0.42, [cx, top] = S(b.lot.cx, b.lot.y + b.h, b.lot.cz), [, low] = S(b.lot.cx + s, b.lot.y, b.lot.cz + s); if (Math.abs(x - cx) < s * 1.3 * view.zoom && y > top - s * 0.6 * view.zoom && y < low) return b.i; } return -1; },
     project(i) { const b = blocks.find((q) => q.i === i)!, [x, y] = S(b.lot.cx, b.lot.y + b.h + 1, b.lot.cz); return { x, y }; },
     overview() { inside = false; at = -1; mode = 'free'; home(); }, visit(i) { inside = false; mode = 'free'; visit(i, Math.max(6, fit() * 2.6)); },
-    enter(i) { inside = true; mode = 'free'; visit(i, 11); }, leave() { inside = false; if (at >= 0) visit(at, Math.max(6, fit() * 2.6)); },
+    enter(i) { inside = true; mode = 'free'; visit(i, 11); }, refresh() {}, leave() { inside = false; if (at >= 0) visit(at, Math.max(6, fit() * 2.6)); },
     pickItem: (): Item | null => null, showItem() {}, projectItem: () => null, setInsideStatus() {},
     inset(l, q, t, b) { Object.assign(pad, { l, r: q, t, b }); if (at < 0) home(); }, onManual(cb) { manual = cb; }, quality: () => 'low', celebrate() {},
     resize() { W = canvas.clientWidth; H = canvas.clientHeight; ratio = Math.min(devicePixelRatio, 2); canvas.width = W * ratio; canvas.height = H * ratio; if (at < 0) home(); },

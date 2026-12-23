@@ -46,6 +46,8 @@ export interface City {
   visit(i: number): void;
   enter(i: number, inside: Inside, status: HostStatus): void;
   leave(): void;
+  /** Rebuilds the open room in place when the game changed something in it. */
+  refresh(inside: Inside): void;
   pickItem(x: number, y: number): Item | null;
   showItem(i: Item | null, close?: boolean): void;
   projectItem(i: Item): { x: number; y: number } | null;
@@ -169,6 +171,8 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   };
   const governor = new Governor(quality, (q, s) => { quality = q; squeeze = s; applyQuality(); });
 
+  const build = (i: number, inside: Inside) => { const lot = lotOf(HOSTS[i].id), size = lot.size * 0.98; interior.open({ inside, x: lot.cx, y: lot.y + 0.05, z: lot.cz, width: size, depth: size * 0.8, height: MathUtils.clamp(buildings.heights[i], 11, 19), status: room }); };
+
   const city: City = {
     canvas,
     get mode() { return mode; },
@@ -186,11 +190,11 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
     overview(seconds) { open = false; at = -1; mode = 'free'; rig.fly(homePose(), seconds); },
     visit(i) { open = false; at = i; mode = 'free'; rig.fly(hostPose(i)); },
     enter(i, inside, status) {
-      const lot = lotOf(HOSTS[i].id), size = lot.size * 0.98; at = i; mode = 'free'; open = true; room = status;
-      interior.open({ inside, x: lot.cx, y: lot.y + 0.05, z: lot.cz, width: size, depth: size * 0.8, height: MathUtils.clamp(buildings.heights[i], 11, 19), status });
+      const lot = lotOf(HOSTS[i].id); at = i; mode = 'free'; open = true; room = status; build(i, inside);
       ground.clearFront({ x: lot.cx, z: lot.cz, size: lot.size }); bridges.clearFront({ x: lot.cx, z: lot.cz });
       const c = interior.camera(free().w / free().h); rig.fly(back(c), 2);
     },
+    refresh(inside) { if (!open || at < 0) return; interior.close(); build(at, inside); interior.update(opening, time, 0); },
     leave() { if (!open) return; open = false; interior.highlight(null); if (at >= 0) rig.fly(hostPose(at), 1.6); },
     pickItem(x, y) { if (!open || opening < 0.9) return null; aim(x, y); return interior.pick(ray); },
     showItem(i, close) {

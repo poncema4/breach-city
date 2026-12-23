@@ -1,3 +1,5 @@
+import type { RoomState } from '../game/types';
+import type { DefenseId } from '../sim/types';
 import { HOST_BY_ID } from '../sim/world';
 import type { Inside, ItemKind } from './types';
 
@@ -566,8 +568,8 @@ const OTHER_DESK: Desk = {
 
 const BY_HOST: ReadonlyMap<string, Inside> = new Map(INSIDE.map((i) => [i.host, i]));
 
-/** The interior of any building. The named ones have their own story. Every other desk is furnished from its department. */
-export function insideOf(hostId: string): Inside {
+/** The interior of any building before the game touches it. */
+function plain(hostId: string): Inside {
   const known = BY_HOST.get(hostId);
   if (known) return known;
   const desk = DESKS[hostId] ?? OTHER_DESK;
@@ -583,4 +585,191 @@ export function insideOf(hostId: string): Inside {
         sharedAdmin, guard),
     ],
   };
+}
+
+// ---------------------------------------------------------------- how the game changes a room
+
+/** An item with a note for the artist: how it should look now. Rooms without a game never have one. */
+export type RoomItem = Item & { state?: 'mystery' | 'taken' | 'empty' | 'locked' | 'on' | 'off' };
+export interface Room { host: string; floors: { name: string; about: string; items: RoomItem[] }[] }
+
+const isLaptop = (id: string) => HOST_BY_ID.get(id)?.kind === 'workstation';
+
+/** Which login each named item is, and where it hides. `left` means least privilege would have kept it away. */
+interface Login { key: string; in: ('memory' | 'files')[]; left?: boolean }
+const EVERY_LAPTOP: Record<string, Login> = {
+  [sharedAdmin.name]: { key: 'local-admin', in: ['memory'], left: true },
+  'This person\'s own login': { key: 'staff', in: ['memory'] },
+};
+const LOGINS: Record<string, Record<string, Login>> = {
+  'fin-03': { 'Help desk login, left behind': { key: 'helpdesk', in: ['memory'], left: true }, 'Nadia\'s own login': { key: 'staff', in: ['memory'] } },
+  'itd-01': { 'The help desk login': { key: 'helpdesk', in: ['memory'] } },
+  'itd-02': { [DESKS['itd-02'].thing.name]: { key: 'domain-admin', in: ['memory'], left: true } },
+  'itd-03': { [DESKS['itd-03'].thing.name]: { key: 'build-key', in: ['files'] } },
+  'exe-01': { 'Helena\'s login': { key: 'staff', in: ['memory'] } },
+  jump: {
+    'Domain administrator login': { key: 'domain-admin', in: ['memory'] }, 'Help desk login': { key: 'helpdesk', in: ['memory'] },
+    // The open session gives the login away, so it stays a mystery just as long.
+    'Ruben Okafor, system administrator': { key: 'clue', in: ['memory'] } },
+  dc: { 'Domain administrator accounts': { key: 'domain-admin', in: ['memory'] } },
+  files: { 'IT scripts folder, with passwords inside': { key: 'service', in: ['files'] }, 'passwords_OLD_do_not_use.xlsx': { key: 'build-key', in: ['files'] } },
+  'erp-app': { 'A password that programs use': { key: 'service', in: ['memory', 'files'] }, 'Administrator login from last month\'s repair': { key: 'domain-admin', in: ['memory'], left: true } },
+  wms: { 'A password that programs use': { key: 'service', in: ['memory', 'files'] }, 'A contractor\'s account, still active': { key: 'contractor', in: [] } },
+  vpn: { 'A contractor\'s login, two years old': { key: 'contractor', in: [] } },
+  intranet: { 'Password in a settings file': { key: 'service', in: ['files'] } },
+  'cloud-app': { 'The build robot\'s key': { key: 'build-key', in: ['files'] } },
+  vault: { 'The master cloud key': { key: 'cloud-key', in: ['files'] } },
+  build: { 'The master cloud key': { key: 'cloud-key', in: ['files'] } },
+};
+const loginAt = (host: string, name: string): Login | undefined => LOGINS[host]?.[name] ?? (isLaptop(host) ? EVERY_LAPTOP[name] : undefined);
+
+const SHORT: Record<string, string> = {
+  staff: 'office login', 'local-admin': 'laptop admin password', helpdesk: 'help desk login', 'domain-admin': 'domain administrator login',
+  service: 'program password', 'build-key': 'build robot\'s key', 'cloud-key': 'master cloud key', contractor: 'old contractor login',
+};
+const OPENS: Record<string, string> = {
+  staff: 'It opens the shared folders and the AI assistant.', 'local-admin': 'It opens every laptop that shares it.', helpdesk: 'It opens every laptop and the admin jump server.',
+  'domain-admin': 'It opens nearly every office machine and server.', service: 'It opens the warehouse system, the orders app and the orders database.', 'build-key': 'It opens the build server.',
+  'cloud-key': 'It opens cloud storage, the data warehouse and the key vault.', contractor: 'It opens the VPN gateway and the warehouse system.',
+};
+
+/** The things worth copying out. */
+const LOOT: Record<string, string> = {
+  files: 'Customer contracts', 'erp-db': 'Every order since 2009', storage: 'Scanned delivery papers', data: 'Eleven years of shipping data', mail: 'All company mail, seven years',
+};
+
+type Words = [name: string, about: string];
+/** Items that stand for a defense, and what they look like when it is on, off, or when nobody can tell. */
+interface Lock { hosts?: string[]; name: string; by: DefenseId; on: Words; off?: Words; unsure?: Words }
+const LOCKS: Lock[] = [
+  { name: guard.name, by: 'edr', on: ['The security guard program, awake', 'It watches what programs do and tells the security desk within minutes. Password theft usually wakes it.'],
+    off: ['Empty chair for a guard', 'Nobody watches what programs do here. Endpoint detection would put a guard in this chair.'],
+    unsure: ['A guard, awake or asleep', 'You cannot tell from here if anyone reads what it sees.'] },
+  { name: shareHatch.name, by: 'segmentation', on: ['The service hatch, shut to other laptops', 'Network segmentation closed it. One laptop can no longer reach through and steer another.'] },
+  { hosts: ['jump', 'vpn'], name: 'Slot for a physical key', by: 'mfa', on: ['Second lock, wants a physical key', 'A password is not enough here. You also need the key in your hand, and a thief on the internet does not have it.'],
+    off: ['Second lock, never fitted', 'The slot is there and nothing is in it. Right now a password alone opens this door.'],
+    unsure: ['A second lock, maybe in use', 'You will only know when you try the door.'] },
+  { hosts: ['backup'], name: 'Time lock', by: 'immutable-backups', on: ['Time lock, running', 'Nobody can change or delete a copy until its date comes up. That includes administrators.'],
+    off: ['Time lock, switched off', 'An administrator login is enough to delete every copy in this room.'], unsure: ['Time lock, maybe running', 'You will only know when you try to delete something.'] },
+  { hosts: ['mail'], name: 'Attachment test room', by: 'email-filtering', on: ['Attachment test room, in use', 'Every attachment is opened here first and watched. Most bad ones never reach a person.'],
+    off: ['Attachment test room, dark', 'Email filtering is not switched on, so attachments go straight to people.'], unsure: ['A side room, maybe for testing', 'Some companies open attachments in here first. You cannot see if this one does.'] },
+  { hosts: ['intranet'], name: 'Page software, three versions behind', by: 'patching', on: ['Page software, up to date', 'The old hole was closed within days of the fix coming out.'], unsure: ['Page software, age unknown', 'Staff sites are easy to forget at update time. You cannot tell if this one was.'] },
+  { hosts: ['website'], name: 'Page builder and nine add-ons', by: 'patching', on: ['Page builder, fully updated', 'All nine add-ons got their fixes. The old tricks bounce off.'] },
+  { hosts: ['cloud-app'], name: 'A software part with a known hole', by: 'patching', on: ['A software part, freshly fixed', 'It had a hole that became public months ago. Somebody made time to close it.'], unsure: ['A software part, age unknown', 'The portal is built from parts made by others. You cannot tell if this one missed a fix.'] },
+  { hosts: ['patch'], name: 'The updater that forgot itself', by: 'patching', on: ['The updater, itself up to date', 'It updates everyone else, and somebody remembered to update it too.'], unsure: ['The updater, age unknown', 'It updates everyone else. Whether it updated itself is another question.'] },
+  { hosts: ['soc'], name: 'Records from every building', by: 'logging', on: ['Records from every building, live', 'A copy of every record arrives here as it is written. Erasing the original no longer hides anything.'],
+    off: ['Records pipe, not connected', 'Each machine keeps its own diary. An intruder who controls the machine can tear out pages.'], unsure: ['Records pipe, maybe connected', 'If it is, erasing a diary on one machine changes nothing.'] },
+  { hosts: ['soc'], name: 'Response plan, printed', by: 'incident-response', on: ['Response plan, well worn', 'The team has rehearsed this. Everyone knows who decides, who calls and what comes first.'], off: ['Response plan, still a draft', 'Nobody has practiced it, so the first real try will be slow.'] },
+  { hosts: ['partner'], name: 'Closed test room', by: 'vendor-risk', on: ['Closed test room, in use', 'Supplier updates wait here and are watched before any real machine gets them.'], off: ['Closed test room, full of boxes', 'Supplier updates go straight through. Nobody tries them first.'], unsure: ['A closed room at the back', 'It may be where they test supplier updates. The door is shut.'] },
+  { hosts: ['assistant'], name: 'Approval button for a person', by: 'ai-guardrails', on: ['Approval button, switched on', 'Nothing leaves the company until a person presses it.'], off: ['Approval button, not connected', 'The assistant can send things out by itself. AI guardrails would connect this button.'], unsure: ['A button with no label', 'It may be there so that a person has to say yes. You cannot tell.'] },
+  { hosts: ['vault'], name: 'Access list', by: 'cloud-permissions', on: ['Access list, one key for one door', 'Each program may ask for exactly one key, and each key opens one thing.'], off: ['Access list, very long', 'Many programs may ask for many keys. Tight cloud permissions would shorten it.'], unsure: ['Access list, turned to the wall', 'It says who may ask for which key. You cannot read it from here.'] },
+  { hosts: ['storage'], name: 'Permissions from the first week', by: 'cloud-permissions', on: ['Permissions, narrowed down', 'Everyone sees only their own shelf now, and so does the assistant.'], unsure: ['Permissions, unread', 'They say who may open what. You have not seen them.'] },
+];
+/** Defenses that put something new in the room. */
+const approved = item('vault', 'Locked cabinet of approved programs', 'Only programs in here may run. A booby-trapped document asks for something else and gets nothing.');
+
+const MYSTERIES = ['Something is glowing in here', 'Something else is glowing', 'A glow behind the first one', 'One more glow at the back', 'A faint glow in the corner', 'A glow under the table', 'The last glow in the room'];
+const prefixed = (word: string, name: string) => (`${word}: ${name}`.length <= 48 ? `${word}: ${name}` : name);
+
+/**
+ * The interior of any building. Without a state it is the building on an ordinary day. With one, it shows what the game
+ * did to it, as far as this player knows. Items never change places, so a position stays valid whatever happens.
+ */
+export function insideOf(hostId: string, state?: RoomState): Room {
+  const base = plain(hostId);
+  if (!state) return base;
+  const has = new Set(state.defenses ?? []), taken = new Set(state.taken ?? []), seen = new Set(state.seen ?? []), found = new Set(state.found ?? []), attacker = !state.staff;
+  let glow = 0;
+  const mystery = (kind: ItemKind): RoomItem => ({ kind, name: MYSTERIES[Math.min(glow++, MYSTERIES.length - 1)], about: state.outside ? 'You cannot see what it is from out here. Get into this machine first.' : 'You have not searched this machine yet, so you do not know what it is.', prize: true, state: 'mystery' });
+  const hook = (key: string, about: string): RoomItem => ({ kind: 'key', name: `Empty hook: ${SHORT[key]}`, about, state: 'empty' });
+
+  const change = (x: Item): RoomItem => {
+    const login = loginAt(hostId, x.name);
+    if (login) {
+      const { key } = login;
+      if (key === 'contractor') return contractor(x);
+      if (taken.has(key)) {
+        if (state.changed?.includes(key)) return { kind: x.kind, name: prefixed('Worthless now', SHORT[key]), about: 'It was stolen from here. Then the password was changed, so the stolen copy opens nothing.', state: 'empty' };
+        return { kind: x.kind, name: `Taken: ${SHORT[key]}`, about: `${attacker ? 'You have a copy of this now.' : 'The intruder has a copy of this now.'} ${OPENS[key]}`, prize: true, state: 'taken' };
+      }
+      if (login.left && has.has('least-privilege')) return hook(key, key === 'local-admin' ? 'Least privilege gave every laptop its own admin password, so there is no shared one to find here.' : 'Least privilege keeps powerful logins off machines like this, so nothing was left behind.');
+      if (attacker) {
+        if (state.unsearched || !login.in.some((w) => seen.has(w))) return mystery(x.kind);
+        if (key !== 'clue' && !found.has(key)) return hook(key, 'You looked. There is nothing here that you can use.');
+      } else if (login.left && key === 'helpdesk') {
+        return { kind: 'key', name: 'A hook nobody has checked', about: 'When IT repairs a laptop, their login can stay behind in memory. Least privilege would make sure that it does not.', state: 'off' };
+      }
+      return x;
+    }
+    if (LOOT[hostId] === x.name && state.copied) return { ...x, name: prefixed('Copied', x.name), about: 'You have packed a copy of this. The original is still here, so nobody has missed it.', state: 'taken' };
+    if (hostId === 'backup' && x.kind === 'vault') {
+      if (state.backups === 'gone') return { kind: 'vault', name: prefixed('Empty shelf', x.name), about: 'The copies that stood here were deleted. There is nothing to rebuild from.', state: 'empty' };
+      if (state.backups === 'offline' && x.prize) return { ...x, name: 'One full copy, locked in a cupboard', about: 'It is unplugged from everything. No password in the world can reach it.', state: 'on' };
+    }
+    const lock = LOCKS.find((l) => l.name === x.name && (!l.hosts || l.hosts.includes(hostId)));
+    if (lock) {
+      const on = has.has(lock.by), words = on ? lock.on : state.certain ? lock.off : lock.unsure;
+      return words ? { kind: x.kind, name: words[0], about: words[1], state: on ? 'on' : state.certain ? 'off' : 'mystery' } : x;
+    }
+    return attacker && state.unsearched && x.prize ? mystery(x.kind) : x;
+  };
+  /** Nobody has compared the list with who works here, until somebody does. */
+  const contractor = (x: Item): RoomItem => {
+    if (attacker ? taken.has('contractor') : state.oldLogin === 'found') return attacker ? { kind: x.kind, name: 'Yours: the forgotten contractor login', about: `The company never closed it. ${OPENS.contractor}`, prize: true, state: 'taken' } : x;
+    if (state.oldLogin === 'closed') return hook('contractor', 'It belonged to someone who left two years ago. It was closed, and nobody missed it.');
+    if (attacker) return mystery(x.kind);
+    return state.oldLogin === 'tidy' ? { kind: x.kind, name: 'The account list, checked', about: 'Every login on it belongs to someone who works here.', state: 'on' }
+      : { kind: x.kind, name: 'The account list, 212 names', about: 'Nobody has compared it with the people who still work here. A name that matches nobody is an open door.', state: 'off' };
+  };
+
+  const floors = base.floors.map((f) => ({ name: f.name, about: f.about, items: f.items.map(change) }));
+  const put = (at: number, x: RoomItem) => { if (floors[at].items.length < 5 && !floors.some((f) => f.items.some((y) => y.name === x.name))) floors[at].items.push(x); };
+  const zone = HOST_BY_ID.get(hostId)?.segment, guarded = base.floors.some((f) => f.items.includes(guard));
+  if (has.has('edr') && !guarded && (zone === 'office' || zone === 'core')) put(0, { ...change(guard) });
+  if (has.has('app-allowlisting') && isLaptop(hostId)) put(1, { ...approved, state: 'on' });
+  // A repaired laptop can hold more than its room lets on.
+  const last = floors.length - 1, listed = new Set(base.floors.flatMap((f) => f.items.map((x) => loginAt(hostId, x.name)?.key)));
+  for (const key of taken) if (SHORT[key] && !listed.has(key)) put(last, state.changed?.includes(key)
+    ? { kind: 'key', name: prefixed('Worthless now', SHORT[key]), about: 'It was stolen from here. Then the password was changed, so the stolen copy opens nothing.', state: 'empty' }
+    : { kind: 'key', name: `Taken: ${SHORT[key]}`, about: `${attacker ? 'You found this here and kept a copy.' : 'The intruder found this here and has a copy.'} ${OPENS[key]}`, prize: true, state: 'taken' });
+
+  if (state.locked && hostId !== 'backup') for (const f of floors) f.items = f.items.map((x) => (x.state === 'mystery' || !['files', 'vault', 'mail'].includes(x.kind) || x.name === approved.name ? x
+    : { ...x, name: prefixed('Locked', x.name), about: 'Scrambled by the ransomware. It opens only with the attacker\'s key, or by starting again from a clean copy.', state: 'locked' }));
+  return { host: base.host, floors };
+}
+
+// ---------------------------------------------------------------- finding things in a room
+
+export type Spot = 'memory' | 'files' | 'loot' | 'door' | 'guard' | 'person' | 'mail' | 'orders' | 'backups' | 'update' | 'support' | 'hole' | 'voicemail' | 'trap' | 'names' | 'robot' | 'pipe' | 'account' | 'lock';
+const NAMED: Partial<Record<Spot, Record<string, string>>> = {
+  loot: LOOT, orders: { dc: 'Group Policy, rules for every machine', patch: 'The delivery queue' }, backups: { backup: 'Last night\'s copies, 11 servers' }, lock: { backup: 'Time lock' },
+  update: { partner: 'Supplier update, signed and sealed', patch: 'The delivery queue' }, support: { partner: 'Supplier support login' },
+  hole: { intranet: 'Page software, three versions behind', website: 'Page builder and nine add-ons', 'cloud-app': 'A software part with a known hole', patch: 'The updater that forgot itself' },
+  voicemail: { 'itd-01': 'Voicemail: "I lost my security key"' }, trap: { files: 'Finance folder' }, names: { dc: 'Password records for the whole company' },
+  robot: { assistant: 'The assistant itself' }, account: { vpn: 'A contractor\'s login, two years old' },
+};
+const KIND: Record<Spot, ItemKind[]> = {
+  memory: ['key'], files: ['files'], loot: ['files', 'vault'], door: ['door'], guard: ['camera', 'door'], person: ['person', 'door'], mail: ['mail', 'person', 'door'], orders: ['program'], backups: ['vault'], update: ['program'],
+  support: ['person'], hole: ['program'], voicemail: ['mail', 'person'], trap: ['files'], names: ['vault'], robot: ['robot'], pipe: ['pipe', 'door'], account: ['person', 'key'], lock: ['key'],
+};
+const spots = new Map<string, { room: string; floor: number; item: number } | undefined>();
+
+/** Where in a room something is. The answer fits insideOf for the same machine, whatever its state. */
+export function spotIn(hostId: string, what: Spot): { room: string; floor: number; item: number } | undefined {
+  const id = `${hostId}:${what}`;
+  if (!spots.has(id)) {
+    const all = plain(hostId).floors.flatMap((f, floor) => f.items.map((x, i) => ({ x, at: { room: hostId, floor, item: i } })));
+    const order = ['domain-admin', 'helpdesk', 'service', 'cloud-key', 'build-key', 'staff', 'local-admin'];
+    const login = what === 'memory' || what === 'files' ? all.map((q) => ({ ...q, l: loginAt(hostId, q.x.name) })).filter((q) => q.l?.in.includes(what)).sort((a, b) => (order.indexOf(a.l!.key) + 99) % 99 - (order.indexOf(b.l!.key) + 99) % 99)[0] : undefined;
+    const named = all.find((q) => q.x.name === NAMED[what]?.[hostId]);
+    spots.set(id, (login ?? named ?? KIND[what].map((k) => all.find((q) => q.x.kind === k)).find(Boolean))?.at);
+  }
+  const at = spots.get(id);
+  return at && { ...at };
+}
+
+/** The first name of whoever sits here, or nothing for a shared laptop. */
+export function personAt(hostId: string): string | undefined {
+  const p = isLaptop(hostId) ? plain(hostId).floors.flatMap((f) => f.items).find((x) => x.kind === 'person')?.name : undefined;
+  return !p || hostId === 'dsp-04' || hostId === 'sal-05' ? undefined : p.split(' ')[0];
 }

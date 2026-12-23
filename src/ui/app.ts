@@ -2,8 +2,9 @@ import type { City, Item } from '../city/scene';
 import { blankLook, hostIndex, LiveCity, Playback, type CityView, type LiveStatus } from '../city/playback';
 import { caseById, insideOf, lessonById } from '../content';
 import { plainName } from '../content/names';
+import type { RoomItem } from '../content/inside';
 import type { Inside } from '../content/types';
-import { createGame } from '../game';
+import { createGame, whoShort } from '../game';
 import { DEFENSE_BY_ID } from '../game/defenses';
 import { START as START_ID } from '../game/defend-moves';
 import { SCENARIO_BY_ID, SCENARIOS } from '../game/scenarios';
@@ -22,7 +23,10 @@ const GROUPS: Record<Move['group'], string> = {
   investigate: 'Investigate', contain: 'Contain', recover: 'Recover', prepare: 'Prepare', wait: 'Wait',
 };
 /** Headings for moves that differ only in their target. */
-const FAMILY: Record<string, string> = { 'take-over-laptop': 'Take over another laptop', 'take-over-server': 'Take over a server', 'send-document': 'Send a fake document', 'take-over': 'Take over another machine' };
+const FAMILY: Record<string, string> = {
+  'send-document': 'Send a fake document', 'take-over-laptop': 'Take over another laptop', 'look-around': 'Look around from a machine', 'take-passwords': 'Take passwords from memory', 'search-notes': 'Search files for passwords', 'wake-copy': 'Wake a sleeping copy', 'wipe-tracks': 'Erase your tracks', 'hidden-orders': 'Hide orders for the assistant',
+  'check-alert': 'Check an alert', 'search-machine': 'Search a machine', 'call-person': 'Call someone', 'cut-off': 'Cut off a machine', reconnect: 'Reconnect a machine', rebuild: 'Rebuild a machine', hunt: 'Hunt across a district', 'reset-passwords': 'Reset passwords',
+};
 const NOISE = ['Silent', 'Quiet', 'Noticeable', 'Loud'], BREAKS = ['', 'Slows some work', 'Stops a team', 'Stops a lot of work'];
 const LEVELS: [Difficulty, string, string][] = [['guided', 'Guided', 'Hints at every step'], ['standard', 'Standard', 'No hints'], ['expert', 'Expert', 'A sharper opponent']];
 const STATUS: Record<LiveStatus, string> = { healthy: 'Working normally', compromised: 'The attacker is inside', encrypted: 'Encrypted and not working', damaged: 'Some of its files are locked', isolated: 'Cut off from the network', suspicious: 'Something looks wrong here' };
@@ -64,7 +68,7 @@ export function createApp(city: City, reduced: boolean) {
   // ------------------------------------------------------------ helpers
   const learn = (id: string | undefined, text = 'Learn more') => id && lessonById.has(id) ? h('button', { class: 'link', onclick: (e: Event) => { e.stopPropagation(); openGuide(id); } }, text) : null;
   const statusOf = (i: number): { status: LiveStatus; known: boolean } => { const v = view?.hosts[HOSTS[i].id]; return v ? { status: v.status, known: v.known } : { status: 'healthy', known: true }; };
-  const hostName = (id?: string) => (!id || id === 'internet' ? 'outside' : HOST_BY_ID.get(id)?.name ?? id);
+  const hostName = (id?: string) => (!id || id === 'internet' ? 'outside' : HOST_BY_ID.get(id)?.kind === 'workstation' ? whoShort(id) : HOST_BY_ID.get(id)?.name ?? id);
   const insets = () => {
     if (innerWidth < 900) { city.inset(0, 0, screen === 'play' ? Math.max(60, (ui.querySelector('.top')?.getBoundingClientRect().bottom ?? 60) + 6) : 60, screen === 'title' ? 330 : Math.min(innerHeight * 0.5, 400)); return; }
     if (screen === 'title') city.inset(0, 0, 90, 170); else if (screen === 'cases' || screen === 'debrief') city.inset(620, 0, 0, 0);
@@ -165,8 +169,12 @@ export function createApp(city: City, reduced: boolean) {
     }
     if (seen.some((e) => e.from !== e.to || e.effects.length) && !city.inside && side === 'attacker' && !reduced) { follow = true; city.mode = 'follow'; }
     if (view.phase === 'over' && !endAt) endAt = world.timeline.end + 1.2;
-    if (city.inside && selected >= 0) city.setInsideStatus(insideStatus(selected));
+    if (city.inside && selected >= 0) { const fresh = roomFor(selected); if (JSON.stringify(fresh) !== JSON.stringify(room)) { const i = selected; later(() => { if (city.inside && selected === i) { room = fresh; city.refresh(fresh); sound.open(); } }); } city.setInsideStatus(insideStatus(selected)); }
   }
+
+  /** Runs once whatever is on its way has arrived. */
+  let waiting: (() => void)[] = [];
+  const later = (run: () => void) => { waiting.push(run); };
 
   function act(m: Move) {
     if (m.locked || !game || world.busy) return;
@@ -236,18 +244,18 @@ export function createApp(city: City, reduced: boolean) {
     const facts = v?.facts ?? [], it = room && item ? room.floors[item.floor].items[item.item] : undefined;
     return [
       h('button', { class: 'plain backlink', 'data-key': 'back', onclick: () => { if (item && room) { item = null; city.showItem(null, true); } else if (room) leave(); else choose(-1); } }, icon('back'), item ? 'The whole building' : room ? 'Step outside' : 'The whole city'),
-      h('h2', {}, it ? it.name : x.name), it ? h('p', {}, it.about) : h('p', {}, `${x.about}.${x.segment === 'office' ? ` ${x.dept} department.` : ''}`),
+      h('h2', {}, it ? it.name : hostName(x.id)), it ? h('p', {}, it.about) : h('p', {}, `${x.about}.${x.segment === 'office' ? ` ${x.dept} department.` : ''}`),
       it?.prize ? h('p', { class: 'prize' }, side === 'attacker' && view ? 'This is worth taking.' : 'An attacker would want this.') : null, !it && h('p', { class: 'state', 'data-s': s.status }, mine ? 'You hold this machine' : STATUS[s.status]),
       !it && !room && facts.length > 0 && h('dl', { class: 'hostfacts' }, ...facts.map((f) => h('div', { class: f.good === undefined ? '' : f.good ? 'yes' : 'no' }, h('dt', {}, f.label), h('dd', {}, f.value)))),
       !room && h('button', { class: 'second wide', 'data-key': 'enter', onclick: () => enter(i) }, icon('door'), 'Step inside'),
-      room && h('div', { class: 'floors' }, ...[...room.floors].reverse().map((f) => { const fi = room!.floors.indexOf(f); return h('div', {}, h('b', {}, f.name), h('p', {}, f.about), h('div', { class: 'things' }, ...f.items.map((q, qi) => h('button', { 'data-key': `i${fi}-${qi}`, 'aria-pressed': String(item?.floor === fi && item.item === qi), class: q.prize ? 'prize' : '', onclick: () => showItem({ floor: fi, item: qi }) }, q.name)))); })),
+      room && h('div', { class: 'floors' }, ...[...room.floors].reverse().map((f) => { const fi = room!.floors.indexOf(f); return h('div', {}, h('b', {}, f.name), h('p', {}, f.about), h('div', { class: 'things' }, ...f.items.map((q, qi) => h('button', { 'data-key': `i${fi}-${qi}`, 'aria-pressed': String(item?.floor === fi && item.item === qi), class: [q.prize ? 'prize' : '', (q as RoomItem).state ?? ''].join(' ').trim(), onclick: () => showItem({ floor: fi, item: qi }) }, q.name)))); })),
     ].filter((n) => !!n) as Node[];
   }
   function showItem(i: { floor: number; item: number }) { item = i; sound.tap(); city.showItem(i, true); }
 
   function drawPlay() {
     const attack = side === 'attacker', busy = world.busy, small = innerWidth < 900;
-    if (!busy) { if (stale) { stale = undefined; if (small && view!.phase === 'live') tab = attack || view!.alerts.every((a) => a.state !== 'new') ? 'moves' : 'story'; } }
+    if (!busy) { if (waiting.length) { const w = waiting; waiting = []; w.forEach((run) => run()); } if (stale) { stale = undefined; if (small && view!.phase === 'live') tab = attack || view!.alerts.every((a) => a.state !== 'new') ? 'moves' : 'story'; } }
     // While something is still on its way, the desk keeps showing what was true before. No spoilers.
     const v = busy && stale ? stale.view : view!, list = busy && stale ? stale.moves : moves, prep = v.phase === 'prepare';
     root.dataset.tab = small ? tab : ''; root.dataset.busy = String(busy); root.dataset.phase = view!.phase;
@@ -283,13 +291,13 @@ export function createApp(city: City, reduced: boolean) {
       if (prep) {
         const start = list.find((m) => m.id === START_ID), buy = list.filter((m) => m !== start);
         out.push(h('h2', {}, `${plural(v.budget, 'point')} to spend`), hint && !hint.choices ? h('p', { class: 'hinttext' }, hint.text) : null, v.defenses.length ? h('ul', { class: 'owned' }, ...v.defenses.map((d) => h('li', {}, DEFENSE_BY_ID[d].name))) : null, ...buy.map((m) => moveRow(m, m === best && !hint?.choices ? 'hint' : '', true)));
-        if (start) out.push(h('div', { class: 'stick' }, h('button', { class: 'primary', 'data-key': 'start', onclick: () => act(start) }, start.label)));
+        if (start) out.push(h('div', { class: 'stick' }, h('button', { class: 'primary', 'data-key': start.id, onclick: () => act(start) }, start.label)));
         return out;
       }
-      const mine = selected >= 0 ? list.filter((m) => m.to === id || m.from === id) : list, asked = selected < 0 && hint?.question && hint.choices ? hint.choices.map((c) => list.find((m) => m.id === c)).filter((m) => !!m) : [];
+      const mine = selected >= 0 ? list.filter((m) => m.to === id || m.from === id) : list, asked = !room && hint?.question && hint.choices && (selected < 0 || hint.choices.some((c) => list.find((m) => m.id === c)?.to === id)) ? hint.choices.map((c) => list.find((m) => m.id === c)).filter((m) => !!m) : [];
       if (asked.length > 1) {
         out.push(h('h2', {}, hint!.question!), ...asked.map((m) => moveRow(m, helped && m === best ? 'hint' : 'choice', true)), helped ? h('p', { class: 'hinttext' }, hint!.text) : h('button', { class: 'link', 'data-key': 'help', onclick: () => { helped = true; } }, 'I am not sure, give me a hint'));
-        const rest = mine.filter((m) => !asked.includes(m)); if (rest.length) out.push(h('details', { class: 'others' }, h('summary', {}, 'Something else'), ...moveList(rest, true, v)));
+        const rest = mine.filter((m) => !asked.includes(m)); if (rest.length) out.push(h('details', { class: 'others' }, h('summary', {}, 'Something else'), ...moveList(rest, selected < 0, v)));
         return out;
       }
       if (selected < 0) out.push(h('h2', {}, attack ? 'What you can do' : 'Your team'));

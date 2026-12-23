@@ -5,10 +5,11 @@ import { attackScore, best, defendScore, REPEAT } from './bots';
 import { defendMoves, START } from './defend-moves';
 import { buy, finishDefend } from './defend-run';
 import { finishGame } from './ending';
+import { feedbackFor } from './choices';
 import { hintFor } from './hints';
 import { attackHolds, goals, outage } from './rules';
 import { FOE, PACE } from './setup';
-import { addHeat, alive, createState, held, type Act, type Overrides, type State } from './state';
+import { addHeat, alive, createState, emit, held, mentionsIn, type Act, type Overrides, type State } from './state';
 import type { CreateGame, Game, GameEvent, GameView, Move } from './types';
 import type { DefenseId } from '../sim/types';
 import { canContinue, viewFor } from './view';
@@ -74,7 +75,7 @@ function computerDefends(s: State): void {
     return;
   }
   if (s.minute < s.defendIdleUntil) return;
-  const calm = !s.confirmed.size && !s.alerts.some((a) => a.state === 'new' || a.state === 'confirmed') && !Object.values(s.status).includes('isolated');
+  const calm = !s.confirmed.size && !s.alerts.some((a) => a.state === 'new' || a.finding?.includes('Someone else controls')) && !Object.values(s.status).includes('isolated');
   if (calm) return;
   const v = viewFor(s, 'defender');
   const pick = best(defendMoves(s, true), (m) => (s.minute - (s.defendLast.get(m.id) ?? -999) < REPEAT(m.id) * 1.5 ? -1 : defendScore(m, v)));
@@ -110,9 +111,20 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
   /** A defender who plugs a machine back in sees it come back, not that someone is still inside. History keeps the truth. */
   const asSeen = (e: GameEvent): GameEvent => { const c = copy(e); if (s.side === 'defender') for (const f of c.effects) if (f.status === 'compromised') f.status = 'healthy'; return c; };
 
+  /** Where the last turn began, so a question talks about what just happened and nothing older. */
+  let turnStart = 0;
+  /** Counts everything that can change the choices, so they hold still while the player thinks. */
+  const turn = () => s.seed * 31 + s.events.length * 7 + s.minute + s.alerts.length * 3 + s.budget * 5;
+  const nudge = (v: GameView) => (s.difficulty === 'guided' ? hintFor(v, list().map(publicMove), turn(), s.events.slice(turnStart).filter((e) => e.seen && e.outcome !== 'info').at(-1)) : undefined);
+  /** After a guided choice, the first thing the player sees also says how good the choice was. */
+  const judged = (events: GameEvent[], act: Act, before: GameView, hint: GameView['hint'], options: Move[]): GameEvent[] => {
+    if (events.length && hint?.choices) events[0].feedback = feedbackFor(before, options, act.id, hint.move!, events);
+    return events;
+  };
+
   return {
     view(): GameView {
-      const v = viewFor(s, s.side), hint = s.difficulty === 'guided' ? hintFor(v, list().map(publicMove)) : undefined;
+      const v = viewFor(s, s.side, true), hint = nudge(v);
       return hint ? { ...v, hint } : v;
     },
     moves: () => list().map(publicMove),
@@ -120,8 +132,15 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
       const act = list().find((m) => m.id === id), n = s.events.length;
       if (!act) throw new Error(`No such move right now: ${id}`);
       if (act.locked) throw new Error(`That move is locked: ${act.locked}`);
+      const before = viewFor(s, s.side), options = s.difficulty === 'guided' ? list().map(publicMove) : [], hint = nudge(before);
       ready = undefined;
-      if (act.kind === 'buy') { buy(s, id.slice(4) as DefenseId); return []; }
+      turnStart = n;
+      if (act.kind === 'buy') {
+        buy(s, id.slice(4) as DefenseId);
+        // Guided play talks about every choice, and this one would otherwise pass in silence.
+        if (s.difficulty === 'guided') emit(s, 'defender', 'info', { title: `You add ${act.label[0].toLowerCase()}${act.label.slice(1)}`.replace('add aI', 'add AI'), detail: act.why });
+        return judged(since(n), act, before, hint, options);
+      }
       if (act.kind === 'start') { s.phase = 'live'; return []; }
       if (s.side === 'attacker') {
         beginAttack(s, act);
@@ -132,7 +151,7 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
         if (s.phase === 'live') finishDefend(s, act);
       }
       judge(s);
-      return since(n);
+      return judged(since(n), act, before, hint, options);
     },
     advance(minutes) {
       const n = s.events.length;
@@ -147,7 +166,7 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
   };
 }
 
-const copy = (e: GameEvent): GameEvent => ({ ...e, ...(e.technique ? { technique: { ...e.technique } } : {}), effects: e.effects.map((f) => ({ ...f })) });
+const copy = (e: GameEvent): GameEvent => ({ ...e, mentions: mentionsIn(e.title, e.detail), ...(e.technique ? { technique: { ...e.technique } } : {}), effects: e.effects.map((f) => ({ ...f })) });
 /** Internal fields stay inside. */
 function publicMove(a: Act): Move {
   const m: Move = { id: a.id, side: a.side, group: a.group, label: a.label, why: a.why, minutes: a.minutes };
@@ -157,6 +176,8 @@ function publicMove(a: Act): Move {
   if (a.noise !== undefined) m.noise = a.noise;
   if (a.disruption !== undefined) m.disruption = a.disruption;
   if (a.cost !== undefined) m.cost = a.cost;
+  if (a.item) m.item = { ...a.item };
+  if (a.family) m.family = a.family;
   if (a.locked) m.locked = a.locked;
   return m;
 }

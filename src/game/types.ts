@@ -45,6 +45,10 @@ export interface Move {
   disruption?: 0 | 1 | 2 | 3;
   /** Prepare phase only: what it costs from the budget. */
   cost?: number;
+  /** The thing it touches in the room of `room` (see insideOf with the same RoomState). */
+  item?: { room: string; floor: number; item: number };
+  /** Moves of one family differ only in their target, for example 'take-over-laptop'. */
+  family?: string;
   /** Set when the move is shown but cannot be used yet, with the reason. */
   locked?: string;
 }
@@ -59,6 +63,8 @@ export interface Alert {
   plain: string;
   severity: 'low' | 'medium' | 'high';
   state: 'new' | 'confirmed' | 'false-alarm' | 'closed';
+  /** Host ids named in the text. */
+  mentions?: string[];
   /** What the investigation found. Empty until investigated. */
   finding?: string;
 }
@@ -76,8 +82,40 @@ export interface HostView {
 
 export interface GameEvent extends SimEvent {
   side: Side;
+  /** Host ids named in the text. */
+  mentions?: string[];
+  /** On the first event after a guided choice: why it was a strong or weak one. */
+  feedback?: { good: boolean; text: string };
   /** False when it happened out of the player's sight. Shown in the debrief replay. */
   seen: boolean;
+}
+
+/** Changes to a room caused by the game. Never holds anything the player should not know. */
+export interface RoomState {
+  /** Attacker: this machine has not been searched yet, so its valuables stay a mystery. */
+  unsearched?: boolean;
+  /** Logins already taken from here, by key id. */
+  taken?: string[];
+  /** Defenses this player knows about. */
+  defenses?: DefenseId[];
+  /** After encryption: the files here are scrambled. */
+  locked?: boolean;
+  /** Set for the defender, who works here. Unset for the attacker. */
+  staff?: boolean;
+  /** The defense list is complete, so a missing one is really missing. */
+  certain?: boolean;
+  /** Attacker: never been inside this machine. */
+  outside?: boolean;
+  /** Attacker: which hiding places were searched, and the logins that were really there. */
+  seen?: ('memory' | 'files')[];
+  found?: string[];
+  /** Taken logins that stopped working because the password was changed. */
+  changed?: string[];
+  /** Attacker: the data here has been packed. */
+  copied?: boolean;
+  /** What is known about the forgotten contractor account. */
+  oldLogin?: 'found' | 'closed' | 'tidy';
+  backups?: 'offline' | 'gone';
 }
 
 export interface TurningPoint {
@@ -126,7 +164,9 @@ export interface GameView {
   /** Which connections are open right now. False means raised, stopped or blocked. */
   links?: { bridge: boolean; cables: boolean; outside: boolean };
   /** A nudge for guided play. */
-  hint?: { text: string; move?: string };
+  hint?: { text: string; move?: string; /** Guided play asks before it tells. */ question?: string; /** Three move ids, the best one among them. */ choices?: string[] };
+  /** What this player may know about the inside of each machine. Pass to insideOf. */
+  rooms?: Record<string, RoomState>;
   ending?: Ending;
 }
 

@@ -1,14 +1,15 @@
 import { HOSTS } from '../sim/world';
 import { attackMoves } from './attack-moves';
 import { cutOff, disruptionOf, goals, importance, uptime } from './rules';
-import { held, host, KEYS, type State } from './state';
+import { hasMemory, roomFor } from './rooms';
+import { clock, held, host, KEYS, mentionsIn, type State } from './state';
 import type { GameView, HostView, Side } from './types';
 
 /**
  * The only door between the truth and a player. Everything here is built fresh, and a side gets
  * only what it has learned. The computer players look through this same door.
  */
-export function viewFor(s: State, side: Side): GameView {
+export function viewFor(s: State, side: Side, rooms = false): GameView {
   const attacker = side === 'attacker', over = s.phase === 'over', open = new Map<string, number>();
   if (!attacker) for (const a of s.alerts) if (a.state === 'new') open.set(a.host, (open.get(a.host) ?? 0) + 1);
   return {
@@ -19,10 +20,11 @@ export function viewFor(s: State, side: Side): GameView {
     keys: attacker ? [...s.keys].map((id) => ({ id, ...KEYS[id] })) : [],
     heat: attacker ? Math.round(s.heat) : 0,
     alerts: attacker ? [] : s.alerts.map((a) => ({
-      id: a.id, minute: a.minute, host: a.host, title: a.title, raw: a.raw, plain: a.plain, severity: a.severity, state: a.state, ...(a.finding ? { finding: a.finding } : {}) })),
+      id: a.id, minute: a.minute, host: a.host, title: a.title, raw: a.raw, plain: a.plain, severity: a.severity, state: a.state, ...(a.finding ? { finding: a.finding } : {}), ...(rooms ? { mentions: mentionsIn(a.title, a.raw, a.plain, a.finding) } : {}) })),
     budget: attacker ? 0 : s.budget,
     uptime: uptime(s),
     ...(attacker ? { goals: goals(s), timeLeft: Math.max(0, s.deadline - s.minute) } : {}),
+    ...(rooms ? { rooms: Object.fromEntries(HOSTS.filter((h) => !attacker || s.known.has(h.id)).map((h) => [h.id, roomFor(s, h.id, side)])) } : {}),
     links: { bridge: !s.bridgeUp, cables: !s.cablesStopped, outside: !s.outsideBlocked },
     ...(s.ending ? { ending: { ...s.ending, turningPoints: s.ending.turningPoints.map((t) => ({ ...t })) } } : {}),
   };
@@ -35,25 +37,25 @@ function attackerHost(s: State, id: string): HostView {
   if (mine) {
     facts.push({ label: 'Your access', value: inside === 'admin' ? 'Full control' : 'An ordinary user', good: inside === 'admin' });
     if (s.done.has(`memory:${id}`)) facts.push({ label: 'Passwords in memory', value: 'Already taken' });
-    else if (memoryKind(id)) facts.push({ label: 'Passwords in memory', value: 'Not checked yet' });
+    else if (hasMemory(id)) facts.push({ label: 'Passwords in memory', value: 'Not checked yet' });
     if (!held(s).includes(id)) facts.push({ label: 'Connection', value: 'Your line from outside is cut for now', good: false });
   } else if (st === 'isolated') facts.push({ label: 'Connection', value: 'Off the network', good: false });
   if (id === s.repaired && !s.knownDefenses.has('least-privilege')) facts.push({ label: 'Repair sticker', value: 'IT fixed this laptop last week and may have left a login behind', good: true });
   if (cutOff(s, 'files', id) === 'bridge' || (h.segment === 'core' && s.bridgeUp)) facts.push({ label: 'Bridge', value: 'Raised', good: false });
   return { id, known: true, status: st === 'healthy' || st === 'compromised' ? (mine ? 'compromised' : 'healthy') : st, access: mine ? inside : 'none', facts };
 }
-const memoryKind = (id: string) => host(id).kind === 'workstation' || ['jump', 'dc', 'erp-app', 'wms'].includes(id);
 
 function defenderHost(s: State, id: string, open: number): HostView {
   const h = host(id), st = s.status[id];
-  const status: HostView['status'] = st === 'encrypted' || st === 'isolated' || st === 'damaged' ? st : s.confirmed.has(id) ? 'compromised' : open ? 'suspicious' : 'healthy';
+  const status: HostView['status'] = st === 'encrypted' || st === 'isolated' || st === 'damaged' ? st : s.confirmed.has(id) ? 'compromised' : open || s.suspected.has(id) ? 'suspicious' : 'healthy';
   const facts: HostView['facts'] = [
     { label: h.kind === 'workstation' ? 'Who works here' : 'What it does', value: h.about },
     { label: 'If you cut it off', value: ['Nobody notices', 'A small corner stops', 'Several teams feel it', 'Much of the company stops'][disruptionOf(id)] + `, about ${Math.max(1, Math.round(importance(id)))}% of normal work` },
   ];
   if (open) facts.push({ label: 'Open alerts', value: String(open), good: false });
+  if (s.suspected.has(id)) facts.push({ label: 'Evidence', value: 'Records on another machine point here', good: false });
   const c = s.checked.get(id);
-  if (c) facts.push({ label: `Checked at minute ${c.minute}`, value: c.note, good: c.good });
+  if (c) facts.push({ label: `Checked at ${clock(c.minute)}`, value: c.note, good: c.good });
   const said = s.staffSaid.get(id);
   if (said) facts.push({ label: 'The person said', value: said });
   if (id === 'backup' && s.backupsChecked) facts.push({ label: 'Backups', value: s.backupsDead ? 'Deleted' : s.backupsLocked || s.defenses.has('immutable-backups') ? 'Complete and locked' : 'Complete, but an administrator could delete them', good: !s.backupsDead && (s.backupsLocked || s.defenses.has('immutable-backups')) });
