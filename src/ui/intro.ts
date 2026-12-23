@@ -20,7 +20,8 @@ export function progress(v: GameView, side: Side, wins: number): number {
   if (side === 'defender') return v.phase === 'prepare' ? 0 : v.alerts.some((a) => a.state === 'confirmed') || Object.values(v.hosts).some((x) => x.status === 'compromised') ? 3 : v.alerts.some((a) => a.state === 'new') ? 2 : 1;
   const goals = v.goals ?? []; if (goals.length && goals.every((g) => g.done)) return 4;
   const o = OPENINGS[v.scenario.id], held = Object.values(v.hosts).filter((x) => x.access !== 'none').length, want = v.hosts[o.want];
-  if ((o.want !== o.start && want && want.access !== 'none') || goals.some((g) => g.done)) return 3;
+  const id = v.scenario.id, there = o.want !== o.start && !!want && want.access !== 'none'; // the third step is done when what it names is done, not when something else is
+  if (id === 'cold-port' ? goals[0]?.done : id === 'invoice' || id === 'trusted-update' ? there : there || goals.some((g) => g.done)) return 3;
   if (v.scenario.id === 'familiar-face' || o.want === o.start) return Math.min(2, wins); // no buildings to conquer here, so count what worked
   return !held ? 0 : v.keys.length || held > 1 ? 2 : 1;
 }

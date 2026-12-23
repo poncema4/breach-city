@@ -56,7 +56,7 @@ export function createApp(city: City, reduced: boolean) {
   let screen: Screen = 'title', side: Side = 'attacker', scenario: ScenarioId = 'invoice', level: Difficulty = 'guided';
   let game: Game | undefined, view: GameView | undefined, moves: Move[] = [], world = new LiveCity(), film: Playback | undefined, filmTime = 0, filmOn = false;
   let selected = -1, hovered = -1, room: Inside | undefined, item: Item | null = null, hoverItem: Item | null = null;
-  let tools: Tool[] = [], tool: Tool | undefined, bench = false, mapOn = false, workNote = '', /** On phones: how much of the story the player has already gone past. */ readTo = 0, beltAt = '', inUse: string[] = [], /** The tools of this side while they are still loading. */ arriving: Promise<void> | undefined;
+  let tools: Tool[] = [], tool: Tool | undefined, bench = false, mapOn = false, workNote = '', /** On phones: how much of the story the player has already gone past. */ readTo = 0, beltAt = '', inUse: string[] = [], /** What the last move did to the bar at the top, shown for a moment. */ bump: { text: string; bad: boolean } | undefined, bumpOff = 0, /** The idea may be right and the hands clumsy: then the card is not green. */ slipped = false, /** The tools of this side while they are still loading. */ arriving: Promise<void> | undefined;
   let speed = 1, paused = true, owed = 0, skipping = false, stale: { view: GameView; moves: Move[] } | undefined, verdict: { good: boolean; text: string } | undefined, flash = 0, story: SimEvent | undefined, log: SimEvent[] = [], follow = false, tab: 'story' | 'moves' = 'moves', endAt = 0;
   const calm: CityView = { hosts: HOSTS.map(blankLook), trails: [], lift: {}, beat: -1, minutes: 0 };
   let shown: CityView = calm;
@@ -76,6 +76,15 @@ export function createApp(city: City, reduced: boolean) {
       out.push(open || tail ? h('span', { class: 'nb' }, open ? '(' : '', link, tail) : link); // a bracket or a full stop stays with its word
     }
     return out;
+  }
+
+  /** The bar at the top answers at once: by how much it moved, and a warning when a line was crossed. */
+  function react(before: GameView, now: GameView) {
+    const attack = side === 'attacker', by = Math.round(attack ? now.heat - before.heat : now.uptime - before.uptime); if (!by || now.phase !== 'live' || before.phase !== 'live') return;
+    const bad = attack ? by > 0 : by < 0; bump = { text: `${by > 0 ? '+' : ''}${by}`, bad }; clearTimeout(bumpOff); bumpOff = window.setTimeout(() => { bump = undefined; }, 2600);
+    const line = attack ? [12, 35, 60, 85].filter((x) => before.heat < x && now.heat >= x).at(-1) : [85, 70, 50].filter((x) => before.uptime >= x && now.uptime < x).at(-1); if (line === undefined) return;
+    if (attack) { say(line === 12 ? 'Somebody saw something odd. Work quietly for a while.' : line === 35 ? 'They are looking for you now. Quiet moves, or lay low.' : line === 60 ? 'They know that someone is here. Every loud move can be the last.' : 'One more loud move and they have you.'); if (line >= 35) sound.alert(); else sound.tap(); }
+    else say(line === 85 ? 'Parts of the company have stopped working.' : line === 70 ? 'A third of the work stands still. Bring something back if you can.' : 'Half of the company stands still.');
   }
 
   const round = (name: string, id: Parameters<typeof icon>[0], run: () => void) => h('button', { class: 'round', 'aria-label': name, title: name, onclick: run }, icon(id));
@@ -285,7 +294,7 @@ export function createApp(city: City, reduced: boolean) {
   }
 
   function act(m: Move, r?: ToolResult) {
-    if (m.locked || !game || world.busy || !moves.some((x) => x.id === m.id && !x.locked)) return; tool = undefined; workNote = r?.note ?? '';
+    if (m.locked || !game || world.busy || !moves.some((x) => x.id === m.id && !x.locked)) return; tool = undefined; workNote = r?.note ?? ''; slipped = !!r && r.skill < 0.45;
     if (room && m.to && m.to !== 'internet' && m.to !== HOSTS[selected]?.id) { leave(); selected = -1; city.setSelected(-1); root.removeAttribute('data-picked'); insets(); } // walk along to where it happens
     sound.tap(); if (innerWidth < 900 && view?.phase !== 'prepare') tab = 'story';
     if (m.item && room && m.item.room === HOSTS[selected]?.id && room.floors[m.item.floor]?.items[m.item.item]) { item = { floor: m.item.floor, item: m.item.item }; city.showItem(item, true); }
@@ -373,7 +382,7 @@ export function createApp(city: City, reduced: boolean) {
   function showItem(i: { floor: number; item: number }) { item = i; sound.tap(); city.showItem(i, true); }
 
   /** What your last move did, whether it was wise, and what the other side did meanwhile. Always right above the next decision. */
-  const result = (v: GameView): Node | null => !story || (!verdict && !v.news?.length && !workNote) ? null : h('div', { class: `result ${verdict ? (verdict.good ? 'good' : 'bad') : ''}` },
+  const result = (v: GameView): Node | null => !story || (!verdict && !v.news?.length && !workNote) ? null : h('div', { class: `result ${verdict ? (verdict.good ? (slipped ? 'slip' : 'good') : 'bad') : slipped ? 'slip' : ''}` },
     h('b', { class: 'what' }, story.title), workNote && h('p', {}, workNote), verdict && h('p', {}, ...rich(verdict.text)),
     ...(v.news ?? []).map((n) => h('div', { class: 'news' }, h('b', {}, n.title), h('p', {}, ...rich(n.text)))));
 
@@ -386,14 +395,14 @@ export function createApp(city: City, reduced: boolean) {
   let drawn = 0;
   function drawPlay() {
     const attack = side === 'attacker', busy = world.busy, small = innerWidth < 900;
-    if (!busy) { if (waiting.length) { const w = waiting; waiting = []; w.forEach((run) => run()); } if (stale) { stale = undefined; if (small && !attack && view!.phase === 'live' && view!.alerts.some((a) => a.state === 'new')) tab = 'story'; } }
+    if (!busy) { if (waiting.length) { const w = waiting; waiting = []; w.forEach((run) => run()); } if (stale) { react(stale.view, view!); stale = undefined; if (small && !attack && view!.phase === 'live' && view!.alerts.some((a) => a.state === 'new')) tab = 'story'; } }
     // While something is still on its way, the desk keeps showing what was true before. No spoilers.
     const v = busy && stale ? { ...stale.view, minute: attack ? stale.view.minute : view!.minute } : view!, list = busy && stale ? stale.moves : moves, prep = v.phase === 'prepare';
     root.dataset.tab = small ? tab : ''; root.dataset.busy = String(busy); root.dataset.phase = view!.phase;
-    regions.get('top')!.draw(JSON.stringify([v.heat, Math.round(v.uptime), Math.round(v.minute), paused, speed, skipping, prep, v.goals, v.timeLeft, v.meters]), () => [
+    regions.get('top')!.draw(JSON.stringify([v.heat, Math.round(v.uptime), Math.round(v.minute), paused, speed, skipping, prep, v.goals, v.timeLeft, v.meters, bump]), () => [
       h('div', { class: 'mission' }, h('b', {}, v.scenario.title), h('span', {}, v.scenario.goal[side])),
-      attack ? h('div', { class: 'meter', 'data-hot': v.heat >= 60 }, tag('heat', heatWord(v.heat)), h('div', { class: 'track2', role: 'meter', 'aria-label': 'How close security is to catching you', 'aria-valuenow': Math.round(v.heat), 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: `transform:scaleX(${v.heat / 100})` })))
-        : h('div', { class: 'meter good', 'data-hot': v.uptime < 70 }, tag('uptime', `${Math.round(v.uptime)}% of work is running`), h('div', { class: 'track2', role: 'meter', 'aria-label': 'Work still running', 'aria-valuenow': Math.round(v.uptime), 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: `transform:scaleX(${v.uptime / 100})` }))),
+      attack ? h('div', { class: 'meter', 'data-hot': v.heat >= 60, 'data-bump': !!bump?.bad }, tag('heat', heatWord(v.heat)), bump && h('b', { class: 'bump', 'data-bad': bump.bad }, bump.text), h('div', { class: 'track2', role: 'meter', 'aria-label': 'How close security is to catching you', 'aria-valuenow': Math.round(v.heat), 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: `transform:scaleX(${v.heat / 100})` })))
+        : h('div', { class: 'meter good', 'data-hot': v.uptime < 70, 'data-bump': !!bump?.bad }, tag('uptime', `${Math.round(v.uptime)}% of work is running`), bump && h('b', { class: 'bump', 'data-bad': bump.bad }, bump.text), h('div', { class: 'track2', role: 'meter', 'aria-label': 'Work still running', 'aria-valuenow': Math.round(v.uptime), 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: `transform:scaleX(${v.uptime / 100})` }))),
       h('div', { class: 'num when' }, clock(v.minute)),
       null,
       !attack && !prep ? h('div', { class: 'speeds', role: 'group', 'aria-label': 'Time' }, h('button', { 'data-key': 'pause', 'aria-pressed': String(paused), 'aria-label': paused ? 'Let time run' : 'Pause', onclick: () => { paused = !paused; skipping = false; } }, icon(paused ? 'play' : 'pause')), ...[1, 3].map((n) => h('button', { 'data-key': `x${n}`, 'aria-pressed': String(!paused && !skipping && speed === n), onclick: () => { speed = n; paused = false; skipping = false; } }, `${n}x`)), h('button', { class: 'skip', 'data-key': 'skip', 'aria-pressed': String(skipping && !paused), title: 'Skip ahead until something happens', 'aria-label': 'Skip ahead until something happens', onclick: () => { skipping = true; paused = false; } }, icon('next'))) : null,
@@ -420,7 +429,7 @@ export function createApp(city: City, reduced: boolean) {
     right.draw(JSON.stringify([list, busy, selected, room, item, v.hint, tool?.id, prep ? 0 : tools.length, workNote, v.budget, v.hosts[HOSTS[selected]?.id], v.defenses, verdict, v.news, paused, story?.title, small, readTo]), () => {
       const id = HOSTS[selected]?.id, out: (Node | null)[] = [], hint = v.hint, best = hint?.move ? list.find((m) => m.id === hint.move && !m.locked) : undefined;
       /** Advice from a colleague, on the guided level. It points, it does not play. */
-      const advice = (): Node | null => !hint ? null : h('div', { class: 'advice' }, h('p', {}, ...rich(hint.text)), best && !prep && h('div', { class: 'next' }, h('button', { class: 'primary', 'data-key': `do:${best.id}`, disabled: busy, onclick: () => work(best) }, toolOf(best) ? `Use the ${toolOf(best)!.name.toLowerCase()}` : 'Do it'), h('button', { class: 'link', 'data-key': 'show', onclick: () => { const t = toolOf(best), at = spotOf(best); if (room) leave(); selected = -1; if (at) choose(hostIndex(at)); else home(); tool = t; if (innerWidth < 900) tab = 'moves'; } }, 'Show me where')));
+      const advice = (): Node | null => busy && !prep ? h('div', { class: 'advice watching' }, h('p', {}, attack ? 'Watch the city. Your move is on its way.' : 'Watch the city. Something is happening.')) : !hint ? null : h('div', { class: 'advice' }, h('p', {}, ...rich(hint.text)), best && !prep && h('div', { class: 'next' }, h('button', { class: 'primary', 'data-key': `do:${best.id}`, disabled: busy, onclick: () => work(best) }, toolOf(best) ? `Use the ${toolOf(best)!.name.toLowerCase()}` : 'Do it'), h('button', { class: 'link', 'data-key': 'show', onclick: () => { const t = toolOf(best), at = spotOf(best); if (room) leave(); selected = -1; if (at) choose(hostIndex(at)); else home(); tool = t; if (innerWidth < 900) tab = 'moves'; } }, 'Show me where')));
       /** On the guided level everything else waits behind one line, so the next step stands alone. */
       const rest1 = (nodes: Node[], what: string): Node[] => (level === 'guided' && best && nodes.length > 1 ? [h('details', { class: 'others' }, h('summary', {}, what), ...nodes)] : nodes);
       const split = small && !prep && !item; if (selected >= 0) out.push(...hostHead(selected, split ? 'head' : 'all'));

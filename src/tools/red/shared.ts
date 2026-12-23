@@ -1,6 +1,6 @@
 import { h } from '../../ui/dom';
 import type { Difficulty, Move } from '../../game/types';
-import { brief, loop } from '../kit';
+import { brief, dice, loop } from '../kit';
 import type { Tool, ToolJob, ToolResult } from '../types';
 import './red.css';
 
@@ -30,15 +30,43 @@ export class Life {
   stop() { this.over = true; for (const f of this.bin.splice(0)) f(); }
 }
 
-export interface Bench { life: Life; root: HTMLElement; /** False until the first press or key. No clock may run before that. */ readonly live: boolean; wake(): void; say(t: string): void; end(skill: number, note: string, hold?: number): void }
+/** Which variant a job gets. The seed decides, but the same one never comes twice in a row. */
+const before = new Map<string, number>();
+export const roll = (seed: number, n: number) => Math.floor(dice((seed ^ 0x5bd1e995) >>> 0)() * n);
+export function variant<T>(tool: string, seed: number, list: readonly T[]): T {
+  let v = roll(seed, list.length); if (list.length > 1 && before.get(tool) === v) v = (v + 1 + Math.floor(dice(seed + 99)() * (list.length - 1))) % list.length; before.set(tool, v); return list[v];
+}
+/** Seconds without progress before the first and the second help, by level. */
+export const PATIENCE = [[15, 30], [25, 50], [45, 90]] as const;
+
+export interface Bench {
+  life: Life; root: HTMLElement; level: 0 | 1 | 2; guided: boolean;
+  /** A clock may end the job. Never on guided, and never for somebody who asked for calm. */
+  timed: boolean;
+  /** False until the first press or key. No clock may run before that. */
+  readonly live: boolean; wake(): void; say(t: string): void;
+  /** Two kinds of help for somebody who is stuck: a nudge, then something close to the answer. */
+  assist(nudge: () => void, show: () => void): void;
+  /** Something went forward, so the player is not stuck. Takes the help away again. */
+  progress(): void;
+  end(skill: number, note: string, hold?: number): void;
+}
 /** Builds the frame of a tool: one line of instruction, then whatever the tool puts under it. `start` is shown until the first touch, on tools where time matters. */
 export function bench(id: string, job: ToolJob, stage: HTMLElement, done: (r: ToolResult) => void, first: string, start = ''): Bench {
-  const b = brief(first), root = h('div', { class: `r r-${id}`, 'data-calm': job.calm, 'data-start': job.calm || !start ? undefined : start }, b.el); let live = false;
+  const b = brief(first), level = rank(job.level), root = h('div', { class: `r r-${id}`, 'data-calm': job.calm, 'data-start': job.calm || !start ? undefined : start, tabindex: -1 }, b.el); let live = false, idle = 0, step = 0, helped = 0, help: [() => void, () => void] | undefined;
   // The picture of the finished work stays where it is, at the same size, and nothing in it reacts any more.
   const life = new Life((r) => { root.dataset.done = ''; done(r); }), wake = () => { live = true; delete root.dataset.start; };
   stage.append(root); life.on(root, 'contextmenu', (e) => e.preventDefault()); life.on(root, 'pointerdown', wake, { capture: true }); life.on<KeyboardEvent>(root, 'keydown', (e) => { if (!['Tab', 'Shift', 'Escape', 'Control', 'Alt', 'Meta'].includes(e.key)) wake(); }, { capture: true });
-  return { life, root, get live() { return live; }, wake, say: b.say, end(skill, note, hold) { if (life.over) return; root.dataset.over = skill >= 0.45 ? 'good' : 'bad'; root.style.height = `${root.offsetHeight}px`; root.inert = true; if (skill >= 0.45) job.sound.good(); else job.sound.bad(); life.finish(skill, note, hold); } };
+  const clear = () => { delete root.dataset.help; root.querySelectorAll('.r-hint').forEach((e) => e.classList.remove('r-hint')); };
+  life.tick((dt) => { if (!help || life.over) return; idle += dt; if (step < 2 && idle >= PATIENCE[level][step]) { clear(); root.dataset.help = String(step + 1); helped++; help[step++](); } });
+  return {
+    life, root, level, guided: level === 0, timed: level > 0 && !job.calm, get live() { return live; }, wake, say: b.say, assist(nudge, show) { help = [nudge, show]; },
+    progress() { idle = 0; if (step) { step = 0; clear(); } },
+    end(raw, note, hold) { if (life.over) return; const skill = raw - Math.min(0.1, helped * 0.03); clear(); root.dataset.over = skill >= 0.45 ? 'good' : 'bad'; root.style.height = `${root.offsetHeight}px`; root.inert = true; if (skill >= 0.45) job.sound.good(); else job.sound.bad(); life.finish(skill, note, hold); },
+  };
 }
+/** Makes something glow softly until the player gets on. */
+export const hint = (...els: (Element | null | undefined)[]) => { for (const e of els) e?.classList.add('r-hint'); };
 /** Leaving early clears the bench. After the work is done the last picture stays, because the player is still looking at it. */
 export const stopper = (b: Bench) => ({ stop() { b.life.stop(); if (b.root.dataset.done === undefined) b.root.remove(); } });
 export type Open = Tool['open'];
