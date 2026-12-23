@@ -116,12 +116,12 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   let manual = () => {}, timeline: Timeline | undefined, loaded = -1, time = 0, hover = -1, selected = -1, shadowed = false, at = -1, mode: CameraMode = 'orbit';
   let dusk = 1, open = false, opening = 0, squeeze = 1, room: HostStatus = 'healthy';
 
-  const wide = () => Math.max(1, 1.45 / (free().w / free().h));
+  const wide = () => Math.max(1, 1.5 / (free().w / free().h));
   const free = () => ({ w: Math.max(200, canvas.clientWidth - padTo.l - padTo.r), h: Math.max(200, canvas.clientHeight - padTo.t - padTo.b) });
   /** Panels above or below leave a shorter window, so everything has to be seen from further back. */
   const tall = () => canvas.clientHeight / free().h;
   const back = (c: { position: Vector3; target: Vector3 }): Pose => { const p = poseFrom(c.position, c.target); p.dist *= tall(); return p; };
-  const homePose = (): Pose => ({ ...HOME, target: HOME.target.clone(), dist: Math.min(455, HOME.dist * Math.min(1.9, wide()) * Math.min(1.35, tall())) });
+  const homePose = (): Pose => ({ ...HOME, target: HOME.target.clone(), dist: Math.min(465, HOME.dist * Math.min(2.05, wide()) * Math.min(1.35, tall())) });
   const hostPose = (i: number): Pose => {
     const lot = lotOf(HOSTS[i].id), h = Math.min(buildings.heights[i], 38);
     return { target: new Vector3(lot.cx, lot.y + h * 0.42, lot.cz), dist: (34 + Math.max(lot.size * 1.5, h * 1.55)) * Math.min(1.5, wide()) * Math.min(1.5, tall()), yaw: 0.36, pitch: 0.42 };
