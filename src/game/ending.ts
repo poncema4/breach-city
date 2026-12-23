@@ -16,6 +16,8 @@ export function finishGame(s: State, winner: Side, reason: Reason): void {
     winner, ...(storyOf(s)?.ending?.(s, winner === s.side, reason) ?? words(s, winner, reason)), grade: grade(s, winner, encrypted, work),
     machinesLost: lost, dataStolen: stolen || s.facts.has('out'), recoverable: !s.backupsDead, uptime: work, turningPoints: [],
   };
+  const facts = storyOf(s)?.report?.(s, work, lost);
+  if (facts) e.facts = facts;
   if (s.side === 'defender') defenderMoments(s, winner, work, reason); else attackerMoments(s, winner, reason);
   e.turningPoints = choose(s.moments, winner === s.side).map(({ minute, title, lesson, learn, good }) => ({ minute, title, lesson: untimed(lesson), learn, good }));
   s.ending = e;

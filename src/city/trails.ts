@@ -6,7 +6,7 @@ import { HOSTS } from '../sim/world';
 
 const ATTACK = new Color(3.2, 0.32, 0.1), DEFEND = new Color(0.35, 2.6, 1.8);
 /** Calls and money have their own colors, so they are never mistaken for a break-in. */
-const SHOW: Record<string, Color> = { call: new Color(0.7, 1.5, 2.6), message: new Color(0.7, 1.5, 2.6), money: new Color(3, 1.9, 0.35), 'money-back': new Color(3, 1.9, 0.35) };
+const SHOW: Record<string, Color> = { call: new Color(0.14, 0.5, 1.15), message: new Color(0.14, 0.5, 1.15), money: new Color(1.05, 0.55, 0.03), 'money-back': new Color(1.05, 0.55, 0.03) };
 const colorOf = (e: SimEvent) => SHOW[(e as SimEvent & { show?: string }).show ?? ''] ?? (e.outcome === 'defender' ? DEFEND : ATTACK);
 const LIFT = 0.32, WIDTH = 0.62;
 

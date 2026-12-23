@@ -135,6 +135,8 @@ export interface Story {
   outage?: (s: State) => number;
   /** 0 to 100, how bad it was for the company beyond the machines. */
   harm?: (s: State) => number;
+  /** The facts of the report, true for every way it can end. `work` is the percent of work that kept running, `lost` the machines. */
+  report?: (s: State, work: number, lost: number) => { value: string; label: string }[];
   ending?: (s: State, won: boolean, reason: string) => { title: string; summary: string } | undefined;
   meters?: (s: State, attacker: boolean) => NonNullable<GameView['meters']>;
   /** Names the shop, in the order a careful defender would buy. */

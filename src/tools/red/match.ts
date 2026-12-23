@@ -32,6 +32,6 @@ export function family(m: Move): Family | undefined {
   const kind = kindOf(m); return kind === 'go' ? (m.label.startsWith('Become') ? 'become-admin' : 'log-in') : BY_ID[kind];
 }
 /** A few moves share a family with work that feels quite different in the hands. They are named here by the first part of their id. */
-const SPECIAL: Record<string, RedId> = { prep: 'scanner', voice: 'pen', chat: 'sieve', list: 'sieve' };
+const SPECIAL: Record<string, RedId> = { prep: 'scanner', voice: 'pen', chat: 'sieve', list: 'sieve', deeper: 'routes', reach: 'routes', visit: 'routes' };
 export const kindOf = (m: Move) => m.id.split(':')[0];
-export const redTool = (m: Move): RedId | undefined => { const f = family(m); return f && (SPECIAL[kindOf(m)] ?? TOOL_OF[f]); };
+export const redTool = (m: Move): RedId | undefined => { const f = family(m); return f && (SPECIAL[kindOf(m)] ?? (/^go:.*:jump$/.test(m.id) && f === 'log-in' ? 'routes' : TOOL_OF[f])); };

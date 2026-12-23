@@ -171,6 +171,8 @@ export interface Ending {
   /** Percent of normal work that kept running. */
   uptime: number;
   turningPoints: TurningPoint[];
+  /** What counts in this story, in the order to show it. Shown in place of machines, data, backups and work. */
+  facts?: { value: string; label: string }[];
 }
 
 /** A consequence in plain words: what happened, and what it costs. */

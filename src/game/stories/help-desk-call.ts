@@ -127,11 +127,17 @@ export const helpDeskCall: Story = {
   falseAlarms: [['desk', ['itd-01']], ['push', ['itd-02', 'itd-03', 'fin-04']], ['new-phone', ['itd-02', 'itd-03']], ['login', ['itd-03', 'fin-04', 'jump']], ['copy', ['data', 'files']], ['role', ['vault']], ['report', ['itd-02', 'fin-04']], ['cloudkey', ['data', 'build']], ['web', ['itd-01', 'itd-03']]],
   outage: (s) => (s.phonesFrozen ? 1 : 0),
   harm: (s) => (s.facts.has('out') ? 25 : 0),
+  report: (s, work, lost) => [
+    { value: s.facts.has('out') ? 'Stolen' : 'Safe', label: 'the customer list' }, { value: String(lost), label: 'machines lost' },
+    { value: s.backupsDead ? 'Gone' : 'Safe', label: 'backups' }, { value: `${work}%`, label: 'work kept running' }],
   ending: (s, won, reason) => {
     if (reason === 'goal') return s.side === 'attacker'
       ? { title: 'They opened the door for you', summary: `It took ${span(s.minute)} and one friendly conversation. No lock was broken, because somebody handed you the keys. Proof of who is calling would have ended it in the first minute.` }
       : { title: 'They were let in', summary: 'The attackers asked for a key and got one. The customer list is out, and the servers are dark. The backups will bring the machines back, and nothing brings back the list.' };
-    if (won && s.side === 'defender') return { title: 'The voice on the phone gave up', summary: s.everInfected.size || s.facts.has('thrown-out') ? 'They got in with a borrowed name, and you took the name away again. Every administrator now has a key that was handed over in person.' : 'They asked nicely, more than once. Your people asked for proof every time.' };
+    if (won && s.side === 'defender') return { title: 'The voice on the phone gave up', summary: `${s.facts.has('thrown-out') && !['admin', 'clerk'].some((f) => s.facts.has(f)) ? 'They got in with a borrowed name, and you took the name away again. Every administrator now has a key that was handed over in person.' : s.everInfected.size || ['admin', 'clerk', 'thrown-out'].some((f) => s.facts.has(f)) ? 'They got in with a borrowed name, and they ran out of time before they could use it for the worst.' : 'They asked nicely, more than once. Nobody handed them a key.'}${s.facts.has('out') ? ' The customer list is out, though, and nothing brings it back.' : ''}` };
+    const list = s.facts.has('out') ? ' You leave with the customer list, and the servers are still running.' : ' You leave with nothing.';
+    if (reason === 'locked-out') return { title: 'Every door is closed', summary: `They know what you sound like now, and nobody gives you a new key.${list}` };
+    if (reason === 'time' && s.side === 'attacker') return { title: 'The night is over', summary: `In the morning, every administrator signs in again in person. Your borrowed name stops working.${list}` };
     return undefined;
   },
   meters: (s, attacker) => attacker ? [{ id: 'power', label: 'What your borrowed name can do', value: s.facts.has('top') ? 100 : s.facts.has('admin') ? 65 : s.facts.has('clerk') ? 25 : 0, text: s.facts.has('top') ? 'Everything' : s.facts.has('admin') ? 'An administrator\'s work' : s.facts.has('clerk') ? 'An office worker\'s chat and files' : 'Nothing yet', good: true }] : [],

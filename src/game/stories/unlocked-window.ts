@@ -104,9 +104,14 @@ export const unlockedWindow: Story = {
   falseAlarms: [['weblog', ['partner', 'website', 'intranet']], ['copy', ['files', 'partner']], ['login', ['partner', 'leg-02']], ['webpage', ['website', 'intranet']], ['bulk', ['proxy', 'partner']], ['odd-request', ['leg-02']], ['report', ['leg-02', 'exe-01']], ['blocked', ['partner', 'website']]],
   outage: (s) => (s.facts.has('shielded') ? 14 : 0),
   harm: (s) => (s.facts.has('out') ? 45 : taken(s) * 4),
+  report: (s, work, lost) => [
+    { value: `${s.facts.has('out') ? taken(s) : 0} of 3`, label: 'kinds of private files stolen' },
+    { value: s.defenses.has('data-cleanup') ? 'Cleared' : 'Still there', label: 'old files on the gateway' },
+    { value: String(lost), label: 'machines in their hands' }, { value: `${work}%`, label: 'work kept running' }],
   ending: (s, won, reason) => {
-    if (reason === 'goal') return { title: 'Everything works, and everything is out', summary: `${s.side === 'attacker' ? `It took ${span(s.minute)}.` : `It was over in ${span(s.minute)}.`} No machine was locked and no work stopped. The files are simply no longer secret, and nobody can change that. ${s.defenses.has('data-cleanup') ? '' : 'Most of them should have been deleted long ago.'}`.trim() };
+    if (reason === 'goal') return { title: 'Everything works, and everything is out', summary: `${s.side === 'attacker' ? `It took ${span(s.minute)}.` : `It was over in ${span(s.minute)}.`} No machine was locked and nothing is broken. The files are simply no longer secret, and nobody can change that. ${s.defenses.has('data-cleanup') ? '' : 'Most of them should have been deleted long ago.'}`.trim() };
     if (won && s.side === 'defender') return { title: 'The window is closed', summary: 'You could not know about the hole before anyone else did. You could decide what stood behind it and how fast you moved, and that was enough.' };
+    if (reason === 'locked-out') return { title: 'Every door is closed', summary: 'You lost the gateway, and the way in is shut. The files you wanted are still theirs.' };
     return undefined;
   },
   meters: (s, attacker) => {

@@ -141,12 +141,18 @@ export const familiarFace: Story = {
     contact: { title: 'Grace knows', text: 'They found out that Margot is not Margot. Everything you built with Grace is worth nothing now.' },
     paid: { title: 'The money went home', text: 'The bank called the payment back before you could move it. You have to begin again with someone who believes you.' },
   },
+  report: (s, work) => [
+    { value: s.facts.has('gone') ? 'Gone' : s.facts.has('paid') ? 'Stopped at the bank' : s.facts.has('saved') ? 'Returned' : 'Safe', label: 'the money' },
+    { value: !s.facts.has('gone') ? '0' : s.facts.has('parts') ? '15' : '1', label: 'false payments that went through' },
+    { value: '0', label: 'computers broken into' }, { value: `${work}%`, label: 'work kept running' }],
   ending: (s, won, reason) => {
     if (reason === 'goal') return s.side === 'attacker'
       ? { title: 'The money is gone', summary: `It took ${clock(s.minute)} and not one broken lock. ${s.facts.has('parts') ? 'Fifteen small payments' : 'One large payment'} left on the word of a face that was never there. One phone call to the real Margot would have ended it.` }
       : { title: 'The money is gone', summary: 'No computer was broken into. Someone wore a familiar face, asked nicely, and money left the company. One call to a known number would have ended it.' };
-    if (won && s.side === 'defender') return { title: 'Nobody fell for it', summary: s.facts.has('saved') ? 'Money had already left, and you got it back in time. The strangers went looking for an easier company.' : 'The strangers had a voice, a face and a good story. Your people had a habit of checking, and that was enough.' };
+    if (won && s.side === 'defender') return { title: s.facts.has('saved') || s.facts.has('paid') ? 'The money stays home' : 'Nobody fell for it', summary: s.facts.has('paid') ? 'Money had already left. The experts who arrived in the morning had the bank stop it on its way.' : s.facts.has('saved') ? 'Money had already left, and you got it back in time. The strangers went looking for an easier company.' : 'The strangers had a voice, a face and a good story. Your people had a habit of checking, and that was enough.' };
     if (reason === 'locked-out' || reason === 'gave-up') return { title: 'Nobody believes you any more', summary: 'Finance knows the trick, and everyone asks one more question. You leave with nothing.' };
+    if (reason === 'time' && s.side === 'attacker') return { title: 'The night is over', summary: `The real Margot is back at her desk, and she has never heard of a quiet deal. ${s.facts.has('paid') ? 'The bank stops the money on its way.' : 'No money is on its way to you.'}` };
+    if (reason === 'caught') return { title: 'They found you', summary: 'Too many people compared notes. Every number and every address you used is blocked, and finance has your story on a poster.' };
     return undefined;
   },
   meters: (s, attacker) => attacker

@@ -23,7 +23,7 @@ export const blade = (cut: Cut, w = 60) => { const s = w / cut.length; return `M
 
 export const locksmith: Tool = {
   id: 'locksmith', name: 'Locksmith', what: 'Finds every door an old key still opens, and cuts a new one.', side: 'defender', icon: 'M7 6.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 3.3-2.5H17v3M14 11v2.5',
-  fits: covers(['reset-passwords', 'close-account'], /^(reset|disable|close):/),
+  fits: covers(['reset-passwords', 'close-account'], /^(reset|disable|close|signout):/),
   open(job, stage, done) {
     const closing = job.move.family === 'close-account' || /^(disable|close)/.test(job.move.id), kind = closing ? 'other' : (job.move.id.split(':')[1] ?? 'staff'), p = cabinet(job.seed, LEVELS[job.level], kind);
     const b = bench(job, stage, done, 'lock', `This old key still opens ${p.opens} of these doors. Try it where the shape is the same.`), found = new Set<number>(); let misses = 0;

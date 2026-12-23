@@ -165,7 +165,7 @@ export function createApp(city: City, reduced: boolean) {
       const e = view!.ending!, real = caseById.get(view!.scenario.realCase), won = e.winner === side;
       return [h('section', { class: `panel debrief ${won ? 'won' : 'lost'}` },
         h('div', { class: 'verdict' }, h('div', {}, h('h2', { tabindex: '-1', 'data-first': true }, e.title), h('p', {}, e.summary)), tag('grade', e.grade, 'grade')),
-        h('dl', { class: 'facts' }, ...([[String(e.machinesLost), 'machines lost'], [e.dataStolen ? 'Yes' : 'No', 'data stolen'], [e.recoverable ? 'Safe' : 'Gone', 'backups'], [`${Math.round(e.uptime)}%`, 'of work kept running']] as const).map(([a, b]) => h('div', {}, h('dd', { class: 'num' }, a), h('dt', {}, b)))),
+        h('dl', { class: 'facts' }, ...((e as typeof e & { facts?: { value: string; label: string }[] }).facts?.map((q): [string, string] => [q.value, q.label]) ?? [[String(e.machinesLost), 'machines lost'], [e.dataStolen ? 'Yes' : 'No', 'data stolen'], [e.recoverable ? 'Safe' : 'Gone', 'backups'], [`${Math.round(e.uptime)}%`, 'of work kept running']]).map(([a, b]) => h('div', {}, h('dd', { class: 'num' }, a), h('dt', {}, b)))),
         h('div', { class: 'go' }, h('button', { class: 'primary', onclick: watchTruth }, side === 'defender' ? 'See what really happened' : 'Watch it all again'), h('button', { class: 'second', onclick: () => { side = side === 'attacker' ? 'defender' : 'attacker'; go('cases'); } }, side === 'attacker' ? 'Now defend against it' : 'Now try the attack'), h('button', { class: 'second', onclick: begin }, 'Play again'), h('button', { class: 'second', onclick: () => void share() }, icon('share'), 'Share')), nextCase(),
         h('h3', {}, 'The moments that decided it'),
         h('ol', { class: 'turns' }, ...e.turningPoints.map((t) => h('li', { class: t.good ? 'good' : 'bad' }, h('span', { class: 'num when' }, clock(t.minute)), h('div', {}, h('b', {}, t.title), h('p', {}, t.lesson), learn(t.learn, `Learn: ${plainName(t.learn)}`))))),
@@ -337,7 +337,7 @@ export function createApp(city: City, reduced: boolean) {
 
   function hostHead(i: number): Node[] {
     const x = HOSTS[i], v = view?.hosts[x.id], s = statusOf(i), mine = side === 'attacker' && !!view && s.status === 'compromised';
-    const facts = v?.facts ?? [], it = room && item ? room.floors[item.floor].items[item.item] : undefined;
+    const facts = (v?.facts ?? []).filter((f) => f.value !== x.about), it = room && item ? room.floors[item.floor].items[item.item] : undefined;
     return [
       h('button', { class: 'plain backlink', 'data-key': 'back', onclick: () => { if (item && room) { item = null; city.showItem(null, true); } else if (room) leave(); else choose(-1); } }, icon('back'), item ? 'The whole building' : room ? 'Step outside' : 'The whole city'),
       h('h2', {}, it ? it.name : hostName(x.id)), it ? h('p', {}, it.about) : h('p', {}, `${x.about}.${x.segment === 'office' ? ` ${x.dept} department.` : ''}`),
@@ -355,6 +355,9 @@ export function createApp(city: City, reduced: boolean) {
     h('b', { class: 'what' }, story.title), workNote && h('p', {}, workNote), verdict && h('p', {}, ...rich(verdict.text)),
     ...(v.news ?? []).map((n) => h('div', { class: 'news' }, h('b', {}, n.title), h('p', {}, ...rich(n.text)))));
 
+  /** Trust, money on its way, time until a fix: whatever this story turns on. */
+  const small2 = () => innerWidth < 900;
+  const meters = (v: GameView): Node | null => v.meters?.length ? h('div', { class: 'more-meters' }, ...v.meters.map((q) => h('div', { class: `meter${q.good ? ' good' : ''}` }, h('span', { title: q.text }, h('b', {}, q.label), small2() ? null : ` ${q.text}`), h('div', { class: 'track2', role: 'meter', 'aria-label': q.label, 'aria-valuenow': Math.round(q.value), 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: `transform:scaleX(${Math.max(0, Math.min(1, q.value / 100))})` }))))) : null;
   let aimed = '', aims: number[] = [];
   /** The tool a colleague would pick up now. */
   const best0 = (v: GameView, list: Move[]) => { const m = list.find((x) => x.id === v.hint?.move && !x.locked); return m ? toolOf(m)?.id : undefined; };
@@ -370,13 +373,13 @@ export function createApp(city: City, reduced: boolean) {
       attack ? h('div', { class: 'meter', 'data-hot': v.heat >= 60 }, tag('heat', heatWord(v.heat)), h('div', { class: 'track2', role: 'meter', 'aria-label': 'How close security is to catching you', 'aria-valuenow': Math.round(v.heat), 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: `transform:scaleX(${v.heat / 100})` })))
         : h('div', { class: 'meter good', 'data-hot': v.uptime < 70 }, tag('uptime', `${Math.round(v.uptime)}% of work is running`), h('div', { class: 'track2', role: 'meter', 'aria-label': 'Work still running', 'aria-valuenow': Math.round(v.uptime), 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: `transform:scaleX(${v.uptime / 100})` }))),
       h('div', { class: 'num when' }, clock(v.minute)),
-      v.meters?.length ? h('div', { class: 'more-meters' }, ...v.meters.map((q) => h('div', { class: `meter${q.good ? ' good' : ''}` }, h('span', {}, `${q.label}: ${q.text}`), h('div', { class: 'track2', role: 'meter', 'aria-label': q.label, 'aria-valuenow': Math.round(q.value), 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: `transform:scaleX(${Math.max(0, Math.min(1, q.value / 100))})` }))))) : null,
+      small ? meters(v) : null,
       !attack && !prep ? h('div', { class: 'speeds', role: 'group', 'aria-label': 'Time' }, h('button', { 'data-key': 'pause', 'aria-pressed': String(paused), 'aria-label': paused ? 'Let time run' : 'Pause', onclick: () => { paused = !paused; skipping = false; } }, icon(paused ? 'play' : 'pause')), ...[1, 3].map((n) => h('button', { 'data-key': `x${n}`, 'aria-pressed': String(!paused && !skipping && speed === n), onclick: () => { speed = n; paused = false; skipping = false; } }, `${n}x`)), h('button', { class: 'skip', 'data-key': 'skip', 'aria-pressed': String(skipping && !paused), title: 'Skip ahead until something happens', 'aria-label': 'Skip ahead until something happens', onclick: () => { skipping = true; paused = false; } }, icon('next'))) : null,
     ]);
 
     const lit = world.time - flash < 3.5 ? story?.by : undefined;
-    regions.get('story')!.draw(JSON.stringify([story?.index, story?.title, log.length, v.alerts, v.keys, v.goals, prep, selected, busy, verdict, lit, v.defenses]), () => {
-      const now = story, out: (Node | null)[] = [], open = v.alerts.filter((a) => a.state === 'new' || a.state === 'confirmed').reverse(), done = v.alerts.filter((a) => a.state === 'closed' || a.state === 'false-alarm').reverse();
+    regions.get('story')!.draw(JSON.stringify([story?.index, story?.title, log.length, v.alerts, v.keys, v.goals, prep, selected, busy, verdict, lit, v.defenses, v.meters, small]), () => {
+      const now = story, out: (Node | null)[] = small ? [] : [meters(v)], open = v.alerts.filter((a) => a.state === 'new' || a.state === 'confirmed').reverse(), done = v.alerts.filter((a) => a.state === 'closed' || a.state === 'false-alarm').reverse();
       const latest = now && h('div', { class: 'now', 'data-o': now.outcome }, h('h2', {}, now.title), h('p', {}, ...rich(now.detail)), now.by && DEFENSE_BY_ID[now.by] ? h('p', { class: 'by' }, DEFENSE_BY_ID[now.by].name) : null, now.technique ? learn(now.technique.id, `Learn: ${plainName(now.technique.id)}`) : now.by ? learn(now.by, 'Learn how this works') : null);
       if (!attack && !prep) {
         out.push(h('h2', {}, open.length ? plural(open.length, 'open alert') : 'No open alerts'), open.length ? null : h('p', { class: 'quiet' }, v.alerts.length ? 'Everything here has been checked. Quiet does not always mean safe.' : 'Nothing yet. Quiet does not always mean safe.'), ...open.map((a) => alertCard(a, busy)));
@@ -418,7 +421,7 @@ export function createApp(city: City, reduced: boolean) {
         const rest = tools.length ? list.filter((m) => !toolOf(m)) : list; out.push(advice() ?? h('div', {}, h('h2', {}, attack ? 'Your move' : 'Your watch'), h('p', { class: 'quiet' }, `Pick a tool from the belt and point it at a building. You can also ${touch() ? 'tap' : 'click'} a building first to see what you can do there.`)));
         out.push(h('button', { class: 'plain asklink', 'data-key': 'ask', onclick: ask }, icon('ask'), 'Ask a question')); if (rest.length) out.push(...moveList(rest, true, v)); return out;
       }
-      const top = best && mine.includes(best) ? best : undefined; if (top) out.push(moveRow(top, 'hint', false));
+      const top = best && mine.includes(best) ? best : undefined; if (!top && !busy && best) out.push(advice()); if (top) out.push(moveRow(top, 'hint', false));
       const others = mine.filter((m) => m !== top); out.push(...(room && others.length > 3 ? [h('details', { class: 'others' }, h('summary', {}, `${others.length} more things you could do here`), ...moveList(others, false, v))] : moveList(others, false, v)));
       if (!mine.length) out.push(h('p', { class: 'quiet' }, attack ? 'Nothing you can do here right now.' : 'Nothing to do here right now.'));
       out.push(floorList()); return out;

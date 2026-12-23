@@ -94,11 +94,15 @@ export const coldPort: Story = {
   falseAlarms: [['port-order', ['crane', 'gate']], ['vendor-login', ['vpn', 'eng']], ['cold', ['reefer']], ['login', ['tos', 'dsp-01', 'dsp-05', 'scada']], ['scan', ['historian', 'print', 'tos']], ['remote', ['dsp-02', 'dsp-03']], ['script', ['dsp-01', 'fin-02']], ['weblog', ['vpn', 'website', 'intranet']], ['copy', ['historian', 'files']], ['report', ['dsp-03', 'dsp-05']], ['memory', ['dsp-02', 'eng']]],
   outage: (s) => (s.portUp ? 13 * PAPER(s) : 0),
   harm: (s) => (s.facts.has('stopped') ? 20 : 0),
+  report: (s, work, lost) => [
+    { value: s.facts.has('stopped') ? 'Stopped' : ['isolated', 'encrypted'].includes(s.status.tos) ? 'Off for now' : 'Running', label: 'the port' },
+    { value: s.facts.has('spare-gone') ? 'Deleted' : 'Safe', label: 'spare copy of the port system' },
+    { value: String(lost), label: 'machines lost' }, { value: `${work}%`, label: 'of all company work kept running' }],
   ending: (s, won, reason) => {
     if (reason === 'goal') return s.side === 'attacker'
       ? { title: 'The harbor is silent', summary: `It took ${span(s.minute)}. No crane was damaged and nobody was hurt, because the safety system never listened to you. The port stands still because it no longer knows where anything is. ${s.facts.has('spare-gone') ? 'With no spare copy, it will take days.' : 'A spare copy survived, so it will take a day or two.'}` }
       : { title: 'The harbor is silent', summary: `The port stopped after ${span(s.minute)}. ${s.facts.has('spare-gone') ? 'The spare copy is gone, so the terminal system has to be rebuilt from nothing.' : 'A spare copy survived, and that saves you days.'} The machines are fine. What is missing is the system that tells them what to do.` };
-    if (won && s.side === 'defender') return { title: 'The cranes keep moving', summary: s.everInfected.size ? 'They got into the company, and the port never noticed. That is how it should be.' : 'They knocked at the gateway and got nowhere. In the port, somebody complained about the coffee.' };
+    if (won && s.side === 'defender') return { title: ['isolated', 'encrypted'].includes(s.status.tos) ? 'The port rests, and it is safe' : 'The cranes keep moving', summary: HERE.some((h) => s.everInfected.has(h)) ? `They got all the way into the port, and they never got to lock it. ${s.facts.has('spare-gone') ? 'The spare copy is gone, so make a new one tonight.' : 'The spare copy is untouched.'}` : s.everInfected.size ? 'They got into the company and never reached the port. That is how it should be.' : 'They knocked at the gateway and got nowhere. In the port, somebody complained about the coffee.' };
     return undefined;
   },
   meters: (s, attacker) => attacker ? [{ id: 'near', label: 'How close you are to the port', value: held(s).some((h) => HERE.includes(h)) ? (s.facts.has('map') ? 100 : 80) : held(s).some((h) => h === 'jump' || h === 'wms' || h === 'dc') ? 55 : held(s).length ? 25 : 0, text: held(s).some((h) => HERE.includes(h)) ? 'You are inside' : held(s).length ? 'You are in the company' : 'You are outside', good: true }]

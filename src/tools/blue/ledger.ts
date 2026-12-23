@@ -6,7 +6,7 @@ import { bench, clamp, covers, drag, LEVELS, pick } from './parts';
 
 /** The card index: a stack of cards against one honest list. Used for logins, for old files and for a port that runs on paper. */
 
-export type Theme = 'accounts' | 'files' | 'port';
+export type Theme = 'accounts' | 'files' | 'port' | 'screens';
 export interface Card { text: string; sub: string; listed: boolean }
 export interface Stack { list: string[]; cards: Card[] }
 const PEOPLE: [string, string][] = [['Samuel Ortiz', 'Sam Ortiz'], ['Katarina Voss', 'Kat Voss'], ['Benjamin Hale', 'Ben Hale'], ['Theodora Lind', 'Thea Lind'], ['Matthew Osei', 'Matt Osei'], ['Alexandra Roy', 'Alex Roy'], ['Joseph Tan', 'Joe Tan'], ['Elizabeth Marsh', 'Liz Marsh'], ['Nicolas Ferro', 'Nico Ferro'], ['Victoria Bloom', 'Vicky Bloom']];
@@ -25,16 +25,17 @@ export function stack(seed: number, level: 0 | 1 | 2, theme: Theme): Stack {
   return { list: [...list].sort(), cards: shuffle([...shuffle(list, r).slice(0, on).map((text) => ({ text, sub: 'Container', listed: true })), ...[...other].map((text) => ({ text, sub: 'Container', listed: false }))], r) };
 }
 export const ledgerSkill = (cards: number, wrong: number) => clamp(1 - (wrong / cards) * 1.9, 0.05);
-export const themeOf = (m: Pick<Move, 'family' | 'id'>): Theme => (m.family === 'clear-files' || /file/.test(m.id) ? 'files' : m.family === 'paper-plan' || /paper/.test(m.id) ? 'port' : 'accounts');
+export const themeOf = (m: Pick<Move, 'family' | 'id'>): Theme => (m.family === 'clear-files' || /file/.test(m.id) ? 'files' : m.family === 'paper-plan' || /paper/.test(m.id) ? (/^screens/.test(m.id) ? 'screens' : 'port') : 'accounts');
 
 const T: Record<Theme, { brief: string; list: string; keep: string; move: string; good: string; bad: string; missed: string }> = {
   accounts: { brief: 'Each card is a login. Is the person on the staff list? Slide the card to its tray.', list: 'Staff list', keep: 'On the list', move: 'Ask about it', good: 'Every login has a person, or a question. The lists drift apart whenever someone leaves, so this is worth an hour every month.', bad: 'You put someone who works here on the question pile. Short names fool a quick eye, and a locked-out colleague calls you within minutes.', missed: 'A login without a person went back in the box. Old accounts are popular with thieves, because nobody notices when they are used.' },
   files: { brief: 'Which folders are still needed on this machine? Slide each card to its tray.', list: 'Needed this month', keep: 'Keep it here', move: 'Move it away', good: 'Only what is needed stays on the exposed machine. What is not there cannot be stolen from there.', bad: 'You moved a folder that people need this month. Cleaning up works when the people who use the files are asked first.', missed: 'Old files stayed on the exposed machine. They help nobody today, and a thief would be glad to have them.' },
   port: { brief: 'The screens are off. Check each container against the paper list for the ship.', list: 'On today\'s ship', keep: 'Load it', move: 'Leave it here', good: 'The ship is loaded from paper, and not one box is wrong. A plan that works without computers keeps a port alive while they are repaired.', bad: 'A box that belongs on the ship stays behind. On paper, every number deserves a second look.', missed: 'A wrong box went on the ship. Two digits changed places, which is easy to miss on paper and expensive at sea.' },
+  screens: { brief: 'The screens are back. Check each container they show against your paper list.', list: 'On paper', keep: 'It matches', move: 'It is wrong', good: 'Screen and paper agree again, and the wrong ones are marked. One check by hand comes before you trust a system that was under attack.', bad: 'You marked a container that was right. The list has it, so the trucks now wait for nothing.', missed: 'A container that is not on paper slipped through. Someone may have changed the screens while they were out of your hands.' },
 };
 export const ledger: Tool = {
   id: 'card-index', name: 'Card index', what: 'Goes through a stack of cards against one honest list, and pulls out what does not belong.', side: 'defender', icon: 'M3 7h14v9H3zM5 7V4h5v3M6 11h8M6 13.5h5',
-  fits: covers(['review-accounts', 'clear-files', 'paper-plan'], /^(review|clear|paper)/),
+  fits: covers(['review-accounts', 'clear-files', 'paper-plan'], /^(review|clear|paper|screens)/),
   open(job, stage, done) {
     const theme = themeOf(job.move), t = T[theme], p = stack(job.seed, LEVELS[job.level], theme), b = bench(job, stage, done, 'ledger', t.brief); let at = 0, bad = 0, missed = 0, busy = false;
     const list = h('div', { class: 'd-list k-paper' }, h('b', {}, t.list), h('ul', {}, ...p.list.map((x) => h('li', {}, x)))), pile = h('div', { class: 'd-pile', tabindex: '0', role: 'group', 'aria-label': `Stack of cards. Left arrow for ${t.keep.toLowerCase()}, right arrow for ${t.move.toLowerCase()}.` }), left = h('p', { class: 'sr', role: 'status' });

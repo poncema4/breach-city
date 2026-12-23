@@ -7,7 +7,9 @@ import { bench, between, clamp, covers, drag, draw, LEVELS, pick, shake } from '
 /** The gatekeeper: closing a road without hurting who is on it, and opening one with a rule that is just wide enough. */
 
 export type Road = 'bridge' | 'cables' | 'outside' | 'money' | 'updates' | 'phones';
-export const roadOf = (m: Pick<Move, 'id' | 'family'>): Road => (/cable/.test(m.id) ? 'cables' : /outside/.test(m.id) ? 'outside' : m.family === 'hold-payments' || /payment/.test(m.id) ? 'money' : m.family === 'block-phones' || /phone/.test(m.id) ? 'phones' : m.family === 'stop-updates' || /update/.test(m.id) ? 'updates' : 'bridge');
+export const roadOf = (m: Pick<Move, 'id' | 'family'>): Road => (/cable/.test(m.id) ? 'cables' : /outside|unshield/.test(m.id) ? 'outside' : m.family === 'hold-payments' || /payment/.test(m.id) ? 'money' : m.family === 'block-phones' || /phone/.test(m.id) ? 'phones' : m.family === 'stop-updates' || /update/.test(m.id) ? 'updates' : 'bridge');
+/** Taking a shield off a hole is opening a door, so it needs a rule and not a plate. */
+export const reopens = (m: Move) => m.side === 'defender' && /^unshield/.test(m.id);
 /** Roads close by hand. Updates, phones and everything that opens again need a rule. */
 export const byHand = (m: Move) => m.group === 'contain' && !['updates', 'phones'].includes(roadOf(m));
 
@@ -131,6 +133,6 @@ function open(job: ToolJob, stage: HTMLElement, done: Parameters<Tool['open']>[2
 
 export const gate: Tool = {
   id: 'gatekeeper', name: 'Gatekeeper', what: 'Closes a road without hurting the people on it, or opens one with a rule that fits.', side: 'defender', icon: 'M3 17V8h3v9M6 10h11v3H6M9 10l-1.5 3M13 10l-1.5 3M2 17h16',
-  fits: covers(['switch-path', 'stop-updates', 'hold-payments', 'block-phones'], /bridge|cables|outside|updates|payments|block-phones|new-phones/),
+  fits: (m) => covers(['switch-path', 'stop-updates', 'hold-payments', 'block-phones'], /bridge|cables|outside|updates|payments|:phones|^(raise|lower)-/)(m) || reopens(m),
   open: (job, stage, done) => (byHand(job.move) ? close(job, stage, done, roadOf(job.move) as Lane) : open(job, stage, done, roadOf(job.move))),
 };

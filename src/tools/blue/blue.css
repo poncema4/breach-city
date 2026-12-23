@@ -6,6 +6,8 @@
 .b :is(button, [tabindex]):focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
 @keyframes b-no { 20%, 60% { translate: -5px 0; } 40%, 80% { translate: 5px 0; } } .b-no { animation: b-no .4s; } [data-calm] .b-no { animation: none; }
 
+@keyframes b-slip { from { opacity: 0; transform: translateY(40px); } } .b-slip { position: absolute; left: 6px; right: 6px; bottom: 0; z-index: 6; padding: 11px 16px 12px; box-shadow: 0 -4px 18px rgba(3, 9, 14, .6), 0 2px 0 #cdbb97; animation: b-slip .35s .25s both; font-size: 15.5px; } .b-slip b { font-size: 16px; } .b-slip p { padding: 5px 0; border-top: 1px solid #d5c49f; line-height: 1.25; } .b-slip b + p { margin-top: 5px; } .b-slip [data-odd] { color: #9d2f16; font-weight: 700; } [data-calm] .b-slip { animation: none; }
+
 /* log reader */
 .lr-drum { flex: 1; min-height: 0; position: relative; overflow: hidden; padding: 0; cursor: grab; border-radius: 6px; } .lr-drum:active { cursor: grabbing; }
 .lr-drum::before, .lr-drum::after { content: ''; position: absolute; top: 0; bottom: 0; width: 14px; background: radial-gradient(circle at 7px 9px, #0f1d28 3px, transparent 3.5px) 0 0 / 14px 18px; } .lr-drum::before { left: 0; } .lr-drum::after { right: 0; }

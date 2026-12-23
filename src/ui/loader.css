@@ -13,7 +13,7 @@
 @keyframes develop { from { opacity: 0; } }
 
 /* Handing over: the camera seems to rise from the water, and the living city is underneath. */
-#loader.gone { pointer-events: none; background: none; } #loader.gone .view { animation: rise 1.2s cubic-bezier(.45, 0, .35, 1) both; } #loader.gone .words { opacity: 0; transition: opacity .35s .55s; }
+#loader.gone { pointer-events: none; background: none; } #loader.gone .view { animation: rise 1.2s cubic-bezier(.45, 0, .35, 1) both; } #loader.gone .words { opacity: 0; transition: opacity .35s .55s; } #loader.gone .num { opacity: 0; transition: opacity .2s; }
 @keyframes rise { to { opacity: 0; transform: translateY(9%) scale(1.16); } }
 #loader.failed .view { filter: brightness(.55) saturate(.6); }
 

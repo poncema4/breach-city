@@ -164,8 +164,8 @@ export const CASES: RealCase[] = [
     story: [
       { when: 'September 2023', what: 'Attackers get into the company\'s systems. The criminals later claim that a phone call to the help desk was enough. MGM has not confirmed that.' },
       { when: 'September 12, 2023', what: 'MGM tells the public about a cybersecurity issue. It has already shut down some of its own systems to protect its data.' },
-      { when: 'The following days', what: 'Hotels and casinos keep running with many systems down, and some work is done by hand.' },
-      { when: 'October 5, 2023', what: 'MGM tells investors that guest services are back to normal. It also says that the attackers took personal data of customers who had dealt with it before March 2019.' },
+      { when: 'The following days', what: 'The shutdown disrupts work at some of its hotels and casinos. It also keeps the attackers away from bank and card numbers, the company says later.' },
+      { when: 'October 5, 2023', what: 'MGM tells investors that its American hotels and casinos are running normally again. It also says that the attackers took personal data of customers who had dealt with it before March 2019.' },
       { when: 'November 2023', what: 'CISA and the FBI publish a warning about a group called Scattered Spider. It describes callers who pretend to be staff so that a help desk resets their login.' },
     ],
     damage: 'MGM estimated that September\'s profit was about 100 million dollars lower because of the attack. It also spent just under 10 million dollars on experts and lawyers. The stolen data included names, birth dates and driver\'s license numbers, and for some people Social Security or passport numbers. The company does not believe that passwords or card numbers were taken.',
@@ -180,9 +180,9 @@ export const CASES: RealCase[] = [
     id: 'arup-2024', name: 'The meeting where everyone else was fake', year: 2024,
     who: 'Arup, a British engineering company. An employee in its Hong Kong office was the target.',
     story: [
-      { when: 'January 2024', what: 'An employee in finance gets a message in the name of the chief financial officer in Britain. It asks for a secret payment, and he has doubts.' },
+      { when: 'January 2024', what: 'Someone contacts an employee in finance in the name of the chief financial officer in Britain. The employee is suspicious at first.' },
       { when: 'Soon after', what: 'He joins a video meeting. The officer and other colleagues are there and look and sound right. His doubts go away. Every one of them is fake.' },
-      { when: 'About a week', what: 'He makes 15 payments, worth about 200 million Hong Kong dollars in total.' },
+      { when: 'Within about a week', what: 'He makes 15 payments, worth about 200 million Hong Kong dollars in total.' },
       { when: 'Late January', what: 'He checks with the head office and learns that nobody there had asked for anything. Police receive the report on January 29.' },
       { when: 'February 2024', what: 'Hong Kong police describe the case without naming the company. They say that the fakes were built from video and sound that was already public.' },
       { when: 'May 2024', what: 'Arup confirms that it was the victim. It says that fake voices and images were used, and that none of its internal systems were broken into.' },

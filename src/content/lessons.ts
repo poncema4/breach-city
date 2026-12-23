@@ -536,7 +536,7 @@ const DEFENSES: Lesson[] = [
   {
     id: 'two-approvers', kind: 'defense', name: 'Second approver',
     simple: 'The big safe has two keyholes, and they are too far apart for one person.',
-    how: 'For large payments, one person prepares and another one approves. The second person has to look at the reason and not only at the amount. That is the hard part. If the second person always clicks yes, the rule exists only on paper. A trickster now has to fool two people, and the second one has not spent an hour on a call with them. Attackers respond by asking for many small payments instead. So watch the total as well, and lower the limit when something new is going on.',
+    how: 'For large payments, one person prepares and another one approves. The second person has to look at the reason behind the amount. That is the hard part. If the second person always clicks yes, the rule exists only on paper. A trickster now has to fool two people, and the second one has not spent an hour on a call with them. Attackers respond by asking for many small payments instead. So watch the total as well, and lower the limit when something new is going on.',
     signs: 'Several payments just below the limit, or a request to skip the second person because of a hurry.',
     stops: ['One fooled person sending a large sum', 'Payments that must stay secret', 'Honest mistakes with an extra zero'],
     sources: [{ title: 'Separation of Duty (SOD)', publisher: 'NIST Computer Security Resource Center', url: 'https://csrc.nist.gov/glossary/term/separation_of_duty' }, BEC],

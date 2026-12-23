@@ -33,11 +33,17 @@ export function bench(job: ToolJob, stage: HTMLElement, done: (r: ToolResult) =>
     on(target, type, fn) { target.addEventListener(type, fn as EventListener); offs.add(() => target.removeEventListener(type, fn as EventListener)); },
     frames(tick) { const off = loop(tick), end = () => { off(); offs.delete(end); }; offs.add(end); return end; },
     end(skill, note, wait = 800) {
-      if (over || dead) return; over = true; root.setAttribute('inert', ''); if (skill >= 0.45) job.sound.good(); else job.sound.bad();
+      if (over || dead) return; over = true; root.setAttribute('inert', ''); slip(job, root); if (skill >= 0.45) job.sound.good(); else job.sound.bad();
       after(job.calm ? Math.min(wait, 500) : wait, () => { clean(); dead = true; done({ skill: clamp(Number.isFinite(skill) ? skill : 0.5), note }); });
     },
     stop() { dead = true; clean(); },
   };
+}
+
+/** Good work or not, the lines behind an alert come out at the end. What they mean is for the player to decide. */
+function slip(job: ToolJob, root: HTMLElement) {
+  const lines = job.move.clues ?? []; if (!lines.length || !covers(['check-alert', 'search-machine', 'call-person'], /^(check|look|call):/)(job.move)) return;
+  root.append(h('div', { class: 'b-slip k-paper' }, h('b', {}, job.move.family === 'check-alert' ? 'What the records say' : 'What you know so far'), ...lines.slice(0, 4).map((c) => h('p', c.odd ? { 'data-odd': true } : {}, /^Line \d/.test(c.label) ? c.text : `${c.label}: ${c.text}`))));
 }
 
 export interface Pull { x: number; y: number; dx: number; dy: number; moved: boolean }

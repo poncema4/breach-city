@@ -9,12 +9,15 @@ import { openPulse } from './pulse';
 export interface Line { at: number; who: string; where: string }
 export interface Habit { from: number; to: number; where: string }
 export interface Records { lines: Line[]; habits: Record<string, Habit>; odd: number; verb: string }
-type Theme = 'login' | 'program' | 'files';
+export type Theme = 'login' | 'program' | 'files' | 'money' | 'port';
 const WORDS: Record<Theme, { who: string[]; where: string[]; verb: string }> = {
   login: { who: PEOPLE, where: ['the dispatch desk', 'the finance room', 'the sales floor', 'the help desk', 'the night desk', 'the legal office'], verb: 'logged in from' },
   program: { who: ['Mail reader', 'Route planner', 'Label printer', 'Virus guard', 'Time clock', 'Map viewer', 'Copy job'], where: ['a person', 'the clock', 'an update', 'another program', 'a document'], verb: 'was started by' },
   files: { who: PEOPLE, where: ['route maps', 'price lists', 'training files', 'holiday plans', 'customs forms', 'driver files'], verb: 'opened' },
+  money: { who: ['Fuel company', 'Tire shop', 'Paper mill', 'Truck wash', 'Port office', 'Tool shop'], where: ['account 4410', 'account 7025', 'account 3368', 'account 9152', 'account 6841'], verb: 'was paid into' },
+  port: { who: ['Crane 1', 'Crane 2', 'Truck gate', 'Cold store', 'Harbor pump', 'Belt 3'], where: ['the control room', 'the crane cabin', 'the night desk', 'the gate office', 'the repair shop'], verb: 'got an order from' },
 };
+export const themeOf = (title: string): Theme => (/payment/i.test(title) ? 'money' : /order from|warm container/i.test(title) ? 'port' : /program|document|update|assistant|rule|memory|page nobody|hole in/i.test(title) ? 'program' : /file|record|backup/i.test(title) ? 'files' : 'login');
 export const breaks = (l: Line, h: Habit) => l.where !== h.where || l.at < h.from || l.at >= h.to;
 export function records(seed: number, level: 0 | 1 | 2, theme: Theme): Records {
   const r = dice(seed), w = WORDS[theme], names = shuffle(w.who, r).slice(0, 3 + level), count = [7, 9, 12][level], habits: Record<string, Habit> = {};
@@ -33,7 +36,7 @@ const titleOf = (job: ToolJob) => job.view.alerts.find((a) => job.move.id.endsWi
 const STEP = 58, GLASS = 118;
 
 function openRecords(job: ToolJob, stage: HTMLElement, done: Parameters<Tool['open']>[2]) {
-  const title = titleOf(job), theme: Theme = /program|document|update|assistant|rule|memory/i.test(title) ? 'program' : /file|record|backup|share|leave/i.test(title) ? 'files' : 'login';
+  const theme = themeOf(titleOf(job));
   const p = records(job.seed, LEVELS[job.level], theme), b = bench(job, stage, done, 'reader', 'Pull the strip through the glass. Clip the one line that breaks a habit.');
   const words = (l: Line) => [h('b', {}, time(l.at)), h('span', {}, h('strong', {}, l.who), ` ${p.verb} ${l.where}`)];
   const rows = p.lines.map((l) => h('div', { class: 'lr-row' }, ...words(l)));
@@ -54,7 +57,7 @@ function openRecords(job: ToolJob, stage: HTMLElement, done: Parameters<Tool['op
     if (b.over) return; const i = Math.round(goal), l = p.lines[i];
     if (i === p.odd) {
       rows[i].classList.add('hit'); glass.classList.add('hit'); const q = p.habits[l.who];
-      return b.end(readerSkill(misses), `${l.who} ${l.where === q.where ? `is usually seen from ${time(q.from)} to ${time(q.to)}` : `${theme === 'program' ? `is usually ${p.verb.slice(4)}` : `usually ${p.verb}`} ${q.where}`}, and this line breaks that habit. Odd is not the same as bad, but it tells you what to ask about.`);
+      return b.end(readerSkill(misses), `${l.who} ${l.where === q.where ? `is usually seen from ${time(q.from)} to ${time(q.to)}` : `${p.verb.startsWith('was ') ? `is usually ${p.verb.slice(4)}` : `usually ${p.verb}`} ${q.where}`}, and this line breaks that habit. Odd is not the same as bad, but it tells you what to ask about.`);
     }
     misses++; big[i].classList.add('fine'); shake(b, glass); job.sound.bad();
     if (misses > 2) { go(p.odd); glass.classList.add('hit'); return b.end(readerSkill(misses), 'You clipped lines that fit the habit, and the odd one nearly slipped by. Without knowing what is normal, every line looks guilty.', 1400); }
@@ -77,4 +80,4 @@ export const reader: Tool = {
   open: (job, stage, done) => (RHYTHM.test(titleOf(job)) ? openPulse(job, stage, done) : openRecords(job, stage, done)),
 };
 /** Alerts that began with a message are looked at on the mail bench. */
-export const isMail = (why: string) => /^(Strange email|An? (odd|unusual) request|.*bank account)/i.test(why);
+export const isMail = (why: string) => /^(Strange email|A strange request|A new bank account|A manager's new number)/i.test(why);
