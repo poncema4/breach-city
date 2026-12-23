@@ -2,7 +2,7 @@ import type { Move } from '../../game/types';
 import { h } from '../../ui/dom';
 import { dice, shuffle } from '../kit';
 import type { Tool, ToolJob } from '../types';
-import { bench, between, clamp, covers, drag, draw, LEVELS, pick, shake } from './parts';
+import { bench, between, clamp, covers, drag, draw, guide, LEVELS, pick, shake } from './parts';
 
 /** The gatekeeper: closing a road without hurting who is on it, and opening one with a rule that is just wide enough. */
 
@@ -91,7 +91,9 @@ function close(job: ToolJob, stage: HTMLElement, done: Parameters<Tool['open']>[
   b.frames((dt) => {
     if (b.over) { put(); return; }
     jolt = Math.max(0, jolt - dt * 2); swing += ((down ? 1 : 0) - swing) * Math.min(1, dt * 11);
-    for (let i = 0; i < xs.length; i++) { const next = xs[i] + speed * dt, stop = i > 0 && xs[i - 1] <= SPAN.gate ? xs[i - 1] - HALF * 2 - 8 : Infinity, wall = down && xs[i] <= SPAN.gate - HALF - 3 ? SPAN.gate - HALF - 4 : Infinity, was = xs[i]; xs[i] = Math.max(was, Math.min(next, stop, wall)); if (was < SPAN.gate && xs[i] >= SPAN.gate) crossed++; }
+    for (let i = 0; i < xs.length; i++) { const next = xs[i] + speed * dt, front = Math.min(...xs.filter((v) => v > xs[i])), stop = front <= SPAN.gate ? front - HALF * 2 - 8 : Infinity, wall = down && xs[i] <= SPAN.gate - HALF - 3 ? SPAN.gate - HALF - 4 : Infinity, was = xs[i]; xs[i] = Math.max(was, Math.min(next, stop, wall)); if (b.begun && was < SPAN.gate && xs[i] >= SPAN.gate) crossed++; }
+    // Until the first press the traffic never ends, so nobody has to hurry while reading.
+    if (!b.begun) for (let i = 0; i < xs.length; i++) if (xs[i] > SPAN.end) xs[i] = Math.min(...xs) - 150;
     const busy = onSpan(xs);
     if (!down && xs.every((x) => x > SPAN.gate + HALF)) { crossed = 14; drop(); }
     if (down) { key.classList.toggle('wait', busy); state.textContent = busy ? `A ${L.thing} is still on the way` : lift > 0 ? 'Closing' : 'Empty. Go.'; }
@@ -100,7 +102,7 @@ function close(job: ToolJob, stage: HTMLElement, done: Parameters<Tool['open']>[
     put();
     if (lift >= 1) { state.textContent = 'Closed'; const s = closeSkill(hits, crossed, job.calm); b.end(s, hits ? `It is closed, and ${hits === 1 ? `one ${L.thing} was` : `${hits} ${L.thing}s were`} caught in it. Work that is cut off halfway leaves broken orders to repair later.` : crossed > 5 && !job.calm ? `Closed without damage, but ${crossed} went across while you waited. When someone is inside, every minute an open road stays open helps them.` : 'First you stopped what was new, then you let the rest get across. Nothing was cut in half, so nothing has to be repaired tomorrow.', 700); }
   });
-  put(); key.focus({ preventScroll: true }); return { stop: b.stop };
+  guide(b, key.parentElement!, [82, 50], 'press'); put(); key.focus({ preventScroll: true }); return { stop: b.stop };
 }
 
 const SAY: Record<Road, [string, string, string]> = {
@@ -127,7 +129,7 @@ function open(job: ToolJob, stage: HTMLElement, done: Parameters<Tool['open']>[2
     const s = ruleSkill(p, set, tries); list.classList.add('sent');
     b.end(s, !(wide + tight) ? (stops ? 'The rule catches what it should, and nothing else. Honest work goes on beside it, so nobody will ask you to switch it off.' : 'You opened for what you know and nothing more. The rest can follow once someone has looked at it.') : wide ? (stops ? 'The rule was too wide, so honest work got stuck in it. People then look for a way around your rule.' : 'The rule was too wide, so unchecked traffic came along with the rest. After an attack, open a little at a time.') : 'The rule was too narrow, so work that should have moved is waiting. It is safe, and it costs goodwill.', 1200);
   };
-  b.root.append(list, h('div', { class: 'c-wheels', 'data-n': wheels.length }, ...wheels), h('div', { class: 'k-row b-foot' }, state, go)); update(); wheels[0].querySelector<HTMLElement>('.c-wheel')?.focus({ preventScroll: true });
+  b.root.append(list, h('div', { class: 'c-wheels', 'data-n': wheels.length }, ...wheels), h('div', { class: 'k-row b-foot' }, state, go)); update(); guide(b, wheels[0].parentElement!, [16, 80], [16, 40]); wheels[0].querySelector<HTMLElement>('.c-wheel')?.focus({ preventScroll: true });
   return { stop: b.stop };
 }
 

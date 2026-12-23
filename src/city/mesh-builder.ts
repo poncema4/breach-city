@@ -14,6 +14,11 @@ export interface Paint {
  * Collects every building into one mesh. Each vertex remembers which computer it belongs to, so a single
  * draw call can show 42 buildings in 42 different states.
  */
+/** Glazing bars are narrower than this. The wall between two windows is wider. */
+const PANE_GAP = 0.15;
+/** The largest stretch of glass that shares one lamp. */
+const ROOM_WIDE = 2.7, ROOM_TALL = 4.2;
+
 export class MeshBuilder {
   private pos: number[] = []; private nor: number[] = []; private col: number[] = [];
   private host: number[] = []; private win: number[] = []; private rise: number[] = [];
@@ -115,7 +120,31 @@ export class MeshBuilder {
         this.col.push(tone.r, tone.g, tone.b); this.host.push(this.id); this.rise.push(0);
         this.win.push(uv ? uv.getX(i) : 0.35, uv ? 1000 - uv.getY(i) : 0.5, s);
       }
+      if (s === Surface.Windows && uv) this.joinPanes(at, p.count);
     });
+  }
+
+  /** Panes that belong to one window share one lamp. Otherwise every little pane is lit or dark on its own, and a tall window looks broken. */
+  private joinPanes(from: number, count: number) {
+    interface Pane { of: number; lo: number[]; hi: number[]; n: number[]; box: { lo: number[]; hi: number[] }; all: number[] }
+    const panes = new Map<number, Pane>(), list: Pane[] = [];
+    for (let i = from; i < from + count; i++) {
+      const key = Math.floor(this.win[i * 3]) + Math.floor(this.win[i * 3 + 1]) * 64, at = this.pos.slice(i * 3, i * 3 + 3); let q = panes.get(key);
+      if (!q) { q = { of: list.length, lo: [...at], hi: [...at], n: this.nor.slice(i * 3, i * 3 + 3), box: { lo: [], hi: [] }, all: [] }; panes.set(key, q); list.push(q); }
+      q.all.push(i); for (let k = 0; k < 3; k++) { q.lo[k] = Math.min(q.lo[k], at[k]); q.hi[k] = Math.max(q.hi[k], at[k]); }
+    }
+    for (const q of list) q.box = { lo: [...q.lo], hi: [...q.hi] };
+    const root = (q: Pane): Pane => { while (list[q.of] !== q) q = list[q.of]; return q; };
+    const order = [...list].sort((a, b) => a.lo[1] - b.lo[1] || a.lo[0] - b.lo[0] || a.lo[2] - b.lo[2]);
+    for (let i = 0; i < order.length; i++) for (let j = i + 1; j < order.length; j++) {
+      const a = order[i], b = order[j]; if (b.lo[1] - a.hi[1] > PANE_GAP) break;
+      if (a.n[0] * b.n[0] + a.n[1] * b.n[1] + a.n[2] * b.n[2] < 0.7 || [0, 2].some((k) => Math.max(a.lo[k], b.lo[k]) - Math.min(a.hi[k], b.hi[k]) > PANE_GAP)) continue;
+      const p = root(a), q = root(b); if (p === q) continue;
+      const lo = p.box.lo.map((v, k) => Math.min(v, q.box.lo[k])), hi = p.box.hi.map((v, k) => Math.max(v, q.box.hi[k]));
+      if (Math.hypot(hi[0] - lo[0], hi[2] - lo[2]) > ROOM_WIDE || hi[1] - lo[1] > ROOM_TALL) continue; // a whole glass front is several rooms
+      q.of = p.of; p.box = { lo, hi };
+    }
+    for (const q of list) { const first = root(q).all[0]; if (q.all[0] !== first) for (const i of q.all) { this.win[i * 3] = this.win[first * 3]; this.win[i * 3 + 1] = this.win[first * 3 + 1]; } }
   }
 
   geometry(): BufferGeometry {

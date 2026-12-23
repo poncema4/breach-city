@@ -6,17 +6,18 @@ import { HOSTS } from '../src/sim/world';
 import { BLUE_TOOLS, NO_TOOL } from '../src/tools/blue';
 import { board, breakerSkill, rejoinSkill } from '../src/tools/blue/breaker';
 import { ANY, closeSkill, fitsRule, onSpan, roadOf, rule, ruleSkill, SPAN, traffic, under, type Road } from '../src/tools/blue/gate';
-import { ledgerSkill, stack, type Theme as ListTheme } from '../src/tools/blue/ledger';
+import { ledgerSkill, realStack, stack, type Theme as ListTheme } from '../src/tools/blue/ledger';
 import { cabinet, lockSkill, same } from '../src/tools/blue/locksmith';
-import { letter, mailSkill } from '../src/tools/blue/mail';
+import { summary, told } from '../src/tools/blue/evidence';
+import { letter, mailSkill, realLetter } from '../src/tools/blue/mail';
 import { bestPosts, caught, netSkill, plan, ROWS } from '../src/tools/blue/net';
 import { fitsHole, kit, patchSkill } from '../src/tools/blue/patch';
 import { call, phoneSkill } from '../src/tools/blue/phone';
 import { MAX, MIN, pulse, pulseSkill, share } from '../src/tools/blue/pulse';
-import { breaks, readerSkill, records, subjectOf, type Theme } from '../src/tools/blue/reader';
+import { breaks, isMail, readerSkill, records, strip, subjectOf, type Theme } from '../src/tools/blue/reader';
 import { changed, lastClean, reel, rewindSkill } from '../src/tools/blue/rewind';
-import { room, torchSkill } from '../src/tools/blue/torch';
-import { bestCopy, BLOCKS, checkSkill, LIMIT, lockupSkill, rack, wind } from '../src/tools/blue/vault';
+import { realRoom, room, torchSkill } from '../src/tools/blue/torch';
+import { BLOCKS, chain, checkSkill, LIMIT, lockupSkill, rack, wind } from '../src/tools/blue/vault';
 import { STAFF } from '../src/tools/blue/who';
 import type { ToolJob, ToolResult } from '../src/tools/types';
 
@@ -46,10 +47,10 @@ describe('every puzzle can be solved, whatever the seed', () => {
     for (const bank of [false, true]) { const p = call(seed, level, bank ? 'The bank' : 'Omar', bank), all = [...p.list.map((x) => x.number), ...(p.note ? [p.note] : [])]; expect(new Set(all).size).toBe(all.length); for (const n of all) expect(n).toMatch(/^\d{3}$/); expect(p.list[p.right].name).toBe(bank ? 'The bank' : 'Omar'); expect(new Set(p.list.map((x) => x.name)).size).toBe(3); expect(p.said.filter((x) => x.fact !== undefined).map((x) => x.fact).sort()).toEqual([0, 1, 2]); expect(p.said[0].fact).toBeUndefined(); }
     expect(phoneSkill(3, 0, 0, false, 0)).toBe(1); score(phoneSkill(0, 9, 9, true, 9));
   }));
-  it('card index: every card can be decided from the list', () => each((seed, level) => {
-    for (const t of ['accounts', 'files', 'port', 'screens'] as ListTheme[]) { const p = stack(seed, level, t), last = (x: string) => x.split(' ').at(-1); expect(p.cards.length).toBe([6, 8, 10][level]); expect(p.cards.some((c) => !c.listed)).toBe(true); expect(new Set(p.list).size).toBe(p.list.length); for (const c of p.cards) expect(p.list.some((x) => x === c.text || (t === 'accounts' && last(x) === last(c.text) && x[0] === c.text[0] && c.listed) || (t === 'accounts' && c.listed && last(x) === last(c.text)))).toBe(c.listed); expect(ledgerSkill(p.cards.length, 0)).toBe(1); score(ledgerSkill(p.cards.length, p.cards.length)); }
+  it('card index: every tag has one hook or none', () => each((seed, level) => {
+    for (const t of ['accounts', 'files', 'port', 'screens'] as ListTheme[]) { const p = stack(seed, level, t); expect(p.cards.length).toBe([6, 8, 10][level]); expect(p.cards.some((c) => !c.listed)).toBe(true); expect(new Set(p.list).size).toBe(p.list.length); for (const c of p.cards) { expect(!!c.hook).toBe(c.listed); if (c.hook) expect(p.list).toContain(c.hook); else expect(p.list).not.toContain(c.text); } const used = p.cards.flatMap((c) => c.hook ?? []); expect(new Set(used).size).toBe(used.length); expect(ledgerSkill(p.cards.length, 0)).toBe(1); score(ledgerSkill(p.cards.length, p.cards.length)); }
   }));
-  it('breaker: the machine is always on the board', () => each((seed, level) => { const h = HOSTS[seed % HOSTS.length], p = board(seed, level, h.id); expect(p.ids[p.right]).toBe(h.id); expect(new Set(p.ids).size).toBe(p.ids.length); score(breakerSkill(9, 9, 1)); expect(breakerSkill(0, 0, 0)).toBe(1); score(rejoinSkill(true)); }));
+  it('breaker: the machine is always on the board', () => each((seed, level) => { const h = HOSTS[seed % HOSTS.length], p = board(seed, level, h.id); expect(p.ids[p.right]).toBe(h.id); expect(new Set(p.ids).size).toBe(3); expect([...p.ends].sort()).toEqual([0, 1, 2]); if (level > 0) expect(p.ends[p.right]).not.toBe(p.right); score(breakerSkill(9, 9, 1)); expect(breakerSkill(0, 0, 0)).toBe(1); score(rejoinSkill(true)); }));
   it('gatekeeper: there is a gap to close in, and a rule that fits', () => each((seed, level) => {
     const start = traffic(seed, level); let gap = false; for (let t = 0; t < 400 && !gap; t += 2) gap = !under(start.map((x) => x + t)); expect(gap).toBe(true); expect(onSpan([SPAN.end])).toBe(false); expect(onSpan([300])).toBe(true); expect(closeSkill(0, 1, false)).toBe(1); score(closeSkill(9, 14, false));
     for (const road of ['bridge', 'cables', 'outside', 'money', 'updates', 'phones'] as Road[]) { const p = rule(seed, level, road); expect(ruleSkill(p, p.answer, 0)).toBe(1); expect(p.carts.filter((c) => c.good).length).toBe(p.carts.length / 2); for (const c of p.carts) expect(fitsRule(c, p, p.answer)).toBe(c.good); expect(p.wheels.every((w) => w.values[0] === ANY)).toBe(true); expect(ruleSkill(p, p.wheels.map(() => 0), 0)).toBeLessThan(0.5); }
@@ -59,7 +60,7 @@ describe('every puzzle can be solved, whatever the seed', () => {
   it('rewind: the best copy is the night before the first unplanned change', () => each((seed, level) => { const p = reel(seed, level), n = lastClean(p); expect(n).toBe(p.first - 1); expect(n).toBeGreaterThan(0); expect(rewindSkill(p, n)).toBe(1); for (let k = 0; k < p.nights; k++) if (k !== n) expect(score(rewindSkill(p, k))).toBeLessThan(1); expect(p.changes.some((c) => c.night === p.first && changed(p, p.first, c.item) && !changed(p, n, c.item))).toBe(true); expect(p.planned[p.first]).toBeUndefined(); }));
   it('vault: a steady hand reads everything, a wild one does not, and one full copy is newest', () => each((seed, level) => {
     const calm = Array<boolean>(BLOCKS[level]).fill(false), wild = [...calm]; for (let x = 0; x < calm.length; x += 0.05) { wind(calm, x, x + 0.05, LIMIT[level] - 1, LIMIT[level]); wind(wild, x, x + 0.05, LIMIT[level] + 1, LIMIT[level]); } expect(checkSkill(calm)).toBe(1); expect(score(checkSkill(wild))).toBeLessThan(0.2);
-    const c = rack(seed, level), best = bestCopy(c); expect(best).toBeDefined(); expect(lockupSkill(c, best, false)).toBe(1); for (const x of c) { score(lockupSkill(c, x, true)); if (x !== best) expect(lockupSkill(c, x, false)).toBeLessThan(1); }
+    const c = rack(seed, level), need = chain(c); expect(need[0].full).toBe(true); expect(need.map((x) => x.ago)).toEqual(need.map((_, i) => need.length - i)); expect(need.slice(1).every((x) => !x.full)).toBe(true); expect(c.length).toBeGreaterThan(need.length); expect(lockupSkill(0)).toBe(1); score(lockupSkill(20));
   }));
 });
 
@@ -85,6 +86,25 @@ describe('the case fits the game', () => {
     const met = [...families.keys()]; for (const f of ['check-alert', 'call-person', 'search-machine', 'hunt', 'review-accounts', 'cut-off', 'reconnect', 'rebuild', 'reset-passwords', 'close-account', 'switch-path', 'stop-updates', 'patch-hole', 'clear-files', 'check-backups', 'lock-backups', 'hold-payments', 'recall-money', 'warn-people', 'block-phones', 'paper-plan']) expect(met).toContain(f);
   });
   it('still finds the tool when a move has no family', () => { for (const m of allMoves()) if (!NO_TOOL.includes(m.family ?? '')) { const bare = { ...m, family: undefined }; expect(BLUE_TOOLS.filter((t) => t.fits(bare)).length, m.id).toBe(1); } });
+  it('shows exactly what the rules say is there, and nothing hostile beside it', () => {
+    let n = 0; const met = new Set<string>();
+    for (const c of SCENARIOS) for (let seed = 0; seed < 5; seed++) {
+      const g = newGame({ scenario: c.id, side: 'defender', difficulty: 'standard', seed }); g.play('open-doors');
+      for (let k = 0; k < 40 && g.view().phase === 'live'; k++) {
+        for (const m of g.moves()) if (m.group === 'investigate' && (k % 8 === 0 || m.family === 'check-alert')) {
+          const ev = g.evidence(m.id); if (!ev) continue; n++; met.add(`${m.family} ${ev.leads}`); const real = ev.lines.filter((l) => l.odd).length;
+          if (m.family === 'check-alert' && !isMail(m.why)) { const s = strip(k, 1, 'login', undefined, ev); expect(s.filter((x) => x.odd)).toHaveLength(real); for (const l of ev.lines) expect(s.some((x) => x.what === l.what)).toBe(true); expect(s.length).toBeGreaterThan(5); }
+          if (ev.letter) { const l = realLetter(ev); expect(l.parts.every((x) => x.fits)).toBe(ev.leads === 'harmless'); expect(mailSkill(l, l.parts.map((x) => !x.fits))).toBe(1); }
+          if (m.family === 'search-machine') { const p = realRoom(k, 1, 'Nadia', ev); expect(p.odd).toBe(real); expect(torchSkill(p.odd, p.odd, 0, 1, false)).toBe(1); }
+          if (m.family === 'review-accounts') { const p = realStack(k, 1, ev); expect(p.cards.filter((x) => !x.listed)).toHaveLength(real); for (const x of p.cards) if (x.hook) expect(p.list).toContain(x.hook); }
+          if (m.family === 'call-person') { const p = call(k, 1, 'Nadia', false, ev), quote = ev.says?.match(/"([^"]+)"/)?.[1]; const facts = p.said.filter((x) => x.fact !== undefined).map((x) => x.text).join(' '); if (quote) { expect(facts.length).toBeGreaterThan(4); expect(quote.startsWith(facts)).toBe(true); } else expect(p.said).toHaveLength(0); }
+          const note = told(ev, true); if (real && ev.leads === 'harmless') expect(note).not.toMatch(/does not belong/); if (ev.leads === 'intruder' && real) expect(note).toMatch(/does not belong/); expect(note).not.toMatch(/[\u2013\u2014;]/); expect(summary({ move: m, evidence: ev } as ToolJob, 1)!.lines.length).toBeGreaterThan(0);
+        }
+        g.advance(20);
+      }
+    }
+    expect(n).toBeGreaterThan(200); expect(met.has('check-alert harmless') && met.has('check-alert intruder')).toBe(true);
+  });
   it('a card nobody can place never belongs to a real colleague', () => each((seed, level) => { const real = new Set(STAFF.map((x) => x.full)); for (const c of stack(seed, level, 'accounts').cards) if (!c.listed) expect(real.has(c.text)).toBe(false); }));
   it('never picks up a tool for the attacker', () => { for (const s of SCENARIOS) for (const m of newGame({ scenario: s.id, side: 'attacker', difficulty: 'standard', seed: 1 }).moves()) expect(BLUE_TOOLS.some((t) => t.fits(m)), m.id).toBe(false); });
   it('knows which road a move is about', () => { expect(roadOf({ id: 'stop-cables', family: 'switch-path' })).toBe('cables'); expect(roadOf({ id: 'raise-port', family: 'switch-path' })).toBe('bridge'); expect(roadOf({ id: 'freeze:phones', family: 'block-phones' })).toBe('phones'); expect(roadOf({ id: 'hold:payments', family: 'hold-payments' })).toBe('money'); });
@@ -130,8 +150,9 @@ function opens() {
     for (const m of kinds()) for (const calm of [false, true]) {
       const stage = new Fake(), done = vi.fn(), work = BLUE_TOOLS.find((t) => t.fits(m))!.open(job(m, 'standard', calm), stage as unknown as HTMLElement, done), press = (el: Fake, type: string, e: object) => { for (const f of [...(el.hears.get(type) ?? [])]) f({ preventDefault() {}, target: el, currentTarget: el, detail: 0, button: 0, ...e }); };
       if (work && m.family === 'call-person' || m.family === 'recall-money') { const bank = m.family === 'recall-money', list = stage.querySelectorAll('.p-list')[0].querySelectorAll('p') as Fake[], line = list.find((x) => x.children[0].textContent === (bank ? 'The bank' : target(m)))!; for (const d of line.children[1].textContent) press(stage.children[0], 'keydown', { key: d }); }
+      press(stage.children[0], 'keydown', { key: 'x' });
       for (let n = 0; n < 400 && !done.mock.calls.length; n++) { const list = (stage.querySelectorAll('button,div,input') as Fake[]).filter((x) => x.count() && !x.disabled); for (const el of list) { press(el, 'keydown', { key: m.family === 'check-backups' ? 'ArrowRight' : ['ArrowRight', 'Enter', 'ArrowDown', 'ArrowUp', '4'][n % 5] }); press(el, 'click', {}); } vi.advanceTimersByTime(180); if (n % 7 === 0) for (const el of list) press(el, 'keyup', {}); }
-      expect(done, `${m.id} calm ${calm}`).toHaveBeenCalledTimes(1); const r = done.mock.calls[0][0] as ToolResult; score(r.skill); expect(r.note, m.id).toMatch(/^[A-Z0-9][^\u2013\u2014;]{40,230}\.$/); heard.set(m.id, r); vi.advanceTimersByTime(30_000); expect(done).toHaveBeenCalledTimes(1); expect(vi.getTimerCount(), m.id).toBe(0); expect(win.count(), m.id).toBe(0); work.stop();
+      expect(done, `${m.id} calm ${calm}`).toHaveBeenCalledTimes(1); const r = done.mock.calls[0][0] as ToolResult; score(r.skill); expect(r.note, m.id).toMatch(/^[A-Z0-9][^\u2013\u2014;]{40,260}\.$/); heard.set(m.id, r); vi.advanceTimersByTime(30_000); expect(done).toHaveBeenCalledTimes(1); expect(vi.getTimerCount(), m.id).toBe(0); expect(win.count(), m.id).toBe(0); work.stop();
     }
     expect(heard.size).toBeGreaterThan(20);
   });

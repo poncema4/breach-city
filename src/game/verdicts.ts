@@ -133,7 +133,7 @@ function weakness(m: Move, v: GameView): string[] {
 
 const severity = (a?: Alert) => (a ? { low: 0, medium: 1, high: 2 }[a.severity] + (a.urgent ? 3 : 0) : 0);
 
-export function feedbackFor(voice: Voice, v: GameView, moves: Move[], id: string, bestId: string, events: GameEvent[]): { good: boolean; text: string } {
+export function feedbackFor(voice: Voice, v: GameView, moves: Move[], id: string, bestId: string, events: GameEvent[], miss?: 'hands' | 'luck'): { good: boolean; text: string } {
   const m = moves.find((x) => x.id === id)!, top = moves.find((x) => x.id === bestId)!, kind = kindOf(id);
 
   if (v.phase === 'prepare') {
@@ -156,6 +156,11 @@ export function feedbackFor(voice: Voice, v: GameView, moves: Move[], id: string
     if (['lower-bridge', 'open-outside', 'start-cables'].includes(kind)) book = 'open';
   }
   if (good) {
+    // Nobody is praised for something that did not work. The choice and the result are two things.
+    if (miss) return { good, text: voice.pick(['The choice was sound.', 'The idea was right.', 'It was worth a try.'], miss === 'hands' ? ['Your hands let you down, and steadier work would have passed.', 'It failed because the work was hasty.', 'The rushed work gave you away.'] : ['It did not work this time, because people are not machines.', 'This person was careful today, and that can happen.', 'Even good work fails now and then.']) };
+    if (events.some((e) => /You were hasty|slipped through your fingers|still unread/.test(e.detail))) return { good, text: voice.pick(['The choice was sound.', 'The right thing to do.', 'The idea was right.'], ['Your hands got only a part of it, and the rest is still there for a second try.', 'You rushed it, so some of it stayed behind.', 'Steadier work would have found all of it.']) };
+    if (events.some((e) => /^That did not work/.test(e.title))) return { good, text: voice.pick(['The choice was sound.', 'The right thing to try.'], ['Your hands let you down, so do it once more and take your time.', 'One step was skipped, and a second try can fix that.', 'The work was hasty, and nothing has changed yet.']) };
+    if (events.some((e) => /^You are not sure/.test(e.title))) return { good, text: voice.pick(['The right place to look.', 'The choice was sound.'], ['You read too quickly, and the question is still open.', 'The work was hasty, so look again before you decide.', 'Take your time, because the answer is still in there.']) };
     if (v.side === 'attacker' && events.some((e) => e.outcome === 'blocked' && e.side === 'attacker')) return { good, text: voice.pick(['A sensible choice.', 'The idea was sound.', 'Nothing wrong with the plan.', 'A fair try.'], ['It met a defense you could not see, and now you know that it is there.', 'A wall you did not know about stopped it, and now it is on your map.', 'Their defense held this time, and you learned where it stands.']) };
     if (v.side === 'attacker' && events.some((e) => e.title === 'The connection drops')) return { good, text: voice.pick(['A sensible choice, and they were faster.', 'The plan was fine, and they cut you off before it was done.', 'Right idea, bad luck with the clock.', 'It was worth trying, and they got there first.']) };
     return { good, text: voice.pick(YES, (stepFor(v.scenario.id, id) ?? careFor(v.scenario.id, id))?.words.good ?? (v.side === 'attacker' ? GOOD_ATTACK : GOOD_DEFEND)[book] ?? ['It moves you forward.', 'It fits the moment.']) };

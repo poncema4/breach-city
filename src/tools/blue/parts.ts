@@ -2,6 +2,7 @@ import type { Move } from '../../game/types';
 import { brief, loop } from '../kit';
 import type { ToolJob, ToolResult } from '../types';
 import { h } from '../../ui/dom';
+import { summary } from './evidence';
 import './blue.css';
 
 /** What every defender tool shares: one place that ends the job once and cleans up behind it. */
@@ -22,22 +23,27 @@ export interface Bench {
   /** Ends the job. The finished work stays in view for a moment first. */
   end(skill: number, note: string, wait?: number): void;
   stop(): void;
+  /** True from the first touch or key on. No clock runs before that. */
+  readonly begun: boolean;
+  first(fn: () => void): void;
 }
 export function bench(job: ToolJob, stage: HTMLElement, done: (r: ToolResult) => void, name: string, first: string): Bench {
-  const line = brief(first), root = h('div', { class: `b b-${name}`, 'data-calm': job.calm }, line.el), offs = new Set<() => void>(); let over = false, dead = false;
+  const line = brief(first), root = h('div', { class: `b b-${name}`, 'data-calm': job.calm }, line.el), offs = new Set<() => void>(); let over = false, dead = false, begun = false; const waiting: (() => void)[] = [];
   const clean = () => { offs.forEach((f) => f()); offs.clear(); };
   const after = (ms: number, fn: () => void) => { const id = setTimeout(() => { offs.delete(off); if (!dead) fn(); }, ms), off = () => clearTimeout(id); offs.add(off); };
   stage.append(root);
   const made: Bench = {
-    root, say: line.say, get over() { return over || dead; }, after,
+    root, say: line.say, get over() { return over || dead; }, get begun() { return begun; }, first(fn) { if (begun) fn(); else waiting.push(fn); }, after,
     on(target, type, fn) { target.addEventListener(type, fn as EventListener); offs.add(() => target.removeEventListener(type, fn as EventListener)); },
     frames(tick) { const off = loop(tick), end = () => { off(); offs.delete(end); }; offs.add(end); return end; },
     end(skill, note, wait = 800) {
-      if (over || dead) return; over = true; root.setAttribute('inert', ''); slip(job, root); if (skill >= 0.45) job.sound.good(); else job.sound.bad();
+      if (over || dead) return; over = true; root.setAttribute('inert', ''); slip(job, root, clamp(skill)); if (skill >= 0.45) job.sound.good(); else job.sound.bad();
       after(job.calm ? Math.min(wait, 500) : wait, () => { clean(); dead = true; done({ skill: clamp(Number.isFinite(skill) ? skill : 0.5), note }); });
     },
     stop() { dead = true; clean(); },
   };
+  const begin = (e: Event) => { if (begun || (e as KeyboardEvent).key === 'Tab' || (e as KeyboardEvent).key === 'Shift') return; begun = true; waiting.splice(0).forEach((f) => f()); };
+  made.on(root, 'pointerdown', begin); made.on(root, 'keydown', begin); made.on(root, 'wheel', begin); made.on(root, 'pointermove', (e: PointerEvent) => { if (e.pointerType === 'mouse' && (e.target as Element)?.closest?.('[data-hover]')) begin(e); });
   taps(made); return made;
 }
 
@@ -54,10 +60,20 @@ function taps(b: Bench) {
   b.root.addEventListener('click', ghost, true); // stays with the panel: the late click may come after the job has ended
 }
 
-/** Good work or not, the lines behind an alert come out at the end. What they mean is for the player to decide. */
-function slip(job: ToolJob, root: HTMLElement) {
-  const lines = job.move.clues ?? []; if (!lines.length || !covers(['check-alert', 'search-machine', 'call-person'], /^(check|look|call):/)(job.move)) return;
-  root.append(h('div', { class: 'b-slip k-paper' }, h('b', {}, job.move.family === 'check-alert' ? 'What the records say' : 'What you know so far'), ...lines.slice(0, 4).map((c) => h('p', c.odd ? { 'data-odd': true } : {}, /^Line \d/.test(c.label) ? c.text : `${c.label}: ${c.text}`))));
+/** What was found comes out at the end, in the words of the records. */
+function slip(job: ToolJob, root: HTMLElement, skill: number) {
+  if (!covers(['check-alert', 'search-machine', 'call-person', 'hunt', 'review-accounts'], /^(check:|look|call|ring|hunt|review)/)(job.move)) return;
+  const s = summary(job, skill); if (!s) return;
+  root.append(h('div', { class: 'b-slip k-paper', 'data-letter': !!job.evidence?.letter }, h('b', {}, s.title), ...s.lines.map((l) => h('p', l.odd ? { 'data-odd': true } : {}, l.text, l.because && h('span', {}, l.because)))));
+}
+
+/**
+ * A fingertip that shows the first move, until the player makes one. `from` and `to` are places in percent of `on`.
+ * With 'turn' it goes around, with 'press' it stays and taps.
+ */
+export function guide(b: Bench, on: HTMLElement, from: [number, number], to: [number, number] | 'press' | 'turn') {
+  const at = to === 'press' || to === 'turn' ? from : to, dot = h('i', { class: 'b-hand', 'data-way': typeof to === 'string' ? to : 'slide', 'aria-hidden': 'true', style: `--x0:${from[0]}%;--y0:${from[1]}%;--x1:${at[0]}%;--y1:${at[1]}%` });
+  on.classList.add('b-guided'); on.append(dot); b.first(() => dot.remove());
 }
 
 export interface Pull { x: number; y: number; dx: number; dy: number; moved: boolean }

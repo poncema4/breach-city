@@ -1,6 +1,7 @@
 import type { Inside, ItemKind } from '../../content/types';
 import { axisOf, nearest, type Section } from '../outline';
 import { rng } from '../rng';
+import { formOf, pictureOf, type FormName } from './names';
 
 /**
  * The plan of a cutaway, in "dollhouse units": a person is 1.65 tall. Pure numbers, no graphics,
@@ -52,6 +53,10 @@ export interface Slot {
   state?: ItemState;
   /** What stood here first. The furniture around it follows this, so a room never rearranges itself when something is taken. */
   home: ItemKind;
+  /** A shape of its own, from its name: see forms.ts. */
+  form?: FormName;
+  /** What its screen shows. */
+  pic?: number;
 }
 
 /** Width, height and depth of every model, per variant. A model never leaves this box. */
@@ -76,10 +81,11 @@ export function hash(text: string): number {
 }
 
 /** Remembers what stood where, per host. */
-export type Memory = Map<string, ItemKind[][]>;
+export type Memory = Map<string, { homes: ItemKind[][]; forms: (FormName | undefined)[][] }>;
 
 export function layout(inside: LiveInside, plan: Plan, memory?: Memory): Slot[] {
-  const known = memory?.get(inside.host), homes = inside.floors.map((fl, f) => fl.items.map((it, i) => { const was = known?.[f]?.[i]; return was && it.kind === 'key' && it.state ? was : it.kind; })); memory?.set(inside.host, homes);
+  const known = memory?.get(inside.host), homes = inside.floors.map((fl, f) => fl.items.map((it, i) => { const was = known?.homes[f]?.[i]; return was && it.kind === 'key' && it.state ? was : it.kind; }));
+  const forms = inside.floors.map((fl, f) => fl.items.map((it, i) => it.state === 'mystery' ? undefined : formOf(it.name, it.kind) ?? (it.state === 'taken' || it.state === 'empty' ? known?.forms[f]?.[i] : undefined))); memory?.set(inside.host, { homes, forms: forms.map((fl, f) => fl.map((it, i) => it ?? known?.forms[f]?.[i])) }); // a stolen thing leaves its own stand behind
   const seen: Partial<Record<ItemKind, number>> = {}, out: Slot[] = [], start = hash(inside.host);
   inside.floors.forEach((fl, f) => {
     const at = plan.rooms[f], left = at.x0 + 0.12, right = at.x1 - 0.1, n = fl.items.length, step = (right - left) / Math.max(1, n), r = rng(start + f * 101);
@@ -88,8 +94,8 @@ export function layout(inside: LiveInside, plan: Plan, memory?: Memory): Slot[] 
       const variant = count % 3, s = SIZE[home][variant], fit = Math.min(1, (step / 2 - 0.02) / (s.w / 2)), hx = (s.w / 2) * fit, hz = (s.d / 2) * fit;
       const free = step / 2 - hx, x = left + step * (i + 0.5) + (r() - 0.5) * Math.min(free, 0.5);
       const z = s.wall ? at.zb + 0.12 + hz : Math.min(at.zf - 0.4 - hz, at.zb + 2.85 + ((i + f) % 2) * 0.4 + (r() - 0.5) * 0.2);
-      const own = home === it.kind ? variant : s.wall ? 0 : 1;
-      out.push({ floor: f, item: i, kind: it.kind, variant: own, home, state: it.state, prize: !!it.prize, fit, x, y: at.y, z, hx, hz, h: (it.state === 'mystery' ? 1.7 : SIZE[it.kind][own].h) * fit, wall: s.wall, seed: (start + f * 977 + i * 131) >>> 0 });
+      const own = home === it.kind ? variant : s.wall ? 0 : 1, form = forms[f][i];
+      out.push({ floor: f, item: i, kind: it.kind, variant: own, home, state: it.state, prize: !!it.prize, fit, x, y: at.y, z, hx, hz, h: (it.state === 'mystery' ? 1.7 : SIZE[it.kind][own].h) * fit, wall: s.wall, seed: (start + f * 977 + i * 131) >>> 0, form, pic: pictureOf(it.name) });
     });
   });
   return out;

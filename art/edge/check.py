@@ -16,11 +16,7 @@ SPEC = {'vpn': (6, (22, 25), 12000, 0), 'mail': (6, (14, 17), 12000, 0), 'proxy'
         'files': (8, (15, 17), 12000, 0), 'boat-mail': (3.3, (3, 4), 5000, 1), 'ferry': (7.6, (5, 7.5), 5000, 1)}
 for _i in range(1, 11):
     SPEC[f'office-{_i}'] = (4.6, (23, 29) if _i in (4, 8) else (8, 17), 9000 if _i in (4, 8) else 6000, 0)
-STREET = {  # length, max tris, materials
-    'car-1': (1.9, 500, 'car'), 'car-2': (2.1, 500, 'car'), 'car-3': (2.7, 500, 'car'), 'car-4': (3.2, 500, 'car'),
-    'tree-1': (3, 260, 'tree'), 'tree-2': (3, 260, 'tree'), 'tree-3': (3, 260, 'tree'), 'lamp': (3.6, 160, 'lamp')}
-NAMES = {'car': {'Paint', 'Glass', 'Dark', 'Head', 'Tail'}, 'tree': {'Leaf', 'Trunk'}, 'lamp': {'Metal', 'Light'}}
-ONLY = (sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []) or [k for k in [*SPEC, *STREET] if os.path.exists(os.path.join(MODELS, k + '.glb'))]
+ONLY = (sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []) or [k for k in SPEC if os.path.exists(os.path.join(MODELS, k + '.glb'))]
 bad = []
 
 
@@ -54,21 +50,7 @@ def overlap(a, b):
     return True
 
 
-def street(name):
-    size, cap, kind = STREET[name]
-    j, blob = raw(os.path.join(MODELS, name + '.glb'))
-    p = positions(j, blob)
-    lo, hi = [min(q[i] for q in p) for i in range(3)], [max(q[i] for q in p) for i in range(3)]
-    tris = sum(j['accessors'][q['indices']]['count'] for q in j['meshes'][0]['primitives']) // 3
-    got = hi[2] - lo[2] if kind == 'car' else hi[1]
-    ok = {m['name'] for m in j['materials']} == NAMES[kind] and tris <= cap and abs(lo[1]) < 0.005 and abs(got - size) < (0.2 if kind == 'tree' else 0.03)
-    if kind == 'car': ok = ok and min(q[2] for q in positions(j, blob, 'Head')) > 0 > max(q[2] for q in positions(j, blob, 'Tail'))  # front is +Z
-    if not ok: bad.append(f'{name}: {lo} {hi} {tris}')
-    print(f'CHECK {name}: size {hi[0]-lo[0]:.2f} x {hi[2]-lo[2]:.2f} x {hi[1]:.2f} tris {tris}')
-
-
 for name in ONLY:
-    if name in STREET: street(name); continue
     half, hr, cap, boat = SPEC[name]
     office = name.startswith('office')
     def need(ok, msg):

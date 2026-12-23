@@ -32,8 +32,11 @@ const TAPE = paint('#e8b23c', K.Gloss);
 function cutFace(k: Kit, part: Part, sec: Section, s: number, stuff: Paint) {
   const b = k.b, v = (x: number, y: number, z: number, up: number) => b.v(x / s, y / s, z / s, 0, up, up ? 0 : 1, stuff);
   b.on(part, -1, () => {
-    for (const [a0, b0, a1, b1, y0, y1, z] of sec.faces) b.quad(v(a0, y0, z, 0), v(b0, y0, z, 0), v(b1, y1, z, 0), v(a1, y1, z, 0));
-    for (const [x0, x1, y, z0, z1, up] of sec.lids) if (up) b.quad(v(x0, y, z1, 1), v(x1, y, z1, 1), v(x1, y, z0, 1), v(x0, y, z0, 1)); else b.quad(v(x0, y, z0, -1), v(x1, y, z0, -1), v(x1, y, z1, -1), v(x0, y, z1, -1));
+    const bare = { ...stuff, e: stuff.e || 4 }; // brick, stone or steel where there is no room behind
+    for (const [a0, b0, a1, b1, y0, y1, z, solid] of sec.faces) { const p = solid ? bare : stuff, q = (x: number, y: number) => b.v(x / s, y / s, z / s, 0, 0, 1, p); b.quad(q(a0, y0), q(b0, y0), q(b1, y1), q(a1, y1)); }
+    for (const [a0, b0, a1, b1, y, z0, z1, up] of sec.lids) if (up) b.quad(v(a1, y, z1, 1), v(b1, y, z1, 1), v(b0, y, z0, 1), v(a0, y, z0, 1)); else b.quad(v(a0, y, z0, -1), v(b0, y, z0, -1), v(b1, y, z1, -1), v(a1, y, z1, -1));
+    const w = (x: number, y: number, z: number, n: number) => b.v(x / s, y / s, z / s, n, 0, 0, stuff);
+    for (const [x, p0, q0, p1, q1, y0, y1, n] of sec.cheeks) if (n > 0) b.quad(w(x, y0, q0, 1), w(x, y0, p0, 1), w(x, y1, p1, 1), w(x, y1, q1, 1)); else b.quad(w(x, y0, p0, -1), w(x, y0, q0, -1), w(x, y1, q1, -1), w(x, y1, p1, -1));
   });
 }
 
@@ -88,6 +91,12 @@ export function* buildRooms(k: Kit, root: Part, inside: LiveInside, slots: Slot[
     const boxes = mine.map((s) => ({ x: s.x, z: s.z, hx: s.hx, hz: s.hz }));
     const put = (x: number, z: number, hx: number, hz: number, fn: () => void, shadow = true) => { boxes.push({ x, z, hx, hz }); if (shadow && q.story) extras.push({ floor: f, x, z, hx, hz }); b.on(at(x), f, () => b.at(x, 0, z, fn)); };
     const clear = (x: number, z: number, hx: number, hz: number) => x - hx > IN_L + 0.05 && x + hx < IN_R - 0.05 && z + hz < OPEN_Z - 0.1 && boxes.every((o) => Math.abs(o.x - x) > o.hx + hx + 0.04 || Math.abs(o.z - z) > o.hz + hz + 0.04) && mine.every((o) => o.z > z || Math.abs(o.x - x) > o.hx * 0.9 + hx); // and never in front of something clickable
+    /** A free place on the floor for somebody or something that may turn up later. It is kept free from the start, so there always is one. */
+    const place = (hx: number, hz: number, from: number): { x: number; z: number } => {
+      const near = (x: number, z: number) => Math.min(...boxes.map((o) => Math.max(Math.abs(o.x - x) - o.hx - hx, Math.abs(o.z - z) - o.hz - hz))), all: { x: number; z: number; ok: number }[] = [];
+      for (let i = 0; i <= 14; i++) for (let j = 0; j <= 9; j++) { const x = IN_L + hx + 0.1 + ((L - hx * 2 - 0.2) * i) / 14, z0 = Math.min(IN_BACK + from, OPEN_Z - hz - 0.15), z = z0 + ((OPEN_Z - hz - 0.12 - z0) * j) / 9; all.push({ x, z, ok: (clear(x, z, hx, hz) ? 9 : 0) + Math.min(near(x, z), 0.05) * 10 + r() * 0.4 }); }
+      const best = all.reduce((p, q) => (q.ok > p.ok ? q : p)); boxes.push({ x: best.x, z: best.z, hx, hz }); return best;
+    };
     const zB = IN_BACK + 0.09, stand = (p: Piece, c: number, z = zB + p.hz) => { boxes.push({ x: c, z, hx: p.w / 2, hz: p.hz }); if (q.story) extras.push({ floor: f, x: c, z, hx: p.w / 2 - 0.06, hz: p.hz }); p.make(new Spot(k, at(c), f, r, c, 0, z)); };
 
     if (!q.story) { // a quieter floor: more of the same work
@@ -128,9 +137,10 @@ export function* buildRooms(k: Kit, root: Part, inside: LiveInside, slots: Slot[
       [0.16, 0.16, () => { b.lathe(0, 0, 0, [[0, 0.02], [0.12, 0.02], [0.12, 0], [0.16, 0.36], [0.145, 0.36], [0.11, 0.04], [0, 0.04]], BRASS, 16); b.ball(0.02, 0.32, 0, 0.09, 0.07, 0.08, SHEET, 6); }],
       [0.2, 0.2, () => { b.at(0, 0, 0, () => { for (let i = 0; i < 5; i++) b.at(0, i * 0.055, 0, () => b.box(0, 0, 0, 0.36, 0.05, 0.27, fabric(['#8d3c2d', '#2c6562', '#c39a55', '#27435c', '#ddcfae'][i]), 0.01), i * 0.37); }); }],
     ];
+    const lurk = place(0.3, 0.26, 1.5), tools = place(0.42, 0.3, 1.3), ruins = place(0.62, 0.42, 1.35);
     const names = ['plant', 'stool', 'table', 'bin', 'books'], first = Math.floor(r() * style.small.length); let placed = 0; for (let i = 0; i < 40 && placed < 4; i++) { const name = style.small[(placed + first) % style.small.length], own = name in SMALL ? SMALL[name as keyof typeof SMALL] : null, [hx, hz, fn] = own ?? small[names.indexOf(name)], x = IN_L + 0.35 + r() * (L - 0.7), z = IN_BACK + 1.7 + r() * (D - 2.2); if (clear(x, z, hx + 0.12, hz + 0.1)) { if (own) { boxes.push({ x, z, hx, hz }); extras.push({ floor: f, x, z, hx, hz }); own[2](new Spot(k, at(x), f, r, x, 0, z)); } else put(x, z, hx, hz, fn as () => void); placed++; } }
     // Somebody in a dark coat, for when the machine is not ours alone.
-    for (let i = 0; i < 30; i++) { const x = IN_L + 0.6 + r() * (L - 1.2), z = IN_BACK + 1.5 + r() * (D - 2.1); if (!clear(x, z, 0.3, 0.26)) continue; boxes.push({ x, z, hx: 0.3, hz: 0.26 }); const hold = b.newPart(slab, x, 0, z), coat = fabric('#4a4436'); thief.push(hold); // A prowler out of an old crime film: raincoat, turned-up collar and a hat. No badge, unlike everybody who works here.
+    { const { x, z } = lurk; const hold = b.newPart(slab, x, 0, z), coat = fabric('#4a4436'); thief.push(hold); // A prowler out of an old crime film: raincoat, turned-up collar and a hat. No badge, unlike everybody who works here.
       const legs = fabric('#14161b'), skin = paint('#c98d63', K.Matte), band = fabric('#5e1f16');
       b.on(hold, f, () => {
         for (const m of [-1, 1]) { b.box(m * 0.09, 0, 0.05, 0.105, 0.085, 0.25, BLACK, 0.03); b.rod([m * 0.09, 0.08, 0], [m * 0.09, 0.56, 0], 0.062, legs, 0.075, 8); }
@@ -143,21 +153,21 @@ export function* buildRooms(k: Kit, root: Part, inside: LiveInside, slots: Slot[
         for (const m of [-1, 1]) { b.ball(m * 0.05, 0.02, 0.143, 0.0165, 0.018, 0.012, BLACK, 8); b.at(m * 0.05, 0.056, 0.145, () => b.box(0, 0, 0, 0.052, 0.013, 0.012, BLACK, 0.004), 0, 1, 0, m * 0.28); b.at(m * 0.1, -0.145, 0.07, () => b.box(0, 0, 0, 0.13, 0.12, 0.02, coat, 0.008), m * 0.75, 1, -0.12); }
         b.at(0, -0.075, 0.146, () => b.box(0, 0, 0, 0.055, 0.009, 0.01, paint('#7a3a2a'), 0.003));
         b.at(0, 0.09, 0.005, () => { b.cyl(0, 0, 0, 0.245, 0.245, 0.016, coat, 24, 0.006); b.lathe(0, 0.012, 0, [[0.158, 0], [0.162, 0.05], [0.15, 0.13], [0.11, 0.165], [0.05, 0.15], [0, 0.145]], coat, 18); b.lathe(0, 0.014, 0, [[0.163, 0], [0.167, 0.004], [0.167, 0.034], [0.163, 0.04]], band, 18); }, 0, 1, 0.1);
-      }); b.on(hold, f, () => b.at(0, 0.9, 0.34, () => { b.box(0, 0, 0, 0.26, 0.2, 0.02, IRON, 0.006); b.card(0, 0.1, 0.0115, 0.22, 0.15, paint('#ffffff', K.Art), [288 / 512, 352 / 512, 360 / 512, 448 / 512]); }, 0, 1, -0.5)); k.anim((m) => { head.node.rotation.y = Math.sin(m.t * 0.9 + f) * 0.7; }); break; }
+      }); b.on(hold, f, () => b.at(0, 0.9, 0.34, () => { b.box(0, 0, 0, 0.26, 0.2, 0.02, IRON, 0.006); b.card(0, 0.1, 0.0115, 0.22, 0.15, paint('#ffffff', K.Art), [288 / 512, 352 / 512, 360 / 512, 448 / 512]); }, 0, 1, -0.5)); k.anim((m) => { head.node.rotation.y = Math.sin(m.t * 0.9 + f) * 0.7; }); }
 
-    for (let i = 0; i < 40; i++) { // after a rebuild somebody is still putting things right
-      const x = IN_L + 0.6 + r() * (L - 1.2), z = IN_BACK + 1.3 + r() * (D - 2.0); if (!clear(x, z, 0.42, 0.3)) continue; boxes.push({ x, z, hx: 0.42, hz: 0.3 }); const hold = b.newPart(slab, x, 0, z), PALE = paint('#cfa36c', K.Wood); mend.push(hold);
-      b.on(hold, f, () => { for (const m of [-1, 1]) for (const e of [-1, 1]) b.rod([e * 0.2, 0, m * 0.24], [e * 0.13, 1.5, m * 0.03], 0.024, PALE, 0.02, 6); for (let j = 0; j < 5; j++) b.box(0, 0.24 + j * 0.27, 0.21 - j * 0.042, 0.36 - j * 0.02, 0.03, 0.07, PALE, 0); b.box(0, 1.5, 0, 0.36, 0.04, 0.16, PALE, 0.01); b.lathe(0, 1.54, 0, [[0, 0], [0.075, 0], [0.09, 0.13], [0.08, 0.13], [0, 0.1]], TEAL, 12); b.box(-0.33, 0, 0.16, 0.26, 0.16, 0.17, RED, 0.02); b.rod([-0.42, 0.2, 0.16], [-0.24, 0.2, 0.16], 0.014, IRON, 0.014, 5); b.rod([0.36, 0, 0.1], [0.31, 0.72, 0.02], 0.016, WALNUTV, 0.016, 6); b.box(0.37, 0.0, 0.11, 0.17, 0.1, 0.06, BRASS, 0); }); break;
+    { // after a rebuild somebody is still putting things right
+      const { x, z } = tools; const hold = b.newPart(slab, x, 0, z), PALE = paint('#cfa36c', K.Wood); mend.push(hold);
+      b.on(hold, f, () => { for (const m of [-1, 1]) for (const e of [-1, 1]) b.rod([e * 0.2, 0, m * 0.24], [e * 0.13, 1.5, m * 0.03], 0.024, PALE, 0.02, 6); for (let j = 0; j < 5; j++) b.box(0, 0.24 + j * 0.27, 0.21 - j * 0.042, 0.36 - j * 0.02, 0.03, 0.07, PALE, 0); b.box(0, 1.5, 0, 0.36, 0.04, 0.16, PALE, 0.01); b.lathe(0, 1.54, 0, [[0, 0], [0.075, 0], [0.09, 0.13], [0.08, 0.13], [0, 0.1]], TEAL, 12); b.box(-0.33, 0, 0.16, 0.26, 0.16, 0.17, RED, 0.02); b.rod([-0.42, 0.2, 0.16], [-0.24, 0.2, 0.16], 0.014, IRON, 0.014, 5); b.rod([0.36, 0, 0.1], [0.31, 0.72, 0.02], 0.016, WALNUTV, 0.016, 6); b.box(0.37, 0.0, 0.11, 0.17, 0.1, 0.06, BRASS, 0); });
     }
 
     // What is left when something was broken on purpose.
-    for (let i = 0; i < 40; i++) {
-      const x = IN_L + 0.75 + r() * (L - 1.5), z = IN_BACK + 1.35 + r() * (D - 2.1); if (!clear(x, z, 0.62, 0.42) && i < 39) continue; const ruin = i < 39, hold = b.newPart(slab, x, 0, z), PLASTER = paint('#d8cdb8'), SPLIT = paint('#7a4f2c', K.Wood), CRACK = paint('#241d18'); wreck.push(hold); if (ruin) boxes.push({ x, z, hx: 0.5, hz: 0.34 });
+    {
+      const { x, z } = ruins, hold = b.newPart(slab, x, 0, z), PLASTER = paint('#d8cdb8'), SPLIT = paint('#7a4f2c', K.Wood), CRACK = paint('#241d18'); wreck.push(hold);
       b.on(hold, f, () => {
-        if (ruin) { for (let j = 0; j < 9; j++) { const a = r() * 6.28, d = 0.08 + r() * 0.3, e = 0.07 + r() * 0.12; b.at(Math.sin(a) * d * 1.2, 0, Math.cos(a) * d * 0.8, () => b.box(0, 0, 0, e * 1.5, e, e, j % 3 ? PLASTER : paint('#a4553c'), 0.02), r() * 3, 1, (r() - 0.5) * 0.5); } b.rod([-0.46, 0.05, 0.14], [0.3, 0.95, -0.2], 0.06, SPLIT, 0.055, 5); b.rod([0.42, 0.05, 0.2], [-0.12, 0.3, 0.02], 0.055, SPLIT, 0.03, 5); }
+        { for (let j = 0; j < 9; j++) { const a = r() * 6.28, d = 0.08 + r() * 0.3, e = 0.07 + r() * 0.12; b.at(Math.sin(a) * d * 1.2, 0, Math.cos(a) * d * 0.8, () => b.box(0, 0, 0, e * 1.5, e, e, j % 3 ? PLASTER : paint('#a4553c'), 0.02), r() * 3, 1, (r() - 0.5) * 0.5); } b.rod([-0.46, 0.05, 0.14], [0.3, 0.95, -0.2], 0.06, SPLIT, 0.055, 5); b.rod([0.42, 0.05, 0.2], [-0.12, 0.3, 0.02], 0.055, SPLIT, 0.03, 5); }
         for (let j = 0; j < 11; j++) { const px = IN_L + 0.4 + r() * (L - 0.8) - x, pz = IN_BACK + 1.0 + r() * (D - 1.4) - z; b.at(px, 0.012 + j * 0.0015, pz, () => b.box(0, 0, 0, 0.2, 0.004, 0.27, j % 4 ? SHEET : paint('#e3b04b'), 0), r() * 3.1); }
         for (let j = 0; j < 2; j++) { let cx = IN_L + 0.7 + r() * (L - 1.4) - x, cy = CLEAR - 0.05; const cz = IN_BACK + 0.03 - z; for (let q = 0; q < 5; q++) { const nx = cx + (r() - 0.5) * 0.36, ny = cy - 0.12 - r() * 0.16; b.rod([cx, cy, cz], [nx, ny, cz], 0.02 - q * 0.003, CRACK, 0.017 - q * 0.003, 3); if (q === 1 || q === 3) b.rod([nx, ny, cz], [nx + (q === 1 ? 0.2 : -0.16), ny - 0.09, cz], 0.012, CRACK, 0.004, 3); cx = nx; cy = ny; } }
-      }); break;
+      });
     }
 
     // Hanging lamps go between the items, never over them.

@@ -1,3 +1,4 @@
+import type { Evidence, Habits } from '../tools/types';
 import type { DefenseId, HostStatus, SimEvent } from '../sim/types';
 
 /**
@@ -45,7 +46,7 @@ export interface Clue {
   odd?: boolean;
 }
 
-/** How well the hands-on part of a move was done. 0 clumsy, 0.5 ordinary, 1 clean. */
+/** How well the hands-on part of a move was done. 0 clumsy, 0.5 ordinary, 1 clean. In a talk, 0.4 or less means that the other side hung up. */
 export interface Work { skill: number }
 
 /** One thing a side can do right now. */
@@ -148,6 +149,8 @@ export interface RoomState {
   /** What is known about the forgotten contractor account. */
   oldLogin?: 'found' | 'closed' | 'tidy';
   backups?: 'offline' | 'gone';
+  /** Old files were moved away from here. */
+  cleared?: boolean;
 }
 
 export interface TurningPoint {
@@ -223,6 +226,10 @@ export interface Game {
   play(moveId: string, work?: Work): GameEvent[];
   /** Lets time pass (defender mode runs in real time). */
   advance(minutes: number): GameEvent[];
+  /** What a tool for this move will uncover. Asked for when the tool opens. Changes nothing, and matches what play() says for work of 0.5 or better. */
+  evidence(moveId: string): Evidence | undefined;
+  /** What is always true about a person, by the id of their machine or by first name. */
+  habits(personOrHostId: string | undefined): Habits | undefined;
   /** Everything that happened, including what the player could not see. For the debrief. */
   history(): GameEvent[];
 }

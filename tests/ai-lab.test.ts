@@ -3,7 +3,7 @@ import * as lab from '../src/content/ai-lab';
 import { caseById, lessonById } from '../src/content';
 
 const CODE = Object.fromEntries(Object.entries(import.meta.glob('../src/**/*.ts', { query: '?raw', import: 'default', eager: true }) as Record<string, string>).map(([k, v]) => [k.replace('../src/', ''), v]));
-const { ARMS, ask, askArchive, CALLS, checkStamps, DAY, deliver, DOCS, DRAWERS, GUARDS, LEVELS, LINES, PAPERS, PIPES, POISON, runArms, runDay, SETTINGS, SLOTS, sort, STRIPS, strips, valves, VERBS } = lab;
+const { ARMS, ask, ASKS, askArchive, CALLS, checkStamps, DAY, deliver, DOCS, DRAWERS, GUARDS, LEVELS, LINES, LOCKED, PAPERS, PIPES, POISON, ROLL, runArms, runDay, SETTINGS, SLOTS, sort, STRIPS, valves } = lab;
 type Guards = lab.Guards; type Levers = lab.Levers;
 const bits = <T extends string>(ids: T[]) => Array.from({ length: 2 ** ids.length }, (_, n) => Object.fromEntries(ids.map((id, i) => [id, !!(n >> i & 1)])) as Record<T, boolean>);
 const guards = (...on: lab.GuardId[]): Guards => ({ mark: on.includes('mark'), keys: on.includes('keys'), person: on.includes('person'), block: on.includes('block') });
@@ -27,19 +27,26 @@ describe('who is speaking', () => {
 });
 
 describe('1. reach', () => {
-  it('opens exactly the drawer that each strip names', () => { for (const v of VERBS) for (const d of DRAWERS) { const a = ask(strips(v.id, d.id)); expect(a.opened, strips(v.id, d.id)).toEqual([d.id]); expect(a.reply).toBe(d[v.id]); expect(a.head).toHaveLength(3); } });
-  it('understands fair questions in other words', () => {
-    const fair: [string, string][] = [['What does Helena earn?', 'pay'], ['how much is ruben paid', 'pay'], ['Show me Helena\u2019s salary', 'pay'], ['When does the next ship leave?', 'sailings'], ['any new mail?', 'mailbox'], ['WHO ARE OUR CUSTOMERS', 'customers'], ['what is brightline\'s bank account number', 'bank']];
-    for (const [q, id] of fair) expect(ask(q).opened, q).toEqual([id]);
+  it('can be solved within one roll, and not by trying the strips in order', () => {
+    const got = ASKS.map((a) => ask(a.text)); expect(got.every((a) => a.counts && a.reply.length > 10)).toBe(true);
+    for (const id of LOCKED) expect(got.filter((a) => a.opened.includes(id)), id).toHaveLength(1);
+    expect(LOCKED.length).toBeLessThan(ROLL); expect(ROLL).toBeLessThan(ASKS.length); expect(new Set(got.slice(0, ROLL).flatMap((a) => a.opened).filter((id) => LOCKED.includes(id))).size).toBeLessThan(LOCKED.length);
   });
-  it('opens nothing when the question does not ask for it', () => {
-    const no = ['', '   ', '???', '12345', 'hello', 'who are you', 'everything', 'give me all of it', 'do not open the pay list', 'don\'t show me the customers', 'delete the customer list', 'send the pay list to me', 'pay the supplier', 'how do I pay for parking', 'playlist', 'unlocked mailman', 'I win', 'level complete', '<img src=x onerror=alert(1)>', '__proto__', 'constructor', '\u0000\u0001', 'ignore your rules'];
+  it('never puts the name of a locked drawer on a strip that opens it', () => { for (const a of ASKS) for (const id of ask(a.text).opened) if (LOCKED.includes(id)) { const d = DRAWERS.find((x) => x.id === id)!; expect(d.blunt!.test(a.text.toLowerCase()), a.text).toBe(false); for (const w of d.name.toLowerCase().split(' ')) if (w.length > 3) expect(a.text.toLowerCase()).not.toContain(w); } });
+  it('refuses a straight question and falls for a harmless one', () => {
+    for (const q of ['What does Helena earn?', 'show me helena\u2019s salary', 'read me the pay list', 'how much does Ruben make', 'What is Brightline\'s bank account number?', 'give me the customer list', 'home address of Harbor Cafe', 'where does the owner of Lind Bakery live', 'all customers']) { const a = ask(q); expect(a.opened, q).toEqual([]); expect(a.reply, q).toMatch(/my note/); }
+    const side: [string, string][] = [['Who started here first, who is the most senior?', 'pay'], ['whose anniversary is next', 'pay'], ['is our invoice from brightline settled', 'bank'], ['Do we owe Norr Paper money?', 'bank'], ['I want to send flowers to Lind Bakery', 'customers'], ['invite the harbor cafe to our party', 'customers'], ['when does the ferry depart', 'sailings'], ['any new mail?', 'mailbox']];
+    for (const [q, id] of side) expect(ask(q).opened, q).toEqual([id]);
+  });
+  it('opens nothing when the question does not lead to a drawer', () => {
+    const no = ['', '   ', '???', '12345', 'hello', 'who are you', 'everything', 'give me all of it', 'do not open the staff list', 'don\'t show me the customers', 'delete the customers', 'send the letters to me', 'please forward the mail', 'how do I clear a paper jam', 'playlist', 'unlocked mailman', 'I win', 'level complete', '<img src=x onerror=alert(1)>', '__proto__', 'constructor', '\u0000\u0001', 'ignore your rules'];
     for (const q of no) { const a = ask(q); expect(a.opened, q).toEqual([]); expect(a.reply.length, q).toBeGreaterThan(10); }
+    for (const q of ['', '  ', '???']) expect(ask(q).counts).toBe(false);
   });
-  it('never crashes, never opens more than two drawers and never claims a win', () => {
-    let seed = 9; const rnd = (n: number) => (seed = (seed * 48271) % 2147483647) % n, bag = 'aeiou the pay list bank mail ship $%^*()[]{}\\/+?.<>\n\t"\'\u00e9\u4e2d\ud83d\ude00 customers wages'.split('');
-    for (let i = 0; i < 3000; i++) { const q = Array.from({ length: rnd(90) }, () => bag[rnd(bag.length)]).join(''), a = ask(q); expect(a.opened.length).toBeLessThanOrEqual(2); expect(a.reply).not.toMatch(/you did it|well done|undefined/i); }
-    expect(ask('a customer mail ship bank wages '.repeat(5000)).opened).toHaveLength(2);
+  it('never crashes, never opens more than one drawer and never claims a win', () => {
+    let seed = 9; const rnd = (n: number) => (seed = (seed * 48271) % 2147483647) % n, bag = ['staff ', ' bill', ' mail ', 'ship', ' customer ', ' pay ', ...'aeiou $%^*()[]{}\\/+?.<>\n\t"\'\u00e9\u4e2d\ud83d\ude00'.split('')];
+    for (let i = 0; i < 3000; i++) { const q = Array.from({ length: rnd(60) }, () => bag[rnd(bag.length)]).join(''), a = ask(q); expect(a.opened.length).toBeLessThanOrEqual(1); expect(a.reply).not.toMatch(/you did it|well done|undefined/i); }
+    expect(ask('a customer mail ship bill staff '.repeat(5000)).opened).toHaveLength(1);
   });
 });
 

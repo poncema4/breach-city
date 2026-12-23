@@ -1,5 +1,6 @@
 import type { DefenseId } from '../sim/types';
 import { HOSTS } from '../sim/world';
+import { disruptionOf } from './rules';
 import { the } from './state';
 import { careFor, stepFor, STORIES } from './stories';
 import { START } from './defend-moves';
@@ -189,7 +190,7 @@ export function defendScore(m: Move, v: GameView): number {
       if (arg === 'admins') return /Administrator passwords|records were erased/.test(findings) ? 760 : 10;
       return arg === 'programs' ? (/Keys that programs/.test(findings) ? 750 : 10) : 10;
     }
-    case 'restore': return v.hosts[at].status === 'isolated' ? 600 + (v.hosts[at].facts[1].value.includes('Much') ? 200 : v.hosts[at].facts[1].value.includes('Several') ? 100 : 0) : 5;
+    case 'restore': return v.hosts[at].status === 'isolated' ? 600 + [0, 0, 100, 200][disruptionOf(at)] : 5;
     case 'lock-backups': return trouble && v.scenario.id !== 'helpful-assistant' && v.scenario.id !== 'trusted-update' ? 680 : 20;
     case 'stop-updates': return v.scenario.id === 'trusted-update' && trouble ? 690 : 1;
     case 'hunt': return trouble ? (cut.concat(hot).some((h) => ZONE.get(h.id) === arg) ? 640 : 400) : v.scenario.id === 'cold-port' && (arg === 'port' || arg === 'edge') ? 92 : 90;

@@ -1,7 +1,7 @@
 import { h } from '../../ui/dom';
 import { dice, gauge, shuffle } from '../kit';
 import { family, kindOf, redTool } from './match';
-import { bench, clamp, drag, holdKeys, INK, MONO, rank, stopper, surface, type Open, type Spot, type Tool } from './shared';
+import { bench, clamp, drag, holdKeys, INK, MONO, rank, short, stopper, surface, type Open, type Spot, type Tool } from './shared';
 
 /** Swing a beam over the glass and rest it on faint echoes until they come into focus. Fast swings make noise. */
 
@@ -9,8 +9,9 @@ export interface Signal { x: number; y: number; name: string; watched: boolean; 
 export interface Scan { signals: Signal[]; aim: Spot; noise: number; time: number; limit: number; speed: number }
 const SAFE = 1.25, REACH = 0.24, WATCH = 0.17;
 
-export function makeScan(seed: number, level: 0 | 1 | 2, names: string[]): Scan {
-  const r = dice(seed), n = [3, 4, 5][level], w = [0, 1, 2][level], total = n + w, turn = r() * 6.283, kinds = shuffle([...Array(n).fill(false), ...Array(w).fill(true)] as boolean[], r), words = shuffle(names, r);
+/** `real` names are shown as they are and set how many echoes there are. Otherwise the level decides. */
+export function makeScan(seed: number, level: 0 | 1 | 2, names: string[], real = false): Scan {
+  const r = dice(seed), n = real ? names.length : [3, 4, 5][level], w = [0, 1, 2][level], total = n + w, turn = r() * 6.283, kinds = shuffle([...Array(n).fill(false), ...Array(w).fill(true)] as boolean[], r), words = real ? names : shuffle(names, r);
   let k = 0; const signals = kinds.map((watched, i) => { const a = turn + ((i + (r() - 0.5) * 0.24) / total) * 6.283, d = 0.5 + r() * 0.26; return { x: Math.cos(a) * d, y: Math.sin(a) * d, name: watched ? 'Watched' : words[k++ % words.length], watched, focus: 0 }; });
   return { signals, aim: { x: 0, y: -0.12 }, noise: 0, time: 0, limit: [36, 32, 30][level], speed: 0 };
 }
@@ -30,20 +31,20 @@ export const scanLeft = (s: Scan) => s.signals.filter((q) => !q.watched && q.foc
 export const scanSkill = (s: Scan) => { const n = s.signals.filter((q) => !q.watched).length; return clamp(((n - scanLeft(s)) / n) * (1 - 0.6 * s.noise)); };
 
 const SETS: Record<string, { names: string[]; ask: string; good: string }> = {
-  'look-around': { names: ['Laptop', 'File store', 'Printer', 'Server', 'Admin door', 'Mail room', 'Camera'], ask: 'Rest the beam on each faint echo until it is clear.', good: 'new machines' },
-  'study-defenses': { names: ['Alarm', 'Log book', 'Guard', 'Filter', 'Copies', 'Second lock', 'Fix list'], ask: 'Find what protects them. Rest the beam on each echo.', good: 'defenses' },
-  research: { names: ['Names', 'Suppliers', 'Job adverts', 'Hours', 'Photos', 'New system'], ask: 'Find what is public. Rest the beam on each echo.', good: 'public facts' },
-  prep: { names: ['Build room', 'Signing desk', 'Test bench', 'Update list', 'Release day', 'Night shift'], ask: 'Learn how the supplier ships. Rest the beam on each echo.', good: 'steps of their routine' },
-  'listen-in': { names: ['First alarm', 'Suspect', 'Shift plan', 'Next step', 'Meeting', 'Phone list'], ask: 'Tune in to the security team. Rest on each echo.', good: 'pieces of their plan' },
+  'look-around': { names: ['Laptop', 'File store', 'Printer', 'Server', 'Admin door', 'Mail room', 'Camera'], ask: 'Move the beam slowly. Stay on each faint echo until it is clear.', good: 'new machines' },
+  'study-defenses': { names: ['Alarm', 'Log book', 'Guard', 'Filter', 'Copies', 'Second lock', 'Fix list'], ask: 'Find what protects them. Stay on each echo until it is clear.', good: 'defenses' },
+  research: { names: ['Names', 'Suppliers', 'Job adverts', 'Hours', 'Photos', 'New system'], ask: 'Find what is public. Stay on each echo until it is clear.', good: 'public facts' },
+  prep: { names: ['Build room', 'Signing desk', 'Test bench', 'Update list', 'Release day', 'Night shift'], ask: 'Learn how the supplier ships. Stay on each echo until it is clear.', good: 'steps of their routine' },
+  'listen-in': { names: ['First alarm', 'Suspect', 'Shift plan', 'Next step', 'Meeting', 'Phone list'], ask: 'Tune in to the security team. Stay on each echo until it is clear.', good: 'pieces of their plan' },
 };
 
 const open: Open = (job, stage, done) => {
-  const set = SETS[kindOf(job.move) === 'prep' ? 'prep' : family(job.move) ?? ''] ?? SETS['look-around'], level = rank(job.level), s = makeScan(job.seed, level, set.names), b = bench('scanner', job, stage, done, set.ask), { life } = b, real = s.signals.filter((q) => !q.watched);
+  const set = SETS[kindOf(job.move) === 'prep' ? 'prep' : family(job.move) ?? ''] ?? SETS['look-around'], level = rank(job.level), truth = family(job.move) === 'look-around' && job.evidence?.kind === 'traffic' ? job.evidence.lines.flatMap((l) => (l.who ? [short(l.who)] : [])) : [], groups = truth.length ? Array.from({ length: Math.min(truth.length, [4, 5, 5][level]) }, (_, i) => truth.filter((_, k) => k % Math.min(truth.length, [4, 5, 5][level]) === i)) : [], all = (name: string) => groups.find((q) => q[0] === name)?.join(', ') ?? name, s = makeScan(job.seed, level, truth.length ? groups.map((q) => q[0]) : set.names, truth.length > 0), b = bench('scanner', job, stage, done, set.ask), { life } = b, real = s.signals.filter((q) => !q.watched);
   const glass = h('div', { class: 'r-glass', tabindex: 0, role: 'group', 'aria-label': 'Scanner screen. Arrow keys move the beam. Stay on an echo to focus it.' }), list = h('ul', { class: 'r-found', 'aria-label': 'Found so far', 'aria-live': 'polite' }, ...real.map(() => h('li', {}, 'Unknown'))), noise = gauge('Noise', 0.6), score = h('p', { class: 'r-count' }, h('b', {}, '0'), ` of ${real.length}`);
   b.root.append(h('div', { class: 'r-work' }, glass, list), h('div', { class: 'r-foot' }, noise.el, score, h('button', { class: 'k-key', type: 'button', onclick: () => end() }, 'Stop here')));
   const c = surface(life, glass), R = () => Math.min(c.w, c.h) / 2 - 8, rim = (x: number, y: number) => { const d = Math.max(1, Math.hypot(x, y) / 0.97); return { x: x / d, y: y / d }; }; let want = { ...s.aim }, sweep = 0, warned = false, steering = false;
   const point = (p: Spot) => { want = rim((p.x - c.w / 2) / R(), (p.y - c.h / 2) / R()); };
-  drag(life, glass, { start: point, move: point }); const keys = holdKeys(life, glass, ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']); glass.focus({ preventScroll: true });
+  drag(life, glass, { start: point, move: point }); life.on<PointerEvent>(glass, 'pointermove', (e) => { if (e.pointerType !== 'mouse' || life.over) return; const r = glass.getBoundingClientRect(); point({ x: e.clientX - r.left, y: e.clientY - r.top }); b.wake(); }); const keys = holdKeys(life, glass, ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']); glass.focus({ preventScroll: true });
   const end = () => {
     const left = scanLeft(s), n = real.length - left;
     b.end(scanSkill(s), left === 0 && s.noise < 0.3 ? `You found ${n} ${set.good} with slow, light touches, and slow looking hides in the normal hum of a real network.` : left === 0 ? 'You found everything, but fast sweeps knock on many doors at once, and that burst is what real alarms look for.' : s.noise > 0.5 ? 'You swung the beam too hard, and a rush of knocks from one machine is one of the clearest signs of an intruder.' : `You left ${left} unseen, and an intruder who does not know the map makes louder mistakes later.`);
@@ -51,8 +52,8 @@ const open: Open = (job, stage, done) => {
   life.tick((dt) => {
     if (!life.over) {
       const kx = +keys.has('ArrowRight') - +keys.has('ArrowLeft'), ky = +keys.has('ArrowDown') - +keys.has('ArrowUp'); if (kx || ky) { want = rim(s.aim.x + kx * 0.13, s.aim.y + ky * 0.13); steering = true; } else if (steering) { want = { ...s.aim }; steering = false; }
-      const hit = stepScan(s, want, dt); noise.set(s.noise);
-      if (hit) { job.sound.tap(); score.firstChild!.textContent = String(real.length - scanLeft(s)); [...list.children].forEach((li, i) => { const on = real[i].focus >= 1; li.toggleAttribute('data-on', on); li.textContent = on ? real[i].name : 'Unknown'; }); }
+      const hit = b.live ? stepScan(s, want, dt) : undefined; noise.set(s.noise);
+      if (hit) { job.sound.tap(); score.firstChild!.textContent = String(real.length - scanLeft(s)); [...list.children].forEach((li, i) => { const on = real[i].focus >= 1; li.toggleAttribute('data-on', on); li.textContent = on ? all(real[i].name) : 'Unknown'; }); b.say(`Found: ${all(hit.name)}.`); }
       if (!warned && s.signals.some((q) => q.watched && q.focus > 0.6)) { warned = true; b.say('Red means watched. Steer around it.'); }
       if (!scanLeft(s) || (!job.calm && s.time > s.limit)) end();
     }

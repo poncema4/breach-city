@@ -6,10 +6,11 @@ import { DEFENSE_BY_ID } from './defenses';
 import { beginStep, finishStep, loudness } from './steps';
 import { classic } from './stories';
 import { FOE } from './setup';
+import type { StepAct } from './story';
 import type { LessonId } from './lessons';
 import { attackHolds, DATASETS, memoryOf, neighbours, opens, pathAllowed, portWall, protocolFor, writtenOn } from './rules';
 import { personAt } from '../content/inside';
-import { addHeat, cap, clock, emit, held, host, KEYS, listed, moment, plural, the, them, their, They, they, whoLong, type Act, type Dataset, type KeyId, type State } from './state';
+import { convinced, share, addHeat, cap, clock, emit, held, host, KEYS, listed, moment, plural, the, them, their, They, they, whoLong, type Act, type Dataset, type KeyId, type State } from './state';
 
 /** Carries out attack moves against the real city. The player's moves and the computer's go through here alike. */
 
@@ -33,6 +34,8 @@ export function noticed(s: State, a: Act, kind: AlertKind, at: string, sure = fa
   const n = a.noise ?? 0, endpoint = ['workstation'].includes(host(at).kind) || host(at).segment === 'core', near = host(at).segment === 'core';
   const edr = s.defenses.has('edr') && endpoint, logs = s.defenses.has('logging');
   const spy = s.scenario.id === 'trusted-update' ? 1.15 : 1;
+  // A clumsy sign-in or a clumsy exit is something people really notice.
+  if (s.side === 'attacker' && s.skill < 0.4 && ['log-in', 'take-over-laptop', 'become-admin', 'send-out'].includes(a.family ?? '')) { sure = true; addHeat(s, (0.5 - s.skill) * 25 * s.tuning.heat); }
   // The short stories have few steps, so each loud one has to weigh more.
   const short = s.side === 'attacker' && n >= 2 && !classic(s) ? STORY_HEAT : 1;
   addHeat(s, NOISE_HEAT[n] * short * s.tuning.heat * spy * (near ? 1.2 : host(at).segment === 'cloud' ? 1.25 : 1) * (edr ? 1.3 : 1) * (logs ? 1.2 : 1) * loudness(s));
@@ -112,12 +115,28 @@ export function gain(s: State, keys: KeyId[], at?: string): KeyId[] {
 }
 const listKeys = (ks: KeyId[]) => listed(ks.map((k) => KEYS[k].name[0].toLowerCase() + KEYS[k].name.slice(1)));
 
+const TALKS = new Set(['phone-call', 'fake-face', 'ask-assistant']);
+/** A talk this clumsy ends with the other side hanging up. The headset shows exactly that, so it can never succeed here. */
+export const hungUp = (s: State, a: Act) => s.side === 'attacker' && s.skill <= 0.4 && TALKS.has(a.family ?? '') && !a.id.startsWith('voice:');
+
+function hangUp(s: State, a: Act): void {
+  const to = a.to ?? '', step = (a as StepAct).step, robot = a.family === 'ask-assistant', who = robot ? 'The assistant' : a.id.startsWith('away:') ? 'The front desk' : to === 'partner' ? 'The night desk' : personAt(to) ? whoLong(to) : cap(the(to));
+  // They can ring again, as long as their nerves and the clock allow it.
+  if (step?.entry) s.entriesUsed++;
+  if (a.kind === 'desk') s.done.add('desk');
+  s.miss = 'hands';
+  emit(s, 'attacker', 'info', { title: robot ? 'The assistant refuses to help' : `${who} hangs up`, detail: robot ? 'It falls back on its rules and reports the chat. You learned nothing.' : '"I will call you back on the number we have." You did not sound like the person you claimed to be.', from: a.from, to: to || a.from, lesson: a.lesson as LessonId });
+  addHeat(s, 9 * s.tuning.heat);
+  deliver(s, makeAlert(s, robot ? 'assistant' : a.kind === 'desk' || to === 'itd-01' || to === 'partner' ? 'desk' : 'odd-request', robot ? 'assistant' : to || 'soc', true, a.from, true));
+}
+
 export function finishAttack(s: State, a: Act): void {
   const D = s.defenses, to = a.to ?? '', from = a.from;
   if (!attackHolds(s, a)) {
     emit(s, 'attacker', 'info', { title: 'The connection drops', detail: `${They(s)} were cut off before this could finish. A machine went offline, a password changed, or a way across was closed.` });
     return;
   }
+  if (hungUp(s, a)) return hangUp(s, a);
   if (a.kind === 'step') return finishStep(s, a);
   switch (a.kind) {
     case 'mail': case 'thread': {
@@ -125,7 +144,8 @@ export function finishAttack(s: State, a: Act): void {
       s.entriesUsed++;
       const reader = personAt(to) ? whoLong(to) : cap(the(to)).replace(' laptop', '');
       if (a.kind === 'mail' && D.has('email-filtering')) return blocked(s, a, 'email-filtering', 'The mail gateway opens it first', 'In a safe room the document tries to start a program. It is thrown away and the person never sees it.', { from: 'internet', to: 'mail', at: 'mail' });
-      if (s.roll() > Math.min(1, READERS[to].trust + (s.done.has('research') ? 0.25 : 0))) {
+      const trust = READERS[to].trust + (s.done.has('research') ? 0.25 : 0);
+      if (!convinced(s, (skill) => Math.min(1, trust + (skill < 0.5 ? (skill - 0.5) * 0.8 : 0)))) {
         emit(s, 'attacker', 'info', { title: `${reader} does not fall for it`, detail: 'The document gets read twice, looks wrong and goes to the security team.', from: 'mail', to, lesson: 'T1566.001' });
         addHeat(s, 9 * s.tuning.heat);
         const r = makeAlert(s, 'report', to, true, undefined, true);
@@ -189,10 +209,12 @@ export function finishAttack(s: State, a: Act): void {
     }
     case 'look': {
       s.done.add(a.id);
-      const fresh = neighbours(s, from!).filter((h) => !s.known.has(h));
+      const all = [...new Set(neighbours(s, from!).filter((h) => !s.known.has(h)))], fresh = all.slice(0, share(s, all.length)), rest = all.length - fresh.length;
+      // Whatever was overlooked is still there for a second try.
+      if (rest) s.done.delete(a.id);
       fresh.forEach((h) => s.known.add(h));
       const proud = ['dc', 'erp-db', 'itd-02', 'jump', 'backup', 'build', 'storage', 'itd-01', 'wms', 'files'].filter((h) => fresh.includes(h)).slice(0, 2);
-      emit(s, 'attacker', 'success', { title: `${They(s)} look around from ${the(from!)}`, detail: `${plural(fresh.length, 'new machine')} on ${their(s)} map. ${proud.length ? `Worth a closer look: ${listed(proud.map(the))}.` : 'None of them stands out.'}`, from, to: from, lesson: 'T1018' });
+      emit(s, 'attacker', 'success', { title: `${They(s)} look around from ${the(from!)}`, detail: `${plural(fresh.length, 'new machine')} on ${their(s)} map. ${proud.length ? `Worth a closer look: ${listed(proud.map(the))}.` : 'None of them stands out.'}${rest ? ' You were hasty, and more machines are out there.' : ''}`, from, to: from, lesson: 'T1018' });
       return noticed(s, a, 'scan', from!);
     }
     case 'study': {
@@ -204,10 +226,12 @@ export function finishAttack(s: State, a: Act): void {
     }
     case 'memory': {
       s.done.add(a.id);
-      const all = memoryOf(s, from!), fresh = gain(s, all, from), strong = fresh.filter((k) => k !== 'staff');
+      // The ordinary logins lie on top. The strong ones take a steady hand.
+      const lies = memoryOf(s, from!), more = lies.filter((k) => !s.keys.has(k)), all = more.slice(0, share(s, more.length)), rest = more.length - all.length, fresh = gain(s, [...lies.filter((k) => s.keys.has(k)), ...all], from), strong = fresh.filter((k) => k !== 'staff');
       emit(s, 'attacker', 'success', {
         title: `${They(s)} find ${strong.length ? 'powerful logins' : fresh.length ? 'only one ordinary login' : 'nothing new'} in memory`, from, to: from, lesson: 'T1003.001',
-        detail: fresh.length ? `From ${the(from!)} ${they(s)} take ${listKeys(fresh)}.${strong.includes('domain-admin') ? ' That one opens nearly every office machine and server.' : ''}` : `${They(s)} already hold every login that is here.` });
+        detail: fresh.length ? `From ${the(from!)} ${they(s)} take ${listKeys(fresh)}.${strong.includes('domain-admin') ? ' That one opens nearly every office machine and server.' : ''}${rest ? ' Something else slipped through your fingers.' : ''}` : `${They(s)} already hold every login that is here.` });
+      if (rest) s.done.delete(a.id);
       // Some logins belong here. Blame only the ones that least privilege would have kept away.
       const stay = memoryOf({ ...s, defenses: new Set([...D, 'least-privilege']) }, from!), left = strong.filter((k) => !stay.includes(k));
       if (left.length) worked(s, 'least-privilege', 'Powerful logins were left lying around', `${listKeys(left)} ${left.length > 1 ? 'were' : 'was'} sitting in memory on ${the(from!)}.`, 7);
@@ -218,8 +242,9 @@ export function finishAttack(s: State, a: Act): void {
       s.done.add(a.id);
       const w = writtenOn(s, from!);
       if (w.by) return blocked(s, a, w.by, 'This login sees one small folder', 'An office worker can open only their own department\'s files here. The interesting ones are out of reach.', { from, to: from, kind: 'copy' });
-      const fresh = gain(s, w.keys, from);
-      emit(s, 'attacker', 'success', { title: `${They(s)} find ${fresh.length ? 'a password in plain text' : 'nothing useful'}`, from, to: from, lesson: 'T1552', detail: fresh.length ? `Someone wrote it into a file so a program could use it. ${They(s)} now hold ${listKeys(fresh)}.` : 'Half an hour of old notes and lunch menus.' });
+      const more = w.keys.filter((k) => !s.keys.has(k)), got = more.slice(0, share(s, more.length)), rest = more.length - got.length, fresh = gain(s, [...w.keys.filter((k) => s.keys.has(k)), ...got], from);
+      if (rest) s.done.delete(a.id);
+      emit(s, 'attacker', 'success', { title: `${They(s)} find ${fresh.length ? 'a password in plain text' : 'nothing useful'}`, from, to: from, lesson: 'T1552', detail: fresh.length ? `Someone wrote it into a file so a program could use it. ${They(s)} now hold ${listKeys(fresh)}.${rest ? ' Half of the pile is still unread.' : ''}` : 'Half an hour of old notes and lunch menus.' });
       return noticed(s, a, 'copy', from!);
     }
     case 'ask-secrets': {
@@ -262,7 +287,7 @@ export function finishAttack(s: State, a: Act): void {
     case 'desk':
       s.done.add('desk');
       if (D.has('incident-response')) return blocked(s, a, 'incident-response', 'The help desk calls back', 'They hang up and ring the number on file. The real administrator picks up, very surprised.', { from: 'internet', to, at: to, kind: 'desk' });
-      if (s.roll() < 0.4) {
+      if (!convinced(s, (skill) => 0.6 + (skill - 0.5) * 0.6)) {
         emit(s, 'attacker', 'info', { title: 'The help desk gets suspicious', detail: 'They ask one question too many, and the caller hangs up.', from: 'internet', to, lesson: 'T1566.004' });
         addHeat(s, 10 * s.tuning.heat);
         return deliver(s, makeAlert(s, 'desk', to, true, undefined, true));
@@ -339,7 +364,7 @@ function login(s: State, a: Act): void {
   if (from === 'internet' && to === 'vpn') { s.entriesUsed++; s.done.add('used-vpn'); }
   if (portWall(from, to, D)) return blocked(s, a, 'ot-segmentation', 'The port bridge has a guard', 'Only one watched machine may cross to the port, and this is not it.');
   if (!pathAllowed(from, to, p, D)) return blocked(s, a, 'segmentation', to === 'jump' ? 'The bridge to the servers goes up' : `Cannot reach ${the(to)}`,
-    to === 'jump' ? 'Only IT laptops may use the admin door, and this machine is not one of them.' : 'The network drops the connection. These machines have no reason to control each other, so they are not allowed to.');
+    to === 'jump' ? 'Only IT laptops may use the admin jump server, and this machine is not one of them.' : 'The network drops the connection. These machines have no reason to control each other, so they are not allowed to.');
   const answer = opens(s, key, to, D);
   if (answer && !answer.ok) {
     if (answer.by === 'mfa') return blocked(s, a, 'mfa', 'The password is right, the key is missing', `${cap(the(to))} asks for a physical security key. A stolen password is not enough.`, { at: from === 'internet' ? to : from, kind: 'login' });
@@ -350,7 +375,7 @@ function login(s: State, a: Act): void {
   const t = s.infected.has(to) ? { title: `${They(s)} become administrator on ${the(to)}`, detail: `${They(s)} were only a guest here. Now nothing on this machine is out of reach.` } : TITLES[to] ? { title: `${They(s)} ${TITLES[to].title}`, detail: TITLES[to].detail } : { title: `${They(s)} take over ${the(to)}`, detail: host(to).dept === 'IT' ? 'This one belongs to IT, and IT holds better keys.' : 'The stolen login works on the first try.' };
   emit(s, 'attacker', 'success', { ...t, from, to, lesson: a.lesson as LessonId, effects: infect(s, to, level, from === 'internet' ? undefined : from) });
   if (to === 'vpn') { ['wms', 'intranet', 'files'].forEach((h) => s.known.add(h)); worked(s, 'mfa', 'A leaked password opened the gate', `someone signed in at the VPN gateway with ${key === 'spare' ? `an account ${they(s)} had made` : 'a password that leaked years ago'}.`, 9); }
-  if (to === 'jump') worked(s, 'mfa', 'The admin door asked for a password and nothing else', 'a stolen login opened the admin jump server.', 8);
+  if (to === 'jump') worked(s, 'mfa', 'The admin jump server asked for a password and nothing else', 'a stolen login opened the admin jump server.', 8);
   if (key === 'cloud-key') worked(s, 'cloud-permissions', 'One key opened the whole cloud', `a single stolen key opened ${the(to)}.`, 8);
   if (key === 'local-admin') worked(s, 'segmentation', 'Laptops could steer each other', `${they(s)} walked from ${the(from)} to ${the(to)}.`, 6);
   if (to === 'dc') moment(s, { title: 'The domain controller fell', learn: 'T1078.002', good: s.side === 'attacker', weight: 8, tag: 'dc', lesson: `At ${clock(s.minute)} the server that decides who can log in changed hands. From then on almost every office machine and server would obey ${them(s)}.` });

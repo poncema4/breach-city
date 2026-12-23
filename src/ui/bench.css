@@ -4,3 +4,5 @@
 #bench .stage { flex: 1 1 auto; min-height: 330px; overflow: auto; padding: 18px 20px; position: relative; }
 #bench footer { display: flex; align-items: center; gap: 16px; padding: 12px 20px 16px; border-top: 1px solid var(--line); } #bench footer > span { font-size: 14.5px; color: var(--soft); } #bench footer .primary { flex: none; } .score { flex: 1; } .score b { font-size: 18px; color: var(--safe); } .score:not([data-good]) b { color: #ff9b80; } .score p { font-size: 15.5px; line-height: 1.4; color: var(--body); }
 @media (max-width: 700px) { #bench { width: 100vw; max-width: none; max-height: 100dvh; margin: auto 0 0; border-radius: 14px 14px 0 0; } #bench .stage { padding: 14px 14px; } #bench header { padding-left: 14px; } #bench footer { padding: 10px 14px 14px; flex-wrap: wrap; gap: 10px 14px; } .score { flex-basis: 100%; } #bench footer .primary { width: 100%; } }
+@media (max-width: 700px) and (min-height: 700px) { #bench footer { min-height: 132px; align-content: center; } }
+@media (min-width: 701px) { #bench footer { min-height: 98px; } }

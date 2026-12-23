@@ -2,7 +2,7 @@ import { h } from '../../ui/dom';
 import { dice, shuffle } from '../kit';
 import type { Tool } from '../types';
 import { reopens } from './gate';
-import { bench, clamp, covers, drag, draw, LEVELS, pick, shake } from './parts';
+import { bench, clamp, covers, drag, draw, guide, LEVELS, pick, shake } from './parts';
 
 /** The patch kit: a fix has to fit the hole exactly. Then it is riveted down and tested. */
 
@@ -44,7 +44,7 @@ export const patch: Tool = {
     const drive = (el: HTMLButtonElement) => { if (b.over || el.classList.contains('in')) return; el.classList.add('in'); rivets++; job.sound.tap(); if (rivets < 4) { wall.querySelector<HTMLElement>('.q-rivet:not(.in)')?.focus({ preventScroll: true }); return; } art.classList.add('test'); b.say('Water on. The seam is dry.'); b.end(patchSkill(wrong), wrong ? 'The hole is closed after a few plates that did not fit. Check the exact version first, because the wrong fix leaves the door open.' : shield ? 'The cover holds, and nothing comes through while you wait for the real fix. It is a stopgap, so put a date on it.' : 'The right fix, for exactly this version, and tested. Many break-ins use holes for which a fix was free and waiting.', 1100); };
     plates.forEach((el, i) => drag(b, el, { down() { pulled = false; }, move(q) { if (!q.moved || set) return; pulled = true; el.style.transform = `translate(${q.dx}px, ${q.dy}px)`; el.classList.add('held'); }, up(q) { el.style.transform = ''; el.classList.remove('held'); if (q.moved && !set) { const x = wall.getBoundingClientRect(); if (on !== i) { on = i; show(); } if (q.x > x.left && q.x < x.right && q.y > x.top && q.y < x.bottom) fix(); } b.after(30, () => { pulled = false; }); } }));
     b.on(b.root, 'keydown', (e: KeyboardEvent) => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], at = plates.indexOf(document.activeElement as HTMLButtonElement); if (d && at >= 0) { e.preventDefault(); plates[(at + d + 3) % 3].focus(); } else if (e.key === 'r' || e.key === 'R') rotate(); });
-    show(); plates[0].focus({ preventScroll: true });
+    show(); guide(b, wall.parentElement!, [84, 18], [42, 50]); plates[0].focus({ preventScroll: true });
     return { stop: b.stop };
   },
 };

@@ -4,7 +4,7 @@ import { HOSTS, HOST_BY_ID } from '../sim/world';
 import { personAt } from '../content/inside';
 import { technique, type LessonId } from './lessons';
 import { SCENARIO_BY_ID } from './scenarios';
-import { COMPANY_DEFENSES, TUNING, WINDOW, type Tuning } from './setup';
+import { COMPANY_DEFENSES, NERVOUS, TUNING, WINDOW, type Tuning } from './setup';
 import type { Alert, Difficulty, Ending, GameEvent, Move, Scenario, ScenarioId, Show, Side } from './types';
 
 /** The truth about one game. Players never see this object, only what view.ts makes of it. */
@@ -20,6 +20,8 @@ export interface TrueAlert extends Alert {
   /** For real alerts: the attack stopped before anyone got in. */
   stopped?: boolean;
   kind: string;
+  /** The machine it came from, or "internet". */
+  source?: string;
   /** When someone first dealt with it. */
   handled?: number;
 }
@@ -33,8 +35,12 @@ export interface State {
   seed: number;
   /** How well the player's current move is being done. The computer always works at 0.5. */
   skill: number;
+  /** Set when the last job failed: by the player's own hands, or by bad luck. */
+  miss?: 'hands' | 'luck';
   /** Sum and number of the jobs done by hand, for the grade. */
   workSum: number; workCount: number;
+  /** Choices made, and how many of them were close to the best one on offer. */
+  picks: number; wise: number;
   /** Real signs that no tool reported. Careful reading can still turn them up. */
   missed: { kind: string; at: string; from?: string; minute: number }[];
   /** How heavily each measure weighs on the company. Careful work lowers the price, clumsy work raises it. */
@@ -115,11 +121,11 @@ const REPAIRED = ['sal-04', 'fin-02', 'dsp-03', 'leg-01'];
 export function createState(o: { scenario: ScenarioId; side: Side; difficulty: Difficulty; seed: number }, over: Overrides = {}): State {
   const roll = rng(Math.imul(o.seed + 1, 2654435761) ^ (o.scenario.length * 7919 + o.difficulty.length));
   for (let i = 0; i < 3; i++) roll();
-  const tuning = TUNING[o.difficulty], attacking = o.side === 'attacker';
+  const level = TUNING[o.difficulty], tuning = o.difficulty === 'guided' ? { ...level, heat: level.heat * NERVOUS[o.scenario] } : level, attacking = o.side === 'attacker';
   const sets = COMPANY_DEFENSES[o.scenario][o.difficulty];
   const picked = sets[Math.floor(roll() * sets.length)];
   return {
-    scenario: SCENARIO_BY_ID[o.scenario], side: o.side, difficulty: o.difficulty, seed: o.seed, skill: 0.5, workSum: 0, workCount: 0, missed: [], weight: new Map(), tuning, roll,
+    scenario: SCENARIO_BY_ID[o.scenario], side: o.side, difficulty: o.difficulty, seed: o.seed, skill: 0.5, workSum: 0, workCount: 0, picks: 0, wise: 0, missed: [], weight: new Map(), tuning, roll,
     phase: attacking ? 'live' : 'prepare', minute: 0, fraction: 0, deadline: attacking ? tuning.attackDeadline : tuning.defendDeadline,
     defenses: new Set(over.defenses ?? (attacking ? picked : [])), bought: new Set(), budget: attacking ? 0 : over.budget ?? tuning.budget,
     status: Object.fromEntries(HOSTS.map((h) => [h.id, 'healthy'])),
@@ -150,6 +156,8 @@ export function whoLong(id: string): string {
   const p = personAt(id);
   return p ? `${p} ${PLACE[id]} (${name(id)})` : the(id);
 }
+/** Who works at a machine, for a sentence: a first name, a team, or whoever looks after a server. */
+export const actor = (id: string): string => personAt(id) ?? (id === 'dsp-04' ? 'the night shift' : id === 'sal-05' ? 'the sales team' : 'an administrator');
 /** For tight places: "Nadia, FIN-03". */
 export function whoShort(id: string): string {
   const p = personAt(id);
@@ -203,10 +211,22 @@ export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n ==
 export const held = (s: State): string[] => [...s.infected.keys()].filter((id) => s.status[id] === 'compromised' && commandable(s, id));
 /** Blocking the outside cuts the strings to everything except the cloud, which has its own door to the internet. */
 export const commandable = (s: State, id: string) => !(id === 'partner' && s.facts.has('shielded')) && !(s.portUp && host(id).segment === 'port') && (!s.outsideBlocked || host(id).segment === 'cloud');
-/** One call can explain several alarms at once. This closes the ones it explains. */
+/** One call can explain several alarms at once. This closes the ones it explains. {t} becomes the time of each. */
 export function explain(s: State, kinds: string[], innocent: string, stopped: string): void {
-  for (const a of s.alerts) if (a.state === 'new' && kinds.includes(a.kind)) { a.state = a.real ? 'closed' : 'false-alarm'; a.handled = s.minute; a.finding = a.real ? stopped : innocent; }
+  for (const a of s.alerts) if (a.state === 'new' && kinds.includes(a.kind)) { a.state = a.real ? 'closed' : 'false-alarm'; a.handled = s.minute; a.finding = a.real ? stopped : innocent.replace('{t}', clock(a.minute)); }
 }
+/** A beginner who does the first jobs properly is not stopped by bad luck. Defenses still count. */
+export const spared = (s: State) => s.side === 'attacker' && s.difficulty === 'guided' && s.skill >= 0.5 && s.workCount <= 3;
+/** Whether a person falls for it. Remembers if a better hand would have made the difference. */
+export function convinced(s: State, odds: (skill: number) => number): boolean {
+  const r = s.roll();
+  if (r <= odds(s.skill) || spared(s)) return true;
+  if (s.side === 'attacker') s.miss = s.skill < 0.5 && r <= odds(0.5) ? 'hands' : 'luck';
+  return false;
+}
+/** How much of what is there somebody gets: all of it for ordinary work, less for hasty work. */
+export const share = (s: State, n: number) => (s.side === 'attacker' && s.skill < 0.5 ? Math.max(Math.min(n, 1), Math.ceil(n * (s.skill / 0.5) * 0.9)) : n);
+
 /** Machines with the intruder still inside and connected, reachable or not. */
 export const alive = (s: State): string[] => [...s.infected.keys()].filter((id) => s.status[id] === 'compromised');
 
@@ -234,6 +254,14 @@ export function emit(s: State, side: Side, outcome: Outcome, e: EventInit): void
 export function moment(s: State, m: Omit<Moment, 'minute'> & { minute?: number }): void {
   if (m.tag && s.moments.some((x) => x.tag === m.tag)) return;
   s.moments.push({ minute: s.minute, ...m });
+}
+
+/** Chance without a dice roll: the same moment and the same question always give the same answer, so a tool can show what will be found. */
+export function luck(s: State, what: string): number {
+  let x = s.seed * 7919 + s.minute * 104729;
+  for (let i = 0; i < what.length; i++) x = Math.imul(x ^ what.charCodeAt(i), 2654435761);
+  x ^= x >>> 15; x = Math.imul(x, 2246822519); x ^= x >>> 13; x = Math.imul(x, 3266489917);
+  return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
 }
 
 export const clamp = (x: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, x));

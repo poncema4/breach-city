@@ -1,5 +1,5 @@
 import type { DefenseId, SegmentId } from '../sim/types';
-import { deliver, innocentReason, makeAlert, ownsUp, type AlertKind } from './alerts';
+import { deliver, innocentReason, letterFor, makeAlert, ownsUp, type AlertKind } from './alerts';
 import { DEFENSE_BY_ID } from './defenses';
 import { importance } from './rules';
 import { classic, storyOf } from './stories';
@@ -8,7 +8,7 @@ import { untie } from './steps';
 import type { Show } from './types';
 import { HUNT } from './setup';
 import { personAt } from '../content/inside';
-import { addHeat, alive, cap, clock, emit, host, KEYS, listed, moment, plural, span, the, whoLong, type Act, type KeyId, type State, type TrueAlert } from './state';
+import { addHeat, alive, cap, clock, luck, emit, host, KEYS, listed, moment, plural, span, the, whoLong, type Act, type KeyId, type State, type TrueAlert } from './state';
 
 /** Carries out defender moves against the real city. */
 
@@ -36,7 +36,9 @@ function confirm(s: State, h: string): void {
   for (const a of s.alerts) if (a.host === h && a.state === 'new' && a.real) { a.state = 'confirmed'; a.handled ??= s.minute; a.finding ??= story(s, h); }
 }
 
-const hidden = (s: State, h: string) => s.wiped.has(h) && !s.defenses.has('logging');
+/** Whether the records of a machine say where somebody went next. */
+export const trailOf = (s: State) => s.difficulty === 'guided' || s.defenses.has('logging');
+export const hidden = (s: State, h: string) => s.wiped.has(h) && !s.defenses.has('logging');
 /** The records name another machine, so it deserves a look unless it was already cleared. */
 function point(s: State, h: string, minute: number): void {
   if (s.confirmed.has(h) || s.status[h] === 'isolated' || s.status[h] === 'encrypted' || (s.checked.get(h)?.minute ?? -1) >= minute) return;
@@ -47,7 +49,7 @@ function point(s: State, h: string, minute: number): void {
 function story(s: State, h: string): string {
   if (hidden(s, h)) return `Someone else controls ${the(h)}. The records were erased, so nobody can say what they took or where they went.`;
   const from = s.hops.filter((x) => x.to === h).at(-1), next = [...new Set(s.hops.filter((x) => x.from === h).map((x) => x.to))];
-  const trail = s.difficulty === 'guided' || s.defenses.has('logging');
+  const trail = trailOf(s);
   if (from) point(s, from.from, from.minute);
   if (trail) for (const x of s.hops) if (x.from === h) point(s, x.to, x.minute);
   const took = [...(s.stolen.get(h) ?? [])], strong = took.some((k) => k === 'helpdesk' || k === 'domain-admin' || k === 'local-admin'), program = took.some((k) => k === 'service' || k === 'build-key' || k === 'cloud-key');
@@ -94,14 +96,14 @@ function heavyHands(s: State, d: number): string {
 /** What careful eyes find beside the thing they were looking for. */
 function secondLook(s: State, d: number): string {
   const live = s.missed.filter((m) => (!classic(s) || s.infected.has(m.at)) && s.minute - m.minute < 240 && s.status[m.at] !== 'isolated' && s.status[m.at] !== 'encrypted' && !s.confirmed.has(m.at));
-  if (!live.length || s.roll() >= d * 0.4) return '';
+  if (!live.length || s.roll() >= d * 0.7) return '';
   const m = live.at(-1)!, before = s.alerts.length;
   s.missed = s.missed.filter((x) => x !== m);
   deliver(s, makeAlert(s, m.kind as AlertKind, m.at, true, m.from));
   return s.alerts.length > before ? ` You read carefully, and one more line catches your eye. It is about ${the(m.at)}, and no tool had reported it.` : '';
 }
 
-function carryOut(s: State, a: Act): void {
+export function carryOut(s: State, a: Act): void {
   const to = a.to ?? '', mine = s.side === 'defender';
   const say = (title: string, detail: string, seen = mine, effects?: Parameters<typeof emit>[3]['effects']) =>
     emit(s, 'defender', 'defender', { title, detail, seen, effects, ...(to ? { from: 'soc', to } : { from: 'soc', to: 'soc' }) });
@@ -109,7 +111,11 @@ function carryOut(s: State, a: Act): void {
   if (a.kind === 'care') {
     const show = (title: string, detail: string, act?: Show) => emit(s, 'defender', 'defender', { title: mine ? title : FROM_OUTSIDE[a.id]?.[0] ?? asSecurity(title), detail: mine ? detail : FROM_OUTSIDE[a.id]?.[1] ?? detail, seen: true, show: act, from: 'soc', to: to || 'soc' });
     const kept = new Set(s.facts);
+    // Asking somebody has one true answer at this moment, however often it is looked at.
+    const roll = s.roll; let n = 0;
+    if (a.group === 'investigate') s.roll = () => luck(s, `${a.id}${n++}`);
     (a as StepAct).care!.run(s, show);
+    s.roll = roll;
     if (!mine && [...kept].some((f) => !s.facts.has(f))) addHeat(s, Math.max(6, 62 - s.heat));
     return;
   }
@@ -124,7 +130,7 @@ function carryOut(s: State, a: Act): void {
     }
     case 'look': {
       const infected = s.infected.has(to) && s.status[to] === 'compromised';
-      const hasty = mine && infected && s.skill < 0.5 && s.roll() < (0.5 - s.skill) * (classic(s) ? 0.7 : 1.2), missed = hasty || (infected && s.wiped.has(to) && !s.defenses.has('logging') && s.roll() < (mine ? 1 - s.skill : 0.5));
+      const hasty = mine && infected && s.skill < 0.5 && s.roll() < (0.5 - s.skill) * (classic(s) ? 0.7 : 1.2), missed = hasty || (infected && s.wiped.has(to) && !s.defenses.has('logging') && luck(s, a.id) < 0.5);
       if (infected && !missed) {
         confirm(s, to);
         note(s, to, 'Intruder found', false);
@@ -147,19 +153,19 @@ function carryOut(s: State, a: Act): void {
           : failed ? 'I did not trust that email, so I sent it to you. I never opened it.' : ownsUp(s, odd[0]);
         s.staffSaid.set(to, said);
         if (inside) { confirm(s, to); note(s, to, 'Intruder found', false); for (const x of odd) if (x.state === 'new') { x.state = 'confirmed'; x.handled = s.minute; x.finding = story(s, to); } }
-        else for (const x of odd) { x.state = x.real ? 'closed' : 'false-alarm'; x.handled = s.minute; x.finding = x.real ? stoppedText(s, x) : x === odd[0] ? `The person at the desk explained it. "${said}"` : innocentReason(s, x); }
+        else for (const x of odd) { x.state = x.real ? 'closed' : 'false-alarm'; x.handled = s.minute; x.finding = x.real ? stoppedText(s, x) : x === odd[0] && !failed ? `${personAt(to) ?? 'The person at the desk'} explained it. "${said}"` : innocentReason(s, x); }
         if (!inside) note(s, to, 'The person explained the alert', true);
         return say(`${personAt(to) ? whoLong(to) : cap(the(to)).replace(' laptop', '')} answers the phone`, `"${said}"`, mine);
       }
-      const bad = s.infected.has(to) && s.status[to] === 'compromised', first = !s.hops.some((h) => h.to === to), tells = bad && (first || s.roll() < 0.5);
+      const bad = s.infected.has(to) && s.status[to] === 'compromised', first = !s.hops.some((h) => h.to === to), tells = bad && (first || luck(s, a.id) < 0.5);
       const said = !tells ? 'Nothing strange today. The computer works fine.' : first ? 'I opened a document this morning. It was blank, so I closed it. Is that bad?' : 'The mouse moved by itself for a second. I thought it was the battery.';
       s.staffSaid.set(to, said);
       if (tells) confirm(s, to);
       return say(`${personAt(to) ? whoLong(to) : cap(the(to)).replace(' laptop', '')} answers the phone`, `"${said}"`, mine);
     }
     case 'hunt': {
-      const zone = a.id.slice(5) as SegmentId, p = HUNT[s.difficulty] + (s.defenses.has('logging') ? 0.2 : 0) + (s.defenses.has('edr') ? 0.15 : 0) + (mine ? (s.skill - 0.5) * 0.5 : 0);
-      const found = alive(s).filter((h) => host(h).segment === zone && !s.confirmed.has(h) && s.roll() < p);
+      const zone = a.id.slice(5) as SegmentId, p = HUNT[s.difficulty] + (s.defenses.has('logging') ? 0.2 : 0) + (s.defenses.has('edr') ? 0.15 : 0) + (mine ? Math.min(0, s.skill - 0.5) : 0);
+      const found = alive(s).filter((h) => host(h).segment === zone && !s.confirmed.has(h) && luck(s, h) < p);
       found.forEach((h) => { confirm(s, h); note(s, h, 'Intruder found', false); });
       if (found.includes('vpn') && s.scenario.id === 'forgotten-login') s.oldLoginFound = true;
       if (found.length) moment(s, { title: 'The hunt paid off', learn: 'threat-hunting', good: mine, weight: 7, tag: 'hunt', lesson: `At ${clock(s.minute)} a search nobody had to ask for found an intruder on ${listed(found.map(the))}. No alarm had proved it before.` });
@@ -237,7 +243,7 @@ function carryOut(s: State, a: Act): void {
 }
 
 const note = (s: State, h: string, text: string, good: boolean) => s.checked.set(h, { minute: s.minute, note: text, good });
-const stoppedText = (s: State, a: TrueAlert) => (s.side === 'attacker' ? 'They found traces of your attempt. It got you nowhere, and now they know that somebody tried.' : a.kind === 'report' || a.kind === 'desk' ? 'A real attack, and a person stopped it. Nobody got in this way.' : 'A real attack, and your defenses stopped it. Nobody got in this way. They may try another.');
+const stoppedText = (s: State, a: TrueAlert) => (s.side === 'attacker' ? 'They found traces of your attempt. It got you nowhere, and now they know that somebody tried.' : a.kind === 'report' ? `The letter said "${letterFor(s, a)?.from}", and somebody else had sent it. A person stopped it, and nobody got in this way.` : a.kind === 'desk' ? 'A real attack, and a person stopped it. Nobody got in this way.' : 'A real attack, and your defenses stopped it. Nobody got in this way. They may try another.');
 
 /** A person or an account turned out to be the way in. There is no machine to cut off, and the story decides what follows. */
 function prove(s: State, a: TrueAlert, v: { finding: string; then?: () => void }): void {

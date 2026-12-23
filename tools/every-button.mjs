@@ -6,8 +6,8 @@ const { chromium } = createRequire(path.join(process.env.LOCALAPPDATA, 'claude-w
 const url = process.argv[2] ?? 'http://localhost:5198/?capture&flat&seed=11', only = process.argv[3], part = process.argv[4]?.split(','), browser = await chromium.launch({ channel: 'msedge', headless: true }); let bad = 0, pressed = 0;
 const SCREENS = {
   title: () => window.__breach.app.go('title'),
-  cases: () => { const a = window.__breach.app; a.set({ side: 'attacker' }); a.go('cases'); },
-  'cases as defender': () => { const a = window.__breach.app; a.set({ side: 'defender' }); a.go('cases'); },
+  cases: () => { const a = window.__breach.app; a.set({ side: 'attacker', scenario: 'invoice' }); a.go('cases'); },
+  'cases as defender': () => { const a = window.__breach.app; a.set({ side: 'defender', scenario: 'invoice' }); a.go('cases'); },
   explore: () => window.__breach.app.go('explore'),
   building: () => { const a = window.__breach.app; a.go('explore'); a.choose(window.__breach.hostIndex('dc')); },
   room: () => { const a = window.__breach.app; a.go('explore'); a.enter(window.__breach.hostIndex('fin-03')); },
@@ -19,7 +19,7 @@ const SCREENS = {
   report: () => { const a = window.__breach.app; a.set({ side: 'attacker', scenario: 'invoice', level: 'guided' }); a.begin(); for (let k = 0; k < 300 && a.state().screen !== 'debrief'; k++) { a.settle(); a.step(0.1, false); const t = a.state(); if (t.view?.phase === 'over') { for (let q = 0; q < 200; q++) a.step(0.1, false); continue; } const m = t.moves.find((x) => x.id === t.view.hint?.move); if (m) a.act(m); else a.resume(); } },
 };
 const settle = (p) => p.evaluate(() => { for (let k = 0; k < 4; k++) window.__breach.app.step(0.1); });
-const names = (p) => p.evaluate(() => { const top = document.querySelector('dialog[open]') ?? document; return [...top.querySelectorAll('button, summary, input')].filter((b) => { const r = b.getBoundingClientRect(), s = getComputedStyle(b); return r.width > 1 && s.visibility !== 'hidden' && !b.disabled; }).map((b, n) => ({ n, name: (b.getAttribute('aria-label') ?? b.textContent ?? '').trim().slice(0, 60), dead: b.getAttribute('aria-disabled') === 'true' })); });
+const names = (p) => p.evaluate(() => { const top = document.querySelector('dialog[open]') ?? document; return [...top.querySelectorAll('button, summary, input')].filter((b) => { const r = b.getBoundingClientRect(), s = getComputedStyle(b); return r.width > 1 && s.visibility !== 'hidden' && !b.disabled; }).map((b, n) => ({ n, name: (b.getAttribute('aria-label') ?? b.textContent ?? '').trim().slice(0, 60), dead: b.getAttribute('aria-disabled') === 'true' || !!b.closest('.tabs') && b.getAttribute('aria-pressed') === 'true' })); });
 const press = (p, n, name) => p.evaluate(([k, want]) => { const top = document.querySelector('dialog[open]') ?? document; const all = [...top.querySelectorAll('button, summary, input')].filter((b) => { const r = b.getBoundingClientRect(), s = getComputedStyle(b); return r.width > 1 && s.visibility !== 'hidden' && !b.disabled; }); const called = (b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').trim().slice(0, 60); (want === undefined || (all[k] && called(all[k]) === want) ? all[k] : all.find((b) => called(b) === want))?.click(); }, [n, name]);
 const look = (p) => p.evaluate(() => { const a = document.querySelector('#app'), q = window.__breach.app.state(); return JSON.stringify([a.dataset.screen, a.hasAttribute('data-map'), a.textContent, [...document.querySelectorAll('[aria-checked],[aria-pressed],[aria-current],[aria-expanded],[aria-label],[open],input,[data-tried]')].map((x) => [x.getAttribute('aria-checked'), x.getAttribute('aria-expanded'), x.getAttribute('aria-pressed'), x.hasAttribute('aria-current'), x.hasAttribute('open'), x.value, x.checked, x.getAttribute('aria-label')]), q.room, q.paused, q.view?.minute, document.activeElement?.textContent]); });
 await Promise.all(Object.entries({ desktop: { viewport: { width: 1440, height: 900 } }, phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } }).filter(([k]) => !only || only === k).flatMap(([device, opts]) => {
@@ -27,6 +27,7 @@ await Promise.all(Object.entries({ desktop: { viewport: { width: 1440, height: 9
     const context = await browser.newContext({ ...opts, reducedMotion: 'reduce' }), p = await context.newPage(); let where = ''; await context.grantPermissions(['clipboard-write'], { origin: new URL(url).origin }).catch(() => {});
     const fail = (what) => { bad++; console.log(`FAIL ${device}, ${where}: ${what}`); };
     p.on('pageerror', (e) => fail(e.message)); p.on('console', (m) => { if (m.type() === 'error') fail(m.text().slice(0, 200)); });
+    await p.addInitScript(() => { navigator.share = async () => { document.querySelector('#app').setAttribute('aria-label', 'shared'); document.querySelector('#notice').textContent = `shared ${Date.now()}`; }; }); // the phone's own share window is outside the page
     const open = async () => { await p.goto(url); await p.waitForSelector('html[data-ready="1"]', { state: 'attached' }); }; await open();
     for (const [name, go] of list.filter((_, k) => k % 2 === lane)) {
       const reach = async () => { await p.evaluate(() => document.querySelectorAll('dialog[open]').forEach((d) => d.close())); await p.evaluate(go); await settle(p); };

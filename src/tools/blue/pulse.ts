@@ -2,7 +2,8 @@ import { h } from '../../ui/dom';
 import { dice, shuffle } from '../kit';
 import type { Tool, ToolJob } from '../types';
 import { the } from './who';
-import { bench, between, clamp, drag, LEVELS, shake } from './parts';
+import { odds, SURE, spoken, told } from './evidence';
+import { bench, between, clamp, drag, guide, LEVELS, shake } from './parts';
 
 /** Part of the log reader: every mark is one call to the outside. A comb finds the line that calls like a clock. */
 
@@ -48,9 +49,9 @@ export function openPulse(job: ToolJob, stage: HTMLElement, done: Parameters<Too
   const set = (g: number) => { gap = clamp(g, MIN, MAX); show(); };
   const commit = () => {
     if (b.over) return; const s = p.strips[on], fit = share(s.ticks, gap);
-    if (s.even && fit >= 0.75) { strips[on].classList.add('hit'); return b.end(pulseSkill(true, fit, misses), `Line ${names[on]} calls at even gaps, like a clock. No person clicks that evenly. A program does, and now you know which one to ask about.`); }
+    if (s.even && fit >= 0.75) { strips[on].classList.add('hit'); const k = pulseSkill(true, fit, misses), ev = job.evidence; return b.end(k, ev ? `${k >= SURE ? `Line ${names[on]} it is. ${spoken(odds(ev)[0], ev.kind)}. ` : ''}${told(ev, k >= SURE)}`.slice(0, 260) : `Line ${names[on]} calls at even gaps, like a clock. No person clicks that evenly. A program does, and now you know which one to ask about.`); }
     misses++; shake(b, strips[on]); job.sound.bad();
-    if (misses > 1) { choose(p.strips.findIndex((x) => x.even)); gap = p.period; show(true); strips[on].classList.add('hit'); return b.end(pulseSkill(false, fit, 0), `The clockwork was in line ${names[on]}. Hidden programs often call home on a timer, and a quick look at the amount of traffic misses that.`, 1500); }
+    if (misses > 1) { choose(p.strips.findIndex((x) => x.even)); gap = p.period; show(true); strips[on].classList.add('hit'); return b.end(pulseSkill(false, fit, 0), job.evidence ? told(job.evidence, false) : `The clockwork was in line ${names[on]}. Hidden programs often call home on a timer, and a quick look at the amount of traffic misses that.`, 1500); }
     b.say(s.even ? 'Close. Spread the comb until every tooth meets a mark.' : 'Too many marks fall between the teeth. That is how people click. Try another line.');
   };
   drag(b, knob, { down() { base = gap; }, move(q) { set(base + q.dx / (area.clientWidth - 40) / 3); } });
@@ -58,6 +59,6 @@ export function openPulse(job: ToolJob, stage: HTMLElement, done: Parameters<Too
     const v = { ArrowDown: 1, ArrowUp: -1 }[e.key], s = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
     if (v) { e.preventDefault(); choose((on + v + strips.length) % strips.length); knob.focus({ preventScroll: true }); } else if (s) { e.preventDefault(); set(gap + s * (e.shiftKey ? 0.004 : 0.001)); } else if (e.key === 'Enter' && e.target === knob) { e.preventDefault(); commit(); }
   });
-  choose(0); knob.focus({ preventScroll: true });
+  choose(0); guide(b, area, [38, 26], [60, 26]); knob.focus({ preventScroll: true });
   return { stop: b.stop };
 }

@@ -1,6 +1,6 @@
-import { alive, cap, clock, moment, plural, span, the, type Moment, type State } from './state';
+import { alive, cap, clock, emit, listed, moment, plural, span, the, type Moment, type State } from './state';
 import { DEFENSE_BY_ID } from './defenses';
-import { classic, storyOf } from './stories';
+import { storyOf } from './stories';
 import { goals, uptime } from './rules';
 import type { Ending, Side } from './types';
 
@@ -21,23 +21,46 @@ export function finishGame(s: State, winner: Side, reason: Reason): void {
   if (s.side === 'defender') defenderMoments(s, winner, work, reason); else attackerMoments(s, winner, reason);
   e.turningPoints = choose(s.moments, winner === s.side).map(({ minute, title, lesson, learn, good }) => ({ minute, title, lesson: untimed(lesson), learn, good }));
   s.ending = e;
+  if (s.side === 'defender' && ['gave-up', 'time', 'settled', 'stopped-work'].includes(reason)) closing(s, reason);
 }
 
-/** Up to about ten points for clean hands, and as many lost for clumsy ones. Ordinary work changes nothing. */
-const hands = (s: State) => (s.workCount ? (s.workSum / s.workCount - 0.5) * 20 : 0);
+/** The day never just stops. Somebody says why it is over, and what still lies on the desk. */
+function closing(s: State, reason: Reason): void {
+  const { alerts, machines } = leftOpen(s), late = alerts > 1 ? `${alerts} alerts are still unanswered` : alerts ? 'One alert is still unanswered' : '';
+  const off = machines.length ? `${machines.length < 4 ? listed(machines.map(the)) : plural(machines.length, 'machine')} still ${machines.length > 1 ? 'wait' : 'waits'} to be rebuilt` : '';
+  const rest = late && off ? `${late}, and ${off}. The night shift takes over from here.` : late || off ? `${cap(late || off)}. The night shift takes over from here.` : 'Nothing is left open on your desk.';
+  const why = reason === 'gave-up' ? ['They pack up and leave', 'The strange traffic stops, and nobody knocks any more.'] : reason === 'time' ? ['The outside experts arrive', 'They go through every machine, and they find no way back in for the attackers.']
+    : reason === 'settled' ? ['They take what they can and leave', 'After that, the strange traffic stops.'] : ['The company calls it a day', 'Too much has been switched off for too long, and people are sent home.'];
+  emit(s, 'defender', 'info', { title: why[0], detail: `${why[1]} ${rest}`, from: 'soc', to: 'soc', seen: true });
+}
+
+/** Clean hands lift a grade, clumsy ones cost one. Ordinary work changes nothing. */
+const hands = (s: State) => (s.workCount ? s.workSum / s.workCount : 0.5);
+/** How many choices were close to the best one on offer. */
+const sense = (s: State) => (s.picks ? s.wise / s.picks : 1);
+/** What the same work is worth in each story, so that ordinary work with good choices is a B everywhere. */
+const PAR: Record<State['scenario']['id'], Record<Side, number>> = {
+  invoice: { attacker: 0, defender: -23 }, 'forgotten-login': { attacker: 1, defender: -23 }, 'trusted-update': { attacker: 1, defender: -24 }, 'helpful-assistant': { attacker: -11, defender: -26 },
+  'cold-port': { attacker: -1, defender: -25 }, 'help-desk-call': { attacker: 1, defender: -28 }, 'familiar-face': { attacker: -11, defender: -9 }, 'unlocked-window': { attacker: -14, defender: -23 },
+};
+/** Alerts nobody answered and machines nobody cleaned, when the day ends. */
+export const leftOpen = (s: State) => ({ alerts: s.alerts.filter((a) => a.state === 'new').length, machines: Object.entries(s.status).filter(([, x]) => x === 'isolated').map(([h]) => h) });
 
 function grade(s: State, winner: Side, encrypted: number, work: number): Ending['grade'] {
-  const won = winner === s.side;
+  const won = winner === s.side, own = (hands(s) - 0.5) * 36 - (1 - sense(s)) * 30 + PAR[s.scenario.id][s.side];
+  let x: number;
   if (s.side === 'attacker') {
     if (!won) return goals(s).some((g) => g.done) || s.done.has('took-dc') ? 'C' : 'D';
-    // Top marks are for a job nobody noticed, not for a fast one.
     const cut = s.moments.filter((m) => m.tag?.startsWith('cut:')).length, walls = s.moments.filter((m) => m.tag?.startsWith('block:')).length;
-    const x = 100 - s.peakHeat * 0.5 - (s.minute / s.deadline) * 12 - cut * 2 - walls * 2 + hands(s) + (storyOf(s)?.par ?? 0);
-    return x >= (classic(s) ? 86 : 82) ? 'S' : x >= 54 ? 'A' : x >= 42 ? 'B' : 'C';
+    x = 100 - s.peakHeat * 0.5 - (s.minute / s.deadline) * 12 - cut * 2 - walls * 2 + own;
+  } else {
+    if (!won) return !s.backupsDead && s.sent.size === 0 && !s.facts.has('gone') && !s.facts.has('out') && work > 60 ? 'C' : 'D';
+    const open = leftOpen(s);
+    x = 100 - s.everInfected.size * 2.5 - encrypted * 2 - s.sent.size * 20 - (storyOf(s)?.harm?.(s) ?? 0) - (100 - work) * 0.9 - Math.min(12, (open.alerts + open.machines.length) * 2) + own;
   }
-  if (!won) return !s.backupsDead && s.sent.size === 0 && !s.facts.has('gone') && !s.facts.has('out') && work > 60 ? 'C' : 'D';
-  const x = 100 - s.everInfected.size * 2.5 - encrypted * 2 - s.sent.size * 20 - (storyOf(s)?.harm?.(s) ?? 0) - (100 - work) * 0.9 + hands(s);
-  return x >= 96 ? 'S' : x >= 80 ? 'A' : x >= 65 ? 'B' : x >= 48 ? 'C' : 'D';
+  // The best grade asks for all of it: a good result, clean hands and good choices.
+  if (x >= 85 && hands(s) >= 0.7 && sense(s) >= 0.75) return 'S';
+  return x >= 70 ? 'A' : x >= 50 ? 'B' : x >= 30 || s.side === 'attacker' ? 'C' : 'D';
 }
 
 function words(s: State, winner: Side, r: Reason): { title: string; summary: string } {

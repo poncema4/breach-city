@@ -17,7 +17,7 @@ export function openBench(tool: Tool, job: ToolJob, finish: (r: ToolResult | nul
   const stop = () => { try { work?.stop(); } catch (e) { console.error(e); } work = undefined; };
   const end = (r: ToolResult) => { answer = r; dialog.close(); };
   const done = (r: ToolResult) => {
-    if (over) return; over = true; stop(); const skill = Math.max(0, Math.min(1, Number.isFinite(r.skill) ? r.skill : 0.5)), final = { skill, note: r.note };
+    if (over) return; over = true; stop(); const skill = Math.max(0, Math.min(1, Number.isFinite(r.skill) ? r.skill : 0.5)), final = { skill, note: r.note }; answer = final; // finished work counts, however the window is closed
     if (skill >= 0.45) sound.blocked(); else sound.tap();
     const go = h('button', { class: 'primary', onclick: () => end(final) }, 'See what happens');
     foot.replaceChildren(h('div', { class: 'score', 'data-good': skill >= 0.45, role: 'status' }, h('b', {}, WORD(skill)), h('p', {}, r.note)), go); go.focus();

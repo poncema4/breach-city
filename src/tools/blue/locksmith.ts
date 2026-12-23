@@ -1,7 +1,7 @@
 import { h } from '../../ui/dom';
 import { dice, shuffle } from '../kit';
 import type { Tool } from '../types';
-import { bench, clamp, covers, drag, draw, LEVELS, shake } from './parts';
+import { bench, clamp, covers, drag, draw, guide, LEVELS, shake } from './parts';
 
 /** The locksmith: find every door the old key still opens, then cut a long new one. */
 
@@ -56,7 +56,7 @@ export const locksmith: Tool = {
       b.on(slide, 'keydown', (e: KeyboardEvent) => { if (['ArrowLeft', 'ArrowRight', 'Enter', ' '].includes(e.key)) { e.preventDefault(); move(Math.floor(at) + 1); } });
       wall.replaceWith(track); hooks.replaceWith(strength); key.remove(); put(); slide.focus({ preventScroll: true });
     };
-    locks[0].focus({ preventScroll: true });
+    guide(b, b.root, [18, 24], [50, 62]); locks[0].focus({ preventScroll: true });
     return { stop: b.stop };
   },
 };

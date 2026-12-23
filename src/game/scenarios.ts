@@ -17,7 +17,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'forgotten-login', title: 'The forgotten login', realCase: 'colonial-2021', entry: 'vpn', targets: ['erp-db', 'dc', 'patch'],
     hook: 'A contractor left two years ago. His password still works, and it is for sale.',
     briefing: {
-      attacker: 'You found a contractor login in a pile of leaked passwords. He used the same one everywhere. Orlo Freight never closed his account, so you can walk in through the front gate.',
+      attacker: 'You found a contractor login in a pile of leaked passwords. He used the same one everywhere. Orlo Freight never closed his account, so you can walk in through the VPN gateway.',
       defender: 'Old accounts pile up in every company. Somewhere in yours is a login that nobody uses and nobody closed. Tonight somebody is going to try it.',
     },
     goal: {

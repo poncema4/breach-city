@@ -22,7 +22,7 @@ const ATTACK: Record<string, string> = {
   spare: 'I would make a second way in before we need one.', 'lay-low': 'They are close. Sit still for a while and let it cool down.', settle: 'I see no way forward. Take what you have.',
 };
 const LOGIN: Record<string, string> = {
-  jump: 'The admin door knows this login, and all the servers are behind it.', dc: 'We hold the strongest login there is. The domain controller is the place to use it.', vpn: 'We have a password that works. Walk in through the front gate like anyone else.',
+  jump: 'The admin jump server knows this login, and all the servers are behind it.', dc: 'We hold the strongest login there is. The domain controller is the place to use it.', vpn: 'We have a password that works. Walk in through the VPN gateway like anyone else.',
   'erp-db': 'The orders database will open for us now.', storage: 'The customer documents are one step away.', data: 'The data warehouse will open for us now.', build: 'The build server is trusted with powerful cloud keys. I want to see it.', files: 'Everyone uses the shared folders with this login, so nobody will look twice.',
 };
 const DEFEND: Record<string, string> = {

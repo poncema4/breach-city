@@ -34,7 +34,7 @@ export function steer(l: Line, t: Trace, kx: number, ky: number, far: number): S
 }
 export const progress = (l: Line, t: Trace) => t.i / (l.pts.length - 1);
 export const drawn = (l: Line, t: Trace) => progress(l, t) > 0.985;
-export const penSkill = (l: Line, t: Trace, lifts: number) => clamp(progress(l, t) * (1 - clamp(t.miss / (l.length * l.tol * 0.35)) * 0.75 - Math.max(0, lifts - 1) * 0.06), 0.03);
+export const penSkill = (l: Line, t: Trace, lifts: number) => clamp(progress(l, t) * (1 - clamp(t.miss / (l.length * l.tol * 0.27)) * 0.75 - Math.max(0, lifts - 1) * 0.06), 0.03);
 
 const TEXT: Record<string, { ask: string; top: string; good: string; bad: string }> = {
   'plant-update': { ask: 'Copy the maker\'s signature in one steady line.', top: 'Software update, signed by', good: 'The copy passed, and that is why a signature proves who sent an update but never that the sender is healthy.', bad: 'The signature looked shaky, and comparing an update with what the maker really built is how such a trick is caught.' },
@@ -54,7 +54,7 @@ const open: Open = (job, stage, done) => {
   drag(life, box, { start(p) { const q = at(p); if (Math.hypot(q.x - t.at.x, q.y - t.at.y) > 26) { b.say(t.i ? 'Go on where the ink stops.' : 'Start at the red dot.'); return; } down = true; lifts++; }, move(p) { if (down) put(at(p)); }, end() { down = false; } });
   const keys = holdKeys(life, box, ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']); box.focus({ preventScroll: true });
   const end = () => { const s = penSkill(l, t, lifts); b.end(s, progress(l, t) < 0.6 ? 'You handed in half a signature, and even a tired clerk would send this one back.' : s > 0.68 ? words.good : words.bad); };
-  life.tick((dt) => { if (!life.over) { sec += dt; const kx = +keys.has('ArrowRight') - +keys.has('ArrowLeft'), ky = +keys.has('ArrowDown') - +keys.has('ArrowUp'); if (kx || ky) put(steer(l, t, kx, ky, 38 * dt)); if (!job.calm && sec > l.limit) end(); info.textContent = t.i ? `${Math.round(progress(l, t) * 100)}% done` : 'Start at the dot'; (steady.firstChild as HTMLElement).style.setProperty('--x', String(clamp(t.off / (l.tol * 1.6)))); } draw(); });
+  life.tick((dt) => { if (!life.over) { if (b.live) sec += dt; const kx = +keys.has('ArrowRight') - +keys.has('ArrowLeft'), ky = +keys.has('ArrowDown') - +keys.has('ArrowUp'); if (kx || ky) put(steer(l, t, kx, ky, 38 * dt)); if (!job.calm && sec > l.limit) end(); info.textContent = t.i ? `${Math.round(progress(l, t) * 100)}% done` : 'Start at the dot'; (steady.firstChild as HTMLElement).style.setProperty('--x', String(clamp(t.off / (l.tol * 1.6)))); } draw(); });
   function draw() {
     const { g, w, h: H } = c, f = fit(); g.clearRect(0, 0, w, H); g.save(); g.translate(f.x, f.y); g.scale(f.k, f.k); g.lineCap = g.lineJoin = 'round';
     g.strokeStyle = '#cbb994'; g.lineWidth = 1; g.beginPath(); g.moveTo(14, 132); g.lineTo(286, 132); g.stroke(); const path = (a: number, z: number) => { g.beginPath(); for (let i = a; i < z; i++) g.lineTo(l.pts[i].x, l.pts[i].y); g.stroke(); };

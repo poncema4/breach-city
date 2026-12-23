@@ -1,0 +1,108 @@
+import { personAt } from '../content/inside';
+import type { Evidence, Habits } from '../tools/types';
+import { harmlessFor, letterFor, said, type AlertKind } from './alerts';
+import { memoryOf, neighbours, writtenOn } from './rules';
+import { carryOut, hidden, trailOf } from './defend-run';
+import { habitsOf } from './people';
+import type { StepAct } from './story';
+import { TRACES } from './traces';
+import { actor, alive, cap, clock, host, KEYS, the, whoLong, type Act, type State, type TrueAlert } from './state';
+
+/**
+ * What a tool shows. It is worked out by doing the job once on a copy of the game, so the hands find exactly
+ * what the game will say afterwards. Nothing in the real game changes.
+ */
+
+type Line = Evidence['lines'][number];
+
+/** A copy deep enough to play one move on. */
+function twin(s: State): State {
+  const c = { ...s } as unknown as Record<string, unknown>;
+  for (const [k, v] of Object.entries(c)) c[k] = v instanceof Map ? new Map(v) : v instanceof Set ? new Set(v) : k === 'alerts' || k === 'arriving' ? (v as TrueAlert[]).map((a) => ({ ...a })) : Array.isArray(v) ? [...v] : k === 'status' ? { ...(v as object) } : v;
+  c.usual = new Map(); c.skill = 0.5;
+  return c as unknown as State;
+}
+
+const before = (minute: number, n: number) => clock(Math.max(1, minute - n));
+const byKind = (a: TrueAlert): { who?: string; ordinary: Line[]; odd: Line } => {
+  const t = TRACES[a.kind as AlertKind], who = personAt(a.host), name = cap(t.who === 'person' ? actor(a.host) : the(a.host));
+  return { ...(who ? { who: whoLong(a.host) } : {}),
+    ordinary: (host(a.host).kind !== 'workstation' && t.calmServer || t.calm).map(([what, usual], i) => ({ at: before(a.minute, 34 - i * 21), who: name, what, usual })),
+    odd: { at: clock(a.minute), who: name, what: said(t.odd, a).replace(/^./, (c) => c.toLowerCase()), usual: t.usual, odd: true } };
+};
+/** The steps an intruder left on a machine, no more and no less than the finding tells. */
+const spots = (s: State, h: string): Line[] => {
+  const who = cap(the(h)), usual = 'these two never talk';
+  if (hidden(s, h)) return [{ who, what: 'lost some pages of its diary', usual: 'the diary has no gaps', odd: true, because: 'The records were erased, so nobody can say where they came from or where they went.' }];
+  const from = s.hops.filter((x) => x.to === h).at(-1), next = [...new Map(s.hops.filter((x) => x.from === h).map((x) => [x.to, x])).values()];
+  return [
+    ...(from ? [{ at: clock(from.minute), who, what: `was entered from ${the(from.from)}`, usual, odd: true, because: `This is how they came in, from ${the(from.from)}.` }] : []),
+    ...(!next.length ? [] : trailOf(s) ? next.map((x) => ({ at: clock(x.minute), who, what: `went on to ${the(x.to)}`, usual, odd: true, because: `From here they moved on to ${the(x.to)}.` }))
+      : [{ at: clock(next[0].minute), who, what: 'went on to another machine, and its name is missing', usual, odd: true, because: 'The records here do not say which machine it was. Central logging would have told you.' }])];
+};
+const STARTERS: [string, string][] = [['the clock in the corner', 'starts with every machine'], ['the antivirus', 'starts first, and should'], ['the printer helper', 'came with the printer'], ['the update service', 'IT put it there'], ['the backup helper', 'runs once a night'], ['the phone program', 'opens every morning']];
+
+export function evidenceFor(s: State, a: Act): Evidence | undefined {
+  if (s.phase !== 'live') return undefined;
+  if (a.side === 'attacker') return forAttacker(s, a);
+  if (a.group !== 'investigate') return undefined;
+  const t = twin(s), n = t.events.length;
+  carryOut(t, a);
+  const told = t.events[n], to = a.to ?? '', where = a.to ? the(a.to) : a.label, who = a.to && personAt(a.to) ? whoLong(a.to) : undefined;
+  if (!told) return undefined;
+  const wasIn = (h: string) => t.confirmed.has(h) && !s.confirmed.has(h), after = (x: TrueAlert) => t.alerts.find((y) => y.id === x.id)!;
+
+  if (a.kind === 'check') {
+    const alert = s.alerts.find((x) => x.id === a.id.slice(6))!, x = after(alert), k = byKind(alert), tr = TRACES[alert.kind as AlertKind], letter = letterFor(s, alert), lines = [...k.ordinary];
+    if (!alert.real) lines.push({ ...k.odd, because: said(harmlessFor(s, alert).why, alert) });
+    else lines.push({ ...k.odd, because: alert.stopped || x.state === 'closed' ? (alert.stopped ? 'It was a real attempt, and it was stopped before anyone got in.' : 'It was real, and the way in is closed by now.') : tr.bad });
+    const intruder = x.state === 'confirmed' || wasIn(alert.host);
+    if (intruder && s.infected.has(alert.host)) lines.push(...spots(s, alert.host));
+    if (intruder && !alert.real && !spots(s, alert.host).length) lines.push(STRANGER);
+    return { kind: tr.kind, where, ...(k.who ? { who: k.who } : {}), lines, ...(letter ? { letter } : {}), leads: intruder ? 'intruder' : alert.real ? 'tried' : 'harmless', says: told.detail };
+  }
+  if (a.kind === 'look') {
+    const found = wasIn(to) || told.title.includes('intruder'), gap = told.detail.includes('diary'), pick = host(to).lot[0] + s.seed;
+    const lines: Line[] = [0, 1, 2, 3].map((i) => STARTERS[(pick + i) % STARTERS.length]).map(([what, usual]) => ({ who: cap(the(to)), what, usual }));
+    for (const x of s.alerts) if (x.host === to && x.state === 'new' && !found && !gap) lines.push({ ...byKind(x).odd, because: after(x).finding ?? 'Nothing came of it.' });
+    if (found) lines.push(STRANGER, ...spots(s, to));
+    if (gap) lines.push({ who: cap(the(to)), what: 'some pages of the diary are missing', usual: 'the diary has no gaps', odd: true, because: 'Somebody or something erased them. That proves nothing yet.' });
+    return { kind: 'search', where, ...(who ? { who } : {}), lines, leads: found ? 'intruder' : gap ? 'unclear' : 'harmless', says: told.detail };
+  }
+  if (a.kind === 'hunt') {
+    const zone = a.id.slice(5), found = alive(s).filter((h) => host(h).segment === zone && wasIn(h)), quiet = Object.keys(s.status).filter((h) => host(h).segment === zone && !found.includes(h) && !['isolated', 'encrypted'].includes(s.status[h])).slice(0, 6);
+    return { kind: 'search', where: a.label.replace(/^Hunt across /, ''), leads: found.length ? 'intruder' : 'harmless', says: told.detail, lines: [
+      ...quiet.map((h, i): Line => ({ who: cap(the(h)), what: ['does what it does every day', 'answers the usual questions', 'talks to its usual neighbors'][i % 3], usual: 'the same as last week' })),
+      ...found.map((h): Line => ({ who: cap(the(h)), what: 'talks to somebody outside in a steady beat', usual: 'it is quiet at this hour', odd: true, because: `Someone else controls ${the(h)}.` }))] };
+  }
+  if (a.kind === 'review') {
+    const odd = told.title.includes('nobody') ? { who: 'J. Tillman, contractor', what: 'can still sign in at the VPN gateway and the warehouse system', usual: 'left the company two years ago', odd: true, because: 'Nobody works under this name any more.' }
+      : told.detail.includes('no owner') ? { who: 'S. Miller, consultant', what: 'can sign in from outside', usual: 'was made today', odd: true, because: 'Nobody in the company knows this person.' } : undefined;
+    const staff = ['fin-03', 'dsp-01', 'sal-02', 'hrs-01', 'itd-03', 'leg-02'].map((h): Line => ({ who: whoLong(h), what: 'has one login', usual: 'works here' }));
+    if (odd) staff.splice((s.seed + s.minute) % staff.length, 0, odd);
+    return { kind: 'account', where: 'the list of accounts', lines: staff, leads: odd ? 'intruder' : 'harmless', says: told.detail };
+  }
+  // Somebody picks up the phone. What they say is what the game will write down.
+  const quote = told.detail.match(/"([^"]+)"/)?.[1] ?? told.detail, open = s.alerts.filter((x) => x.state === 'new' && (x.host === to || a.kind === 'care')), closed = open.filter((x) => after(x).state !== 'new');
+  const bad = wasIn(to) || [...t.facts].some((f) => f.startsWith('seen-') && !s.facts.has(f)) || closed.some((x) => after(x).state === 'confirmed') || told.detail.includes('Someone is pretending') || told.detail.includes('Somebody else is using');
+  const tried = !bad && closed.some((x) => x.real);
+  return { kind: 'call', where, ...(who ? { who } : {}), says: told.detail, leads: bad ? 'intruder' : tried ? 'tried' : /not pick up/.test(told.title) ? 'unclear' : 'harmless',
+    lines: [...closed.slice(0, 2).map((x): Line => ({ ...byKind(x).odd, because: after(x).finding })), { who: who ? personAt(to) : cap(where), what: quote, ...(bad ? { odd: true, because: 'That does not fit, and somebody else is behind it.' } : {}) }] };
+}
+const STRANGER: Line = { what: 'a program without a maker starts with the machine', usual: 'every other one has a name you know', odd: true, because: 'Nobody here installed it. It opens a line to a stranger.' };
+
+/** For the attacker: whose passwords lie here, which machines can be seen, who reads the letter. */
+function forAttacker(s: State, a: Act): Evidence | undefined {
+  const at = a.from && a.from !== 'internet' ? a.from : a.to ?? '', where = at ? the(at) : a.label, who = a.to && personAt(a.to) ? whoLong(a.to) : undefined;
+  const logins = (ks: readonly string[], what: string): Line[] => ks.map((k) => ({ who: KEYS[k as keyof typeof KEYS].name, what, usual: `Opens: ${KEYS[k as keyof typeof KEYS].opens[0].toLowerCase()}${KEYS[k as keyof typeof KEYS].opens.slice(1)}`, odd: true, because: s.keys.has(k as never) ? 'You have this one already.' : 'This is new to you.' }));
+  switch (a.kind) {
+    case 'memory': { const ks = memoryOf(s, a.from!); return { kind: 'account', where, ...(personAt(at) ? { who: whoLong(at) } : {}), lines: logins(ks, 'was left in memory'), leads: ks.some((k) => !s.keys.has(k)) ? 'intruder' : 'harmless' }; }
+    case 'search': { const w = writtenOn(s, a.from!); return { kind: 'files', where, lines: [{ what: 'a lunch menu from spring' }, { what: 'notes about a printer' }, ...(w.by ? [] : logins(w.keys, 'is written in a settings file'))], leads: !w.by && w.keys.some((k) => !s.keys.has(k)) ? 'intruder' : 'harmless' }; }
+    case 'look': return { kind: 'traffic', where, leads: 'intruder', lines: neighbours(s, a.from!).filter((h, i, all) => !s.known.has(h) && all.indexOf(h) === i).map((h) => ({ who: cap(the(h)), what: host(h).about })) };
+    case 'go': return a.key ? { kind: 'login', where: the(a.to!), ...(who ? { who } : {}), leads: a.locked ? 'harmless' : 'intruder', lines: logins([a.key], 'you hold this login') } : undefined;
+  }
+  if (!who && !(a as StepAct).step) return undefined;
+  const h = a.to && habitsOf(a.to);
+  return h ? { kind: a.kind === 'mail' || a.family === 'write-message' ? 'mail' : 'call', where: the(a.to!), ...(who ? { who } : {}), leads: 'unclear', lines: [{ who: h.name, what: `trusts ${h.trusts}` }, { who: h.name, what: `waits for ${h.waitsFor}` }, { who: h.name, what: `is busy ${h.busy} and alone ${h.alone}` }] } : undefined;
+}
+export type { Evidence, Habits };

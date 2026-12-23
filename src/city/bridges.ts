@@ -1,51 +1,40 @@
-import { BoxGeometry, Color, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial } from 'three';
-import { bake } from './bake';
-import { BRIDGES, bridgeSpan, ROAD } from './layout';
+import { Group, Matrix4, type Vector3 } from 'three';
+import { BRIDGES, bridgeSpan } from './layout';
+import { Crowd, type Models } from './lod';
+
+/** Which model carries each crossing. The leaf is as long as Blender made it; whatever is left over becomes a fixed piece on a pier. */
+const KINDS: Record<string, { model: string; paint: Record<string, string> }> = {
+  'office-core': { model: 'bridge-steel', paint: {} }, 'core-port': { model: 'bridge-steel', paint: { Teal: '#ad5a42' } },
+  'core-edge': { model: 'bridge-stone', paint: {} }, 'office-edge': { model: 'bridge-stone', paint: { Navy: '#6b8f76' } },
+};
+const LEAF: Record<string, number> = { 'bridge-steel': 12.5, 'bridge-stone': 6 };
+
+/** Where the halves of a bridge stand: the hinge, and which way its leaf points. A narrow crossing has a single leaf. */
+export function halves(id: string): { x: number; z: number; turn: number; fixed: number }[] {
+  const b = BRIDGES.find((q) => q.id === id)!, s = bridgeSpan(b), leaf = LEAF[KINDS[id].model], ux = (s.bx - s.ax) / s.length, uz = (s.bz - s.az) / s.length, turn = Math.atan2(-uz, ux);
+  const one = s.length < leaf * 1.5, fixed = one ? s.length - leaf : s.length / 2 - leaf, a = { x: s.ax + ux * fixed, z: s.az + uz * fixed, turn, fixed };
+  return one ? [a] : [a, { x: s.bx - ux * fixed, z: s.bz - uz * fixed, turn: turn + Math.PI, fixed }];
+}
 
 /** Drawbridges. Raising one is what blocked network traffic looks like. */
-export function createBridges(): { group: Group; /** Switches off tower lamps that would shine into an open building. */ clearFront(at: { x: number; z: number } | null): void; update(lift: Record<string, number>, time: number): void } {
-  const group = new Group();
-  const steel = new MeshStandardMaterial({ color: '#5e7480', roughness: 0.6, metalness: 0.35 }), deck = new MeshStandardMaterial({ color: '#33373c', roughness: 0.95 });
-  const stone = new MeshStandardMaterial({ color: '#8f8778', roughness: 0.95 }), dash = new MeshStandardMaterial({ color: '#d8d0ba', roughness: 0.9 });
-  const parts = BRIDGES.map((b) => {
-    const s = bridgeSpan(b), root = new Group(), half = s.length / 2;
-    root.position.set((s.ax + s.bx) / 2, 0, (s.az + s.bz) / 2);
-    if (b.ax === b.bx) root.rotation.y = -Math.PI / 2 * Math.sign(b.bz - b.az);
-    const box = (parent: Group, w: number, h: number, d: number, x: number, y: number, z: number, m: MeshStandardMaterial | MeshBasicMaterial) => {
-      const q = new Mesh(new BoxGeometry(w, h, d), m); q.position.set(x, y, z); q.castShadow = q.receiveShadow = true; parent.add(q); return q;
-    };
-    const lamp = new MeshBasicMaterial({ color: new Color(3, 1.7, 0.8) }), edge = new MeshBasicMaterial({ color: '#000000' });
-    const leaves = [-1, 1].map((side) => {
-      const leaf = new Group(); leaf.position.set(side * half, 0, 0);
-      const L = half - 0.06, cx = -side * (L / 2);
-      box(leaf, L, 0.4, ROAD, cx, -0.21, 0, deck);
-      for (const z of [-1, 1]) {
-        box(leaf, L, 0.75, 0.28, cx, -0.62, z * (ROAD / 2 - 0.3), steel); box(leaf, L, 0.12, 0.12, cx, 0.95, z * (ROAD / 2 - 0.1), steel);
-        const n = Math.max(2, Math.round(L / 1.6)); for (let k = 0; k <= n; k++) box(leaf, 0.1, 0.95, 0.1, -side * (0.1 + (k / n) * (L - 0.2)), 0.47, z * (ROAD / 2 - 0.1), steel);
-      }
-      for (let x = 1; x < L - 0.6; x += 2.2) box(leaf, 1.1, 0.02, 0.14, -side * (x + 0.5), 0.005, 0, dash);
-      box(leaf, 0.18, 0.3, ROAD, -side * (L - 0.09), 0.02, 0, edge);
-      root.add(leaf); return { leaf, side };
-    });
-    const tall = s.length > 15;
-    for (const side of [-1, 1]) for (const z of [-1, 1]) {
-      const h = tall ? 8.5 : 4.6, x = side * (half + 1.1), zz = z * (ROAD / 2 + 0.95);
-      box(root, 1.7, h, 1.7, x, h / 2 - 0.2, zz, stone); box(root, 2.05, 0.4, 2.05, x, h, zz, stone); box(root, 0.7, 0.75, 0.7, x, h + 0.55, zz, lamp);
-    }
-    if (tall) for (const side of [-1, 1]) box(root, 0.7, 0.8, ROAD + 1.9, side * (half + 1.1), 7.4, 0, steel);
-    for (const l of leaves) bake(l.leaf); bake(root); group.add(root);
-    return { id: b.id, leaves, lamp, edge, root };
+export function createBridges(models: Models): { group: Group; /** Switches off tower lamps that would shine into an open building. */ clearFront(at: { x: number; z: number } | null): void; update(lift: Record<string, number>, time: number, eye: Vector3): void } {
+  const group = new Group(), m = new Matrix4();
+  const parts = BRIDGES.flatMap((b) => {
+    if (!models.has(KINDS[b.id].model)) return [];
+    const at = halves(b.id), mesh = new Crowd(models, KINDS[b.id].model, at.length, { paint: KINDS[b.id].paint, glow: { Light: [2.6, 1.25, 0.42], Signal: [3, 1.7, 0.8], Edge: [0, 0, 0], Window: [1.35, 0.8, 0.34], Lamp: [0.5, 0.1, 0.05] }, without: at[0].fixed < 0.1 ? ['approach'] : [] }, undefined, 95);
+    at.forEach((h, k) => mesh.set(k, m.makeRotationY(h.turn).setPosition(h.x, 0, h.z))); mesh.shadow = true; group.add(mesh.group);
+    return [{ id: b.id, mesh, x: (b.ax + b.bx) / 2, z: (b.az + b.bz) / 2 }];
   });
   return {
     group,
-    clearFront(at) { for (const p of parts) p.root.visible = !at || Math.hypot(p.root.position.x - at.x, p.root.position.z - at.z) > 34; },
-    update(lift, time) {
-      for (const p of parts) {
-        const k = lift[p.id] ?? 0, ease = k * k * (3 - 2 * k);
-        for (const { leaf, side } of p.leaves) leaf.rotation.z = -side * ease * 1.08;
+    clearFront(at) { for (const p of parts) p.mesh.group.visible = !at || Math.hypot(p.x - at.x, p.z - at.z) > 34; },
+    update(lift, time, eye) {
+      for (const { id, mesh } of parts) {
+        const k = lift[id] ?? 0; for (let n = 0; n < mesh.count; n++) mesh.phase(n, 'Raise', k); mesh.run('Wave', time); mesh.aim(eye);
         const blink = k > 0.01 ? 0.55 + 0.45 * Math.sin(time * 9) : 0;
-        p.lamp.color.setRGB(3 * (1 - k) + 0.5 * k, 1.7 * (1 - k) + 3 * k * (0.5 + blink * 0.5), 0.8 * (1 - k) + 2.1 * k * (0.5 + blink * 0.5));
-        p.edge.color.setRGB(0.25 * k, 2.6 * k, 1.8 * k);
+        const calm = 1 - k, call = k * (0.5 + blink * 0.5); // the lanterns must be seen from across the bay: warm while the road is open, green while it is cut
+        mesh.light('Signal', 4.2 * calm + 0.7 * k, 2.2 * calm + 4.6 * call, 0.9 * calm + 3.2 * call);
+        mesh.light('Edge', 0.35 * k, 3.6 * k, 2.5 * k); mesh.light('Lamp', 0.5 + 2.2 * k * blink, 0.1 + 0.3 * k * blink, 0.05 + 0.1 * k * blink);
       }
     },
   };

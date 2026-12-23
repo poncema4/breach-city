@@ -5,11 +5,17 @@ import { SCENARIOS } from '../src/game/scenarios';
 import { STORIES } from '../src/game/stories';
 import type { Difficulty, Move } from '../src/game/types';
 import { RED_TOOLS } from '../src/tools/red';
-import { boardDone, boardSkill, makeBoard, pull } from '../src/tools/red/breakers';
+import { boardDone, boardSkill, load, makeBoard, pull, SAFE, watching } from '../src/tools/red/breakers';
+import { copySkill, makeCopy, same, senderOf } from '../src/tools/red/copycat';
+import { hideSkill, HIGH, LOW, makeForm } from '../src/tools/red/hiding';
+import { habitsOf, lookOf } from '../src/tools/red/people';
+import { habitsOf as truth } from '../src/game/people';
+import { HOSTS } from '../src/sim/world';
+import type { ToolJob } from '../src/tools/types';
 import { bookSkill, CELLS, erased, makeBook, rub, torn } from '../src/tools/red/eraser';
-import { makeTalk, stepTalk, talkSkill } from '../src/tools/red/headset';
+import { makeTalk, stepTalk, talkSkill, talkWorked } from '../src/tools/red/headset';
 import { guard, insert, makeRing, ringSkill, turnKey } from '../src/tools/red/keyring';
-import { letterSkill, makeLetter } from '../src/tools/red/letterbox';
+import { judge, letterSkill, makeDesk as makeLetterDesk, type Draft } from '../src/tools/red/letterbox';
 import { deskSkill, makeDesk, opens } from '../src/tools/red/lockbench';
 import { family, NO_TOOL, TOOL_OF } from '../src/tools/red/match';
 import { beginTrace, drawn, makeLine, penSkill, steer, trace } from '../src/tools/red/pen';
@@ -48,19 +54,34 @@ describe('every attacker tool can be done well and done badly', () => {
     };
     both((s, l) => run(s, l, true), (s, l) => run(s, l, false));
   });
-  it('letterbox', () => {
-    for (const theme of ['Finance', 'People', 'Dispatch', 'Office', 'IT', 'set-trap', 'hidden-orders', 'write-message', 'demand']) for (const level of [0, 1, 2] as Level[]) for (const seed of SEEDS) {
-      const rows = makeLetter(seed, level, theme, 'Nadia', false, ['fin-03', 'hrs-01', 'exe-01'][seed % 3]); expect(letterSkill(rows)).toBeLessThan(0.75);
-      for (const q of rows) { expect(q.slips.filter((s) => s.fit === 1), `${theme} ${seed} ${q.name}`).toHaveLength(1); expect(new Set(q.slips.map((s) => s.text)).size).toBe(q.slips.length); expect(q.clue).not.toContain('{'); }
-      rows.forEach((q) => { q.at = q.slips.findIndex((s) => s.fit === 1); }); expect(letterSkill(rows)).toBeCloseTo(1);
-      rows.forEach((q) => { q.at = q.slips.reduce((a, s, i) => (s.fit < q.slips[a].fit ? i : a), 0); }); expect(letterSkill(rows)).toBeLessThan(0.3); expect(letterSkill(rows)).toBeGreaterThanOrEqual(0);
+  const PEOPLE = HOSTS.flatMap((x) => { const q = truth(x.id); return q ? [q] : []; });
+  it('letterbox, building a letter from what lies on the desk', () => {
+    expect(PEOPLE.length).toBeGreaterThan(20);
+    for (const q of PEOPLE) for (const level of [0, 1, 2] as Level[]) for (const seed of SEEDS.slice(0, 40)) {
+      // The desk shows each answer once, by what happened to it, and never says so.
+      const d = makeLetterDesk(seed, level, q), where = `${q.name} ${seed}`; expect(new Set(d.tray.filter((t) => t.end === 'opened').map((t) => t.name)).size, where).toBe(1); expect(d.notes.filter((t) => t.open).length, where).toBe(1); expect(d.asks.filter((t) => t.end === 'done').length, where).toBe(1); expect(d.day.filter((t) => t.mail === 1).length, where).toBe(1); expect(new Set(d.day.map((t) => t.when)).size, where).toBe(d.day.length);
+      const good: Draft = { who: d.tray.find((t) => t.end === 'opened')!.name, about: d.notes.find((t) => t.open)!.text, hurry: d.asks.find((t) => t.end === 'done')!.way, at: d.day.find((t) => t.mail === 1)!.when }, bad: Draft = { who: d.tray.find((t) => t.end !== 'opened')!.name, about: d.notes.find((t) => !t.open)!.text, hurry: 'threat', at: d.day.find((t) => t.mail < 1)!.when };
+      expect(letterSkill(judge(d, good, q.name)), where).toBeCloseTo(1); expect(letterSkill(judge(d, bad, q.name)), where).toBeLessThan(0.4); expect(letterSkill(judge(d, { ...good, about: bad.about }, q.name)), where).toBeLessThan(0.75);
     }
-    expect(makeLetter(5, 2, 'Finance', 'Nadia', false).filter((q) => !q.known)).toHaveLength(2);
-    expect(makeLetter(5, 2, 'Finance', 'Nadia', true).every((q) => q.known)).toBe(true);
+  });
+  it('letterbox, copying a hand', () => {
+    for (const q of PEOPLE) for (const level of [0, 1, 2] as Level[]) for (const seed of SEEDS.slice(0, 40)) {
+      const t = makeCopy(seed, level, q, senderOf(q.trusts)); expect(t.filter((x) => !same(x)).length).toBe([3, 4, 5][level]); for (const x of t) expect(new Set(x.ways).size, `${q.name} ${x.id} ${x.ways}`).toBe(3);
+      // The same sender always writes the same way.
+      expect(makeCopy(seed + 1, level, q, senderOf(q.trusts)).map((x) => x.ways[x.real])).toEqual(t.map((x) => x.ways[x.real])); expect(copySkill(t)).toBeLessThan(0.45); t.forEach((x) => { x.mine = x.real; }); expect(copySkill(t)).toBe(1);
+    }
+  });
+  it('letterbox, hiding orders in a form', () => {
+    both((seed, level) => { const f = makeForm(seed, level), at = Array.from({ length: 9 }, (_, i) => i).find((i) => !f.gaze.includes(i))!; expect(hideSkill(f, at, 0.95)).toBeLessThan(0.5); expect(hideSkill(f, at, LOW - 0.1)).toBeLessThan(0.3); return hideSkill(f, at, (LOW + HIGH) / 2); }, (seed, level) => { const f = makeForm(seed, level); return hideSkill(f, f.gaze[seed % f.gaze.length], 0.9); });
+  });
+  it('people never change their face or their habits', () => {
+    const job = (name: string, id?: string) => ({ toName: name, to: HOSTS.find((x) => x.id === id) }) as unknown as ToolJob; expect(habitsOf(job('Nadia, FIN-03', 'fin-03'))).toEqual(truth('fin-03')); expect(habitsOf(job('Nadia'))).toEqual(truth('fin-03')); expect(habitsOf(job('Somebody New'))).toEqual(habitsOf(job('Somebody New')));
+    const named = ['Nadia', 'Theo', 'Tamsin', 'Ruben', 'Grace', 'Yusuf', 'Margot', 'Helena', 'Sam', 'Ingrid', 'Sofia', 'Hana', 'Marcus', 'Pavel'].map((n) => JSON.stringify(lookOf(n))); expect(new Set(named).size).toBe(named.length);
   });
   it('headset', () => {
     const run = (seed: number, level: Level, good: boolean, calm = false) => { const t = makeTalk(seed, level); for (let k = 0; k < 9000 && !t.over; k++) { const m = t.turns[t.at].mood; stepTalk(t, good ? m : { x: -m.x, y: -m.y }, good ? t.phase === 'you' : true, DT, calm); } expect(t.over).toBe(true); return talkSkill(t); };
     both((s, l) => run(s, l, true), (s, l) => run(s, l, false)); expect(run(4, 1, true, true)).toBeGreaterThan(0.9);
+    for (const seed of SEEDS) { const t = makeTalk(seed, 1); while (!t.over) stepTalk(t, { x: 0.9, y: 0.9 }, true, DT); expect(talkWorked(t)).toBe(false); expect(talkSkill(t)).toBeLessThan(0.45); }
   });
   it('key ring', () => {
     both((seed, level) => { const s = makeRing(seed, level); while (s.door < s.doors.length && s.time < 60) { if (s.inside < 0) insert(s, s.doors[s.door]); turnKey(s, DT, !guard(s)); } expect(s.time).toBeLessThan(35); return ringSkill(s); },
@@ -103,8 +124,9 @@ describe('every attacker tool can be done well and done badly', () => {
     for (const level of [0, 1, 2] as Level[]) for (const seed of SEEDS) { const b = makeBook(seed, level), [, from, to] = b.tell.match(/(\d\d:\d\d) to (\d\d:\d\d)/)!; for (const e of b.pages.flat()) expect(e.mine, `${seed} ${e.time} ${e.text}`).toBe(e.text.startsWith(b.name) && e.time >= from && e.time <= to); }
   });
   it('breaker board', () => {
-    both((seed, level) => { const b = makeBoard(seed, level); while (!boardDone(b) && b.time < 60) { const i = b.order[b.at]; let want = 0; while (b.time < 60 && pull(b, i, want, DT) !== 'bite') want = Math.min(1, want + 1.3 * DT); } expect(b.time).toBeLessThan(20); return boardSkill(b); },
-      (seed, level) => { const b = makeBoard(seed, level); while (!boardDone(b) && b.time < 60) { for (const i of [...b.order].reverse()) if (b.order.indexOf(i) > b.at) for (let k = 0; k < 40; k++) if (pull(b, i, 1, DT) === 'wrong') break; const i = b.order[b.at]; while (pull(b, i, 1, DT) !== 'bite'); } return boardSkill(b); });
+    both((seed, level) => { const b = makeBoard(seed, level); while (!boardDone(b) && b.time < 90) { const i = b.off.findIndex((o, k) => !o && !watching(b, k).length); expect(i, 'there is always one that nobody watches').toBeGreaterThanOrEqual(0); let want = 0; while (b.time < 90) { const low = [0.45, 0.7, 0.95].every((a) => load(b, b.time + a) < SAFE), go = b.pos[i] < 0.75 || low || b.hold > 0; want = Math.min(go ? 1 : 0.8, want + 1.3 * DT); if (['bite', 'spark'].includes(pull(b, i, want, DT) ?? '')) break; } } expect(b.time).toBeLessThan(60); return boardSkill(b); },
+      // Yanks every lever as fast as possible, always trying the watched ones first.
+      (seed, level) => { const b = makeBoard(seed, level); for (let round = 0; !boardDone(b) && round < 60; round++) { const left = b.off.flatMap((o, i) => (o ? [] : [i])).sort((x, y) => watching(b, y).length - watching(b, x).length); for (const i of left) for (let k = 0; k < 60; k++) if (['bite', 'spark', 'watched'].includes(pull(b, i, 1, DT) ?? '')) break; } return boardSkill(b); });
   });
 });
 

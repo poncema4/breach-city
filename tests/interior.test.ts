@@ -6,9 +6,11 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { createBuildings, type Buildings } from '../src/city/buildings';
 import { createInterior, type Interior, type LiveInside } from '../src/city/interior';
 import { Builder, K, paint } from '../src/city/interior/geo';
+import { FORMS } from '../src/city/interior/forms';
 import { lookOf } from '../src/city/interior/looks';
+import { formOf } from '../src/city/interior/names';
 import { boxPlan, layout, needOf, planOf, SIZE, stage, STOREY, widthFor, type Plan } from '../src/city/interior/plan';
-import { block, measure, section, type Section } from '../src/city/outline';
+import { block, floating, measure, removed, section, type Section } from '../src/city/outline';
 import { insideOf } from '../src/content';
 import type { Inside, ItemKind } from '../src/content/types';
 import { HOSTS } from '../src/sim/world';
@@ -47,8 +49,10 @@ describe('the outline of a building', () => {
   }));
   it('never lets two rooms overlap', () => each((c) => { c.sec.cells.forEach((a, i) => c.sec.cells.slice(i + 1).forEach((b) => { expect(Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 0.01 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.01 && Math.min(a.zf, b.zf) - Math.max(a.zb, b.zb) > 0.01, c.id).toBe(false); })); }));
   it('closes the cut without putting a wall or a floor through a room', () => { const wrong = new Set<string>(); each((c) => { for (const r of c.sec.cells) {
-    for (const [x0, x1, y, zb, zf] of c.sec.lids) if (y > r.y && y < r.y + r.h - 0.2 * c.sec.scale && Math.min(x1, r.x1) - Math.max(x0, r.x0) > 0.03 && Math.min(zf, r.zf) - Math.max(zb, r.zb) > 0.03) wrong.add(`${c.id}: floor at ${y.toFixed(2)} in room ${r.y.toFixed(2)}-${(r.y + r.h).toFixed(2)} z ${zb.toFixed(2)}..${zf.toFixed(2)} room z ${r.zb.toFixed(2)}..${r.zf.toFixed(2)} x ${x0.toFixed(1)}..${x1.toFixed(1)} room ${r.x0.toFixed(1)}..${r.x1.toFixed(1)}`);
+    for (const [a0, b0, a1, b1, y, zb, zf] of c.sec.lids) { const x0 = Math.min(a0, a1), x1 = Math.max(b0, b1); if (y > r.y && y < r.y + r.h - 0.2 * c.sec.scale && Math.min(x1, r.x1) - Math.max(x0, r.x0) > 0.03 && Math.min(zf, r.zf) - Math.max(zb, r.zb) > 0.03) wrong.add(`${c.id}: floor at ${y.toFixed(2)} in room ${r.y.toFixed(2)}-${(r.y + r.h).toFixed(2)} z ${zb.toFixed(2)}..${zf.toFixed(2)} room z ${r.zb.toFixed(2)}..${r.zf.toFixed(2)} x ${x0.toFixed(1)}..${x1.toFixed(1)} room ${r.x0.toFixed(1)}..${r.x1.toFixed(1)}`); }
     for (const [a0, b0, a1, b1, lo, hi, z] of c.sec.faces) if (Math.min(hi, r.y + r.h) - Math.max(lo, r.y) > 0.2 && Math.min(Math.max(b0, b1), r.x1) - Math.max(Math.min(a0, a1), r.x0) > 0.25 && z > r.zb + 0.1) wrong.add(`${c.id}: wall z ${z.toFixed(2)} y ${lo.toFixed(2)}-${hi.toFixed(2)} x ${a0.toFixed(1)}..${b0.toFixed(1)} room y ${r.y.toFixed(2)}-${(r.y + r.h).toFixed(2)} x ${r.x0.toFixed(1)}..${r.x1.toFixed(1)} zf ${r.zf.toFixed(2)}`); } }); expect([...wrong]).toEqual([]); });
+  it('leaves nothing hanging in the air: every piece that stays reaches the ground', () => { const wrong: string[] = []; each((c) => { const q = c.city.shape(c.index), o = measure(q.pos, q.index, q.start, q.count, q.cx, q.cy, q.cz), loose = floating(o, removed(c.sec, o)); if (loose.length) wrong.push(`${c.id}: ${loose.length} cells from level ${loose[0][0]} of ${o.levels}`); }); expect(wrong).toEqual([]); }, 60000);
+  it('lets no deep front hang over an opening', () => each((c) => { const q = c.city.shape(c.index), o = measure(q.pos, q.index, q.start, q.count, q.cx, q.cy, q.cz), N = o.size * o.size, gone = removed(c.sec, o); for (let k = 1; k < o.levels; k++) { const below = c.sec.cut[k - 1]; if (!below || c.sec.cut[k]) continue; const line = Math.floor((below.zf - o.z0) / o.cell); for (const [a, b] of below.fronts) { const x = Math.floor(((Math.max(a, o.x0) + Math.min(b, -o.x0)) / 2 - o.x0) / o.cell); let j = line; while (j < o.size && o.solid[k * N + j * o.size + x] && !gone(k, j * o.size + x)) j++; expect((j - line) * o.cell, `${c.id} level ${k}`).toBeLessThan(1.6); } } }), 60000);
   it('reads as one group: few quiet floors between two floors of the story', () => {
     each((c) => { if (c.low) return; const levels = [...new Set(c.plan.rooms.map((r) => +r.y.toFixed(2)))].sort((p, q) => p - q), s = c.plan.rooms.slice(0, c.plan.story).map((r) => levels.indexOf(+r.y.toFixed(2)));
       for (let f = 1; f < s.length; f++) { const between = levels.slice(s[f - 1] + 1, s[f]), roomy = between.filter((y) => c.plan.rooms.some((r) => Math.abs(r.y - y) < 0.02 && r.x1 - r.x0 >= c.need && r.zf - r.zb >= 3.29)); expect(roomy.length, c.id).toBeLessThanOrEqual(2); expect(between.length, c.id).toBeLessThanOrEqual(4); } }); // a narrow waist cannot hold a floor of the story
@@ -84,6 +88,12 @@ describe('interior models', () => {
     }
     it1.dispose();
   });
+  it('gives things the shape of their name, and every shape fits its place', () => {
+    expect(formOf('Diary of visitors', 'camera')).toBe('book'); expect(formOf('Wind speed, 31 miles per hour', 'screen')).toBe('wind'); expect(formOf('Jory Bakker, crane driver', 'person')).toBe('cab'); expect(formOf('Alarm list, 212 lines', 'screen')).toBeUndefined();
+    const used = new Map<string, { name: string; kind: ItemKind }>(); for (const h of HOSTS) for (const f of insideOf(h.id).floors) for (const x of f.items) { const n = formOf(x.name, x.kind); if (n) used.set(`${n}/${x.kind}`, x); } expect(new Set([...used.keys()].map((k) => k.split('/')[0]))).toEqual(new Set(Object.keys(FORMS)));
+    const it2 = createInterior({ quality: 'high' }); for (const [id, x] of used) for (let v = 0; v < 3; v++) { const o = { ...boxed({ host: `form-${v}`, floors: [{ name: '', about: '', items: [x, x, x].map((q) => ({ ...q, about: '' })) }] }), x: 0, z: 0 }; show(it2, o, 2.3 + v); for (const r of it2.extents()) { const s = r.slot, tag = `${id} ${s.variant}`; expect(r.box.min.x, tag).toBeGreaterThan(s.x - s.hx - 0.1); expect(r.box.max.x, tag).toBeLessThan(s.x + s.hx + 0.1); expect(r.box.min.z, tag).toBeGreaterThan(s.z - s.hz - 0.1); expect(r.box.max.z, tag).toBeLessThan(s.z + s.hz + 0.1); expect(r.box.max.y, tag).toBeLessThan(s.y + s.h + 0.12); } } it2.dispose();
+  });
+  it('has a clear place for an intruder on every floor of the story', () => { const i = createInterior({ quality: 'low' }); each((c) => { show(i, { inside: c.inside, section: c.sec, need: c.need, x: 0, y: 0, z: 0, status: 'compromised' }); const at = i.intruders(); expect(at.length, c.id).toBe(c.plan.story); at.forEach((p, f) => { const r = c.plan.rooms[f], s = c.plan.scale; expect(p.x, c.id).toBeGreaterThan(r.x0 * s); expect(p.x, c.id).toBeLessThan(r.x1 * s); expect(p.z, c.id).toBeLessThan(r.zf * s); }); }); i.dispose(); }, 60000);
   it('builds all hosts with nothing in the way, inside the building, under the triangle budget, and every thing can be clicked', () => {
     const rigs = { high: createInterior({ quality: 'high' }), low: createInterior({ quality: 'low' }) }, wrong: string[] = [];
     each((c) => {

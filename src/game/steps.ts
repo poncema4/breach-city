@@ -2,8 +2,9 @@ import type { DefenseId } from '../sim/types';
 import { makeAlert, deliver } from './alerts';
 import { blocked, gain, infect, noticed, worked } from './attack-run';
 import type { Step, StepAct, Story } from './story';
+import { FOE } from './setup';
 import { classic, storyOf } from './stories';
-import { addHeat, cap, emit, held, They, them, their, they, type Act, type State } from './state';
+import { addHeat, cap, convinced, emit, held, They, them, their, they, type Act, type State } from './state';
 import { cutOff } from './rules';
 
 /** Plays the stories that are told in steps. One set of rules for every one of them. */
@@ -56,8 +57,8 @@ export function finishStep(s: State, a: Act): void {
   const wall = x.walls?.find((w) => s.defenses.has(w.by) && (!w.when || w.when(s)));
   if (wall) return blocked(s, a, wall.by as DefenseId, say(s, wall.title), say(s, wall.detail), { at: wall.at, kind: wall.alert });
   // Careful preparation tilts the odds, and it never decides them alone.
-  const odds = x.odds ? Math.min(0.97, x.odds(s) + (s.side === 'attacker' ? (s.skill - 0.5) * (s.skill < 0.5 ? 0.3 : 0.5) : 0)) : 1;
-  if (x.odds && s.roll() > odds) {
+  const base = (x.odds?.(s) ?? 1) + (s.side === 'defender' ? FOE[s.scenario.id][s.difficulty].charm ?? 0 : 0), odds = (skill: number) => Math.min(0.97, base + (s.side === 'attacker' ? (skill - 0.5) * (skill < 0.5 ? 0.6 : 0.5) : 0));
+  if (x.odds && !convinced(s, odds)) {
     const m = x.miss!;
     emit(s, 'attacker', 'info', { title: say(s, m.title), detail: say(s, m.detail), from: a.from, to: a.to, lesson: x.lesson });
     addHeat(s, 9 * s.tuning.heat);
@@ -77,8 +78,8 @@ export function finishStep(s: State, a: Act): void {
   if (x.alert) noticed(s, a, x.alert.kind, x.alert.at, s.side === 'defender' && s.difficulty === 'guided' && x.noise > 0); else addHeat(s, [0.5, 3, 7, 14][x.noise] * s.tuning.heat * loudness(s));
 }
 
-/** Clean work makes less noise, clumsy work makes more. At 0.5 nothing changes. */
-export const loudness = (s: State) => (s.side === 'attacker' ? 1 + (0.5 - s.skill) * (s.skill < 0.5 && !classic(s) ? 0.6 : 1.1) : 1);
+/** Clean work makes less noise, clumsy work makes a lot more. At 0.5 nothing changes. */
+export const loudness = (s: State) => (s.side === 'attacker' ? 1 + (0.5 - s.skill) * (s.skill < 0.5 ? (classic(s) ? 1.2 : 1) : 0.9) : 1);
 
 /** Facts that die with a password or a machine. */
 export function untie(s: State, story: Story | undefined, how: 'reset' | 'rebuilt', what: string): string[] {

@@ -7,8 +7,8 @@ SPEC = {**{n: (16, 14000) for n in ('dc', 'erp-db', 'erp-app', 'backup', 'soc')}
         **{n: (10, 8000) for n in ('cloud-app', 'storage', 'data', 'vault', 'assistant', 'build')},
         **{n: (16, 9000) for n in ('wms', 'hr-app', 'intranet', 'patch', 'print')}, **{n: (12, 9000) for n in ('website', 'partner')},
         **{n: (14.4, 15000) for n in ('tos', 'scada', 'historian', 'crane', 'gate', 'reefer', 'eng', 'safety')},
-        'container-ship': (60.5, 15000), 'outsider': (26.5, 8000), 'container-stack': (4, 1500), 'forklift': (2.4, 1500)}
-PROPS = ('container-stack', 'forklift', 'outsider')  # no windows for the shader to light, no front door
+        'container-ship': (60.5, 15000), 'outsider': (26.5, 8000)}
+PROPS = ('outsider',)  # no windows for the shader to light, no front door
 FLOATS = ('container-ship', 'outsider')  # waterline at zero, hull below it
 NAMES = list(SPEC)
 OUT = os.environ.get('ART_OUT') or os.path.join(ROOT, 'art', 'export')

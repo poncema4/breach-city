@@ -68,10 +68,10 @@ const ALERTS: Tag[] = [
 
 const REPORT: Tag[] = [
   tag('grade', 'Your grade', 'A letter for how well you did, from S at the top to D. Winning matters most, and then how clean the win was.', 'The report shows the moments that decided it, so you can try again and do better.'),
-  tag('grade:S', 'Grade S', 'The best grade. Attackers earn it by winning almost unseen, and defenders by winning with almost no harm done.', 'Good choices matter most, and clean work with your tools often makes the last bit of difference.'),
-  tag('grade:A', 'Grade A', 'A strong win. The attacker drew only some attention, or the defender lost only a little.', 'Look at the moments that went wrong in the report, and at the tools where your hands slipped.'),
-  tag('grade:B', 'Grade B', 'A win with a price. The attacker was noticed more than needed, or the defender lost machines or work along the way.', 'One earlier decision, or steadier work with the tools, often makes the difference to an A.'),
-  tag('grade:C', 'Grade C', 'A messy win, or a good try. Attackers get it for reaching part of the goal, and defenders for losing while the backups, the data and most of the work survive.', 'A company that can rebuild has lost a day, not everything.'),
+  tag('grade:S', 'Grade S', 'The best grade. It asks for three things at once: a win with almost no harm or notice, clean work with your tools, and good choices.', 'Follow the advice and take your time with every tool, because hasty hands never earn it.'),
+  tag('grade:A', 'Grade A', 'A strong win. Your choices were good and most of your work was clean.', 'Look in the report for the moment where a tool slipped or a choice was weak.'),
+  tag('grade:B', 'Grade B', 'A solid win with ordinary work. Something was noticed, lost or left open along the way.', 'Steadier work with the tools often lifts a B to an A.'),
+  tag('grade:C', 'Grade C', 'A messy win, or a good try. Clumsy work, weak choices or many open alerts cost points.', 'Slow down at the next tool, because one careful job saves two later ones.'),
   tag('grade:D', 'Grade D', 'It went wrong. The attacker got little done, or the defender lost something that is hard to get back.', 'Real teams learn the most from days like this, so read what decided it.', 'incident-response'),
   tag('report:machines-lost', 'Machines lost', 'Computers with locked files, plus computers where the intruder was still inside at the end.', 'Each one has to be wiped and rebuilt before anyone can trust it again.', 'incident-response'),
   tag('report:data-stolen', 'Data stolen', 'Yes means that a copy of company data left the building. The company still has its own copy.', 'A copy in the wrong hands cannot be called back, and backups do not help with that.', 'T1567.002'),
@@ -121,7 +121,7 @@ const GROUPS: Tag[] = [
 ];
 
 const DEFENSES: Tag[] = [
-  tag('defense:mfa', 'Multi-factor login', 'You need a second proof besides your password, such as a physical key or your phone. In this game it guards the front gate and the admin door.', 'A stolen password alone no longer opens those doors, but a careless help desk can still hand out a new key.', 'mfa'),
+  tag('defense:mfa', 'Multi-factor login', 'You need a second proof besides your password, such as a physical key or your phone. In this game it guards the VPN gateway and the admin jump server.', 'A stolen password alone no longer opens those doors, but a careless help desk can still hand out a new key.', 'mfa'),
   tag('defense:segmentation', 'Network segmentation', 'The network is split into parts with guarded crossings. Laptops cannot control each other, and only IT reaches the door to the servers.', 'One lost laptop stays one lost laptop far more often.', 'segmentation'),
   tag('defense:edr', 'Endpoint detection', 'A program on every computer that watches for bad behavior, such as something reading stored passwords. It raises an alarm.', 'It only helps if someone answers the alarm.', 'edr'),
   tag('defense:least-privilege', 'Least privilege', 'Everyone gets only the access their job needs. Each laptop has its own admin password, and powerful logins stay off ordinary machines.', 'An intruder who takes one machine finds very little that opens the next.', 'least-privilege'),
