@@ -4,6 +4,7 @@ import { deliver, makeAlert, type AlertKind } from './alerts';
 import { READERS } from './attack-moves';
 import { DEFENSE_BY_ID } from './defenses';
 import { beginStep, finishStep, loudness } from './steps';
+import { classic } from './stories';
 import { FOE } from './setup';
 import type { LessonId } from './lessons';
 import { attackHolds, DATASETS, memoryOf, neighbours, opens, pathAllowed, portWall, protocolFor, writtenOn } from './rules';
@@ -12,7 +13,7 @@ import { addHeat, cap, clock, emit, held, host, KEYS, listed, moment, plural, th
 
 /** Carries out attack moves against the real city. The player's moves and the computer's go through here alike. */
 
-const NOISE_HEAT = [0.5, 3, 7, 14];
+const NOISE_HEAT = [0.5, 3, 7, 14], STORY_HEAT = 3;
 const NOISE_SEEN = [0.05, 0.3, 0.55, 0.9];
 
 export function beginAttack(s: State, act: Act): void {
@@ -32,7 +33,9 @@ export function noticed(s: State, a: Act, kind: AlertKind, at: string, sure = fa
   const n = a.noise ?? 0, endpoint = ['workstation'].includes(host(at).kind) || host(at).segment === 'core', near = host(at).segment === 'core';
   const edr = s.defenses.has('edr') && endpoint, logs = s.defenses.has('logging');
   const spy = s.scenario.id === 'trusted-update' ? 1.15 : 1;
-  addHeat(s, NOISE_HEAT[n] * s.tuning.heat * spy * (near ? 1.2 : host(at).segment === 'cloud' ? 1.25 : 1) * (edr ? 1.3 : 1) * (logs ? 1.2 : 1) * loudness(s));
+  // The short stories have few steps, so each loud one has to weigh more.
+  const short = s.side === 'attacker' && n >= 2 && !classic(s) ? STORY_HEAT : 1;
+  addHeat(s, NOISE_HEAT[n] * short * s.tuning.heat * spy * (near ? 1.2 : host(at).segment === 'cloud' ? 1.25 : 1) * (edr ? 1.3 : 1) * (logs ? 1.2 : 1) * loudness(s));
   const chance = Math.min(0.97, (NOISE_SEEN[n] * (s.side === 'attacker' ? s.tuning.watch : s.tuning.detect) + (n && edr ? 0.3 : 0) + (n && logs ? 0.2 : 0) + (n && near ? 0.08 : 0)) * loudness(s));
   const loud = s.side === 'defender' ? FOE[s.scenario.id][s.difficulty].loud : 1;
   const hit = s.roll() < (chance + (kind === 'memory' && edr ? 0.35 : 0)) * loud;

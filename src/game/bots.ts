@@ -32,7 +32,7 @@ export function attackScore(m: Move, v: GameView): number {
     case 'rig': return key === 'patch' && mine('dc') ? 5 : 860;
     case 'wreck': return todo.includes('leverage') ? 850 : 5;
     case 'forge': return stealing ? (sc === 'trusted-update' ? 890 : 700) : 5;
-    case 'lay-low': return left < 150 ? 58 : heat > 77 ? 915 : heat > 68 ? 660 : 59;
+    case 'lay-low': return !STORIES[sc]?.classic && STORIES[sc] && heat > 56 && left > 150 ? 915 : left < 150 ? 58 : heat > 77 ? 915 : heat > 68 ? 660 : 59;
     case 'clean': return heat > 66 ? 905 : 20;
     case 'spare': return heat < 55 ? 610 : 300;
     case 'settle': return 1;

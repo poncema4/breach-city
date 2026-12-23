@@ -30,4 +30,4 @@ await Promise.all(sizes.map(async ([w, h]) => {
   }
   if (errors.length) { bad++; console.log(w, errors[0]); }
 }));
-console.log(bad ? `${bad} problems` : 'all screens clean at all sizes'); await browser.close(); process.exit(bad ? 1 : 0);
+console.log(bad ? `${bad} problems` : 'all screens clean at all sizes'); await Promise.race([browser.close(), new Promise((r) => setTimeout(r, 3000))]); process.exit(bad ? 1 : 0);

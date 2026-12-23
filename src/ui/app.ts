@@ -112,7 +112,7 @@ export function createApp(city: City, reduced: boolean) {
     if (innerWidth < 960 && innerHeight < 500 && innerWidth > innerHeight && (screen === 'play' || screen === 'explore')) { city.inset(0, screen === 'play' || selected >= 0 ? innerWidth * 0.46 : 0, 60, 0); return; }
     if (mapOn) { city.inset(0, 0, 60, 90); return; }
     if (innerWidth < 900) { city.inset(0, 0, screen === 'play' ? Math.max(60, (ui.querySelector('.top')?.getBoundingClientRect().bottom ?? 60) + 6) : 60, screen === 'title' ? 330 : Math.min(innerHeight * 0.56, 480)); return; }
-    if (screen === 'title') city.inset(0, 0, 90, 170); else if (screen === 'cases') city.inset(Math.min(900, innerWidth * 0.62), 0, 0, 0); else if (screen === 'debrief') city.inset(620, 0, 0, 0);
+    if (screen === 'title') city.inset(0, 0, 60, 290); else if (screen === 'cases') city.inset(Math.min(900, innerWidth * 0.62), 0, 0, 0); else if (screen === 'debrief') city.inset(620, 0, 0, 0);
     else if (screen === 'replay') city.inset(0, 0, 0, 90); else if (screen === 'explore') city.inset(0, selected >= 0 ? 380 : 0, 0, 0); else city.inset(360, 380, 40, view?.phase === 'live' ? 120 : 0);
   };
 

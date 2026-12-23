@@ -28,7 +28,7 @@ export function bench(job: ToolJob, stage: HTMLElement, done: (r: ToolResult) =>
   const clean = () => { offs.forEach((f) => f()); offs.clear(); };
   const after = (ms: number, fn: () => void) => { const id = setTimeout(() => { offs.delete(off); if (!dead) fn(); }, ms), off = () => clearTimeout(id); offs.add(off); };
   stage.append(root);
-  return {
+  const made: Bench = {
     root, say: line.say, get over() { return over || dead; }, after,
     on(target, type, fn) { target.addEventListener(type, fn as EventListener); offs.add(() => target.removeEventListener(type, fn as EventListener)); },
     frames(tick) { const off = loop(tick), end = () => { off(); offs.delete(end); }; offs.add(end); return end; },
@@ -38,6 +38,20 @@ export function bench(job: ToolJob, stage: HTMLElement, done: (r: ToolResult) =>
     },
     stop() { dead = true; clean(); },
   };
+  taps(made); return made;
+}
+
+/**
+ * Browsers drop the click of a tap that comes right after a drag or another tap, because it might be a double tap.
+ * The press and the release always arrive, so on touch a tap counts at the release and the late click is ignored.
+ */
+function taps(b: Bench) {
+  let from: HTMLElement | null = null, id = -1, x = 0, y = 0, last = -1e9; const button = (e: Event) => { const t = e.target as Element | null; return t?.closest?.<HTMLElement>('button:not([data-raw])') ?? null; };
+  b.on(b.root, 'pointerdown', (e: PointerEvent) => { if (e.pointerType !== 'touch') return; from = button(e); id = e.pointerId; x = e.clientX; y = e.clientY; });
+  b.on(b.root, 'pointercancel', () => { from = null; });
+  b.on(b.root, 'pointerup', (e: PointerEvent) => { if (e.pointerType !== 'touch' || e.pointerId !== id) return; const el = from; from = null; if (!el || button(e) !== el || Math.hypot(e.clientX - x, e.clientY - y) > 7) return; last = performance.now(); el.click(); });
+  const ghost = (e: MouseEvent) => { if (e.isTrusted && e.detail > 0 && performance.now() - last < 700) { e.stopPropagation(); e.preventDefault(); } };
+  b.root.addEventListener('click', ghost, true); // stays with the panel: the late click may come after the job has ended
 }
 
 /** Good work or not, the lines behind an alert come out at the end. What they mean is for the player to decide. */
@@ -54,7 +68,7 @@ export function drag(b: Bench, el: HTMLElement, on: { down?(p: Pull): void; move
   b.on(el, 'pointerdown', (e: PointerEvent) => { if (id >= 0 || b.over || e.button > 0) return; id = e.pointerId; x0 = e.clientX; y0 = e.clientY; moved = false; try { el.setPointerCapture(id); } catch { /* a finger that already left */ } on.down?.(at(e)); });
   b.on(el, 'pointermove', (e: PointerEvent) => { if (e.pointerId === id && !b.over) on.move?.(at(e)); });
   const up = (e: PointerEvent) => { if (e.pointerId !== id) return; const p = at(e); id = -1; if (!b.over) on.up?.(p); };
-  b.on(el, 'pointerup', up); b.on(el, 'pointercancel', up);
+  b.on(el, 'pointerup', up); b.on(el, 'pointercancel', up); b.on(el, 'lostpointercapture', up);
 }
 
 /** Makes a drawing. Only fixed text from these files goes in, never words from the game. */
@@ -63,4 +77,4 @@ export const paint = (el: SVGElement, tag: string, attrs: Record<string, string 
 /** A short shake for "that is not it". Restarts when it is already running. */
 export function shake(b: Bench, el: Element) { el.classList.remove('b-no'); void (el as HTMLElement).offsetWidth; el.classList.add('b-no'); b.after(450, () => el.classList.remove('b-no')); }
 export const firstName = (job: ToolJob) => job.toName.split(',')[0];
-export const PEOPLE = ['Lena', 'Omar', 'Priya', 'Tomas', 'Ines', 'Karl', 'Ada', 'Jonas', 'Mira', 'Pablo', 'Rosa', 'Sven'];
+export { PEOPLE } from './who';

@@ -1,6 +1,6 @@
 import { alive, cap, clock, moment, plural, span, the, type Moment, type State } from './state';
 import { DEFENSE_BY_ID } from './defenses';
-import { storyOf } from './stories';
+import { classic, storyOf } from './stories';
 import { goals, uptime } from './rules';
 import type { Ending, Side } from './types';
 
@@ -30,7 +30,7 @@ function grade(s: State, winner: Side, encrypted: number, work: number): Ending[
     // Top marks are for a job nobody noticed, not for a fast one.
     const cut = s.moments.filter((m) => m.tag?.startsWith('cut:')).length, walls = s.moments.filter((m) => m.tag?.startsWith('block:')).length;
     const x = 100 - s.peakHeat * 0.5 - (s.minute / s.deadline) * 12 - cut * 2 - walls * 2;
-    return x >= 86 ? 'S' : x >= 54 ? 'A' : x >= 42 ? 'B' : 'C';
+    return x >= (classic(s) ? 86 : 89) ? 'S' : x >= 54 ? 'A' : x >= 42 ? 'B' : 'C';
   }
   if (!won) return !s.backupsDead && s.sent.size === 0 && !s.facts.has('gone') && !s.facts.has('out') && work > 60 ? 'C' : 'D';
   const x = 100 - s.everInfected.size * 2.5 - encrypted * 2 - s.sent.size * 20 - (storyOf(s)?.harm?.(s) ?? 0) - (100 - work) * 0.9;

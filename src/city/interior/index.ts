@@ -1,5 +1,5 @@
 import {
-  Box3, BufferGeometry, DataTexture, DepthTexture, FloatType, Group, HalfFloatType, LessEqualCompare, LinearFilter, Matrix4, Mesh, NearestFilter, OrthographicCamera, Ray, RGBAFormat, Scene, UnsignedIntType, Vector3,
+  Box3, BufferGeometry, DataTexture, DepthTexture, FloatType, Group, HalfFloatType, LessEqualCompare, LinearFilter, Matrix4, Mesh, NearestFilter, OrthographicCamera, Ray, RGBAFormat, Scene, Sphere, UnsignedIntType, Vector3,
   WebGLRenderTarget, type Camera, type Raycaster, type Texture, type WebGLRenderer,
 } from 'three';
 import type { ItemKind } from '../../content/types';
@@ -152,7 +152,7 @@ export function createInterior(options: InteriorOptions): Interior {
     b.drawFirst(walls); yield;
     const geo = b.geometry(); yield; const sheet = roomSheet(o.inside.floors.map((f) => f.name), plan.rooms, slots, room.extras); yield;
     const pose = new Float32Array(parts.length * 16), poseTex = new DataTexture(pose, 4, parts.length, RGBAFormat, FloatType); poseTex.minFilter = poseTex.magFilter = NearestFilter;
-    const make = (geometry: BufferGeometry, mat: Mesh['material'], order: number) => { const m = new Mesh(geometry, mat); m.frustumCulled = false; m.renderOrder = order; m.raycast = () => {}; m.castShadow = m.receiveShadow = false; return m; };
+    const make = (geometry: BufferGeometry, mat: Mesh['material'], order: number) => { const m = new Mesh(geometry, mat); geometry.boundingSphere = new Sphere(new Vector3(0, plan.top / 2, 0), plan.top); m.frustumCulled = false; m.renderOrder = order; m.raycast = () => {}; m.castShadow = m.receiveShadow = false; return m; };
     const mesh = make(geo, solid, -10), glass = make(g.geometry(), glassMat, 20), glow = make(h.geometry(), glowMat, 21); mesh.onBeforeRender = before as unknown as Mesh['onBeforeRender']; for (const m of [glass, glow]) m.onBeforeRender = (_r, _s, camera) => { skipMirror(m, camera); };
     const depthScene = new Scene(), depth = new Mesh(geo, depthMat); depth.frustumCulled = false; depthScene.add(depth);
     const roomData = new Float32Array(plan.rooms.length * ROOM_ROW * 4), roomTex = new DataTexture(roomData, ROOM_ROW, plan.rooms.length, RGBAFormat, FloatType), count = plan.rooms.map(() => 0); roomTex.minFilter = roomTex.magFilter = NearestFilter;

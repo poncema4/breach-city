@@ -1,3 +1,5 @@
+import { prefs } from '../ui/prefs';
+
 export type Quality = 'low' | 'medium' | 'high';
 
 export interface Settings { /** Most pixels to draw per picture, in millions. Small screens end up sharp, big ones stay fast. */ pixels: number; samples: number; bloom: boolean; mirror: number; mirrorEvery: number; shadows: number; cars: number; ground: number }
@@ -11,7 +13,7 @@ const ORDER: Quality[] = ['low', 'medium', 'high'];
 
 /** A first guess from what the browser tells us. The governor corrects it once frames are being drawn. */
 export function guessQuality(gpu = ''): Quality {
-  const forced = new URLSearchParams(location.search).get('quality');
+  const forced = new URLSearchParams(location.search).get('quality') ?? prefs.detail;
   if (forced && forced in SETTINGS) return forced as Quality;
   const cores = navigator.hardwareConcurrency ?? 4, memory = (navigator as { deviceMemory?: number }).deviceMemory ?? 8;
   const phone = matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) < 820;
@@ -25,6 +27,8 @@ export class Governor {
   private total = 0; private count = 0; private skip = 40;
   constructor(public level: Quality, private onChange: (q: Quality, ratio: number) => void) {}
   private squeeze = 1;
+  /** A detail level the visitor chose is theirs to keep. Only the resolution may still give way. */
+  private readonly chosen = !!prefs.detail;
   frame(ms: number) {
     if (this.skip > 0) { this.skip--; return; }
     if (ms > 250) return; // a hidden tab or a breakpoint, not a slow device
@@ -33,7 +37,7 @@ export class Governor {
     const mean = this.total / this.count; this.total = this.count = 0;
     if (mean < 29) return;
     const i = ORDER.indexOf(this.level);
-    if (i > 0) this.level = ORDER[i - 1]; else if (this.squeeze > 0.65) this.squeeze -= 0.15; else return;
+    if (i > 0 && !this.chosen) this.level = ORDER[i - 1]; else if (this.squeeze > 0.65) this.squeeze -= 0.15; else return;
     this.skip = 40; this.onChange(this.level, this.squeeze);
   }
 }

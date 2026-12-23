@@ -135,7 +135,7 @@ export const familiarFace: Story = {
   },
   falseAlarms: [['odd-request', ['fin-01', 'fin-02', 'exe-01', 'fin-05']], ['new-number', ['fin-02', 'fin-04']], ['new-payee', ['fin-01', 'fin-02']], ['split-pay', ['fin-02', 'fin-04']], ['big-pay', ['fin-02']], ['login', ['fin-01', 'fin-04']], ['report', ['fin-02', 'exe-01']]],
   outage: (s) => (s.paymentsHeld ? 18 : 0),
-  harm: (s) => (s.facts.has('gone') ? 60 : s.facts.has('paid') ? 30 : 0),
+  harm: (s) => (s.facts.has('gone') ? 60 : s.facts.has('paid') ? 30 : (s.tries.get('exposed') ?? 0) * 6 + (s.facts.has('saved') ? 6 : 0) + (s.facts.has('contact') ? 6 : 0)),
   tied: {},
   losses: {
     contact: { title: 'Grace knows', text: 'They found out that Margot is not Margot. Everything you built with Grace is worth nothing now.' },

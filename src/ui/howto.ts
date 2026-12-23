@@ -17,7 +17,7 @@ const PAGES: Page[] = [
     h('p', {}, 'The company, Orlo Freight, is made up. The ways in are not. Every story is modelled on a real breach, and you can read about it when you finish.'),
   ] },
   { id: 'attacker', name: 'Break in', make: () => [
-    pic('attack', 'A building with red windows'),
+    pic('attack', 'A castle with red windows: the attacker is inside the admin jump server'),
     h('p', { class: 'lead' }, 'You are the red team. Reach the goal before the security team finds you.'),
     steps([
       ['Read what just happened', 'The panel on the left tells the story and shows what is left to do.'],
@@ -29,7 +29,7 @@ const PAGES: Page[] = [
     h('p', {}, 'After each job you see how it went and why. A wrong turn costs time, but it is also how you learn. In a hurry? The quick way gives an ordinary result.'),
   ] },
   { id: 'defender', name: 'Hold the city', make: () => [
-    pic('defend', 'A building with a green shield around it'),
+    pic('defend', 'A yellow light over the mail gateway: an alert that nobody has checked yet'),
     h('p', { class: 'lead' }, 'You are the blue team. Find the intruder and push them out while the company keeps working.'),
     steps([
       ['Spend your points', 'Before anything happens you buy a few defenses. You cannot afford them all, so think about where this attack would go.'],

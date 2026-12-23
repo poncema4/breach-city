@@ -2,9 +2,11 @@ import '@fontsource-variable/overpass';
 import '@fontsource-variable/overpass-mono';
 import './style.css';
 import { createLoader } from './ui/loader';
+import { prefs } from './ui/prefs';
 
 const params = new URLSearchParams(location.search), capture = params.has('capture');
-const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches || prefs.calm;
+if (prefs.calm) document.documentElement.dataset.calm = '1';
 const canvas = document.querySelector<HTMLCanvasElement>('#city')!;
 const loader = createLoader();
 

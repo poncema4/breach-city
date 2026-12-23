@@ -70,7 +70,7 @@ const LANE: Record<Lane, { brief: string; hold: string; thing: string }> = {
 function close(job: ToolJob, stage: HTMLElement, done: Parameters<Tool['open']>[2], lane: Lane) {
   const L = LANE[lane], b = bench(job, stage, done, 'gate', L.brief), xs = traffic(job.seed, LEVELS[job.level]), speed = job.calm ? 58 : [82, 92, 104][LEVELS[job.level]];
   const tall = (stage.clientWidth || 700) < 520, art = draw(tall ? '28 -62 400 362' : '0 -40 600 280', `${SCENE[lane]}<g class="cars">${xs.map(() => `<g>${CAR[lane]}</g>`).join('')}</g><g class="post"><path class="tower" d="M172 96h12v54h-12z"/></g><g class="arm"><path d="M178 100h-86v9h86z"/><path class="w" d="M160 100h-18v9h18zM124 100h-18v9h18z"/></g>`, `g-art ${lane}`);
-  const cars = [...art.querySelectorAll<SVGGElement>('.cars > g')], arm = art.querySelector<SVGGElement>('.arm'), moving = [...art.querySelectorAll<SVGGElement>('.leaf, .clamp, .boom, .blind')], state = h('p', { class: 'g-state' }, 'The road is open'), key = h('button', { class: 'k-key b-main' }, 'Drop the barrier');
+  const cars = [...art.querySelectorAll<SVGGElement>('.cars > g')], arm = art.querySelector<SVGGElement>('.arm'), moving = [...art.querySelectorAll<SVGGElement>('.leaf, .clamp, .boom, .blind')], state = h('p', { class: 'g-state' }, 'The road is open'), key = h('button', { class: 'k-key b-main', 'data-raw': true }, 'Drop the barrier');
   art.setAttribute('preserveAspectRatio', tall ? 'xMinYMid slice' : 'xMidYMid slice'); b.root.append(h('div', { class: 'g-scene' }, art), h('div', { class: 'k-row b-foot' }, state, key));
   let down = false, swing = 0, held = false, lift = 0, hits = 0, crossed = 0, warned = false, jolt = 0;
   const put = () => {

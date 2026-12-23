@@ -10,7 +10,7 @@ for (const [name, sleep, awake] of [['wide', 58_000, 122_000], ['tall', 52_000, 
   const [a, qa] = await fit(`${from}/${name}-sleep.png`, sleep, 86), [b, qb] = await fit(`${from}/${name}-awake.png`, awake, 86);
   const o = await sharp(`${from}/${name}-order.png`).webp({ lossless: true, effort: 6 }).toBuffer();
   writeFileSync(`${to}/loading-${name}-sleep.webp`, a); writeFileSync(`${to}/loading-${name}-awake.webp`, b); writeFileSync(`${to}/loading-${name}-order.webp`, o);
-  const tiny = await sharp(readFileSync(`${from}/${name}-sleep.png`)).resize({ width: name === 'wide' ? 48 : 20 }).blur(0.6).webp({ quality: 50 }).toBuffer();
+  const tiny = await sharp(readFileSync(`${from}/${name}-sleep.png`)).resize({ width: name === 'wide' ? 48 : 20 }).blur(1.1).webp({ quality: 82 }).toBuffer();
   css += `${name}: data:image/webp;base64,${tiny.toString('base64')}\n`;
   console.log(name, 'sleep', a.length, `q${qa}`, 'awake', b.length, `q${qb}`, 'order', o.length, 'total', a.length + b.length + o.length, 'blur', tiny.length);
 }

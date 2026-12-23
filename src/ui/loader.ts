@@ -24,7 +24,7 @@ async function picture(url: string, first = false): Promise<HTMLImageElement> {
  */
 export function createLoader(): Loader {
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const shape = matchMedia('(max-aspect-ratio: 4/5)').matches ? 'tall' : 'wide', file = (part: string) => `/pics/loading-${shape}-${part}.webp`;
+  const shape = matchMedia('(max-aspect-ratio: 62/100)').matches ? 'tall' : 'wide', file = (part: string) => `/pics/loading-${shape}-${part}.webp`;
   const text = h('p', { class: 'num', 'aria-hidden': 'true' }, '0%'), canvas = h('canvas', { class: 'awake' }), view = h('div', { class: 'view', 'aria-hidden': 'true' }, canvas);
   const words = h('div', { class: 'words' }, h('h1', {}, 'Breach City'), text);
   const root = h('div', { id: 'loader', role: 'status', 'aria-label': 'Loading the city', 'data-shape': shape }, view, words);

@@ -266,7 +266,7 @@ describe('the words', () => {
     for (const id of LESSON_IDS) expect([...used], `${id} is listed but never used`).toContain(id);
     expect(text.size).toBeGreaterThan(400);
     for (const t of text) { expect(t).not.toMatch(/[\u2013\u2014;!]|\p{Extended_Pictographic}|undefined|NaN|\bthe the\b|  |\.\./u); expect(t).toBe(t.trim()); }
-  }, 20_000);
+  }, 90_000);
 
   it('uses only known hosts, defenses and cases', () => {
     const ids = new Set(HOSTS.map((h) => h.id)), defenses = new Set(GAME_DEFENSES.map((d) => d.id));

@@ -30,7 +30,7 @@ export function call(seed: number, level: 0 | 1 | 2, name: string, bank = false)
 }
 export const phoneSkill = (facts: number, wrong: number, misdialed: number, trap: boolean, again: number) => clamp(0.15 + (facts / 3) * 0.85 - wrong * 0.16 - misdialed * 0.08 - (trap ? 0.3 : 0) - again * 0.1, 0.05);
 
-const nameOf = (job: ToolJob, bank: boolean) => { if (bank) return 'The bank'; const m = /(?:ring|call) (?:the (?:real )?)?([A-Z][a-z]+)/i.exec(job.move.label)?.[1], first = firstName(job); return /laptop|system|server|[a-z]-\u2060?\d|^the /i.test(first) || !first ? (m && /^[A-Z]/.test(m) ? m : 'Night shift') : m && /^[A-Z]/.test(m) && m !== first ? m : first; };
+const nameOf = (job: ToolJob, bank: boolean) => { if (bank) return 'The bank'; const team = /the (night shift|sales team)/i.exec(job.move.label)?.[1]; if (team) return team[0].toUpperCase() + team.slice(1); const m = /(?:ring|call) (?:the (?:real )?)?([A-Z][a-z]+)/i.exec(job.move.label)?.[1], first = firstName(job); return /laptop|system|server|[a-z]-\u2060?\d|^the /i.test(first) || !first ? (m && /^[A-Z]/.test(m) ? m : 'Night shift') : m && /^[A-Z]/.test(m) && m !== first ? m : first; };
 export const phone: Tool = {
   id: 'phone', name: 'Phone', what: 'Calls a real person on the number you already have, and listens.', side: 'defender', icon: 'M5 3h3l1.5 4-2 1.5a10 10 0 0 0 4 4l1.5-2 4 1.5v3c0 1-1 2-2 2C8.5 17 3 11.5 3 5c0-1 1-2 2-2z',
   fits: covers(['call-person', 'recall-money'], /^(call|ring|recall):/),

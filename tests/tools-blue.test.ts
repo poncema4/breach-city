@@ -25,12 +25,12 @@ const score = (n: number) => { expect(n).toBeGreaterThanOrEqual(0); expect(n).to
 
 describe('every puzzle can be solved, whatever the seed', () => {
   it('log reader: exactly one line breaks a habit', () => each((seed, level) => {
-    for (const t of ['login', 'program', 'files', 'money', 'port'] as Theme[]) { const p = records(seed, level, t), odd = p.lines.map((l, i) => (breaks(l, p.habits[l.who]) ? i : -1)).filter((i) => i >= 0); expect(odd).toEqual([p.odd]); for (const l of p.lines) expect(l.at >= 0 && l.at < 1440).toBe(true); }
+    for (const t of ['login', 'program', 'files', 'money', 'port'] as Theme[]) { const p = records(seed, level, t), odd = p.lines.map((l, i) => (breaks(l, p.habits[l.who]) ? i : -1)).filter((i) => i >= 0); expect(odd).toEqual([p.odd]); expect(p.lines.every((l) => l.at >= 0 && l.at < 1440)).toBe(true); }
     for (let n = 0; n < 5; n++) score(readerSkill(n)); expect(readerSkill(0)).toBe(1);
   }));
   it('rhythm: the comb fits one line and no other', () => each((seed, level) => {
     const p = pulse(seed, level), even = p.strips.filter((s) => s.even); expect(even).toHaveLength(1); expect(p.period > MIN && p.period < MAX).toBe(true); expect(share(even[0].ticks, p.period)).toBe(1); expect(score(pulseSkill(true, 1, 0))).toBe(1);
-    for (const s of p.strips) if (!s.even) for (let g = MIN; g <= MAX; g += 0.002) expect(share(s.ticks, g)).toBeLessThan(0.75); score(pulseSkill(false, 1, 2));
+    for (const s of p.strips) if (!s.even) { let top = 0; for (let g = MIN; g <= MAX; g += 0.002) top = Math.max(top, share(s.ticks, g)); expect(top).toBeLessThan(0.75); } score(pulseSkill(false, 1, 2));
   }));
   it('mail bench: something does not match, and the card shows it', () => each((seed, level) => {
     const l = letter(seed, level), pins = l.parts.map((x) => !x.fits), site = l.card[0][1], phone = l.card[2][1]; expect(pins.some(Boolean) && !pins.every(Boolean)).toBe(true); expect(mailSkill(l, pins)).toBe(1); score(mailSkill(l, pins.map((x) => !x))); score(mailSkill(l, pins.map(() => false)));
@@ -38,7 +38,7 @@ describe('every puzzle can be solved, whatever the seed', () => {
   }));
   it('torch: the number it announces is really there', () => each((seed, level) => { const p = room(seed, level); expect(p.things.filter((t) => t.stamp !== 'anchor')).toHaveLength(p.odd); expect(p.things.length % 5).toBe(0); expect(torchSkill(p.odd, p.odd, 0, 5, false)).toBe(1); score(torchSkill(0, p.odd, 9, 999, false)); }));
   it('tripwire net: the best places reach full marks, a lazy column does not', () => each((seed, level) => {
-    const p = plan(seed, level), best = bestPosts(p); expect(best.count).toBe(p.best); expect(best.at.length).toBeLessThanOrEqual(p.posts); expect(netSkill(p, caught(p.walks, best.at))).toBe(1); score(netSkill(p, 0)); for (const w of p.walks) { expect(w).toHaveLength(p.cols); w.slice(1).forEach((row, i) => expect(Math.abs(row - w[i])).toBeLessThanOrEqual(1)); }
+    const p = plan(seed, level), best = bestPosts(p); expect(best.count).toBe(p.best); expect(best.at.length).toBeLessThanOrEqual(p.posts); expect(netSkill(p, caught(p.walks, best.at))).toBe(1); score(netSkill(p, 0)); for (const w of p.walks) { expect(w).toHaveLength(p.cols); expect(w.slice(1).every((row, i) => Math.abs(row - w[i]) <= 1)).toBe(true); }
     if (level > 0) for (let c = 1; c < p.cols - 1; c++) { const at = [0, 1, 2, 3].map((r) => c * ROWS + r).sort((a, b) => caught(p.walks, [b]) - caught(p.walks, [a])).slice(0, p.posts); expect(caught(p.walks, at)).toBeLessThan(p.best); }
   }));
   it('phone: the right number is on the list once, and all three facts are said', () => each((seed, level) => {
@@ -92,10 +92,11 @@ describe('the case fits the game', () => {
 
 /* A very small stand-in for the page: enough to open every tool, end it and count what is left behind. */
 class Fake {
-  children: Fake[] = []; parentElement: Fake | null = null; attrs = new Map<string, string>(); hears = new Map<string, Set<(e: unknown) => void>>(); text = ''; value = ''; clientWidth = 340; clientHeight = 300; offsetWidth = 60; offsetHeight = 50; offsetLeft = 0; offsetTop = 0; disabled = false; dataset: Record<string, string> = {};
+  children: Fake[] = []; parentElement: Fake | null = null; attrs = new Map<string, string>(); hears = new Map<string, Set<(e: unknown) => void>>(); text = ''; value = ''; clientWidth = 340; clientHeight = 300; offsetWidth = 60; offsetHeight = 50; offsetLeft = 0; offsetTop = 0; dataset: Record<string, string> = {};
   style = new Proxy({} as Record<string, unknown>, { get: (o, k: string) => (k === 'setProperty' ? (a: string, b: string) => { o[a] = b; } : (o[k] ?? '')), set: (o, k: string, v) => { o[k] = v; return true; } });
   private names = new Set<string>(); classList = { add: (...c: string[]) => c.forEach((x) => this.names.add(x)), remove: (...c: string[]) => c.forEach((x) => this.names.delete(x)), contains: (c: string) => this.names.has(c), toggle: (c: string, on = !this.names.has(c)) => { if (on) this.names.add(c); else this.names.delete(c); return on; } };
   constructor(readonly tagName = 'DIV') {}
+  get disabled() { return this.attrs.has('disabled'); } set disabled(on: boolean) { this.toggleAttribute('disabled', on); }
   set className(v: string) { this.names = new Set(v.split(' ')); } set innerHTML(_: string) { this.children = []; } get textContent() { return this.text + this.children.map((c) => c.textContent).join(''); } set textContent(t: string) { this.text = t; this.children = []; }
   get isConnected() { return true; } get firstElementChild() { return this.children.find((c) => c.tagName !== '#text'); } get lastElementChild() { return this.children.filter((c) => c.tagName !== '#text').at(-1); }
   setAttribute(k: string, v: string) { this.attrs.set(k, v); if (k === 'class') this.className = v; if (k === 'value') this.value = v; } getAttribute(k: string) { return this.attrs.get(k) ?? null; } removeAttribute(k: string) { this.attrs.delete(k); } toggleAttribute(k: string, on: boolean) { if (on) this.attrs.set(k, ''); else this.attrs.delete(k); }
@@ -114,7 +115,7 @@ function opens() {
   });
   afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
   const kinds = () => [...new Map(allMoves().filter((m) => !NO_TOOL.includes(m.family ?? '')).map((m) => [`${m.family}|${m.group}|${/^check/.test(m.id) ? m.why.split(/ on | from | at /)[0] : m.id.split(':')[0]}`, m])).values()];
-  const target = (m: Move) => /^ring:([a-z])([a-z]+)/.exec(m.id)?.slice(1).reduce((a, x) => a.toUpperCase() + x) ?? (/^Call (?:the )?(night|sales)/.test(m.label) ? 'Night shift' : /^Call ([A-Z][a-z]+)/.exec(m.label)?.[1] ?? 'Nadia');
+  const target = (m: Move) => /^ring:([a-z])([a-z]+)/.exec(m.id)?.slice(1).reduce((a, x) => a.toUpperCase() + x) ?? (/^Call the night/.test(m.label) ? 'Night shift' : /^Call the sales/.test(m.label) ? 'Sales team' : /^Call ([A-Z][a-z]+)/.exec(m.label)?.[1] ?? 'Nadia');
   const job = (move: Move, level: Difficulty, calm: boolean): ToolJob => ({ move, side: 'defender', level, view: { alerts: [] } as unknown as ToolJob['view'], to: HOSTS.find((h) => h.id === move.to), toName: 'Nadia, FIN-03', fromName: '', seed: 5, calm, learn() {}, sound: { tap() {}, good() {}, bad() {} } });
   it('cleans up timers and listeners when the player leaves early, and stays silent', () => {
     for (const m of kinds()) for (const calm of [false, true]) for (const level of LEVELS) {
@@ -127,7 +128,7 @@ function opens() {
     for (const m of kinds()) for (const calm of [false, true]) {
       const stage = new Fake(), done = vi.fn(), work = BLUE_TOOLS.find((t) => t.fits(m))!.open(job(m, 'standard', calm), stage as unknown as HTMLElement, done), press = (el: Fake, type: string, e: object) => { for (const f of [...(el.hears.get(type) ?? [])]) f({ preventDefault() {}, target: el, currentTarget: el, detail: 0, button: 0, ...e }); };
       if (work && m.family === 'call-person' || m.family === 'recall-money') { const bank = m.family === 'recall-money', list = stage.querySelectorAll('.p-list')[0].querySelectorAll('p') as Fake[], line = list.find((x) => x.children[0].textContent === (bank ? 'The bank' : target(m)))!; for (const d of line.children[1].textContent) press(stage.children[0], 'keydown', { key: d }); }
-      for (let n = 0; n < 400 && !done.mock.calls.length; n++) { const list = (stage.querySelectorAll('button,div,input') as Fake[]).filter((x) => x.count() && !x.attrs.has('disabled') && !x.disabled); for (const el of list) { press(el, 'keydown', { key: ['ArrowRight', 'Enter', 'ArrowDown', 'ArrowUp', '4'][n % 5] }); press(el, 'click', {}); } vi.advanceTimersByTime(180); if (n % 7 === 0) for (const el of list) press(el, 'keyup', {}); }
+      for (let n = 0; n < 400 && !done.mock.calls.length; n++) { const list = (stage.querySelectorAll('button,div,input') as Fake[]).filter((x) => x.count() && !x.disabled); for (const el of list) { press(el, 'keydown', { key: m.family === 'check-backups' ? 'ArrowRight' : ['ArrowRight', 'Enter', 'ArrowDown', 'ArrowUp', '4'][n % 5] }); press(el, 'click', {}); } vi.advanceTimersByTime(180); if (n % 7 === 0) for (const el of list) press(el, 'keyup', {}); }
       expect(done, `${m.id} calm ${calm}`).toHaveBeenCalledTimes(1); const r = done.mock.calls[0][0] as ToolResult; score(r.skill); expect(r.note, m.id).toMatch(/^[A-Z0-9][^\u2013\u2014;]{40,230}\.$/); heard.set(m.id, r); vi.advanceTimersByTime(30_000); expect(done).toHaveBeenCalledTimes(1); expect(vi.getTimerCount(), m.id).toBe(0); expect(win.count(), m.id).toBe(0); work.stop();
     }
     expect(heard.size).toBeGreaterThan(20);

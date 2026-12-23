@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { route } from '../src/city/layout';
-import { playDefense } from '../src/game/bots';
-import { newGame } from '../src/game/game';
-import { SCENARIOS } from '../src/game/scenarios';
-import type { Difficulty, Game } from '../src/game/types';
+import { route } from '../../src/city/layout';
+import { playDefense } from '../../src/game/bots';
+import { newGame } from '../../src/game/game';
+import { SCENARIOS as ALL } from '../../src/game/scenarios';
+import type { Difficulty, Game, ScenarioId } from '../../src/game/types';
 
 /** Bots play the defender through the public interface only. */
 
@@ -15,7 +15,10 @@ const LEVELS: Difficulty[] = ['guided', 'standard', 'expert'];
 const RANGE: Record<Difficulty, [number, number]> = { guided: [85, 100], standard: [55, 85], expert: [30, 65] };
 const watch = (g: Game) => { let n = 0; for (; n < 200 && g.view().phase !== 'over'; n++) g.advance(20); return n; };
 
-describe('playing the defender', () => {
+/** Split over several test files, so they run side by side. */
+export function defenderSuite(ids: ScenarioId[]): void {
+const SCENARIOS = ALL.filter((s) => ids.includes(s.id));
+describe(`playing the defender`, () => {
   const table: string[] = [];
   for (const s of SCENARIOS) it(`${s.id}: good play wins, watching loses, panic loses`, () => {
     for (const difficulty of LEVELS) {
@@ -45,7 +48,7 @@ describe('playing the defender', () => {
 
         if (seed < 8) { // cuts off everything in sight and leaves it that way
           const r = newGame(at); r.play('open-doors');
-          for (const id of ['block-outside', 'raise-bridge', 'stop-cables', 'isolate:dc', 'isolate:erp-app', 'isolate:erp-db', 'isolate:wms', 'isolate:mail']) if (r.view().phase === 'live') r.play(id);
+          for (const id of ['block-outside', 'raise-bridge', 'stop-cables', 'isolate:dc', 'isolate:erp-app', 'isolate:erp-db', 'isolate:wms', 'isolate:mail', 'isolate:data', 'isolate:cloud-app', 'isolate:partner', 'isolate:fin-01', 'isolate:tos', 'raise-port', 'shield:partner', 'hold:payments', 'signout:admins', 'freeze:phones']) if (r.moves().some((m) => m.id === id && !m.locked)) r.play(id);
           watch(r);
           const e = r.view().ending!;
           expect(e.winner === 'attacker' || e.grade === 'D', `${label} panic`).toBe(true);
@@ -59,6 +62,7 @@ describe('playing the defender', () => {
       expect(pc(idle), `${s.id} ${difficulty} idle`).toBe(0);
       expect(pc(shopper), `${s.id} ${difficulty} shopper`).toBeLessThanOrEqual(50);
     }
-    if (table.length === 12) console.log(`DEFENDER WIN RATES\n${table.join('\n')}`);
-  }, 30_000);
+    if (table.length === SCENARIOS.length * 3) console.log(`DEFENDER WIN RATES\n${table.join('\n')}`);
+  }, 90_000);
 });
+}

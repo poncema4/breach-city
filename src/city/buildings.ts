@@ -1,4 +1,4 @@
-import { Color, BufferGeometry, DataTexture, FloatType, Group, Mesh, MeshStandardMaterial, NearestFilter, RGBAFormat, ShaderMaterial, type IUniform, type Object3D, Vector4 } from 'three';
+import { Color, BufferGeometry, DataTexture, FloatType, Group, Mesh, MeshStandardMaterial, NearestFilter, RGBAFormat, ShaderMaterial, type IUniform, type Object3D, Sphere, Vector3, Vector4 } from 'three';
 import type { Host } from '../sim/types';
 import { HOSTS } from '../sim/world';
 import { lotOf } from './layout';
@@ -266,8 +266,9 @@ function createGlass(geo: BufferGeometry, slices: { start: number; count: number
 #include <colorspace_fragment>
       }`,
   });
-  for (const { start, count } of slices) {
-    const g = new BufferGeometry(); for (const [name, a] of Object.entries(geo.attributes)) g.setAttribute(name, a);
+  for (const [i, { start, count }] of slices.entries()) {
+    const lot = lotOf(HOSTS[i].id), g = new BufferGeometry(); g.boundingSphere = new Sphere(new Vector3(lot.cx, lot.y + 9, lot.cz), 24); // given here, or three.js would read through every corner of the whole city to find it
+    for (const [name, a] of Object.entries(geo.attributes)) g.setAttribute(name, a);
     g.setIndex(geo.index); g.setDrawRange(start, count);
     const mesh = new Mesh(g, material); mesh.renderOrder = 50; mesh.frustumCulled = false; mesh.visible = false; group.add(mesh);
   }

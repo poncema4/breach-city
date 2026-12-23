@@ -35,9 +35,9 @@ export const PACE: Record<ScenarioId, Record<Difficulty, number>> = {
   'trusted-update': { guided: 1.35, standard: 1.02, expert: 1.55 },
   'helpful-assistant': { guided: 2.8, standard: 1.5, expert: 2 },
   'cold-port': { guided: 1.6, standard: 1.1, expert: 1.4 },
-  'help-desk-call': { guided: 1.6, standard: 0.65, expert: 1.7 },
-  'familiar-face': { guided: 2.2, standard: 2.4, expert: 3 },
-  'unlocked-window': { guided: 2.8, standard: 1.6, expert: 1.3 },
+  'help-desk-call': { guided: 1.6, standard: 1.15, expert: 2.3 },
+  'familiar-face': { guided: 3.2, standard: 2.5, expert: 4 },
+  'unlocked-window': { guided: 2.8, standard: 1.6, expert: 1.7 },
 };
 
 /**
@@ -50,9 +50,9 @@ export const FOE: Record<ScenarioId, Record<Difficulty, { loud: number; entries:
   'trusted-update': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.65, entries: 6 }, expert: { loud: 1.05, entries: 4 } },
   'helpful-assistant': { guided: { loud: 1.4, entries: 3 }, standard: { loud: 0.55, entries: 5 }, expert: { loud: 0.35, entries: 6 } },
   'cold-port': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.35, entries: 6 }, expert: { loud: 0.3, entries: 9, haste: 0.8 } },
-  'help-desk-call': { guided: { loud: 0.9, entries: 4 }, standard: { loud: 0.28, entries: 8, haste: 0.75 }, expert: { loud: 0.4, entries: 7, haste: 0.65 } },
-  'familiar-face': { guided: { loud: 1, entries: 3 }, standard: { loud: 0.45, entries: 7, haste: 0.75 }, expert: { loud: 0.3, entries: 8, haste: 0.5 } },
-  'unlocked-window': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.3, entries: 6, haste: 0.65 }, expert: { loud: 0.25, entries: 6, haste: 0.6 } },
+  'help-desk-call': { guided: { loud: 0.9, entries: 4 }, standard: { loud: 0.12, entries: 10, haste: 0.5 }, expert: { loud: 0.05, entries: 10, haste: 0.4 } },
+  'familiar-face': { guided: { loud: 1, entries: 3 }, standard: { loud: 0.45, entries: 7, haste: 0.75 }, expert: { loud: 0.25, entries: 8, haste: 0.45 } },
+  'unlocked-window': { guided: { loud: 0.9, entries: 4 }, standard: { loud: 0.3, entries: 6, haste: 0.65 }, expert: { loud: 0.25, entries: 6, haste: 0.6 } },
 };
 
 /** When a hole becomes public, and when a fix exists, in minutes. */
