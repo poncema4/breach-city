@@ -26,7 +26,7 @@ await Promise.all(jobs.map(async (job) => {
       if (!button) { await page.evaluate(() => { const a = window.__breach.app; a.choose(-1); a.step(0.05, false); }); button = await find(); }
       await page.evaluate(() => document.querySelectorAll('.right details').forEach((d) => { d.open = true; }));
       if (button) { await button.click({ timeout: 9000 }).catch((e) => errors.push(`could not click ${id}: ${e.message.slice(0, 160)}`)); await page.waitForTimeout(30); if (await page.locator('#bench').count()) { tools.add(await page.locator('#bench h2').first().textContent()); await page.locator('#bench footer .second').click(); await page.waitForTimeout(20); } else plain.add(id.split(':')[0]); }
-      else { errors.push(`advised move not on screen: ${id}`); await page.evaluate((m) => { const a = window.__breach.app; a.act(a.state().moves.find((x) => x.id === m)); }, id); }
+      else if (await page.evaluate((m) => { const x = window.__breach.app.state().moves.find((q) => q.id === m && !q.locked); if (x) window.__breach.app.act(x); return !!x; }, id)) errors.push(`advised move not on screen: ${id}`); // if it is gone, the moment has simply passed
       trail.push(id);
     } else if (side === 'defender') await page.evaluate(() => { const a = window.__breach.app; a.resume(); for (let k = 0; k < 60; k++) a.step(1 / 10, false); });
     else { errors.push(`no usable hint at ${s.minute}`); await page.evaluate((m) => { const a = window.__breach.app; a.act(a.state().moves.find((x) => x.id === m)); }, s.moves[0]); }
