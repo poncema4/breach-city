@@ -110,7 +110,7 @@ const key: Make[] = [
   },
   (k, p, s) => { // the one that matters, under a glass dome
     const b = k.b; b.cyl(0, 0, 0, 0.42, 0.42, 0.08, WALNUT, 8, 0.02); b.lathe(0, 0.08, 0, [[0.34, 0], [0.34, 0.05], [0.27, 0.1], [0.25, 0.16], [0.25, 0.66], [0.28, 0.72], [0.36, 0.78], [0.36, 0.86], [0, 0.86]], CREAM, 8); for (let i = 0; i < 8; i++) { const a = ((i + 0.5) / 8) * PI * 2; b.at(Math.sin(a) * 0.232, 0.28, Math.cos(a) * 0.232, () => b.box(0, 0, 0, 0.12, 0.38, 0.012, BRASS, 0.005), a); }
-    b.cyl(0, 0.94, 0, 0.34, 0.34, 0.03, BRASS, 24, 0.01); b.ball(0, 0.97, 0, 0.26, 0.075, 0.26, fabric('#8a2f2a'), 16); const q = k.part(p, s.floor, 0, 1.4, 0, () => bigKey(k, 0, 0, 0, 0.78, BRASS, PI / 2)); k.anim((m) => { q.node.rotation.y = m.t * 0.45; q.node.position.y = 1.42 + Math.sin(m.t * 1.1) * 0.02; });
+    b.cyl(0, 0.94, 0, 0.34, 0.34, 0.03, BRASS, 24, 0.01); b.ball(0, 0.97, 0, 0.26, 0.075, 0.26, fabric('#8a2f2a'), 16); const q = k.part(p, s.floor, 0, 1.4, 0, () => bigKey(k, 0, 0, 0, 0.78, BRASS, PI / 2)); k.anim((m) => { q.node.rotation.y = Math.sin(m.t * 0.4) * 0.75; q.node.position.y = 1.42 + Math.sin(m.t * 1.1) * 0.02; });
     k.glass.on(p, s.floor, () => k.glass.lathe(0, 0.97, 0, [[0.31, 0], [0.31, 0.6], [0.28, 0.76], [0.2, 0.88], [0.1, 0.945], [0, 0.96]], paint('#dcefe9'), 24)); b.ball(0, 1.95, 0, 0.035, 0.035, 0.035, BRASS, 10);
   },
   (k, p, s) => { // a locksmith's bench: rings of keys on a rail

@@ -6,7 +6,7 @@ import { defendMoves, START } from './defend-moves';
 import { buy, finishDefend } from './defend-run';
 import { finishGame } from './ending';
 import { hintFor } from './hints';
-import { attackHolds, goals, outage, uptime } from './rules';
+import { attackHolds, goals, outage } from './rules';
 import { FOE, PACE } from './setup';
 import { addHeat, alive, createState, held, type Act, type Overrides, type State } from './state';
 import type { CreateGame, Game, GameEvent, GameView, Move } from './types';
@@ -26,7 +26,7 @@ function judge(s: State): void {
   if (s.side === 'attacker') {
     if (s.heat >= 100) return finishGame(s, 'defender', 'caught');
     if (!alive(s).length && !canContinue(s)) return finishGame(s, 'defender', 'locked-out');
-  } else if (uptime(s) <= WORK_FLOOR) return finishGame(s, 'attacker', 'stopped-work');
+  } else if (100 - s.lostWork <= WORK_FLOOR) return finishGame(s, 'attacker', 'stopped-work');
   if (s.minute >= s.deadline) finishGame(s, 'defender', 'time');
 }
 

@@ -36,8 +36,8 @@ function words(s: State, winner: Side, r: Reason): { title: string; summary: str
   const me = s.side === 'attacker', t = plural(s.minute, 'minute'), n = plural(s.everInfected.size, 'machine');
   switch (r) {
     case 'goal':
-      if (me) return { title: s.done.has('encrypted') ? 'The city goes dark' : 'You got what you came for', summary: `It took ${t} and ${n}. Now look at the moments where one ordinary defense would have ended it.` };
-      return { title: s.done.has('encrypted') ? 'The city goes dark' : 'They got what they came for', summary: `The attack took ${t} and passed through ${n}. ${s.done.has('encrypted') ? 'Every screen shows the same message.' : 'The stolen data cannot be called back.'} There were moments when it could have been stopped.` };
+      if (me) return { title: s.done.has('encrypted') ? 'The city goes dark' : 'You got what you came for', summary: `It took ${t} and ${n}. ${backups(s)}Now look at the moments where one ordinary defense would have ended it.` };
+      return { title: s.done.has('encrypted') ? 'The city goes dark' : 'They got what they came for', summary: `The attack took ${t} and passed through ${n}. ${s.done.has('encrypted') ? 'Every screen shows the same message.' : 'The stolen data cannot be called back.'} ${backups(s)}There were moments when it could have been stopped.` };
     case 'lights-out': return me ? { title: 'Dark, but not beaten', summary: 'You locked the machines without finishing the job. They restore from clean copies and never pay you.' } : { title: 'Dark, but not beaten', summary: 'The machines were locked, but the attackers did not get everything they needed. You have clean copies, so the company rebuilds instead of paying.' };
     case 'settled': return me ? { title: 'You settle for scraps', summary: `You lock ${plural(Object.values(s.status).filter((x) => x === 'encrypted').length, 'machine')} and leave. It is a bad day for a few people and not the end of the company.` } : { title: 'They leave with little', summary: 'Every way forward was closed, so they locked what they could reach and left. The company keeps going.' };
     case 'caught': return { title: 'They found you', summary: `After ${t} the security team had seen enough. They cut every line at once, and you are out.` };
@@ -47,6 +47,13 @@ function words(s: State, winner: Side, r: Reason): { title: string; summary: str
     case 'stopped-work': return { title: 'The city stopped itself', summary: 'So much was switched off for so long that the company could not work. The attackers did not need to do it for you.' };
   }
   return winner === 'attacker' ? { title: 'The attack succeeds', summary: '' } : { title: 'The attack fails', summary: '' };
+}
+
+/** A dark city with living backups is a very different morning. */
+function backups(s: State): string {
+  if (!s.done.has('encrypted')) return '';
+  if (s.backupsDead) return 'The backups are gone too, so there is nothing to rebuild from. ';
+  return `The backups survived, so the company can rebuild its machines in days or weeks without paying for a key. ${s.sent.size ? 'What was stolen stays stolen, and that is the threat that remains. ' : ''}`;
 }
 
 function defenderMoments(s: State, winner: Side, work: number): void {

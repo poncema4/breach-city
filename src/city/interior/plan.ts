@@ -42,7 +42,7 @@ export const SIZE: Record<ItemKind, { wall: boolean; w: number; h: number; d: nu
   files: [{ wall: true, w: 1.8, h: 2.3, d: 1.5 }, { wall: true, w: 1.9, h: 1.95, d: 1.35 }, { wall: true, w: 1.9, h: 2.5, d: 1.2 }],
   program: [{ wall: false, w: 1.9, h: 2.1, d: 1.3 }, { wall: false, w: 1.8, h: 2.1, d: 1.3 }, { wall: true, w: 1.9, h: 2.35, d: 1.0 }],
   screen: [{ wall: false, w: 1.9, h: 1.95, d: 1.2 }, { wall: true, w: 1.9, h: 2.5, d: 0.9 }, { wall: false, w: 1.8, h: 2.15, d: 1.0 }],
-  vault: [{ wall: true, w: 1.9, h: 2.45, d: 1.6 }, { wall: true, w: 1.8, h: 1.9, d: 1.5 }, { wall: true, w: 1.92, h: 2.5, d: 1.5 }],
+  vault: [{ wall: true, w: 1.9, h: 2.45, d: 2.1 }, { wall: true, w: 1.8, h: 1.9, d: 2.35 }, { wall: true, w: 1.92, h: 2.5, d: 1.6 }],
   mail: [{ wall: true, w: 1.9, h: 2.3, d: 1.1 }, { wall: false, w: 1.7, h: 1.85, d: 1.2 }, { wall: true, w: 1.9, h: 2.4, d: 1.2 }],
   robot: [{ wall: false, w: 1.3, h: 1.75, d: 1.2 }, { wall: false, w: 1.3, h: 1.9, d: 1.1 }, { wall: false, w: 1.8, h: 2.1, d: 1.3 }],
   camera: [{ wall: true, w: 1.6, h: 2.6, d: 1.3 }, { wall: false, w: 1.5, h: 2.0, d: 1.4 }, { wall: true, w: 1.5, h: 2.6, d: 1.3 }],

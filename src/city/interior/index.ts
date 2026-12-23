@@ -61,7 +61,7 @@ export function createInterior(options: InteriorOptions): Interior {
   u.uKeyDir.value.copy(KEY);
   const shadowSize = quality === 'high' ? 2048 : 1024, keyCam = new OrthographicCamera(-1, 1, 1, -1, 1, 60);
   let shadow: WebGLRenderTarget | null = null, live: Live | null = null, selected = -1, lastProgress = -1, shown = 0, shadowDirty = true, frame = 0, lost = 0;
-  const mood = { threat: 0, dark: 0, cold: 0, damage: 0 }, goal = { ...mood }, inv = new Matrix4(), cam = new Vector3(), v = new Vector3();
+  const mood = { threat: 0, dark: 0, cold: 0, damage: 0 }, goal = { ...mood }, inv = new Matrix4(), v = new Vector3();
 
   const shadowMap = () => {
     if (quality === 'low') return null;
@@ -79,10 +79,9 @@ export function createInterior(options: InteriorOptions): Interior {
     u.uKeyMat.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(keyCam.projectionMatrix).multiply(keyCam.matrixWorldInverse);
   };
 
-  /** Runs just before the cutaway is drawn: finds the camera, and refreshes the shadows if something moved. */
-  const before = (renderer: WebGLRenderer, _scene: Scene, camera: Camera) => {
+  /** Runs just before the cutaway is drawn and refreshes the shadows if something moved. */
+  const before = (renderer: WebGLRenderer) => {
     if (!live) return;
-    inv.copy(group.matrixWorld).invert(); u.uCam.value.copy(cam.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inv));
     const map = shadowMap(); if (!map || !shadowDirty) return; shadowDirty = false;
     const target = renderer.getRenderTarget(), auto = renderer.autoClear, sm = renderer.shadowMap.autoUpdate; u.uShadow.value = null; renderer.shadowMap.autoUpdate = false;
     renderer.setRenderTarget(map); renderer.autoClear = false; renderer.clear(true, true, false); renderer.render(live.depthScene, keyCam);
@@ -100,7 +99,7 @@ export function createInterior(options: InteriorOptions): Interior {
 
   const open = (o: OpenOptions) => {
     close(); const t0 = performance.now(), floors = o.inside.floors.length, slots = layout(o.inside), size = fit(o.width, o.depth, floors), parts: Part[] = [];
-    const b = new Builder(parts, 90000), g = new Builder(parts), h = new Builder(parts, 600), kit = new Kit(b, g, h), root = b.newPart(null);
+    const b = new Builder(parts, 90000), g = new Builder(parts), h = new Builder(parts, 600); b.detail = g.detail = quality === 'high' ? 1 : quality === 'medium' ? 0.8 : 0.62; const kit = new Kit(b, g, h), root = b.newPart(null);
     const room = buildRoom(kit, root, o.inside, slots, o.tint), roots: Live['roots'] = [];
     for (const s of slots) {
       const from = parts.length, part = b.newPart(room.slabs[s.floor], s.x, 0, s.z); makeItem(kit, part, s);
@@ -119,7 +118,7 @@ export function createInterior(options: InteriorOptions): Interior {
     const sheet = roomSheet(o.inside.floors.map((f) => f.name), slots, room.extras);
     Object.assign(u.uPose, { value: poseTex }); u.uRoom.value = sheet; u.uTop.value = topOf(floors);
     (u.uLamp.value as Vector4[]).forEach((q) => q.set(0, 0, 0, 0)); const count = [0, 0, 0, 0]; for (const l of room.lamps) if (count[l.floor] < 4) (u.uLamp.value as Vector4[])[l.floor * 4 + count[l.floor]++].set(l.x, l.y, l.z, l.power);
-    group.position.set(o.x, o.y, o.z); group.scale.setScalar(size.scale); group.updateMatrixWorld(true); aimKey(floors);
+    group.position.set(o.x, o.y, o.z); group.scale.setScalar(size.scale); u.uPlace.value.set(o.x, o.y, o.z, 1 / size.scale); group.updateMatrixWorld(true); aimKey(floors);
     setStatus(o.status); Object.assign(mood, goal); lost = 0; lastProgress = -1; shadowDirty = true;
     live = { mesh, glass, glow, depth, depthScene, parts, root, room, kit, slots, roots, pose, poseTex, sheet, fit: size, floors, buildMs: 0, triangles: (b.ni + g.ni + h.ni) / 3, hi: new Float32Array(slots.length) };
     update(0, 0, 0); live.buildMs = performance.now() - t0;
@@ -171,7 +170,7 @@ export function createInterior(options: InteriorOptions): Interior {
     },
     highlight(i) { selected = i && live ? live.slots.findIndex((s) => s.floor === i.floor && s.item === i.item) : -1; },
     anchor(floor, item) { const s = slotOf(floor, item); return world(s.x, s.y + s.h * 0.86, s.z + s.hz * 0.5); },
-    camera(aspect) { const n = live?.floors ?? 4, top = topOf(n) + ROOF, tall = aspect < 0.8; return shot(0.15, top / 2 + 0.05, tall ? 1.2 : 0.4, W + (tall ? 1.3 : 3), top + 2.7, tall ? 0.14 : 0.2, tall ? 0.15 : 0.17, aspect); },
+    camera(aspect) { const n = live?.floors ?? 4, top = topOf(n) + ROOF, tall = aspect < 0.8; return shot(0.15, top / 2 - 0.25, tall ? 1.2 : 0.4, W + (tall ? 1.3 : 3), top + 3.4, tall ? 0.14 : 0.2, tall ? 0.15 : 0.17, aspect); },
     focus(floor, item, aspect) { const s = slotOf(floor, item), side = -(s.x - 0.6) / 6; return shot(s.x, s.y + 1.32, s.z + s.hz * 0.4, aspect < 0.8 ? 3.1 : 5, 3.75, side * 0.42, 0.13, aspect); },
     bounds() { const n = live?.floors ?? 4; return new Box3(world(-W / 2 - 0.3, 0, BACK), world(W / 2 + 0.3, topOf(n) + 3.2, FRONT)); },
     async warm(renderer, camera) {

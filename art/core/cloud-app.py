@@ -11,13 +11,13 @@ for k in range(2):
     m.box(-1.9 - .2 * (1 - k), 1.9 + .2 * (1 - k), -3.9 + k * .4, -2.98, .16 + k * .12, .28 + k * .12, CR)
 
 # Glass walls between slender fins
-WX, Y0, Y1, H = 4.2, -2.5, 4.1, 4.0
+WX, Y0, Y1, H = 4.2, -2.5, 4.1, 4.3
 kw = dict(depth=.2, band=.07, pier_mat=P, band_mat=SL)
 gate = lambda i, j, p: abs(p.x) < 1.2 and j < 2
-m.facade((-WX, Y0), (WX, Y0), .4, H, 9, 3, (.76, 1.02), omit=gate, **kw)
-m.facade((WX, Y0), (WX, Y1), .4, H, 7, 3, (.76, 1.02), **kw)
-m.facade((WX, Y1), (-WX, Y1), .4, H, 9, 3, (.76, 1.02), **kw)
-m.facade((-WX, Y1), (-WX, Y0), .4, H, 7, 3, (.76, 1.02), **kw)
+m.facade((-WX, Y0), (WX, Y0), .4, H, 9, 3, (.76, 1.1), omit=gate, **kw)
+m.facade((WX, Y0), (WX, Y1), .4, H, 7, 3, (.76, 1.1), **kw)
+m.facade((WX, Y1), (-WX, Y1), .4, H, 9, 3, (.76, 1.1), **kw)
+m.facade((-WX, Y1), (-WX, Y0), .4, H, 7, 3, (.76, 1.1), **kw)
 
 # Roof: a shallow shell that sails out over the entrance
 rise, z = 2.0, H + .12

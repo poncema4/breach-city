@@ -47,8 +47,8 @@ renderer.toneMapping = NeutralToneMapping; renderer.toneMappingExposure = 1.32; 
 const scene = new Scene(); scene.fog = new FogExp2(HAZE.clone().multiplyScalar(0.32), 0.0014); scene.background = new Color('#0b1620'); const camera = new PerspectiveCamera(32, 1, 2, 2200);
 scene.add(createSky()); { const env = new Scene(); env.add(createSky()); const g = new PMREMGenerator(renderer); scene.environment = g.fromScene(env, 0, 1, 1200).texture; scene.environmentIntensity = 0.9; g.dispose(); }
 scene.add(new HemisphereLight('#8fa6c2', '#2b2c30', 0.7)); const sun = new DirectionalLight('#ff9a6a', 0.9); sun.position.set(-150, 78, -165); scene.add(sun); const moon = new DirectionalLight('#b4c6de', 1.05); moon.position.set(120, 150, 95); scene.add(moon);
-const buildings = bare ? null : createBuildings(await loadModels(() => {}));
-if (buildings) { const water = createWater(1024); water.tick(3); scene.add(createGround(9).group, buildings.mesh, water.mesh); }
+const models = await loadModels(() => {}), buildings = bare ? null : createBuildings(models);
+if (buildings) { const water = createWater(1024); water.tick(3); scene.add((createGround as (px: number, m: unknown) => ReturnType<typeof createGround>)(9, models).group, buildings.mesh, water.mesh); }
 /** The host app fades the real building and lowers whatever stands in front of it. */
 const hide = (host: string) => {
   if (!buildings) return; const a = lotOf(host);

@@ -132,6 +132,9 @@ export function goals(s: State): Goal[] {
   }
 }
 
+/** In these stories getting data out takes a prepared way out, and choosing it is part of the play. */
+export const needsDoor = (s: State) => s.scenario.id === 'trusted-update' || s.scenario.id === 'helpful-assistant';
+
 /** Datasets that count toward this scenario's goal. */
 export const wanted = (s: State): Dataset[] =>
   ({ invoice: ['files'], 'forgotten-login': ['erp-db'], 'trusted-update': ['mail', 'files'], 'helpful-assistant': ['storage', 'data'] } satisfies Record<string, Dataset[]>)[s.scenario.id] as Dataset[];
@@ -148,17 +151,22 @@ export function importance(id: string): number {
 }
 export const disruptionOf = (id: string): 0 | 1 | 2 | 3 => { const w = importance(id); return w >= 12 ? 3 : w >= 5 ? 2 : 1; };
 
-/** Percent of normal work that is stopped at this moment. */
-export function outage(s: State): number {
+/** Work that is stopped because machines are locked or broken. */
+function broken(s: State): number {
   let sum = 0;
-  for (const id in s.status) if (s.status[id] === 'isolated' || s.status[id] === 'encrypted') sum += importance(id);
-  if (s.bridgeUp) sum += 28;
-  if (s.cablesStopped) sum += 12;
-  if (s.outsideBlocked) sum += 38;
-  if (s.updatesOff) sum += 1;
-  return Math.min(100, sum * (s.defenses.has('incident-response') ? 0.7 : 1));
+  for (const id in s.status) sum += s.status[id] === 'encrypted' ? importance(id) : s.status[id] === 'damaged' ? importance(id) / 2 : 0;
+  return sum;
 }
-export const uptime = (s: State) => Math.max(0, Math.round(100 - s.lostWork));
+/** Work that is stopped because somebody switched things off on purpose. A practiced team works around a third of it. */
+function switchedOff(s: State): number {
+  let sum = (s.bridgeUp ? 28 : 0) + (s.cablesStopped ? 12 : 0) + (s.outsideBlocked ? 38 : 0) + (s.updatesOff ? 1 : 0);
+  for (const id in s.status) if (s.status[id] === 'isolated') sum += importance(id);
+  return sum * (s.defenses.has('incident-response') ? 0.7 : 1);
+}
+/** Percent of normal work that is stopped at this moment. */
+export const outage = (s: State) => Math.min(100, broken(s) + switchedOff(s));
+/** Work already lost, plus what locked machines will cost from here, plus a first bite for what is switched off right now. */
+export const uptime = (s: State) => Math.max(0, Math.round(100 - s.lostWork - broken(s) - switchedOff(s) * 0.25));
 
 /** Can the move still finish, or did the defenders cut something while it was under way? */
 export function attackHolds(s: State, a: Act): boolean {

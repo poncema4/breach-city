@@ -114,6 +114,17 @@ export function the(id: string): string {
   if (id === 'storage') return 'cloud storage';
   return `the ${/^(VPN|HR|AI) /.test(h.name) ? h.name : h.name[0].toLowerCase() + h.name.slice(1)}`;
 }
+const ROLES: Record<string, string> = {
+  'dsp-01': 'route planning', 'dsp-02': 'truck tracking', 'dsp-03': 'driver booking', 'dsp-04': 'night shift', 'dsp-05': 'late deliveries',
+  'sal-01': 'new customers', 'sal-02': 'contract renewals', 'sal-03': 'sales pipeline', 'sal-04': 'regional sales lead', 'sal-05': 'shared demo laptop',
+  'fin-01': 'supplier payments', 'fin-02': 'invoicing', 'fin-03': 'accounts payable', 'fin-04': 'payroll', 'fin-05': 'head of finance',
+  'hrs-01': 'hiring', 'hrs-02': 'benefits', 'hrs-03': 'training records', 'leg-01': 'contract review', 'leg-02': 'customs paperwork',
+  'itd-01': 'help desk', 'itd-02': 'system administrator', 'itd-03': 'network administrator', 'exe-01': 'chief executive', 'exe-02': 'chief operating officer',
+};
+/** For labels: a laptop code with the person behind it, "FIN-03, accounts payable". */
+export const who = (id: string) => (ROLES[id] ? `${name(id)}, ${ROLES[id]}` : the(id));
+/** The same in the middle of a sentence, with the closing comma: "FIN-03, accounts payable,". */
+export const whoIn = (id: string) => (ROLES[id] ? `${who(id)},` : the(id));
 export const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 

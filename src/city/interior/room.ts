@@ -75,7 +75,7 @@ export function buildRoom(k: Kit, root: Part, inside: Inside, slots: Slot[], tin
     b.on(shell, f, () => {
       b.card(0, y + CLEAR / 2, IN_BACK, L, CLEAR + 0.02, t.wall); b.at(IN_L, y + CLEAR / 2, (IN_BACK + OPEN_Z) / 2, () => b.card(0, 0, 0, D, CLEAR + 0.02, t.wall), Math.PI / 2); b.at(IN_R, y + CLEAR / 2, (IN_BACK + OPEN_Z) / 2, () => b.card(0, 0, 0, D, CLEAR + 0.02, t.wall), -Math.PI / 2);
       const run = (len: number, bays: number) => { // panelling, skirting and rails along one wall
-        if (t.panel) { b.box(0, 0, 0.02, len, low, 0.04, t.low, 0); const w = len / bays; for (let i = 0; i < bays; i++) { const x = -len / 2 + w * (i + 0.5); b.box(x, 0.24, 0.045, w - 0.2, low - 0.36, 0.03, t.low, 0.012); b.box(x, 0.31, 0.057, w - 0.36, low - 0.5, 0.03, t.low, 0.014); } } else { b.box(0, 0, 0.012, len, low, 0.025, t.low, 0); }
+        if (t.panel) { b.box(0, 0, 0.02, len, low, 0.04, t.low, 0); const w = len / bays; for (let i = 0; i < bays; i++) { const x = -len / 2 + w * (i + 0.5); b.box(x, 0.24, 0.045, w - 0.2, low - 0.36, 0.03, t.low, 0.012); b.box(x, 0.31, 0.057, w - 0.36, low - 0.5, 0.03, t.low, 0); } } else { b.box(0, 0, 0.012, len, low, 0.025, t.low, 0); }
         b.box(0, low, 0.035, len, 0.055, 0.075, t.rail, 0.016); b.box(0, 0, 0.04, len, 0.15, 0.09, t.panel ? t.low : t.trim, 0.02); b.box(0, CLEAR - 0.12, 0.05, len, 0.12, 0.11, t.trim, 0.03); b.box(0, CLEAR - 0.34, 0.02, len, 0.03, 0.045, t.rail, 0.01);
       };
       b.at(0, y, IN_BACK, () => run(L, 12)); b.at(IN_L, y, (IN_BACK + OPEN_Z) / 2, () => run(D, 5), Math.PI / 2); b.at(IN_R, y, (IN_BACK + OPEN_Z) / 2, () => run(D, 5), -Math.PI / 2);
@@ -95,7 +95,7 @@ export function buildRoom(k: Kit, root: Part, inside: Inside, slots: Slot[], tin
     b.on(slab, -1, () => { // the cut edge, finished like a picture frame, with the floor's name
       b.box(0, -SLAB, OPEN_Z + 0.03, W - 0.02, SLAB, 0.09, trim, 0.03); b.box(0, -0.055, OPEN_Z + 0.06, W, 0.06, 0.1, BRASS, 0.018); b.box(0, -SLAB - 0.02, OPEN_Z + 0.05, W, 0.06, 0.08, WALNUT, 0.018);
     });
-    b.on(slab, -1, () => { b.box(-4.9, -0.44, OPEN_Z + 0.12, 2.3, 0.54, 0.045, BRASS, 0.018); b.card(-4.9, -0.17, OPEN_Z + 0.1445, 2.2, 0.46, paint('#ffffff', K.Plate), plateUV(f)); });
+    b.on(f ? slab : base, -1, () => { if (!f) { b.box(-4.6, 0.02, FRONT + 0.01, 2.5, 0.41, 0.05, BRASS, 0.018); b.card(-4.6, 0.225, FRONT + 0.0365, 2.4, 0.35, paint('#ffffff', K.Plate), plateUV(0)); return; } b.box(-4.9, -0.44, OPEN_Z + 0.12, 2.3, 0.54, 0.045, BRASS, 0.018); b.card(-4.9, -0.17, OPEN_Z + 0.1445, 2.2, 0.46, paint('#ffffff', K.Plate), plateUV(f)); });
 
     // ---------- furniture that is not clickable
     const mine = slots.filter((s) => s.floor === f), parts = [0, 1, 2].map(() => b.newPart(slab)), at = (x: number) => parts[x < -1.4 ? 0 : x < 2.4 ? 1 : 2]; dress.push(parts);
@@ -165,7 +165,7 @@ export function buildRoom(k: Kit, root: Part, inside: Inside, slots: Slot[], tin
   // ------------------------------------------------------------ roof
   const roof = b.newPart(root, 0, top, 0); b.on(roof, n - 1, () => { b.box(0, -SLAB, (IN_BACK + OPEN_Z) / 2, IN_R - IN_L, 0.1, OPEN_Z - IN_BACK, look[n - 1].ceiling, 0); if (look[n - 1].beams) for (let i = 0; i < 6; i++) b.box(xL + 0.5 + i * 1.95, -SLAB - 0.15, (IN_BACK + OPEN_Z) / 2, 0.17, 0.17, OPEN_Z - IN_BACK - 0.1, WALNUTV, 0.02); });
   b.on(roof, -1, () => {
-    const cz = (BACK + OPEN_Z) / 2, D = OPEN_Z - BACK; b.box(0, -0.22, cz, W + 0.1, 0.24, D + 0.12, trim, 0.03); b.box(0, 0.02, cz + 0.02, W + 0.3, 0.14, D + 0.34, trim, 0.045); for (let i = 0; i < 26; i++) b.box(-W / 2 + 0.25 + i * 0.5, -0.12, OPEN_Z + 0.14, 0.16, 0.15, 0.14, trim, 0.02); b.box(0, 0.16, cz, W - 0.1, 0.02, D - 0.1, paint('#4c4a49'), 0);
+    const cz = (BACK + OPEN_Z) / 2, D = OPEN_Z - BACK; b.box(0, -0.22, cz, W + 0.1, 0.24, D + 0.12, trim, 0.03); b.box(0, 0.02, cz + 0.02, W + 0.3, 0.14, D + 0.34, trim, 0.045); for (let i = 0; i < 26; i++) b.box(-W / 2 + 0.25 + i * 0.5, -0.12, OPEN_Z + 0.14, 0.16, 0.15, 0.14, trim, 0); b.box(0, 0.16, cz, W - 0.1, 0.02, D - 0.1, paint('#4c4a49'), 0);
     for (const [x, z, w, d] of [[0, OPEN_Z - 0.08, W, 0.2], [0, BACK + 0.1, W, 0.2], [-W / 2 + 0.1, cz, 0.2, D], [W / 2 - 0.1, cz, 0.2, D]]) { b.box(x, 0.16, z, w, 0.42, d, stone, 0.02); b.box(x, 0.56, z, w + 0.1, 0.09, d + 0.1, trim, 0.025); }
     b.at(3.9, 0.17, -1.9, () => { for (const [x, z] of [[-0.55, -0.55], [0.55, -0.55], [-0.55, 0.55], [0.55, 0.55]]) b.rod([x, 0, z], [x * 0.9, 0.75, z * 0.9], 0.05, IRON); b.cyl(0, 0.72, 0, 0.85, 0.82, 1.15, WALNUTV, 22, 0.04); for (const y of [0.9, 1.3, 1.7]) b.cyl(0, y, 0, 0.862, 0.86, 0.05, IRON, 22, 0.01); b.lathe(0, 1.87, 0, [[0.95, 0], [0.1, 0.5], [0, 0.55]], accent, 22); });
     b.at(-4.2, 0.17, -2.0, () => { b.box(0, 0, 0, 1.7, 0.85, 1.4, stone, 0.03); b.box(0, 0.85, 0, 1.86, 0.1, 1.56, trim, 0.03); b.box(0.3, 0, 0.71, 0.62, 0.72, 0.04, accent, 0.015); b.ball(0.52, 0.36, 0.75, 0.03, 0.03, 0.03, BRASS, 7); b.box(-0.46, 0.35, 0.71, 0.42, 0.34, 0.03, trim, 0.01); b.card(-0.46, 0.52, 0.73, 0.34, 0.26, paint('#ffffff', K.Pane, 3)); b.rod([-0.6, 0.95, -0.3], [-0.6, 2.5, -0.3], 0.03, IRON, 0.014); for (const y of [1.6, 1.95, 2.25]) b.rod([-0.6 - (2.7 - y) * 0.3, y, -0.3], [-0.6 + (2.7 - y) * 0.3, y, -0.3], 0.012, IRON, 0.012, 4); b.ball(-0.6, 2.55, -0.3, 0.06, 0.06, 0.06, paint('#ff5a3c', K.Led, 2.2), 8); });

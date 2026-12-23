@@ -20,7 +20,7 @@ export function viewFor(s: State, side: Side): GameView {
     alerts: attacker ? [] : s.alerts.map((a) => ({
       id: a.id, minute: a.minute, host: a.host, title: a.title, raw: a.raw, plain: a.plain, severity: a.severity, state: a.state, ...(a.finding ? { finding: a.finding } : {}) })),
     budget: attacker ? 0 : s.budget,
-    uptime: attacker && !over ? 100 : uptime(s),
+    uptime: uptime(s),
     ...(attacker ? { goals: goals(s), timeLeft: Math.max(0, s.deadline - s.minute) } : {}),
     links: { bridge: !s.bridgeUp, cables: !s.cablesStopped, outside: !s.outsideBlocked },
     ...(s.ending ? { ending: { ...s.ending, turningPoints: s.ending.turningPoints.map((t) => ({ ...t })) } } : {}),

@@ -26,6 +26,9 @@ export function createSky(): Group {
         vec2 sp = vec2(atan(d.x, d.z) * 90.0, d.y * 120.0); float s = step(0.9965, h(floor(sp))) * smoothstep(0.35, 0.05, length(fract(sp) - 0.5));
         c += s * smoothstep(0.2, 0.55, y) * 0.55;
         gl_FragColor = vec4(c, 1.0);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+
       }`,
   }));
   group.add(dome);

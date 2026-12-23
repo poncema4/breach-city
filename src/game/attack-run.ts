@@ -17,7 +17,8 @@ export function beginAttack(s: State, act: Act): void {
   if (act.kind === 'mail' || act.kind === 'thread') emit(s, 'attacker', 'info', {
     title: act.kind === 'mail' ? 'A strange document arrives by email' : 'A reply lands in a real conversation', lesson: 'T1566.001', from: 'internet', to: 'mail',
     detail: `It is addressed to ${the(act.to!)}. ${host(act.to!).about}. It looks like a normal working day.` });
-  if (act.kind === 'note') emit(s, 'attacker', 'info', { title: 'An odd email arrives', lesson: 'T1566.001', from: 'internet', to: 'mail', detail: 'A person would find it boring. Between the lines are orders meant for the AI assistant.' });
+  if (act.id === 'note:document') emit(s, 'attacker', 'info', { title: 'A customs form is uploaded', lesson: 'prompt-injection', from: 'internet', to: 'cloud-app', detail: 'It looks like every other form in the portal. The small print is written for the AI assistant.' });
+  if (act.id === 'note:mail') emit(s, 'attacker', 'info', { title: 'An odd email arrives', lesson: 'T1566.001', from: 'internet', to: 'mail', detail: 'A person would find it boring. Between the lines are orders meant for the AI assistant.' });
 }
 
 /** Suspicion and alerts caused by one step. */
@@ -115,18 +116,37 @@ export function finishAttack(s: State, a: Act): void {
       else worked(s, 'app-allowlisting', 'The document ran', `a person at ${name(to)} opened a document that started a program.`, 5);
       return noticed(s, a, 'script', to);
     }
-    case 'note':
-      s.done.add('note'); s.entriesUsed++;
-      if (D.has('ai-guardrails')) return blocked(s, a, 'ai-guardrails', 'The assistant does not take the bait', 'It reads the hidden orders and treats them as plain text. Then it flags the email.', { from: 'mail', to: 'assistant', at: 'assistant', kind: 'assistant' });
-      emit(s, 'attacker', 'success', { title: 'The assistant obeys the email', detail: 'Someone asks it a harmless question. While answering, it reads the email and follows the orders inside. No person clicked anything.', from: 'mail', to: 'assistant', lesson: 'prompt-injection', effects: infect(s, 'assistant', 'user') });
-      s.known.add('storage'); s.known.add('vault'); s.known.add('build');
-      worked(s, 'ai-guardrails', 'The assistant took orders from a stranger', 'an email told the AI assistant what to do, and it did.', 9);
+    case 'probe':
+      s.done.add('probe');
+      ['cloud-app', 'assistant'].forEach((h) => s.known.add(h));
+      emit(s, 'attacker', 'success', { title: 'The assistant tells you about itself', detail: 'It is proud of its job. It reads company mail, and it reads every document customers upload. It never said who may give it orders.', from: 'internet', to: 'cloud-app' });
+      return noticed(s, a, 'weblog', 'cloud-app');
+    case 'prep':
+      s.done.add('prep');
+      emit(s, 'attacker', 'info', { title: 'Watches the supplier at work', detail: 'Built at noon, signed at one, sent at two. Nobody opens the box again after it is signed.', from: 'internet', to: 'partner', lesson: 'T1195.002' });
+      return;
+    case 'listen':
+      s.done.add('listen');
+      ['itd-01', 'itd-02', 'exe-01', 'files', 'dc'].forEach((h) => s.known.add(h));
+      emit(s, 'attacker', 'success', { title: 'Reads the delivery list', detail: 'The update reached the help desk, the system administrator, the chief executive and the file server. Each copy waits for a signal.', from, to: from, lesson: 'T1018' });
+      return noticed(s, a, 'update', 'patch');
+    case 'note': {
+      s.done.add(a.id); s.entriesUsed++;
+      const via = a.id === 'note:mail' ? 'mail' : 'cloud-app';
+      if (D.has('ai-guardrails')) return blocked(s, a, 'ai-guardrails', 'The assistant does not take the bait', 'It reads the hidden orders and treats them as plain text. Then it flags the message.', { from: via, to: 'assistant', at: 'assistant', kind: 'assistant' });
+      emit(s, 'attacker', 'success', { title: `The assistant obeys the ${via === 'mail' ? 'email' : 'document'}`, detail: 'Someone asks it a harmless question. While answering, it reads the hidden text and follows the orders inside. No person clicked anything.', from: via, to: 'assistant', lesson: 'prompt-injection', effects: infect(s, 'assistant', 'user') });
+      worked(s, 'ai-guardrails', 'The assistant took orders from a stranger', 'hidden text told the AI assistant what to do, and it did.', 9);
+      return noticed(s, a, 'assistant', 'assistant');
+    }
+    case 'ask-where':
+      s.done.add('ask-where');
+      ['storage', 'data', 'vault', 'build', 'cloud-app'].forEach((h) => s.known.add(h));
+      emit(s, 'attacker', 'success', { title: 'The assistant draws a map', detail: 'Documents are in cloud storage. Years of history are in the data warehouse. The build server and the key vault hold keys to both.', from, to: from, lesson: 'T1018' });
       return noticed(s, a, 'assistant', 'assistant');
     case 'poison':
       s.done.add('poison'); s.entriesUsed++;
       if (D.has('vendor-risk')) return blocked(s, a, 'vendor-risk', 'The update never leaves the test room', 'It is installed on a machine with no connections. There it tries to call an unknown address, so nobody else gets it.', { from: 'partner', to: 'patch', at: 'partner', kind: 'update' });
       s.updatePoisoned = true;
-      ['itd-01', 'itd-02', 'exe-01', 'files', 'dc'].forEach((h) => s.known.add(h));
       emit(s, 'attacker', 'success', { title: 'The city installs the poisoned update', detail: 'It has the right signature from the right supplier. The update server hands it to every machine, and every machine says thank you.', from: 'partner', to: 'patch', lesson: 'T1195.002', effects: infect(s, 'patch', 'admin') });
       worked(s, 'vendor-risk', 'A trusted update carried the intruder in', 'a poisoned supplier update was installed without a test.', 9);
       return noticed(s, a, 'update', 'patch');
@@ -140,7 +160,6 @@ export function finishAttack(s: State, a: Act): void {
       if (from === 'internet') s.entriesUsed++;
       if (D.has('patching')) return blocked(s, a, 'patching', `${cap(the(to))} has been fixed`, 'The old trick is sent, and the machine answers with a polite error. This hole was closed months ago.', { at: to, kind: 'weblog' });
       emit(s, 'attacker', 'success', { title: `An old hole in ${the(to)}`, detail: 'The fix came out months ago and nobody installed it. No password was needed.', from, to, lesson: 'patching', effects: infect(s, to, 'admin', from === 'internet' ? undefined : from) });
-      if (to === 'cloud-app') ['storage', 'build', 'vault'].forEach((h) => s.known.add(h));
       worked(s, 'patching', `${cap(the(to))} had an old hole`, `${the(to)} was opened through a hole that already had a fix.`, 8);
       return noticed(s, a, 'weblog', to);
     }
@@ -185,6 +204,18 @@ export function finishAttack(s: State, a: Act): void {
       return noticed(s, a, 'assistant', 'assistant');
     }
     case 'ask-data':
+      s.done.add('ask-data');
+      emit(s, 'attacker', 'info', { title: 'The assistant answers too narrowly', detail: 'It hands over three files that belong to the person asking. It is careful about who asks, and much less careful about why.', from, to, lesson: 'T1530' });
+      return noticed(s, a, 'assistant', 'assistant');
+    case 'door': {
+      const quiet = a.id === 'door:quiet', spy = s.scenario.id === 'trusted-update';
+      if (from === 'assistant' && D.has('ai-guardrails')) return blocked(s, a, 'ai-guardrails', 'The assistant asks a person first', 'Anything that points outside needs a yes from a human. Nobody says yes.', { at: 'assistant', kind: 'assistant' });
+      s.done.add(a.id);
+      emit(s, 'attacker', 'success', { title: quiet ? 'A quiet way out is ready' : 'A wide way out is ready', from, to, lesson: a.lesson as LessonId,
+        detail: spy ? (quiet ? 'From now on its messages look like the supplier\'s daily calls.' : 'A plain line to an unknown address on the internet.') : quiet ? 'Each picture in the chat can now carry a few words of stolen text in its address.' : 'One link, open to anyone who has it.' });
+      return noticed(s, a, 'web', from!);
+    }
+    case 'ask-wide':
       if (D.has('cloud-permissions')) return blocked(s, a, 'cloud-permissions', 'The assistant may not open that', 'It asks cloud storage for every document and is told no. It can fetch only what the person asking may see.', { at: 'assistant', kind: 'assistant' });
       s.packed.set('storage', 'assistant');
       emit(s, 'attacker', 'success', { title: 'The assistant collects customer documents', detail: 'It thinks it is being helpful. The bundle is ready to go.', from, to, lesson: 'T1530' });

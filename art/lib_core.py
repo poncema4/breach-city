@@ -452,7 +452,7 @@ class Model:
         for s in (-1, 1):
             x0, x1 = sorted((u + s * r, u + s * R))
             self.fbox(f, x0, x1, v, v + h, 0, d, frame, 'tb')
-        self.fbox(f, u - R - .06, u + R + .06, v - .14, v, 0, d + .08, frame)
+        self.fbox(f, u - R - .06, u + R + .06, v - .14, v, 0, d + .065, frame)
         P = [(math.cos(math.pi * i / seg), math.sin(math.pi * i / seg)) for i in range(seg + 1)]
         for (c0, s0), (c1, s1) in zip(P, P[1:]):
             q = lambda k, c, s, e: f.p(u + k * c, v + h + k * s, e)

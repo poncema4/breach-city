@@ -173,9 +173,19 @@ export function createApp(city: City, reduced: boolean) {
     learn(m.lesson, 'Why'));
 
   function moveList(list: Move[], where: boolean): Node[] {
-    const open = list.filter((m) => !m.locked), shut = list.filter((m) => m.locked), out: Node[] = [];
-    for (const g of Object.keys(GROUPS) as Move['group'][]) { const here = open.filter((m) => m.group === g); if (here.length) out.push(h('h3', {}, GROUPS[g]), ...here.map((m) => moveRow(m, view?.hint?.move === m.id, where))); }
-    if (shut.length) out.push(h('h3', {}, 'Not possible yet'), ...shut.map((m) => moveRow(m, false, where)));
+    const best = list.find((m) => m.id === view?.hint?.move && !m.locked), open = list.filter((m) => !m.locked && m !== best), shut = list.filter((m) => m.locked), out: Node[] = [];
+    if (best) out.push(h('h3', {}, 'Suggested'), moveRow(best, true, where));
+    // In the overview, routine work on machines nobody suspects stays out of the way. It is one click on the building away.
+    const watched = new Set(view?.alerts.filter((a) => a.state !== 'false-alarm' && a.state !== 'closed').map((a) => a.host));
+    const routine = (m: Move) => where && side === 'defender' && view?.phase === 'live' && !!m.to && HOST_BY_ID.has(m.to) && !watched.has(m.to) && ['healthy'].includes(view.hosts[m.to].status);
+    const shown = open.filter((m) => !routine(m));
+    for (const g of Object.keys(GROUPS) as Move['group'][]) {
+      const here = shown.filter((m) => m.group === g), few = where && here.length > 5 && view?.phase === 'live' ? here.slice(0, 4) : here; if (!here.length) continue;
+      out.push(h('h3', {}, GROUPS[g]), ...few.map((m) => moveRow(m, false, where)));
+      if (few.length < here.length) out.push(h('details', {}, h('summary', {}, `${here.length - few.length} more`), ...here.slice(few.length).map((m) => moveRow(m, false, where))));
+    }
+    if (shown.length < open.length) out.push(h('p', { class: 'quiet' }, 'Click any building in the city to search it, call the person who uses it, or cut it off.'));
+    if (shut.length) out.push(where && shut.length > 2 ? h('details', {}, h('summary', {}, `${shut.length} moves you cannot make yet`), ...shut.map((m) => moveRow(m, false, where))) : h('h3', {}, 'Not possible yet'), ...(where && shut.length > 2 ? [] : shut.map((m) => moveRow(m, false, where))));
     return out;
   }
 

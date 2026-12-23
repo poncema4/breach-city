@@ -76,7 +76,7 @@ function paint(i: Island, lamps: Spot[]): { map: CanvasTexture; light: CanvasTex
   return { map, light };
 }
 
-export function createGround(px: number, models: ReadonlyMap<string, Object3D>): { group: Group; lampLight: { set(v: number): void } } {
+export function createGround(px: number, models: ReadonlyMap<string, Object3D>): { group: Group; lampLight: { set(v: number): void }; /** Takes street furniture away from in front of an open building, or puts it all back. */ clearFront(at: { x: number; z: number; size: number } | null): void } {
   PX = px;
   const group = new Group(), lampMats: MeshStandardMaterial[] = [];
   const stone = new MeshStandardMaterial({ color: '#57534c', roughness: 0.95 });
@@ -141,10 +141,15 @@ export function createGround(px: number, models: ReadonlyMap<string, Object3D>):
     trees.forEach((t, k) => { crown.setMatrixAt(k, m.makeScale(t.s * 1.25, t.s * 1.5, t.s * 1.25).setPosition(t.x, 1.1 + t.s * 1.35, t.z)); crown.setColorAt(k, greens[Math.floor(r() * 4)]); });
     crown.castShadow = true; group.add(crown);
   }
-  const lamp = models.get('lamp');
-  if (lamp) { const mesh = createProp(lamp, allLamps.length, { glow: { Light: [2.6, 1.25, 0.42] } }, power); allLamps.forEach((p, k) => mesh.setMatrixAt(k, m.makeTranslation(p.x, p.y ?? 0, p.z))); group.add(mesh); }
+  const lamp = models.get('lamp'); let lampMesh: InstancedMesh | undefined;
+  if (lamp) { const mesh = lampMesh = createProp(lamp, allLamps.length, { glow: { Light: [2.6, 1.25, 0.42] } }, power); allLamps.forEach((p, k) => mesh.setMatrixAt(k, m.makeTranslation(p.x, p.y ?? 0, p.z))); group.add(mesh); }
 
   const post = new InstancedMesh(new CylinderGeometry(0.2, 0.26, 0.8, 7), coping, bollards.length);
   bollards.forEach((p, k) => post.setMatrixAt(k, m.makeTranslation(p.x, 0.4, p.z))); group.add(post);
-  return { group, lampLight: { set: (v) => { for (const q of lampMats) q.emissiveIntensity = 0.42 * v; power.value = v; } } };
+  const clearFront = (at: { x: number; z: number; size: number } | null) => {
+    if (!lampMesh) return;
+    allLamps.forEach((p, k) => { const near = at && Math.abs(p.x - at.x) < at.size * 0.95 && p.z > at.z && p.z < at.z + at.size * 1.6; lampMesh!.setMatrixAt(k, near ? m.makeScale(0, 0, 0) : m.makeTranslation(p.x, p.y ?? 0, p.z)); });
+    lampMesh.instanceMatrix.needsUpdate = true;
+  };
+  return { group, clearFront, lampLight: { set: (v) => { for (const q of lampMats) q.emissiveIntensity = 0.42 * v; power.value = v; } } };
 }

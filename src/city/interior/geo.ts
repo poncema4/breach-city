@@ -82,7 +82,7 @@ export class Builder {
 
   /** A box standing on y, centered on x and z, with softened edges. Pass bevel 0 for tiny pieces. */
   box(x: number, y: number, z: number, w: number, h: number, d: number, p: Paint, bevel = 0.025) {
-    { const mid = (w + h + d - Math.max(w, h, d) - Math.min(w, h, d)) * this.zoom; if (mid < 0.125 || Math.min(w, h, d) * this.zoom < 0.02) bevel = 0; } // too small for a soft edge to show
+    { const mid = (w + h + d - Math.max(w, h, d) - Math.min(w, h, d)) * this.zoom; if (mid < 0.15 || Math.min(w, h, d) * this.zoom < 0.026) bevel = 0; } // too small for a soft edge to show
     const b = Math.min(bevel, w * 0.3, h * 0.3, d * 0.3), X = w / 2, Y = h / 2, Z = d / 2, cy = y + Y, lo = this.shade;
     // One vertex per corner and face; the bevel strips join them, so its shading runs smoothly round the edge.
     const id: number[] = [];
@@ -103,7 +103,7 @@ export class Builder {
 
   /** Turns a profile of [radius, height] round the upright axis. Sharp corners stay sharp, gentle ones are smoothed. */
   lathe(x: number, y: number, z: number, prof: readonly (readonly [number, number])[], p: Paint, n = 14) {
-    { let R = 0; for (const q of prof) if (q[0] > R) R = q[0]; n = Math.min(n, Math.max(5, Math.round((4.2 + R * this.zoom * 24) * this.detail))); }
+    { let R = 0; for (const q of prof) if (q[0] > R) R = q[0]; n = Math.min(n, Math.max(5, Math.round((4.6 + R * this.zoom * 34) * this.detail))); }
     const N = prof.length, seg: [number, number][] = [];
     for (let i = 0; i < N - 1; i++) { const dr = prof[i + 1][0] - prof[i][0], dy = prof[i + 1][1] - prof[i][1], l = Math.hypot(dr, dy) || 1; seg.push([dy / l, -dr / l]); }
     const y0 = prof[0][1], y1 = prof[N - 1][1], H = Math.abs(y1 - y0) || 1, lo = Math.min(y0, y1);
@@ -124,7 +124,7 @@ export class Builder {
     this.lathe(x, y, z, b > 0.004 ? [[0, 0], [r0 - b, 0], [r0, b], [r1, h - b], [r1 - b, h], [0, h]] : [[0, 0], [r0, 0], [r1, h], [0, h]], p, n);
   }
   ball(x: number, y: number, z: number, rx: number, ry: number, rz: number, p: Paint, n = 12, from = 0, to = 1) {
-    n = Math.min(n, Math.max(5, Math.round((5 + Math.max(rx, ry, rz) * this.zoom * 34) * this.detail))); const k = Math.max(2, Math.round(n * 0.52 * (to - from))), prof: [number, number][] = [];
+    n = Math.min(n, Math.max(5, Math.round((5 + Math.max(rx, ry, rz) * this.zoom * (p.k === K.Lamp ? 75 : 46)) * this.detail))); const k = Math.max(2, Math.round(n * 0.52 * (to - from))), prof: [number, number][] = [];
     for (let i = 0; i <= k; i++) { const a = (from + ((to - from) * i) / k) * Math.PI; prof.push([Math.max(0, Math.sin(a)), -Math.cos(a)]); }
     this.at(x, y, z, () => this.lathe(0, 0, 0, prof, p, n), 0, [rx, ry, rz]);
   }

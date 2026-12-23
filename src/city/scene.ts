@@ -89,7 +89,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
     const mat = new ShaderMaterial({
       transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending, uniforms: { uColor: { value: new Color(color) }, uPower: { value: 1 }, uLen: { value: len } },
       vertexShader: 'varying vec3 vP; varying vec3 vN; varying vec3 vV; void main(){ vP = position; vN = normalize(normalMatrix * normal); vec4 v = modelViewMatrix * vec4(position, 1.0); vV = normalize(-v.xyz); gl_Position = projectionMatrix * v; }',
-      fragmentShader: 'uniform vec3 uColor; uniform float uPower, uLen; varying vec3 vP; varying vec3 vN; varying vec3 vV; void main(){ float d = length(vP) / uLen; float a = pow(1.0 - clamp(d, 0.0, 1.0), 1.9) * pow(abs(dot(normalize(vN), normalize(vV))), 1.6); gl_FragColor = vec4(uColor * a * 0.26 * uPower, 1.0); }',
+      fragmentShader: 'uniform vec3 uColor; uniform float uPower, uLen; varying vec3 vP; varying vec3 vN; varying vec3 vV; void main(){ float d = length(vP) / uLen; float a = pow(1.0 - clamp(d, 0.0, 1.0), 1.9) * pow(abs(dot(normalize(vN), normalize(vV))), 1.6); gl_FragColor = vec4(uColor * a * 0.26 * uPower, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
     });
     const mesh = new Mesh(geo, mat); mesh.position.set(lot.cx + x, y, lot.cz); scene.add(mesh);
     return { host: hostIndex(host), mesh, mat, speed };
@@ -178,6 +178,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
     enter(i, inside, status) {
       const lot = lotOf(HOSTS[i].id), size = lot.size * 0.98; at = i; mode = 'free'; open = true; room = status;
       interior.open({ inside, x: lot.cx, y: lot.y + 0.05, z: lot.cz, width: size, depth: size * 0.8, height: MathUtils.clamp(buildings.heights[i], 11, 19), status });
+      ground.clearFront({ x: lot.cx, z: lot.cz, size: lot.size });
       const c = interior.camera(free().w / free().h); rig.fly(poseFrom(c.position, c.target), 2);
     },
     leave() { if (!open) return; open = false; interior.highlight(null); if (at >= 0) rig.fly(hostPose(at), 1.6); },
@@ -205,7 +206,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
 
       const before = opening; opening = MathUtils.clamp(opening + (open ? dt / 1.9 : -dt / 1.1), 0, 1);
       if (open && opening < 0.02 && rig.flying) opening = Math.min(opening, 0.02);
-      if (opening > 0) interior.update(opening, time, dt); else if (before > 0) interior.close();
+      if (opening > 0) interior.update(opening, time, dt); else if (before > 0) { interior.close(); ground.clearFront(null); }
       clear(dt); v.hosts.forEach((h, i) => { h.cut = cuts[i]; });
 
       buildings.time.value = time; buildings.update(v.hosts, hover, selected);

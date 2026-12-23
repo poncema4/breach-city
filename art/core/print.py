@@ -67,7 +67,7 @@ m.fbox(q, .14, W - .14, z0 + .69, z1 - .14, 0, .05, CR)
 m.text(q, .72, z1 - .96, .68, 'DAILY PACKET', .1, 'Light', 1.24)  # masthead
 m.fbox(q, .5, W - .5, z1 - 1.14, z1 - 1.08, .05, .08, D)
 m.fbox(q, .5, 3.2, z0 + .85, z1 - 1.25, .05, .08, SL)  # picture
-m.slab(q, [(.75, z0 + 1.0), (1.75, z0 + 1.0), (1.3, z0 + 1.75)], .08, .1, CR, False); m.slab(q, [(1.4, z0 + 1.0), (2.95, z0 + 1.0), (2.2, z0 + 2.0)], .08, .11, S, False)
+m.slab(q, [(.75, z0 + 1.0), (1.75, z0 + 1.0), (1.3, z0 + 1.75)], .08, .1, CR, False); m.slab(q, [(1.4, z0 + .97), (2.95, z0 + .97), (2.2, z0 + 2.0)], .08, .11, S, False)
 for c in range(3):  # columns of text
     for k in range(6):
         v = z1 - 1.42 - k * .22

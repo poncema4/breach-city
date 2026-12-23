@@ -20,10 +20,10 @@ export function attackScore(m: Move, v: GameView): number {
   const stealing = todo.includes('steal') || todo.includes('leverage');
   switch (kind) {
     case 'encrypt': return todo.every((g) => g === 'encrypt') ? 1000 : 2;
-    case 'send': return !stealing ? 5 : heat < 45 || left < 170 ? 950 : 800;
-    case 'drip': return !stealing ? 5 : heat >= 45 && left > 170 ? 955 : 810;
+    case 'send': return !stealing ? 5 : !ransom || heat < 45 || left < 170 ? 950 : 800;
+    case 'drip': return !stealing ? 5 : !ransom || heat >= 45 && left > 170 ? 955 : 810;
     case 'copy': return stealing ? 930 : 5;
-    case 'ask-data': return stealing ? 925 : 5;
+    case 'ask-data': return stealing ? 926 : 5;
     case 'rig': return key === 'patch' && mine('dc') ? 5 : 860;
     case 'wreck': return todo.includes('leverage') ? 850 : 5;
     case 'forge': return stealing ? (sc === 'trusted-update' ? 890 : 700) : 5;
@@ -34,7 +34,13 @@ export function attackScore(m: Move, v: GameView): number {
     case 'study': return v.defenses.length ? 100 : v.difficulty === 'expert' ? 695 : 400;
     case 'look': return ['itd-01', 'itd-02', 'files', 'erp-app', 'jump'].every(known) && (wantsData || known('dc')) && (sc !== 'invoice' || known('backup') || !mine('jump')) ? 30 : 690;
     case 'mail': case 'thread': return at === 'itd-01' ? 430 : 500;
-    case 'poison': case 'note': return 600;
+    case 'poison': return 600;
+    case 'note': return key === (heat > 25 ? 'document' : 'mail') ? 610 : 590;
+    case 'prep': case 'probe': return 620;
+    case 'listen': return 760;
+    case 'ask-where': return 760;
+    case 'ask-wide': return stealing ? 925 : 5;
+    case 'door': return v.hosts[m.from!].access === 'none' ? 3 : key === 'quiet' ? 940 : heat < 25 ? 945 : 935;
     case 'support': return 400;
     case 'flaw': return at === 'cloud-app' ? 540 : at === 'website' ? 380 : at === 'patch' ? (ransom && !mine('dc') ? 530 : 40) : has('service') || has('domain-admin') ? 30 : 520;
     case 'bait': return has('domain-admin') || has('helpdesk') ? 30 : 450;

@@ -13,7 +13,7 @@ export function createUniforms(screens: Texture, art: Texture, white: Texture): 
   return {
     uPose: { value: null }, uScreens: { value: screens }, uArt: { value: art }, uRoom: { value: white },
     uLamp: { value: Array.from({ length: 16 }, () => new Vector4(0, 0, 0, 0)) }, uLevel: { value: new Vector4() },
-    uLampColor: { value: new Color(1, 0.77, 0.53) }, uTime: { value: 0 }, uCam: { value: new Vector3() },
+    uLampColor: { value: new Color(1, 0.77, 0.53) }, uTime: { value: 0 }, uPlace: { value: new Vector4(0, 0, 0, 1) },
     uThreat: { value: 0 }, uDark: { value: 0 }, uCold: { value: 0 }, uDamage: { value: 0 }, uTop: { value: 10 }, uLeaf: { value: 0 },
     uKeyDir: { value: new Vector3() }, uKeyMat: { value: new Matrix4() }, uShadow: { value: null }, uShadowOn: { value: 0 },
   };
@@ -30,7 +30,8 @@ const POSE = /* glsl */ `
 const f1 = (n: number) => n.toFixed(4);
 
 const COMMON = /* glsl */ `
-  uniform vec4 uLamp[16]; uniform vec4 uLevel; uniform vec3 uLampColor, uCam, uKeyDir; uniform float uTime, uThreat, uDark, uCold, uDamage, uTop, uLeaf;
+  uniform vec4 uLamp[16]; uniform vec4 uLevel; uniform vec3 uLampColor, uKeyDir; uniform vec4 uPlace; uniform float uTime, uThreat, uDark, uCold, uDamage, uTop, uLeaf;
+  #define uCam ((cameraPosition - uPlace.xyz) * uPlace.w) // the eye, in dollhouse units
   float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
   float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }`;
 
@@ -92,7 +93,7 @@ export function solidMaterial(u: Uniforms, quality: 'high' | 'medium' | 'low'): 
           float h = abs(N.x) > 0.5 ? vP.z : vP.x; vec2 p = vec2(h, vP.y); float w = max(fwidth(p.x), fwidth(p.y)), far = 1.0 - smoothstep(0.02, 0.09, w);
           if (e < 0.5) base *= 0.95 + noise(p * 2.3) * 0.09;
           else if (e < 1.5) base *= 1.0 - far * 0.1 * smoothstep(0.5 - w * 4.0, 0.5 + w * 4.0, abs(fract(p.x * 2.2) - 0.5) * 2.0);
-          else if (e < 2.5) { vec2 q = p * 2.6; q.x += mod(floor(q.y), 2.0) * 0.5; vec2 f = abs(fract(q) - 0.5); base *= 1.0 + far * 0.34 * smoothstep(0.17, 0.12, f.x + f.y) - far * 0.12 * smoothstep(0.1, 0.06, f.x + f.y); }
+          else if (e < 2.5) { vec2 q = p * 2.6; q.x += mod(floor(q.y), 2.0) * 0.5; vec2 f = abs(fract(q) - 0.5); base *= 1.0 + far * 0.34 * (1.0 - smoothstep(0.12, 0.17, f.x + f.y)) - far * 0.12 * (1.0 - smoothstep(0.06, 0.1, f.x + f.y)); }
           else { vec2 s = vec2(0.42, 0.15), q = p / s; q.x += mod(floor(q.y), 2.0) * 0.5; vec2 f = 0.5 - abs(fract(q) - 0.5); float m = smoothstep(0.0, 0.02 + w, min(f.x * s.x, f.y * s.y) - 0.008); base *= mix(1.0, (0.8 + h21(floor(q)) * 0.36), 1.0) * mix(0.72, 1.0, mix(1.0, m, far)); }
         } else if (k == 10) { float t = texture2D(uRoom, vUv).r; base = mix(vec3(0.016, 0.03, 0.04), vec3(0.93, 0.8, 0.55), t); rough = 0.4; glow = vec3(0.5, 0.4, 0.24) * t * (1.0 - uDark * 0.7); }
         else if (k == 14) { base *= 0.8 + 0.35 * noise(vO.xy * 9.0); gloss = 0.04; rough = 0.55; }
@@ -100,7 +101,7 @@ export function solidMaterial(u: Uniforms, quality: 'high' | 'medium' | 'low'): 
 
         // --- light from the lamps on this floor
         vec3 light = vec3(0.0), shine = vec3(0.0); float a = rough * rough, sp = 2.0 / max(a * a, 0.002) - 1.0;
-        vec3 warm = mix(mix(uLampColor, vec3(1.0, 0.13, 0.06), creep * 0.86), vec3(0.32, 0.58, 0.95), uCold);
+        vec3 warm = mix(mix(uLampColor, vec3(1.0, 0.15, 0.07), creep * 0.7), vec3(0.32, 0.58, 0.95), uCold);
         float corner = 1.0, contact = 1.0;
         if (room) {
           for (int i = 0; i < ${LAMPS_PER_FLOOR}; i++) {
@@ -118,7 +119,7 @@ export function solidMaterial(u: Uniforms, quality: 'high' | 'medium' | 'low'): 
             if (c.x > 0.0 && c.x < 1.0) contact = texture2D(uRoom, vec2(c.x, 1.0 - (float(fl) + c.y) * 0.1875)).r;
           }
         }
-        light *= warm * 1.5 * level; shine *= warm * 1.2 * level;
+        light *= warm * 1.42 * level; shine *= warm * 1.2 * level;
         float open = room ? smoothstep(${f1(IN_BACK)}, ${f1(OPEN_Z + 0.6)}, vP.z) : 1.0;
         vec3 bounce = warm * level * mix(0.34, 0.2, N.y * 0.5 + 0.5) * vec3(1.0, 0.92, 0.84) * (room ? 1.0 : 0.3);
         vec3 fill = mix(vec3(0.05, 0.052, 0.07), vec3(0.15, 0.17, 0.25), open) * (0.75 + 0.25 * N.y) * mix(1.0, 0.55, uDark);
@@ -149,7 +150,7 @@ export function solidMaterial(u: Uniforms, quality: 'high' | 'medium' | 'low'): 
           vec2 f = fract(vUv * vec2(1.0, 1.0)); vec3 c = mix(vec3(1.0, 0.44, 0.13), vec3(1.0, 0.64, 0.28), h21(vec2(vPart, e))) * (0.45 + 0.55 * f.y) * (1.15 + 0.5 * h21(vec2(e, 4.0)));
           c = mix(c, vec3(1.0, 0.14, 0.05), uThreat * step(e / 16.0, uThreat)); c = mix(c, vec3(0.2, 0.34, 0.5), uCold); col = mix(vec3(0.03, 0.045, 0.06) + spec, c, (1.0 - uDark) * mix(1.0, 0.3, uLeaf) * step(0.22, h21(vec2(e, 9.0))));
         }
-        if (vMore.y > 0.001) { float rim = pow(1.0 - max(dot(N, V), 0.0), 2.2); col = col * (1.0 + vMore.y * 0.28) + vec3(1.0, 0.66, 0.28) * vMore.y * (rim * 0.85 + 0.035); }
+        if (vMore.y > 0.001) { float rim = pow(1.0 - max(dot(N, V), 0.0), 2.2); col = col * (1.0 + vMore.y * 0.1) + vec3(1.0, 0.66, 0.28) * vMore.y * (rim * 0.55 + 0.03) * (1.0 - 0.8 * clamp(dot(col, vec3(0.4)), 0.0, 1.0)); }
         col = mix(col, vec3(dot(col, vec3(0.3, 0.5, 0.2))) * vec3(0.72, 0.9, 1.18), uCold * 0.5);
         gl_FragColor = vec4(min(col, vec3(2.6)), 1.0);
         #include <tonemapping_fragment>
@@ -167,7 +168,7 @@ export function glassMaterial(u: Uniforms): ShaderMaterial {
       varying vec3 vP, vN; varying vec4 vCol;
       void main() {
         vec3 N = normalize(vN), V = normalize(uCam - vP), R = reflect(-V, N); float f = pow(1.0 - abs(dot(N, V)), 2.6), lv = dot(uLevel, vec4(0.25));
-        float streak = smoothstep(0.1, 0.0, abs(N.x + 0.52)) * 0.42 + smoothstep(0.05, 0.0, abs(N.x - 0.7)) * 0.2 + smoothstep(0.86, 0.97, R.y) * 0.5;
+        float streak = (1.0 - smoothstep(0.0, 0.1, abs(N.x + 0.52))) * 0.42 + (1.0 - smoothstep(0.0, 0.05, abs(N.x - 0.7))) * 0.2 + smoothstep(0.86, 0.97, R.y) * 0.5;
         vec3 c = vCol.rgb * (0.16 + lv * 0.34) + vec3(1.0, 0.86, 0.66) * streak * lv;
         gl_FragColor = vec4(c, clamp(0.05 + f * 0.5 + streak * 0.7, 0.0, 0.8));
         #include <tonemapping_fragment>
@@ -196,10 +197,10 @@ export function glowMaterial(u: Uniforms): ShaderMaterial {
       void main() {
         float d = length(vUv - 0.5) * 2.0, k = vInfo.x, lv = vInfo.z > -0.5 ? uLevel[int(vInfo.z + 0.5)] : dot(uLevel, vec4(0.25)); vec3 c = vCol.rgb; float a;
         if (k < 0.5) { a = pow(max(0.0, 1.0 - d), 2.4) * vInfo.y * lv; c = mix(mix(c, vec3(1.0, 0.16, 0.06), uThreat * 0.7), vec3(0.35, 0.6, 1.0), uCold); }
-        else if (k < 1.5) { a = smoothstep(1.0, 0.2, d) * 0.32 * lv * (0.5 + 0.5 * sin(uTime * 0.7 + vInfo.y * 31.0)); }
+        else if (k < 1.5) { a = (1.0 - smoothstep(0.2, 1.0, d)) * 0.32 * lv * (0.5 + 0.5 * sin(uTime * 0.7 + vInfo.y * 31.0)); }
         else if (k < 2.5) { a = pow(max(0.0, 1.0 - d), 1.8) * 0.34 * lv * uLeaf; c = mix(mix(c, vec3(1.0, 0.1, 0.04), uThreat * 0.8), vec3(0.2, 0.4, 0.75), uCold); }
         else if (k < 3.5) { a = pow(max(0.0, 1.0 - d), 1.7) * vInfo.y * vMore.x * (0.85 + 0.15 * sin(uTime * 1.5 + vCol.a * 9.0)) * (1.0 - uDark * 0.8); }
-        else { float ring = smoothstep(0.09, 0.0, abs(d - 0.84)) + smoothstep(0.9, 0.2, d) * 0.16; a = ring * vMore.y; }
+        else { float ring = (1.0 - smoothstep(0.0, 0.09, abs(d - 0.84))) + (1.0 - smoothstep(0.2, 0.9, d)) * 0.16; a = ring * vMore.y; }
         gl_FragColor = vec4(c * a, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

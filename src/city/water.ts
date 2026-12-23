@@ -25,7 +25,7 @@ export function createWater(size: number): { mesh: Reflector; tick(time: number)
           float fres = 0.06 + 0.94 * pow(1.0 - max(dot(view, nrm), 0.0), 4.0);
           vec2 uv = vUv.xy / vUv.w + nrm.xz * vec2(0.035, 0.075);
           vec3 dir = reflect(-view, nrm); float west = pow(max(dot(normalize(dir.xz + 1e-5), normalize(vec2(-0.62, -0.78))) * 0.5 + 0.5, 0.0), 7.0);
-          vec3 r = mix(vec3(0.05, 0.10, 0.16), vec3(0.42, 0.2, 0.17), west); float sum = 0.0;
+          vec3 r = mix(mix(vec3(0.075, 0.13, 0.185), vec3(0.46, 0.21, 0.19), west), vec3(0.028, 0.075, 0.13), smoothstep(0.02, 0.42, dir.y)); float sum = 0.0;
           if (uMirror > 0.5) { r = vec3(0.0);
           for (int k = 0; k < 6; k++) { float o = float(k); float wt = 1.0 - o * 0.13; r += min(texture2D(tDiffuse, uv + vec2(nrm.x * 0.02 * o, (0.004 + abs(nrm.z) * 0.02) * o)).rgb, vec3(3.0)) * wt; sum += wt; }
           r /= sum; }
@@ -34,6 +34,9 @@ export function createWater(size: number): { mesh: Reflector; tick(time: number)
           float fog = 1.0 - exp(-pow(dist * 0.00165, 2.0));
           c = mix(c, vec3(0.075, 0.105, 0.14), fog);
           gl_FragColor = vec4(c, 1.0);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+
         }`,
     },
   });

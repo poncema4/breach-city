@@ -40,7 +40,10 @@ export function createTrails(): { group: Group; load(p: Timeline): void; update(
           fragmentShader: `uniform float uHead, uGlow, uTime; uniform vec3 uColor; varying vec2 vAt;
             void main(){ if (vAt.x > uHead) discard; float core = 1.0 - smoothstep(0.35, 1.0, abs(vAt.y));
               float near = exp(-(uHead - vAt.x) * 0.075); float dash = 0.6 + 0.4 * smoothstep(0.25, 0.5, abs(fract(vAt.x * 0.22 - uTime * 0.9) - 0.5) * 2.0);
-              gl_FragColor = vec4(uColor * core * dash * (0.5 + near * 1.1) * uGlow, 1.0); }`,
+              gl_FragColor = vec4(uColor * core * dash * (0.5 + near * 1.1) * uGlow, 1.0);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+ }`,
         });
         const mesh = new Mesh(g, mat); mesh.frustumCulled = false; mesh.visible = false; ribbons.set(i, mesh); group.add(mesh);
       });
