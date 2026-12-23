@@ -42,7 +42,7 @@ export function createApp(city: City, reduced: boolean) {
   const soundButton = h('button', { class: 'round', onclick: () => { sound.toggle(); paintCorner(); } });
   function paintCorner() {
     soundButton.replaceChildren(icon(sound.on ? 'sound' : 'mute')); soundButton.setAttribute('aria-label', sound.on ? 'Turn sound off' : 'Turn sound on');
-    corner.replaceChildren(...[screen !== 'title' && h('button', { class: 'round', 'aria-label': 'Back to the start', onclick: () => go('title') }, icon('home')), h('button', { class: 'round', 'aria-label': 'Open the field guide', onclick: () => openGuide() }, icon('book')), soundButton].filter((x): x is HTMLButtonElement => !!x));
+    corner.replaceChildren(...[screen !== 'title' && h('button', { class: 'round', 'aria-label': 'Back to the start', onclick: () => go('title') }, icon('home')), (screen === 'play' || screen === 'explore') && h('button', { class: 'round', 'aria-label': 'See the whole city', title: 'See the whole city', onclick: () => { follow = false; if (city.inside) leave(); if (selected >= 0) choose(-1); else city.overview(); } }, icon('map')), h('button', { class: 'round', 'aria-label': 'Open the field guide', onclick: () => openGuide() }, icon('book')), soundButton].filter((x): x is HTMLButtonElement => !!x));
   }
 
   // ------------------------------------------------------------ helpers
@@ -116,7 +116,7 @@ export function createApp(city: City, reduced: boolean) {
         h('button', { class: 'second', onclick: () => go('debrief') }, 'Back to the report')),
     ],
 
-    explore: () => [h('header', { class: 'brand' }, h('h1', {}, COMPANY), h('p', {}, 'Click any building to fly to it, then step inside.')), region('moves', h('section', { class: 'panel right explore', 'aria-label': 'This building' }))],
+    explore: () => [h('header', { class: 'brand' }, h('h1', {}, COMPANY), h('p', {}, `${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} any building to fly to it, then step inside.`)), region('moves', h('section', { class: 'panel right explore', 'aria-label': 'This building' }))],
   };
 
   // ------------------------------------------------------------ play

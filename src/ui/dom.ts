@@ -19,6 +19,7 @@ const ICONS = {
   play: 'M6 3.5v13l10.5-6.5z', pause: 'M5 3.5h3.8v13H5zM11.2 3.5H15v13h-3.8z', back: 'M12.5 4 6.5 10l6 6', close: 'M5 5l10 10M15 5 5 15',
   sound: 'M3 8v4h3l4 3.5v-11L6 8zM13 7.5a3.5 3.5 0 0 1 0 5M15.3 5.2a7 7 0 0 1 0 9.6', mute: 'M3 8v4h3l4 3.5v-11L6 8zM13.5 8l4 4M17.5 8l-4 4',
   book: 'M10 5.5C8 4 5.5 3.7 3 4v11.5c2.5-.3 5 0 7 1.5 2-1.5 4.5-1.8 7-1.5V4c-2.5-.3-5 0-7 1.5zM10 5.5V17', home: 'M3.5 9.5 10 4l6.5 5.5V16h-4.5v-4h-4v4H3.5z',
+  map: 'M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4',
   key: 'M12.5 8.5a3.5 3.5 0 1 0-2.6 3.4L11.5 13.5H13V15h1.5v1.5H17V14l-4.7-4.2z', door: 'M5 17V3h10v14M3 17h14M12 10v.01',
 };
 export type IconName = keyof typeof ICONS;

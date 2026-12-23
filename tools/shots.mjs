@@ -34,6 +34,7 @@ const SHOTS = {
   debriefd: async (p) => { await play(p, 'invoice', 'defender', 99); await run(p, 14); },
   // Pictures for the title screen, cropped from the game itself.
   boat: async (p) => { await app(p, 'set', { side: 'attacker', scenario: 'invoice' }); await app(p, 'begin'); await run(p, 2); await p.evaluate(() => { const a = window.__breach.app; a.act(a.state().moves.find((m) => m.id === a.state().view.hint.move)); }); await run(p, 2.1); await bare(p); },
+  share: async (p) => { await p.setViewportSize({ width: 1200, height: 630 }); await p.evaluate(() => window.__breach.city.resize()); await run(p, 3); await p.addStyleTag({ content: '.sides,.extras,#corner,.brand p,#app::after{display:none!important}' }); },
   tower: async (p) => { await app(p, 'go', 'explore'); await app(p, 'choose', await host(p, 'soc')); await run(p, 5.5); await bare(p); },
   guide: async (p) => { await run(p, 1); await p.click('[aria-label="Open the field guide"]'); await p.waitForTimeout(500); },
 };
