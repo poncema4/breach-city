@@ -1,6 +1,7 @@
 import type { City, Item } from '../city/scene';
 import { blankLook, hostIndex, LiveCity, Playback, type CityView, type LiveStatus } from '../city/playback';
 import { caseById, insideOf, lessonById } from '../content';
+import { plainName } from '../content/names';
 import type { Inside } from '../content/types';
 import { createGame } from '../game';
 import { DEFENSE_BY_ID } from '../game/defenses';
@@ -9,7 +10,7 @@ import type { Alert, Difficulty, Game, GameEvent, GameView, Move, ScenarioId, Si
 import type { SimEvent } from '../sim/types';
 import { COMPANY, HOST_BY_ID, HOSTS } from '../sim/world';
 import { clock, h, icon, plural, Region } from './dom';
-import { caseBody, openGuide } from './guide';
+import { caseBody, legend, openGuide } from './guide';
 import { createLabels } from './labels';
 import { sound } from './sound';
 
@@ -103,7 +104,7 @@ export function createApp(city: City, reduced: boolean) {
         h('dl', { class: 'facts' }, ...([[String(e.machinesLost), 'machines lost'], [e.dataStolen ? 'Yes' : 'No', 'data stolen'], [e.recoverable ? 'Safe' : 'Gone', 'backups'], [`${Math.round(e.uptime)}%`, 'of work kept running']] as const).map(([a, b]) => h('div', {}, h('dd', { class: 'num' }, a), h('dt', {}, b)))),
         h('div', { class: 'go' }, h('button', { class: 'primary', onclick: watchTruth }, side === 'defender' ? 'See what really happened' : 'Watch it all again'), h('button', { class: 'second', onclick: () => { side = side === 'attacker' ? 'defender' : 'attacker'; go('cases'); } }, side === 'attacker' ? 'Now defend against it' : 'Now try the attack'), h('button', { class: 'second', onclick: begin }, 'Play again')),
         h('h3', {}, 'The moments that decided it'),
-        h('ol', { class: 'turns' }, ...e.turningPoints.map((t) => h('li', { class: t.good ? 'good' : 'bad' }, h('span', { class: 'num when' }, clock(t.minute)), h('div', {}, h('b', {}, t.title), h('p', {}, t.lesson), learn(t.learn, `Learn about ${lessonById.get(t.learn)?.name.toLowerCase().replace(/^smb/, 'SMB') ?? 'this'}`))))),
+        h('ol', { class: 'turns' }, ...e.turningPoints.map((t) => h('li', { class: t.good ? 'good' : 'bad' }, h('span', { class: 'num when' }, clock(t.minute)), h('div', {}, h('b', {}, t.title), h('p', {}, t.lesson), learn(t.learn, `Learn: ${plainName(t.learn)}`))))),
         real && h('h3', {}, 'This really happened'), real && caseBody(real, true))];
     },
 
@@ -224,9 +225,9 @@ export function createApp(city: City, reduced: boolean) {
         const row = (a: Alert) => h('button', { class: 'alert', 'data-key': a.id, 'data-sev': a.severity, 'data-state': a.state, 'aria-pressed': String(selected === hostIndex(a.host)), onclick: () => choose(hostIndex(a.host)) }, h('span', { class: 'num' }, clock(a.minute)), h('b', {}, a.title), h('code', {}, a.raw), h('span', { class: 'say' }, a.finding ?? a.plain), h('small', {}, a.state === 'new' ? `Not checked yet, ${a.severity} priority` : a.state === 'confirmed' ? 'This is real' : a.state === 'false-alarm' ? 'False alarm' : 'Dealt with'));
         out.push(h('h2', {}, 'Alerts'), open.length ? null : h('p', { class: 'quiet' }, v.alerts.length ? 'Everything here has been checked.' : 'Nothing yet. Quiet does not always mean safe.'), ...open.map(row), done.length ? h('details', {}, h('summary', {}, `${done.length} already checked`), ...done.map(row)) : null);
       }
-      if (now) out.push(h('div', { class: 'now', 'data-o': now.outcome }, h('h2', {}, now.title), h('p', {}, now.detail), now.by && DEFENSE_BY_ID[now.by] ? h('p', { class: 'by' }, DEFENSE_BY_ID[now.by].name) : null, now.technique ? learn(now.technique.id, `Learn: ${now.technique.name}`) : now.by ? learn(now.by, 'Learn how this works') : null));
-      else if (attack) out.push(h('div', { class: 'now' }, h('h2', {}, 'Your move'), h('p', {}, v.scenario.briefing.attacker)));
-      else if (prep) out.push(h('div', { class: 'now' }, h('h2', {}, 'Before anything happens'), h('p', {}, v.scenario.briefing.defender), h('p', {}, 'You cannot afford everything. Real companies cannot either. Think about how this attack would travel, and spend where it hurts.')));
+      if (now) out.push(h('div', { class: 'now', 'data-o': now.outcome }, h('h2', {}, now.title), h('p', {}, now.detail), now.by && DEFENSE_BY_ID[now.by] ? h('p', { class: 'by' }, DEFENSE_BY_ID[now.by].name) : null, now.technique ? learn(now.technique.id, `Learn: ${plainName(now.technique.id)}`) : now.by ? learn(now.by, 'Learn how this works') : null));
+      else if (attack) out.push(h('div', { class: 'now' }, h('h2', {}, 'Your move'), h('p', {}, v.scenario.briefing.attacker)), h('details', {}, h('summary', {}, 'What the colors mean'), legend()));
+      else if (prep) out.push(h('div', { class: 'now' }, h('h2', {}, 'Before anything happens'), h('p', {}, v.scenario.briefing.defender), h('p', {}, 'You cannot afford everything. Real companies cannot either. Think about how this attack would travel, and spend where it hurts.')), h('details', {}, h('summary', {}, 'What the colors mean'), legend()));
       if (attack && v.goals) out.push(h('h3', {}, 'What is left to do'), h('ul', { class: 'goals' }, ...v.goals.map((g) => h('li', { class: g.done ? 'done' : '' }, g.text))));
       if (attack && v.keys.length) out.push(h('h3', {}, 'Logins you have stolen'), h('ul', { class: 'keys' }, ...v.keys.map((k) => h('li', {}, icon('key'), h('div', {}, h('b', {}, k.name), h('span', {}, k.opens))))));
       if (log.length > 1) out.push(h('details', {}, h('summary', {}, 'Everything so far'), h('ol', { class: 'log' }, ...[...log].reverse().slice(1).map((e) => h('li', { 'data-o': e.outcome }, h('span', { class: 'num' }, clock(e.at)), e.title)))));
@@ -253,7 +254,7 @@ export function createApp(city: City, reduced: boolean) {
 
   function drawReplay() {
     const b = film!.beats[shown.beat], e = b?.event as GameEvent | undefined;
-    regions.get('caption')!.draw(`${shown.beat}`, () => e ? [h('div', { class: 'now', 'data-o': e.outcome }, h('h2', {}, e.title), h('p', {}, e.detail), e.seen === false && h('p', { class: 'unseen' }, side === 'defender' ? 'You could not see this at the time.' : 'This happened out of your sight.'), e.technique ? learn(e.technique.id, `Learn: ${e.technique.name}`) : e.by ? learn(e.by, 'Learn how this works') : null)] : [h('div', { class: 'now' }, h('h2', {}, 'From the beginning'), h('p', {}, 'Nothing is hidden this time.'))]);
+    regions.get('caption')!.draw(`${shown.beat}`, () => e ? [h('div', { class: 'now', 'data-o': e.outcome }, h('h2', {}, e.title), h('p', {}, e.detail), e.seen === false && h('p', { class: 'unseen' }, side === 'defender' ? 'You could not see this at the time.' : 'This happened out of your sight.'), e.technique ? learn(e.technique.id, `Learn: ${plainName(e.technique.id)}`) : e.by ? learn(e.by, 'Learn how this works') : null)] : [h('div', { class: 'now' }, h('h2', {}, 'From the beginning'), h('p', {}, 'Nothing is hidden this time.'))]);
     const btn = ui.querySelector<HTMLElement>('.playbtn')!, name = filmOn ? 'Pause' : 'Play'; if (btn.getAttribute('aria-label') !== name) { btn.setAttribute('aria-label', name); btn.replaceChildren(icon(filmOn ? 'pause' : 'play')); }
     ui.querySelector<HTMLElement>('.time')!.textContent = clock(shown.minutes); ui.querySelector<HTMLElement>('.bar i')!.style.transform = `scaleX(${filmTime / film!.length})`;
     const s = ui.querySelector<HTMLInputElement>('.rail input')!; if (filmOn) s.value = String(Math.round((filmTime / film!.length) * 1000));

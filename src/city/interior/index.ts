@@ -1,8 +1,8 @@
 import {
-  Box3, BufferGeometry, DataTexture, DepthTexture, FloatType, Group, LessEqualCompare, LinearFilter, Matrix4, Mesh, NearestFilter, OrthographicCamera, Ray, RGBAFormat, Scene, UnsignedIntType, Vector3, Vector4,
+  Box3, BufferGeometry, DataTexture, DepthTexture, FloatType, Group, HalfFloatType, LessEqualCompare, LinearFilter, Matrix4, Mesh, NearestFilter, OrthographicCamera, Ray, RGBAFormat, Scene, UnsignedIntType, Vector3, Vector4,
   WebGLRenderTarget, type Camera, type Raycaster, type Texture, type WebGLRenderer,
 } from 'three';
-import type { Inside } from '../../content/types';
+import type { Inside, ItemKind } from '../../content/types';
 import type { HostStatus } from '../../sim/types';
 import { artSheet, roomSheet, screenSheet } from './art';
 import { Builder, type Part } from './geo';
@@ -99,7 +99,7 @@ export function createInterior(options: InteriorOptions): Interior {
 
   const open = (o: OpenOptions) => {
     close(); const t0 = performance.now(), floors = o.inside.floors.length, slots = layout(o.inside), size = fit(o.width, o.depth, floors), parts: Part[] = [];
-    const b = new Builder(parts, 90000), g = new Builder(parts), h = new Builder(parts, 600); b.detail = g.detail = quality === 'high' ? 1 : quality === 'medium' ? 0.8 : 0.62; const kit = new Kit(b, g, h), root = b.newPart(null);
+    const b = new Builder(parts, 90000), g = new Builder(parts), h = new Builder(parts, 600); b.detail = g.detail = quality === 'high' ? 1 : quality === 'medium' ? 0.8 : 0.62; b.soft = quality === 'high' ? 0.19 : quality === 'medium' ? 0.32 : 0.6; const kit = new Kit(b, g, h), root = b.newPart(null);
     const room = buildRoom(kit, root, o.inside, slots, o.tint), roots: Live['roots'] = [];
     for (const s of slots) {
       const from = parts.length, part = b.newPart(room.slabs[s.floor], s.x, 0, s.z); makeItem(kit, part, s);
@@ -136,14 +136,16 @@ export function createInterior(options: InteriorOptions): Interior {
     const rise = stage.shell(p), y = Math.max(0.001, rise), leaf = stage.leaf(p), H = topOf(n) - BASE, level = u.uLevel.value as Vector4;
     room.shell.node.scale.y = y; room.facade.node.scale.y = y; room.roof.node.position.y = BASE + H * rise; room.roof.node.scale.setScalar(Math.max(0.001, Math.min(1, rise * 5)));
     for (const l of room.leaves) { l.a.node.rotation.y = (l.side * leaf * Math.PI) / 2; l.b.node.rotation.y = -l.side * leaf * Math.PI; }
+    const lane = 3 / Math.max(1, n - 1); // three floors take as long as four
     for (let f = 0; f < n; f++) { // floors leave the ground in order, top one last, each settling with a small overshoot
-      const s = stage.slab(p, f), e = settle(s, 0.55); room.slabs[f].node.position.y = floorY(f) * e - (1 - e) * 0.02; room.slabs[f].node.visible = s > 0;
-      const on = stage.lamp(p, f); level.setComponent(f, on * on * (3 - 2 * on) * (1 - mood.dark) * (1 - mood.damage * (f === n - 1 ? 1 : 0)) * (1 - mood.cold * 0.35));
-      room.dress[f].forEach((q, i) => { const d = settle(stage.dress(p, f, i), 0.8); q.node.scale.set(0.6 + d * 0.4, Math.max(0.001, d), 0.6 + d * 0.4); if (d <= 0) q.node.scale.setScalar(0.001); });
+      const s = stage.slab(p, f * lane), e = settle(s, 0.55); room.slabs[f].node.position.y = floorY(f) * e - (1 - e) * 0.02; room.slabs[f].node.visible = s > 0;
+      const on = stage.lamp(p, f * lane); level.setComponent(f, on * on * (3 - 2 * on) * (1 - mood.dark) * (1 - mood.damage * (f === n - 1 ? 1 : 0)) * (1 - mood.cold * 0.35));
+      room.dress[f].forEach((q, i) => { const d = settle(stage.dress(p, f * lane, i), 0.8); q.node.scale.set(0.6 + d * 0.4, Math.max(0.001, d), 0.6 + d * 0.4); if (d <= 0) q.node.scale.setScalar(0.001); });
     }
+    for (const h of room.hung) h.part.node.scale.setScalar(Math.max(0.001, settle(Math.min(1, Math.max(0, stage.slab(p, h.floor * lane) * 2.5 - 1.5)), 0.8))); // lamps drop in once their ceiling is there
     room.lift.node.scale.y = Math.max(0.001, stage.lift(p));
     L.slots.forEach((s, i) => {
-      const e = stage.item(p, s.floor, s.item), d = settle(e, 1.3), r = L.roots[i], node = r.part.node; node.scale.setScalar(Math.max(0.001, d)); node.rotation.y = (1 - Math.min(1, e * 1.2)) * -0.5; node.position.y = (1 - e) * (1 - e) * 0.35 * (e > 0 ? 1 : 0);
+      const e = stage.item(p, s.floor * lane, s.item), d = settle(e, 1.3), r = L.roots[i], node = r.part.node; node.scale.setScalar(Math.max(0.001, d)); node.rotation.y = (1 - Math.min(1, e * 1.2)) * -0.5; node.position.y = (1 - e) * (1 - e) * 0.35 * (e > 0 ? 1 : 0);
       const want = i === selected ? 1 : 0; L.hi[i] += (want - L.hi[i]) * (1 - Math.exp(-dt * 9)); if (dt === 0) L.hi[i] = want; const glow = e * (s.kind === 'door' && !s.prize ? 1 - mood.cold : 1); for (let q = r.from; q < r.to; q++) { L.parts[q].hi = L.hi[i]; L.parts[q].glow = glow; }
     });
     u.uTime.value = t; u.uThreat.value = mood.threat; u.uDark.value = mood.dark; u.uCold.value = mood.cold; u.uDamage.value = mood.damage; u.uLeaf.value = leaf;
@@ -173,9 +175,12 @@ export function createInterior(options: InteriorOptions): Interior {
     camera(aspect) { const n = live?.floors ?? 4, top = topOf(n) + ROOF, tall = aspect < 0.8; return shot(0.15, top / 2 - 0.25, tall ? 1.2 : 0.4, W + (tall ? 1.3 : 3), top + 3.4, tall ? 0.14 : 0.2, tall ? 0.15 : 0.17, aspect); },
     focus(floor, item, aspect) { const s = slotOf(floor, item), side = -(s.x - 0.6) / 6; return shot(s.x, s.y + 1.32, s.z + s.hz * 0.4, aspect < 0.8 ? 3.1 : 5, 3.75, side * 0.42, 0.13, aspect); },
     bounds() { const n = live?.floors ?? 4; return new Box3(world(-W / 2 - 0.3, 0, BACK), world(W / 2 + 0.3, topOf(n) + 3.2, FRONT)); },
-    async warm(renderer, camera) {
-      const s = new Scene(), g = new BufferGeometry(), t = new WebGLRenderTarget(4, 4), old = renderer.getRenderTarget(), b = new Builder([]); b.newPart(null); b.box(0, 0, 0, 1, 1, 1, { r: 1, g: 1, b: 1, k: 0, e: 0 }); const geo = b.geometry();
-      for (const mat of [solid, glassMat, glowMat, depthMat]) s.add(new Mesh(geo, mat)); renderer.setRenderTarget(t); const ready = renderer.compileAsync(s, camera); renderer.setRenderTarget(old); await ready; geo.dispose(); g.dispose(); t.dispose();
+    async warm(renderer, camera) { // opens a rehearsal building off screen: compiles the shaders and gets the browser to optimize the builder
+      const kinds: ItemKind[] = ['door', 'person', 'key', 'files', 'program', 'screen', 'vault', 'mail', 'robot', 'camera', 'pipe'], stand = group.parent, room = new Scene(), t = new WebGLRenderTarget(4, 4, { type: HalfFloatType }), old = renderer.getRenderTarget();
+      room.add(group);
+      for (let k = 0; k < 3; k++) { open({ inside: { host: `rehearsal-${k}`, floors: [0, 1, 2, 3].map((f) => ({ name: '', about: '', items: [0, 1, 2, 3].map((i) => ({ kind: kinds[(f * 4 + i + k * 5) % 11], name: '', about: '' })) })) }, x: 0, y: 0, z: 0, width: 9, depth: 9, height: 12, status: 'healthy' }); update(1, 0, 0); await new Promise((r) => setTimeout(r)); }
+      renderer.setRenderTarget(t); const ready = renderer.compileAsync(room, camera); renderer.setRenderTarget(old); await ready;
+      if (live) { renderer.setRenderTarget(t); renderer.render(room, camera); renderer.setRenderTarget(old); } close(); t.dispose(); stand?.add(group);
     },
     extents() {
       if (!live) return []; const L = live, geos = [L.mesh.geometry, L.glass.geometry], out = L.slots.map((slot) => ({ slot, box: new Box3() })), owner = new Int32Array(L.parts.length).fill(-1); L.roots.forEach((r, i) => owner.fill(i, r.from, r.to));

@@ -31,6 +31,8 @@ export class Builder {
   shade = 0.8;
   /** Roundness of curves: 1 is full, less is cheaper. */
   detail = 1;
+  /** Boxes thinner than this get plain edges. */
+  soft = 0.19;
   constructor(readonly parts: Part[], room = 2000) {
     this.cap = room; this.capI = room * 3; const f = (k: number) => new Float32Array(room * k);
     this.pos = f(3); this.nor = f(3); this.col = f(4); this.dat = f(4); this.uvs = f(2); this.idx = new Uint32Array(this.capI);
@@ -82,7 +84,7 @@ export class Builder {
 
   /** A box standing on y, centered on x and z, with softened edges. Pass bevel 0 for tiny pieces. */
   box(x: number, y: number, z: number, w: number, h: number, d: number, p: Paint, bevel = 0.025) {
-    { const mid = (w + h + d - Math.max(w, h, d) - Math.min(w, h, d)) * this.zoom; if (mid < 0.15 || Math.min(w, h, d) * this.zoom < 0.026) bevel = 0; } // too small for a soft edge to show
+    { const mid = (w + h + d - Math.max(w, h, d) - Math.min(w, h, d)) * this.zoom; if (mid < this.soft || Math.min(w, h, d) * this.zoom < 0.026) bevel = 0; } // too small for a soft edge to show
     const b = Math.min(bevel, w * 0.3, h * 0.3, d * 0.3), X = w / 2, Y = h / 2, Z = d / 2, cy = y + Y, lo = this.shade;
     // One vertex per corner and face; the bevel strips join them, so its shading runs smoothly round the edge.
     const id: number[] = [];

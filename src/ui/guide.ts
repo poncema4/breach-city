@@ -1,4 +1,5 @@
 import { CASES, caseById, LESSONS, lessonById } from '../content';
+import { plainName } from '../content/names';
 import type { Lesson, RealCase, Source } from '../content/types';
 import { h, icon } from './dom';
 
@@ -6,7 +7,7 @@ const sources = (list: Source[]) => h('div', { class: 'sources' }, h('h4', {}, '
 
 export function lessonBody(l: Lesson): HTMLElement {
   return h('article', { class: 'lesson' },
-    h('h2', {}, l.name), /^T\d/.test(l.id) && h('p', { class: 'ref' }, `MITRE ATT&CK technique ${l.id}`),
+    h('h2', {}, plainName(l.id)), /^T\d/.test(l.id) && h('p', { class: 'ref' }, `Security teams call this ${l.name}. MITRE ATT&CK ${l.id}`),
     h('p', { class: 'simple' }, l.simple),
     h('h3', {}, l.kind === 'defense' ? 'How it works' : 'How it happens'), h('p', {}, l.how),
     h('h3', {}, l.kind === 'defense' ? 'How you know it is working' : 'What a defender can see'), h('p', {}, l.signs),
@@ -21,17 +22,30 @@ export function caseBody(c: RealCase, compact = false): HTMLElement {
     h('h3', {}, 'The damage'), h('p', {}, c.damage), h('h3', {}, 'What it teaches'), h('p', {}, c.lesson), !compact && sources(c.sources), compact && sources(c.sources));
 }
 
+const SIGNS: [string, string, string][] = [
+  ['lit', 'Warm windows', 'The computer is working normally.'], ['doubt', 'Yellow, blinking', 'Something looks wrong here. Nobody has checked yet.'],
+  ['red', 'Red windows', 'An attacker is inside.'], ['cold', 'Cold blue', 'Taken off the network on purpose, so nothing can spread from it.'],
+  ['dark', 'No light', 'Encrypted. The files are locked and the computer is useless.'], ['fog', 'Grey', 'Not discovered yet. Only attackers see this, because they start with no map.'],
+];
+export const legend = () => h('ul', { class: 'legend' }, ...SIGNS.map(([k, name, what]) => h('li', {}, h('i', { class: `sign ${k}` }, h('u'), h('u'), h('u'), h('u')), h('div', {}, h('b', {}, name), h('span', {}, what)))));
+const readCity = () => h('article', { class: 'lesson' }, h('h2', {}, 'How to read the city'), h('p', { class: 'simple' }, 'A network is a lot of computers that can talk to each other. Here each one is a building, and the streets are the wires.'),
+  h('h3', {}, 'What the windows say'), legend(),
+  h('h3', {}, 'What moves'), h('p', {}, 'Cars are everyday traffic: people reading mail, opening files and using the orders app. A burning red line is an attack on its way. A green ring means a defense just stopped one.'),
+  h('h3', {}, 'The four districts'), h('p', {}, 'Office island holds the laptops of the staff. Server island holds the machines everyone depends on. The harbor gate faces the internet, so everything from outside lands there first. The platform in the sky is the cloud: computers the company rents, reached by cable car.'),
+  h('h3', {}, 'The bridges'), h('p', {}, 'Traffic between islands has to cross a bridge or ride a cable car. That is where a firewall stands. When a defense says no, the bridge goes up.'));
+
 /** The field guide: every lesson and every real breach, one click away from anywhere. */
 export function openGuide(id?: string) {
   const back = document.activeElement as HTMLElement | null;
   const groups: [string, { id: string; name: string }[]][] = [
-    ['How attackers work', LESSONS.filter((l) => l.kind === 'technique')], ['What stops them', LESSONS.filter((l) => l.kind === 'defense')],
+    ['Start here', [{ id: 'read', name: 'How to read the city' }]],
+    ['How attackers work', LESSONS.filter((l) => l.kind === 'technique').map((l) => ({ id: l.id, name: plainName(l.id) }))], ['What stops them', LESSONS.filter((l) => l.kind === 'defense')],
     ['Ideas worth knowing', LESSONS.filter((l) => l.kind === 'concept')], ['Real breaches', CASES.map((c) => ({ id: c.id, name: `${c.name}, ${c.year}` }))],
   ];
   const page = h('div', { class: 'page', tabindex: '-1' });
   const show = (key: string, move = true) => {
-    const l = lessonById.get(key), c = caseById.get(key); if (!l && !c) return;
-    page.replaceChildren(l ? lessonBody(l) : caseBody(c!)); page.scrollTop = 0; dialog.classList.add('reading'); if (move) page.focus({ preventScroll: true });
+    const l = lessonById.get(key), c = caseById.get(key); if (!l && !c && key !== 'read') return;
+    page.replaceChildren(l ? lessonBody(l) : c ? caseBody(c) : readCity()); page.scrollTop = 0; dialog.classList.add('reading'); if (move) page.focus({ preventScroll: true });
     nav.querySelectorAll('button').forEach((b) => b.toggleAttribute('aria-current', b.dataset.id === key));
   };
   const nav = h('nav', { 'aria-label': 'Field guide' }, ...groups.flatMap(([title, list]) => [h('h3', {}, title), h('ul', {}, ...list.map((x) => h('li', {}, h('button', { 'data-id': x.id, onclick: () => show(x.id) }, x.name))))]));
@@ -42,5 +56,5 @@ export function openGuide(id?: string) {
   dialog.addEventListener('close', () => { dialog.remove(); back?.focus(); });
   dialog.addEventListener('click', (e) => { if (e.target === dialog) close(); });
   document.querySelector('#app')!.append(dialog); dialog.showModal();
-  show(id && (lessonById.has(id) || caseById.has(id)) ? id : 'phishing', !!id); if (!id) dialog.classList.remove('reading');
+  show(id && (lessonById.has(id) || caseById.has(id)) ? id : 'read', !!id); if (!id) dialog.classList.remove('reading');
 }

@@ -49,7 +49,7 @@ describe('interior models', () => {
     }
     it1.dispose();
   });
-  it('stays under the triangle budget', () => { const i = createInterior({ quality: 'high' }); for (const c of CASES.slice(-11)) { i.open({ ...lot, inside: c }); expect(i.stats().triangles).toBeLessThan(60000 * 1.6); } i.dispose(); });
+  it('stays under the triangle budget', () => { const i = createInterior({ quality: 'high' }); for (const c of CASES.slice(-11)) { i.open({ ...lot, inside: c }); expect(i.stats().triangles).toBeLessThan(80000); } i.dispose(); });
 });
 
 describe('interior anchors and picking', () => {

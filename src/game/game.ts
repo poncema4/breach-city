@@ -40,7 +40,9 @@ function computerAttacks(s: State): void {
     return;
   }
   if (s.minute < s.attackIdleUntil) return;
-  const v = viewFor(s, 'attacker'), emergency = s.bridgeUp || s.cablesStopped || s.outsideBlocked;
+  const v = viewFor(s, 'attacker');
+  v.heat = Math.round(v.heat * s.tuning.nerves);
+  const emergency = s.bridgeUp || s.cablesStopped || s.outsideBlocked;
   if (!held(s).length && !s.outsideBlocked && s.entriesUsed >= FOE[s.scenario.id][s.difficulty].entries) return finishGame(s, 'defender', 'gave-up');
   const pick = best(attackMoves(s), (m) => { const x = attackScore(m, v); return x > 60 ? x + s.roll() * 70 : x; });
   const act = pick.move as Act;

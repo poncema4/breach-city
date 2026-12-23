@@ -5,7 +5,7 @@ import { ART, Scr, screenUV } from './art';
 
 export const OAK = paint('#a9723f', K.Wood), OAKV = paint('#a9723f', K.Wood, 1), WALNUT = paint('#70442a', K.Wood), WALNUTV = paint('#70442a', K.Wood, 1), DARK = paint('#4a2d1e', K.Wood), PALE = paint('#cfa36c', K.Wood);
 export const BRASS = paint('#cf9a55', K.Brass), COPPER = paint('#c9764a', K.Brass), STEEL = paint('#aeb6ba', K.Brass), IRON = paint('#2b3238', K.Metal), GREY = paint('#7d8a90', K.Metal), SILVER = paint('#b9c0c2', K.Metal);
-export const CREAM = paint('#eadfc6', K.Gloss), CREAMM = paint('#e6dac0'), TEAL = paint('#2f7470', K.Gloss), DTEAL = paint('#1d4a4c', K.Gloss), NAVY = paint('#22405a', K.Gloss), INK = paint('#15212c', K.Gloss), RED = paint('#a8402c', K.Gloss), OCHRE = paint('#cf943b', K.Gloss), SAGE = paint('#7f9a7d', K.Gloss);
+export const CREAM = paint('#dfd3b8', K.Gloss), CREAMM = paint('#e6dac0'), TEAL = paint('#2f7470', K.Gloss), DTEAL = paint('#1d4a4c', K.Gloss), NAVY = paint('#22405a', K.Gloss), INK = paint('#15212c', K.Gloss), RED = paint('#a8402c', K.Gloss), OCHRE = paint('#cf943b', K.Gloss), SAGE = paint('#7f9a7d', K.Gloss);
 export const WHITE = paint('#f4eddb'), BLACK = paint('#12171b', K.Gloss), RUBBER = paint('#1a1d20'), SHEET = paint('#f3ead6'), LEAFA = paint('#3f7a4d', K.Leaf), LEAFB = paint('#2c5f49', K.Leaf), LEAFC = paint('#6c8d45', K.Leaf), TERRA = paint('#b5623c'), SOIL = paint('#33231a');
 export const PICTURE = paint('#ffffff', K.Art), LAMP = paint('#ffc583', K.Lamp, 2.1), LAMPLOW = paint('#ffc583', K.Lamp, 1.2);
 export const AMBER = paint('#ffb04a', K.Led, 1.7), GREEN = paint('#6fe0a8', K.Led, 1.3), LEDTEAL = paint('#79f0da', K.Led, 1.2);
@@ -76,7 +76,7 @@ export class Kit {
         for (let i = 0; i <= n; i++) { const u = i / n, w = wide * Math.sin(Math.PI * Math.min(0.96, 0.12 + u * 0.86)), yy = len * Math.sin(u * 1.35) * 0.78, zz = len * (1 - Math.cos(u * 1.5)) * tilt; const ids = [b.v(-w, yy, zz - w * 0.25, -0.35, 0.3, 0.85, p, 0.7 + u * 0.3), b.v(0, yy, zz, 0, 0.3, 0.95, p, 0.6 + u * 0.3), b.v(w, yy, zz - w * 0.25, 0.35, 0.3, 0.85, p, 0.7 + u * 0.3)]; if (i) { b.quad(last[0], last[1], ids[1], ids[0]); b.quad(last[1], last[2], ids[2], ids[1]); } last = ids; }
       }), a);
       if (kind === 0) for (let i = 0; i < 11; i++) leaf(i * 2.4, 0.35 + (i % 3) * 0.32, 0.85 + (i % 4) * 0.12, 0.085, 0.27, i % 2 ? LEAFA : LEAFB);
-      else if (kind === 1) { b.rod([0, 0.27, 0], [0.03, 0.85, 0.02], 0.022, DARK, 0.014, 6); for (let i = 0; i < 9; i++) { const a = i * 2.4, k = i / 9; b.ball(Math.sin(a) * (0.23 - k * 0.12), 0.72 + k * 0.5, Math.cos(a) * (0.23 - k * 0.12), 0.17 - k * 0.04, 0.14, 0.17 - k * 0.04, i % 3 ? LEAFB : LEAFC, 7); } }
+      else if (kind === 1) { b.rod([0, 0.27, 0], [0.03, 0.85, 0.02], 0.022, DARK, 0.014, 6); for (let i = 0; i < 9; i++) { const a = i * 2.4, k = i / 9; b.ball(Math.sin(a) * (0.23 - k * 0.12), 0.72 + k * 0.5, Math.cos(a) * (0.23 - k * 0.12), 0.17 - k * 0.04, 0.14, 0.17 - k * 0.04, i % 3 ? LEAFB : LEAFC, 12); } }
       else for (let i = 0; i < 9; i++) leaf(i * 2.4 + 0.5, 0.12 + (i % 3) * 0.08, 0.8 + (i % 3) * 0.16, 0.06, 0.27, i % 3 ? LEAFC : LEAFA);
     }, r() * 6, s);
   }

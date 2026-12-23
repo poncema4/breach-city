@@ -12,14 +12,13 @@ n = len(body)
 lens = [(V(body[(i + 1) % n]) - V(body[i])).length for i in range(n)]
 cols = [1 if l < 1.2 else round(l / 1.02) for l in lens]
 m.loft(body, [(.08, .16), (.08, .5), (0, .56)], SL)
-hid = lambda i, j, p: abs(p.x) < 2.5 and p.y < 0
+hid = lambda i, j, p: abs(p.x) < (2.5 if p.y < 0 else 5.2)  # behind the tower, inside the hall
 for j in range(3):
     z = .56 + j * 1.6
     m.loft(body, [(-.1, z), (.1, z + .03), (.1, z + .14), (0, z + .17), (0, z + .46), (.06, z + .5), (-.16, z + .54)], BR)
     for i in range(n):
-        if body[i][1] > 1.7 and body[(i + 1) % n][1] > 1.7: continue
         inner = offset(body, -.14)
-        m.facade(inner[i], inner[(i + 1) % n], z + .54, z + 1.6, cols[i], 1, (.8, .98), depth=.08, band=.03, pier_mat=CR, band_mat=CR, omit=hid)
+        m.facade(inner[i], inner[(i + 1) % n], z + .54, z + 1.6, cols[i], 1, (.8, .98), depth=.08, band=.03, pier_mat=CR, band_mat=CR, omit=hid, fill=CR)
 Z1 = .56 + 4.8
 m.loft(body, [(-.14, Z1), (.22, Z1 + .05), (.22, Z1 + .26), (.08, Z1 + .32), (.08, Z1 + .75), (-.1, Z1 + .75), (-.1, Z1 + .4)], CR, SL)
 m.railing([(*p, Z1 + .75) for p in body[2:-2] if p[1] < 1], .35, ST, 1.4, .03, mid=False)

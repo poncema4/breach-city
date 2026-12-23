@@ -32,7 +32,12 @@ export function attackScore(m: Move, v: GameView): number {
     case 'spare': return heat < 55 ? 610 : 300;
     case 'settle': return 1;
     case 'study': return v.defenses.length ? 100 : v.difficulty === 'expert' ? 695 : 400;
-    case 'look': return ['itd-01', 'itd-02', 'files', 'erp-app', 'jump'].every(known) && (wantsData || known('dc')) && (sc !== 'invoice' || known('backup') || !mine('jump')) ? 30 : 690;
+    case 'look': {
+      const zone = NAMES.find((n) => n.id === at)!.zone;
+      const want = zone === 'core' ? ({ invoice: ['backup', 'dc'], 'forgotten-login': ['erp-db', 'dc'], 'trusted-update': ['dc', 'itd-02'], 'helpful-assistant': ['assistant'] })[sc]
+        : zone === 'cloud' ? ['build', 'storage'] : zone === 'edge' ? ['wms', 'itd-01'] : ['itd-01', 'files', 'dc'];
+      return want.every(known) ? 30 : 690;
+    }
     case 'mail': case 'thread': return at === 'itd-01' ? 430 : 500;
     case 'poison': return 600;
     case 'note': return key === (heat > 25 ? 'document' : 'mail') ? 610 : 590;

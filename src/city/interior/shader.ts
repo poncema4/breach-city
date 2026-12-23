@@ -54,7 +54,7 @@ export function solidMaterial(u: Uniforms, quality: 'high' | 'medium' | 'low'): 
         #if KEY == 1
         if (uShadowOn < 0.5) return 1.0;
         vec3 q = vKey; if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) return 1.0;
-        float s = 0.0, a = h21(gl_FragCoord.xy * 0.731) * 0.4;
+        float s = 0.0, a = h21(gl_FragCoord.xy * 0.731) * 0.16;
         for (int i = 0; i < TAPS; i++) { float r = sqrt((float(i) + 0.5) / float(TAPS)) * 0.0052, t = float(i) * 2.39996 + a; s += texture(uShadow, vec3(q.xy + vec2(cos(t), sin(t)) * r, q.z - 0.0022)); }
         return s / float(TAPS);
         #else

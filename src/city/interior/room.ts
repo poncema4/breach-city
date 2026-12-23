@@ -29,7 +29,7 @@ export function themes(inside: Inside): string[] {
 }
 
 export interface Room {
-  shell: Part; roof: Part; slabs: Part[]; dress: Part[][]; leaves: { a: Part; b: Part; side: number }[]; facade: Part; lift: Part; car: Part;
+  shell: Part; roof: Part; slabs: Part[]; hung: { part: Part; floor: number }[]; dress: Part[][]; leaves: { a: Part; b: Part; side: number }[]; facade: Part; lift: Part; car: Part;
   lamps: { floor: number; x: number; y: number; z: number; power: number }[];
   extras: { floor: number; x: number; z: number; hx: number; hz: number }[];
 }
@@ -84,7 +84,7 @@ export function buildRoom(k: Kit, root: Part, inside: Inside, slots: Slot[], tin
   }
 
   // ------------------------------------------------------------ floors
-  const slabs: Part[] = [], dress: Part[][] = [], xL = LIFT.x + LIFT.half, zL = LIFT.z + LIFT.half;
+  const slabs: Part[] = [], hung: Room['hung'] = [], dress: Part[][] = [], xL = LIFT.x + LIFT.half, zL = LIFT.z + LIFT.half;
   for (let f = 0; f < n; f++) {
     const t = look[f], slab = b.newPart(root, 0, floorY(f), 0); slabs.push(slab);
     b.on(slab, f, () => {
@@ -137,7 +137,7 @@ export function buildRoom(k: Kit, root: Part, inside: Inside, slots: Slot[], tin
     const m = mine.length, spots = Array.from({ length: Math.max(0, m - 1) }, (_, i) => (mine[i].x + mine[i].hx + mine[i + 1].x - mine[i + 1].hx) / 2), xs = [IN_L + 0.95, ...(spots.length > 2 ? [spots[0], spots[spots.length >> 1], spots[spots.length - 1]].filter((q, i, a) => a.indexOf(q) === i) : spots)];
     if (xs.length < 4) xs.push(IN_R - 0.55);
     xs.slice(0, 4).forEach((x, i) => {
-      const y = 2.27, z = i % 2 ? -0.9 : -0.55, hang = b.newPart(slab, x, CLEAR, z), dy = y - CLEAR; lamps.push({ floor: f, x, y: floorY(f) + y - 0.03, z, power: i ? 1 : 0.72 }); b.on(hang, f, () => {
+      const y = 2.27, z = i % 2 ? -0.9 : -0.55, hang = b.newPart(slab, x, CLEAR, z), dy = y - CLEAR; hung.push({ part: hang, floor: f }); lamps.push({ floor: f, x, y: floorY(f) + y - 0.03, z, power: i ? 1 : 0.72 }); b.on(hang, f, () => {
         b.lathe(0, -0.05, 0, [[0.05, 0], [0.09, 0.03], [0.09, 0.05]], BRASS, 12); b.rod([0, -0.03, 0], [0, dy + 0.2, 0], 0.009, IRON, 0.009, 4);
         if (t.lamp === 'globe') { b.cyl(0, dy + 0.13, 0, 0.055, 0.04, 0.09, BRASS, 12); b.ball(0, dy, 0, 0.15, 0.15, 0.15, LAMP, 16); }
         else if (t.lamp === 'dome') { b.lathe(0, dy, 0, [[0.27, -0.02], [0.255, 0.05], [0.17, 0.14], [0.06, 0.18], [0.04, 0.26], [0, 0.27]], t.shade, 20); b.lathe(0, dy, 0, [[0.262, -0.02], [0.24, 0.045], [0, 0.12]], paint('#ffd9a0', K.Lamp, 0.8), 18); b.ball(0, dy + 0.005, 0, 0.075, 0.075, 0.075, LAMP, 12); }
@@ -190,5 +190,5 @@ export function buildRoom(k: Kit, root: Part, inside: Inside, slots: Slot[], tin
   });
   for (const side of [-1, 1]) { const a = b.newPart(facade, (side * W) / 2, 0, OPEN_Z + 0.16 + T); panel(a, -side, side < 0 ? 0 : 3); const c = b.newPart(a, -side * P, 0, -T - 0.05); c.node.userData.shift = T + 0.05; const d = b.newPart(c, 0, 0, T + 0.05); panel(d, -side, side < 0 ? 1 : 2); leaves.push({ a, b: c, side }); }
 
-  return { shell, roof, slabs, dress, leaves, facade, lift, car, lamps, extras };
+  return { shell, roof, slabs, hung, dress, leaves, facade, lift, car, lamps, extras };
 }

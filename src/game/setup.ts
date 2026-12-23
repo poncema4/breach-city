@@ -14,6 +14,8 @@ export interface Tuning {
   noise: number;
   /** Computer defender: minutes it takes to get to the next job. */
   respond: number;
+  /** Computer attacker: how much suspicion scares it. A bold one stops hiding and hurries. */
+  nerves: number;
   /** Computer attacker: minutes between steps. */
   think: number;
   defendDeadline: number;
@@ -21,13 +23,13 @@ export interface Tuning {
 }
 
 export const TUNING: Record<Difficulty, Tuning> = {
-  guided: { heat: 0.72, attackDeadline: 1080, watch: 1.1, detect: 0.6, effort: 1.2, noise: 1, respond: 34, think: 20, defendDeadline: 900, budget: 11 },
-  standard: { heat: 1, attackDeadline: 900, watch: 0.95, detect: 0.35, effort: 1.8, noise: 2.6, respond: 24, think: 9, defendDeadline: 900, budget: 9 },
-  expert: { heat: 1.05, attackDeadline: 840, watch: 0.85, detect: 0.3, effort: 2, noise: 3, respond: 16, think: 5, defendDeadline: 780, budget: 7 },
+  guided: { heat: 0.72, attackDeadline: 1080, watch: 1.1, detect: 0.6, effort: 1.2, noise: 1, respond: 34, nerves: 1, think: 20, defendDeadline: 900, budget: 11 },
+  standard: { heat: 1, attackDeadline: 960, watch: 0.95, detect: 0.35, effort: 1.8, noise: 2.6, respond: 24, nerves: 0.55, think: 9, defendDeadline: 900, budget: 9 },
+  expert: { heat: 1.05, attackDeadline: 960, watch: 0.85, detect: 0.3, effort: 2, noise: 3, respond: 16, nerves: 0.4, think: 5, defendDeadline: 780, budget: 7 },
 };
 
 /** Long routes need a slower security team to be fair, short ones a quicker team. */
-export const PACE: Record<ScenarioId, number> = { invoice: 0.8, 'forgotten-login': 1.7, 'trusted-update': 1, 'helpful-assistant': 1.1 };
+export const PACE: Record<ScenarioId, number> = { invoice: 0.8, 'forgotten-login': 1.9, 'trusted-update': 1.25, 'helpful-assistant': 1.3 };
 
 /**
  * The computer attacker in each story. `loud` scales how often tools notice it, `entries` is how many ways in it tries.
