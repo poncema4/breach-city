@@ -1,0 +1,148 @@
+import type { SegmentId } from '../sim/types';
+import { HOSTS, HOST_BY_ID } from '../sim/world';
+
+/** The city plan. Pure geometry, no graphics: where everything stands and how to get from one place to another. */
+
+export interface Vec3 { x: number; y: number; z: number }
+
+export interface Island {
+  id: SegmentId; label: string; cx: number; cz: number; cols: number; rows: number; pitch: number;
+}
+
+export const ROAD = 5;
+export const QUAY = 4.5;
+export const SIDEWALK = 1.3;
+export const WATER_Y = -3.2;
+
+export const ISLANDS: Island[] = [
+  { id: 'office', label: 'Office island', cx: -62, cz: -10.5, cols: 5, rows: 5, pitch: 17 },
+  { id: 'core', label: 'Server island', cx: 67.5, cz: -14, cols: 4, rows: 3, pitch: 24 },
+  { id: 'edge', label: 'Harbor gate', cx: -6.5, cz: 62, cols: 5, rows: 1, pitch: 20 },
+];
+export const ISLAND_BY_ID = Object.fromEntries(ISLANDS.map((i) => [i.id, i])) as Record<SegmentId, Island>;
+
+export const xLine = (i: Island, c: number) => i.cx - (i.cols * i.pitch) / 2 + c * i.pitch;
+export const zLine = (i: Island, r: number) => i.cz - (i.rows * i.pitch) / 2 + r * i.pitch;
+
+export function islandHalf(i: Island): { hx: number; hz: number } {
+  return { hx: (i.cols * i.pitch) / 2 + ROAD / 2 + QUAY, hz: (i.rows * i.pitch) / 2 + ROAD / 2 + QUAY };
+}
+
+export interface Lot { cx: number; cz: number; size: number }
+
+export function lotOf(hostId: string): Lot {
+  const h = HOST_BY_ID.get(hostId)!;
+  const i = ISLAND_BY_ID[h.segment];
+  return { cx: xLine(i, h.lot[0]) + i.pitch / 2, cz: zLine(i, h.lot[1]) + i.pitch / 2, size: i.pitch - ROAD - SIDEWALK * 2 };
+}
+
+export interface Bridge { id: string; ax: number; az: number; bx: number; bz: number; a: SegmentId; b: SegmentId }
+
+const office = ISLAND_BY_ID.office, core = ISLAND_BY_ID.core, edge = ISLAND_BY_ID.edge;
+
+/** Bridges run between road lines that line up exactly on both islands. */
+export const BRIDGES: Bridge[] = [
+  { id: 'office-core', ax: xLine(office, 5), az: zLine(office, 3), bx: xLine(core, 0), bz: zLine(core, 2), a: 'office', b: 'core' },
+  { id: 'office-edge', ax: xLine(office, 4), az: zLine(office, 5), bx: xLine(edge, 1), bz: zLine(edge, 0), a: 'office', b: 'edge' },
+  { id: 'core-edge', ax: xLine(core, 1), az: zLine(core, 3), bx: xLine(edge, 5), bz: zLine(edge, 0), a: 'core', b: 'edge' },
+];
+
+/** The part of a bridge that is actually over water. */
+export function bridgeSpan(b: Bridge): { ax: number; az: number; bx: number; bz: number; length: number } {
+  const total = Math.hypot(b.bx - b.ax, b.bz - b.az), inset = ROAD / 2 + QUAY;
+  const ux = (b.bx - b.ax) / total, uz = (b.bz - b.az) / total;
+  return { ax: b.ax + ux * inset, az: b.az + uz * inset, bx: b.bx - ux * inset, bz: b.bz - uz * inset, length: total - inset * 2 };
+}
+
+// ---------------------------------------------------------------- road graph
+
+interface Node { x: number; y: number; z: number; out: { to: string; len: number; bridge?: string }[] }
+const nodes = new Map<string, Node>();
+const addNode = (id: string, x: number, z: number, y = 0) => { if (!nodes.has(id)) nodes.set(id, { x, y, z, out: [] }); };
+const link = (a: string, b: string, bridge?: string) => {
+  const p = nodes.get(a)!, q = nodes.get(b)!, len = Math.hypot(p.x - q.x, p.z - q.z);
+  p.out.push({ to: b, len, bridge }); q.out.push({ to: a, len, bridge });
+};
+const cross = (i: Island, c: number, r: number) => `${i.id}:${c}:${r}`;
+
+for (const i of ISLANDS) {
+  for (let r = 0; r <= i.rows; r++) for (let c = 0; c <= i.cols; c++) addNode(cross(i, c, r), xLine(i, c), zLine(i, r));
+  for (let r = 0; r <= i.rows; r++) for (let c = 0; c <= i.cols; c++) {
+    if (r < i.rows) link(cross(i, c, r), cross(i, c, r + 1));
+    if (c < i.cols) {
+      const host = HOSTS.find((h) => h.segment === i.id && h.lot[0] === c && h.lot[1] === r - 1);
+      if (host) { // the building's front door is on the road along its south side
+        addNode(host.id, xLine(i, c) + i.pitch / 2, zLine(i, r));
+        link(cross(i, c, r), host.id); link(host.id, cross(i, c + 1, r));
+      } else link(cross(i, c, r), cross(i, c + 1, r));
+    }
+  }
+}
+link(cross(office, 5, 3), cross(core, 0, 2), 'office-core');
+link(cross(office, 4, 5), cross(edge, 1, 0), 'office-edge');
+link(cross(core, 1, 3), cross(edge, 5, 0), 'core-edge');
+
+const mailDoor = nodes.get('mail')!;
+export const DOCK: Vec3 = { x: mailDoor.x, y: 0, z: zLine(edge, 1) + ROAD / 2 + QUAY };
+/** Email arrives by sea: from the open water to the harbor gate's dock. */
+export const SEA_LANE: Vec3[] = [
+  { x: 60, y: WATER_Y + 0.5, z: 176 }, { x: 18, y: WATER_Y + 0.5, z: 128 }, { x: -14, y: WATER_Y + 0.5, z: 102 },
+  { x: DOCK.x, y: WATER_Y + 0.5, z: DOCK.z + 7 },
+];
+
+export interface Route { points: Vec3[]; length: number; bridges: { id: string; start: number; end: number }[] }
+
+const dist = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+
+export function route(from: string, to: string): Route {
+  if (from === 'internet') {
+    const land = route('mail', to);
+    const points = [...SEA_LANE, DOCK, ...land.points];
+    let length = 0;
+    for (let k = 1; k < points.length; k++) length += dist(points[k - 1], points[k]);
+    return { points, length, bridges: [] };
+  }
+  const best = new Map<string, number>([[from, 0]]);
+  const prev = new Map<string, { id: string; bridge?: string }>();
+  const open = new Set([from]);
+  while (open.size) {
+    let cur = '', d = Infinity;
+    for (const id of open) if (best.get(id)! < d) { d = best.get(id)!; cur = id; }
+    if (cur === to) break;
+    open.delete(cur);
+    for (const e of nodes.get(cur)!.out) {
+      if (d + e.len < (best.get(e.to) ?? Infinity)) { best.set(e.to, d + e.len); prev.set(e.to, { id: cur, bridge: e.bridge }); open.add(e.to); }
+    }
+  }
+  const ids = [to];
+  while (ids[0] !== from) {
+    const p = prev.get(ids[0]);
+    if (!p) throw new Error(`No road from ${from} to ${to}`);
+    ids.unshift(p.id);
+  }
+  const points = ids.map((id) => { const n = nodes.get(id)!; return { x: n.x, y: n.y, z: n.z }; });
+  let length = 0;
+  const bridges: Route['bridges'] = [];
+  for (let k = 1; k < ids.length; k++) {
+    const seg = dist(points[k - 1], points[k]);
+    const b = prev.get(ids[k])!.bridge;
+    if (b) bridges.push({ id: b, start: length + ROAD / 2 + QUAY, end: length + seg - ROAD / 2 - QUAY });
+    length += seg;
+  }
+  return { points, length, bridges };
+}
+
+/** Position and direction at a distance along a route. */
+export function along(r: Route, d: number): { x: number; y: number; z: number; dx: number; dz: number } {
+  let left = Math.max(0, Math.min(d, r.length));
+  for (let k = 1; k < r.points.length; k++) {
+    const a = r.points[k - 1], b = r.points[k], len = dist(a, b);
+    if (left <= len || k === r.points.length - 1) {
+      const f = len ? Math.min(1, left / len) : 0;
+      return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f, dx: len ? (b.x - a.x) / len : 0, dz: len ? (b.z - a.z) / len : 1 };
+    }
+    left -= len;
+  }
+  const p = r.points[0];
+  return { x: p.x, y: p.y, z: p.z, dx: 0, dz: 1 };
+}

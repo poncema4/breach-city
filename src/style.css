@@ -1,0 +1,76 @@
+:root {
+  --ink: #0b1620; --panel: #101e2a; --line: #26394a; --text: #ece6d8; --soft: #a9b6bf;
+  --amber: #f0b45c; --attack: #ff6a48; --safe: #6fe0ba; --cold: #7fb0d6;
+  --gap: 20px;
+  font-family: 'Overpass Variable', system-ui, sans-serif; color: var(--text); background: var(--ink);
+}
+* { box-sizing: border-box; margin: 0; }
+html, body, #app { height: 100%; overflow: hidden; }
+#app { position: relative; }
+#city { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+#city.pointing { cursor: pointer; } #city:active { cursor: grabbing; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+button:focus-visible, input:focus-visible + .track, #scrub:focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
+.num { font-family: 'Overpass Mono Variable', monospace; font-variant-numeric: tabular-nums; }
+
+#brand { position: absolute; left: var(--gap); top: var(--gap); pointer-events: none; text-shadow: 0 1px 14px rgba(5, 12, 20, .75); }
+#brand h1 { font-size: 34px; font-weight: 800; letter-spacing: -.02em; line-height: 1; }
+#brand p { margin-top: 7px; font-size: 15px; color: #d5d9d6; }
+
+#story { position: absolute; left: var(--gap); bottom: 112px; width: 372px; background: var(--panel); border-radius: 10px; padding: 20px 22px 21px; border-top: 4px solid var(--amber); }
+#story[data-outcome=success] { border-top-color: var(--attack); } #story[data-outcome=blocked], #story[data-outcome=defender] { border-top-color: var(--safe); }
+#story h2 { font-size: 23px; font-weight: 700; line-height: 1.16; letter-spacing: -.01em; text-wrap: balance; }
+#story p { margin-top: 9px; font-size: 15.5px; line-height: 1.45; color: #cfd5d4; text-wrap: pretty; }
+#story .who { margin-top: 13px; font-size: 13.5px; color: var(--soft); }
+#story .who b { color: var(--safe); font-weight: 650; } #story .who a { color: var(--soft); text-underline-offset: 3px; }
+#story .score { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 15px; }
+#story .score b { display: block; font-size: 29px; font-weight: 750; line-height: 1; } #story .score span { display: block; margin-top: 5px; font-size: 13px; line-height: 1.25; color: var(--soft); }
+
+#defenses { position: absolute; right: var(--gap); top: var(--gap); width: 292px; background: var(--panel); border-radius: 10px; padding: 17px 18px 18px; }
+#defenses h2 { font-size: 17px; font-weight: 700; } #defenses > p { font-size: 13.5px; line-height: 1.4; color: var(--soft); margin-top: 3px; }
+#defenses ul { list-style: none; padding: 0; margin: 9px 0 14px; }
+#defenses li + li { border-top: 1px solid var(--line); }
+#defenses label { display: grid; grid-template-columns: 1fr 42px; gap: 12px; align-items: center; min-height: 46px; cursor: pointer; font-size: 15px; font-weight: 600; }
+#defenses input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.track { width: 42px; height: 24px; border-radius: 12px; background: #2a3d4d; position: relative; transition: background-color .2s; }
+.track::after { content: ''; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #c5ced4; transition: transform .2s, background-color .2s; }
+input:checked + .track { background: #1f7f66; } input:checked + .track::after { transform: translateX(18px); background: #eafff7; }
+#defenses .what { display: none; font-size: 13.5px; font-weight: 400; line-height: 1.4; color: var(--soft); padding: 0 0 12px; }
+#defenses li:hover .what, #defenses li:focus-within .what { display: none; }
+#launch { width: 100%; min-height: 50px; border-radius: 8px; background: #e8492a; color: #fff; font-size: 17px; font-weight: 750; transition: background-color .15s; }
+#launch:hover { background: #f55a3a; } #launch:active { background: #cd3c20; }
+#more { display: none; }
+
+#transport { position: absolute; left: var(--gap); right: var(--gap); bottom: var(--gap); height: 72px; background: var(--panel); border-radius: 10px; display: grid; grid-template-columns: 48px 118px 1fr auto; align-items: center; gap: 14px; padding: 0 16px 0 12px; }
+#play { width: 48px; height: 48px; border-radius: 50%; background: var(--amber); color: #1a1206; display: grid; place-items: center; } #play:hover { background: #ffc877; } #play svg { width: 20px; height: 20px; fill: currentColor; }
+#clock { font-size: 14px; line-height: 1.35; } #clock b { display: block; font-size: 19px; font-weight: 600; } #clock span { color: var(--soft); font-family: 'Overpass Variable', sans-serif; font-size: 13px; }
+#rail { position: relative; height: 48px; }
+#rail .bar { position: absolute; left: 0; right: 0; top: 22px; height: 4px; border-radius: 2px; background: #2a3d4d; } #rail .bar i { position: absolute; inset: 0; background: var(--amber); border-radius: 2px; transform-origin: 0 50%; transform: scaleX(0); }
+#rail .tick { position: absolute; top: 18px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; border: 2px solid var(--panel); background: #6b7e8d; } #rail .tick[data-o=success] { background: var(--attack); } #rail .tick[data-o=blocked], #rail .tick[data-o=defender] { background: var(--safe); }
+#scrub { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+#rail:focus-within .bar { outline: 2px solid var(--amber); outline-offset: 5px; }
+#follow { min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line); font-size: 14.5px; font-weight: 600; white-space: nowrap; } #follow:hover { background: #1a2c3b; } #follow[aria-pressed=true] { color: var(--amber); border-color: #6b5732; }
+
+#app::before { content: ''; position: absolute; z-index: 1; left: 0; top: 0; width: 560px; height: 190px; pointer-events: none; background: radial-gradient(ellipse at 0 0, rgba(8, 17, 27, .82), rgba(8, 17, 27, 0) 70%); }
+#brand, #story, #defenses, #transport, #host { z-index: 2; }
+#labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.label { position: absolute; left: 0; top: 0; padding: 5px 9px 4px; border-radius: 5px; background: #11212e; color: var(--text); font-size: 13.5px; font-weight: 650; line-height: 1.15; white-space: nowrap; opacity: 0; transition: opacity .25s; will-change: transform; }
+.label.on { opacity: 1; } .label::after { content: ''; position: absolute; left: 50%; top: 100%; width: 1px; height: 12px; background: #90a2ae; }
+.label[data-s=compromised] { background: #a92c12; } .label[data-s=encrypted] { background: #16191c; color: #99a1a6; } .label[data-s=isolated] { background: #23506f; } .label[data-s=safe] { background: #17684f; }
+
+#host { position: absolute; right: var(--gap); bottom: 112px; width: 292px; background: var(--panel); border-radius: 10px; padding: 15px 18px 17px; }
+#host h3 { font-size: 18px; font-weight: 700; } #host p { font-size: 14.5px; line-height: 1.4; color: #cfd5d4; margin-top: 4px; } #host .state { margin-top: 9px; font-weight: 650; font-size: 14px; }
+
+@media (max-height: 720px) and (min-width: 901px) { #host { display: none; } }
+@media (max-width: 900px) {
+  :root { --gap: 12px; }
+  #brand h1 { font-size: 26px; } #brand p { font-size: 14px; margin-top: 4px; max-width: 200px; }
+  #host { display: none; }
+  #story { left: 12px; right: 12px; width: auto; bottom: 88px; padding: 14px 16px 15px; } #story h2 { font-size: 19px; } #story p { font-size: 14.5px; margin-top: 6px; } #story .who { margin-top: 8px; } #story .score { margin-top: 10px; } #story .score b { font-size: 23px; }
+  #transport { height: 66px; grid-template-columns: 46px 74px 1fr 44px; gap: 10px; padding: 0 10px; } #play { width: 46px; height: 46px; } #clock b { font-size: 16px; } #clock span { font-size: 12px; }
+  #follow { width: 44px; padding: 0; font-size: 0; display: grid; place-items: center; } #follow svg { display: block !important; }
+  #defenses { width: auto; padding: 0; background: none; top: 12px; right: 12px; } #defenses .body { display: none; } #defenses > .body.open { display: block; position: fixed; left: 12px; right: 12px; top: 66px; background: var(--panel); border-radius: 10px; padding: 14px 16px 16px; z-index: 5; }
+  #more { display: block; min-height: 44px; padding: 0 16px; border-radius: 8px; background: var(--panel); font-weight: 650; font-size: 15px; }
+}
+#follow svg { display: none; width: 20px; height: 20px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

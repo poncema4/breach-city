@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Breach City</title>
+  <meta name="description" content="A harbor city where every building is a computer on a company network. Launch a cyberattack and watch what stops it.">
+  <meta name="theme-color" content="#0b1620">
+  <meta name="website-kind" content="personal">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b1620'/%3E%3Cpath d='M5 27V13h6v14zM13 27V5h6v22z' fill='%23f0b45c'/%3E%3Cpath d='M21 27V16h6v11z' fill='%23ff5230'/%3E%3C/svg%3E">
+</head>
+<body>
+  <main id="app">
+    <canvas id="city" aria-label="A 3D harbor city. Each building is one computer on the company network."></canvas>
+    <div id="labels" aria-hidden="true"></div>
+    <header id="brand"><h1>Breach City</h1><p id="company"></p></header>
+    <section id="story" aria-live="polite"></section>
+    <aside id="defenses" aria-label="Defenses"></aside>
+    <div id="host" role="status" hidden></div>
+    <footer id="transport"></footer>
+  </main>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

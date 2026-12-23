@@ -1,0 +1,314 @@
+import { DataTexture, FloatType, Mesh, MeshStandardMaterial, NearestFilter, RGBAFormat, type IUniform, type Object3D } from 'three';
+import type { Host } from '../sim/types';
+import { HOSTS } from '../sim/world';
+import { lotOf } from './layout';
+import { MeshBuilder, Surface } from './mesh-builder';
+import type { HostView } from './playback';
+import { rng } from './rng';
+
+const W = Surface.Windows, L = Surface.Light;
+const LAMP = '#ffc37a';
+
+type Make = (m: MeshBuilder, size: number, r: () => number, host: Host) => void;
+
+const FACADES: [string, string][] = [
+  ['#8c5b49', '#b99a7c'], ['#a98f72', '#d2c1a3'], ['#7f8890', '#a9b0b5'], ['#5e6d7d', '#8796a5'], ['#b7a88f', '#d8ccb6'], ['#6d5a5c', '#9f8a86'],
+];
+const DEPT_FACADE: Record<string, number> = { Dispatch: 3, Sales: 4, Finance: 1, People: 0, Legal: 5, IT: 2, Leadership: 1 };
+
+function rooftop(m: MeshBuilder, x: number, y: number, z: number, w: number, r: () => number) {
+  const kind = r();
+  if (kind < 0.36) { // water tank on legs
+    for (const [dx, dz] of [[-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6]]) m.box(x + dx, y, z + dz, 0.14, 1.1, 0.14, { color: '#3b332e' });
+    m.cylinder(x, y + 1.1, z, 0.95, 0.95, 1.5, 10, { color: '#6f4f3a' });
+    m.cylinder(x, y + 2.6, z, 1.08, 0.02, 0.7, 10, { color: '#4b4f55' }, false);
+  } else if (kind < 0.72) { // air handlers
+    m.box(x - w * 0.16, y, z, 1.6, 0.9, 1.1, { color: '#7c858d' });
+    m.box(x + w * 0.18, y, z + 0.5, 1.1, 0.6, 1.4, { color: '#69737c' });
+    m.cylinder(x - w * 0.16, y + 0.9, z, 0.36, 0.36, 0.16, 8, { color: '#2a3037' });
+  } else { // stair house and mast
+    m.box(x, y, z, 1.7, 1.2, 1.5, { color: '#59636d' });
+    m.box(x + 0.5, y + 1.2, z, 0.09, 3, 0.09, { color: '#aeb6bd' });
+    m.box(x + 0.5, y + 4.2, z, 0.22, 0.22, 0.22, { color: '#ff5a3c', surface: L });
+  }
+}
+
+/** Five kinds of office block, colored by department, so a street reads as a team. */
+const workstation: Make = (m, s, r, host) => {
+  const [wall, trim] = FACADES[DEPT_FACADE[host.dept]];
+  const senior = host.dept === 'Leadership' || host.id === 'fin-05' || host.id === 'sal-04';
+  const style = senior ? 4 : Math.floor(r() * 4), w = s * (0.82 + r() * 0.14), d = s * (0.78 + r() * 0.16);
+  const h = senior ? 25 + r() * 6 : 8 + r() * 10;
+  if (style === 0) { // brick walk-up with shops
+    m.box(0, 0, 0, w, 2.4, d, { color: trim, surface: W, bay: [1.9, 2.4] });
+    m.block(0, 2.4, 0, w, h * 0.8, d, wall, trim);
+    rooftop(m, r() * 2 - 1, 2.4 + h * 0.8 + 0.4, r() * 2 - 1, w, r);
+  } else if (style === 1) { // L-shaped block around a courtyard
+    m.block(-w * 0.26, 0, 0, w * 0.48, h, d, wall, trim);
+    m.block(w * 0.24, 0, -d * 0.24, w * 0.52, h * 0.66, d * 0.52, wall, trim);
+    rooftop(m, -w * 0.26, h + 0.4, 0, w * 0.5, r);
+  } else if (style === 2) { // stepped tower
+    m.block(0, 0, 0, w, h * 0.5, d, wall, trim);
+    m.block(0, h * 0.5 + 0.4, 0, w * 0.74, h * 0.45, d * 0.74, wall, trim);
+    m.block(0, h * 0.95 + 0.8, 0, w * 0.46, h * 0.28, d * 0.46, wall, trim);
+    m.cylinder(0, h * 1.23 + 1.2, 0, 0.12, 0.05, 3, 5, { color: '#b9c0c6' });
+  } else if (style === 3) { // twin slabs with a link
+    m.block(-w * 0.27, 0, 0, w * 0.36, h * 1.15, d, wall, trim);
+    m.block(w * 0.27, 0, 0, w * 0.36, h * 0.85, d, wall, trim);
+    m.box(0, h * 0.4, 0, w * 0.3, 1.8, d * 0.3, { color: '#9fb4c2', surface: W });
+    rooftop(m, w * 0.27, h * 0.85 + 0.4, 0, w * 0.36, r);
+  } else { // landmark office tower with a crown
+    m.box(0, 0, 0, w, 3, d, { color: trim, surface: W, bay: [2.2, 3] });
+    m.block(0, 3, 0, w * 0.82, h * 0.72, d * 0.82, wall, trim, [0.95, 1.5]);
+    m.block(0, 3.4 + h * 0.72, 0, w * 0.62, h * 0.18, d * 0.62, wall, trim, [0.95, 1.5]);
+    m.cylinder(0, 3.8 + h * 0.9, 0, w * 0.32, 0.05, 4.6, 4, { color: '#4d8274' }, false);
+    m.box(0, 8.4 + h * 0.9, 0, 0.26, 0.26, 0.26, { color: LAMP, surface: L });
+  }
+};
+
+/** City hall with a clock tower: the place that decides who may enter. */
+const domainController: Make = (m, s) => {
+  const stone = '#c6b594', trim = '#e2d6bb', copper = '#4b8b7a';
+  m.box(0, 0, 0, s, 1, s * 0.86, { color: '#8f8571' });
+  m.block(0, 1, -s * 0.06, s * 0.92, 7.5, s * 0.62, stone, trim, [1.5, 2.5]);
+  for (const x of [-0.36, 0.36]) { m.block(x * s, 1, 0, s * 0.22, 9.4, s * 0.74, stone, trim, [1.3, 2.3]); m.cylinder(x * s, 10.8, 0, s * 0.155, 0.05, 3.2, 4, { color: copper }, false); }
+  for (let i = -2; i <= 2; i++) m.cylinder(i * 1.35, 1, s * 0.3, 0.3, 0.26, 5.4, 8, { color: trim });
+  m.gable(0, 6.4, s * 0.27, 7.2, 1.7, 2.4, trim);
+  m.block(0, 8.6, -1, 5, 13, 5, stone, trim, [1.6, 2.6]);
+  m.box(0, 22, -1, 5.6, 4.6, 5.6, { color: trim });
+  for (const [dx, dz, w, d] of [[0, 2.86, 3.3, 0.12], [0, -2.86, 3.3, 0.12], [2.86, 0, 0.12, 3.3], [-2.86, 0, 0.12, 3.3]]) m.box(dx, 22.65, -1 + dz, w, 3.3, d, { color: '#ffe3ae', surface: L });
+  for (const dz of [1.95, -3.95]) { m.box(0, 24.2, dz, 0.2, 1.4, 0.06, { color: '#241d16' }); m.box(0.45, 24.15, dz, 1, 0.2, 0.06, { color: '#241d16' }); }
+  m.cylinder(0, 26.6, -1, 3.7, 1.1, 4, 4, { color: copper });
+  m.box(0, 30.6, -1, 1.1, 1.4, 1.1, { color: LAMP, surface: L });
+  m.cylinder(0, 32, -1, 0.85, 0.03, 4.4, 4, { color: copper }, false);
+};
+
+/** A records hall with a factory roof: long, low and full of paper. */
+const fileServer: Make = (m, s) => {
+  m.box(0, 0, 0, s, 1, s * 0.84, { color: '#6f655b' });
+  m.box(0, 1, 0, s * 0.95, 5.6, s * 0.78, { color: '#97604a', surface: W, bay: [1.5, 2.8] }, '#4c4540');
+  const teeth = 4, d = (s * 0.78) / teeth;
+  for (let i = 0; i < teeth; i++) m.tooth(0, 6.6, -s * 0.39 + d * (i + 0.5), s * 0.95, 2.5, d, '#7d8890');
+  m.box(-s * 0.36, 1, s * 0.42, 2.8, 3.2, 1.4, { color: '#c9b89a', surface: W, bay: [2.8, 3.2] });
+  m.cylinder(s * 0.38, 0, -s * 0.36, 1, 0.75, 15, 10, { color: '#8b5443' });
+  m.cylinder(s * 0.38, 15, -s * 0.36, 0.95, 0.95, 0.5, 10, { color: '#c9b89a' });
+};
+
+/** The orders database: a cluster of steel silos joined by pipes. */
+const erpDb: Make = (m, s) => {
+  m.box(0, 0, 0, s, 0.8, s, { color: '#5d656c' });
+  const steel = '#a9b5bd';
+  for (const [x, z, r, h] of [[-0.24, -0.22, 0.2, 15], [0.22, -0.22, 0.2, 15], [-0.24, 0.24, 0.2, 11.5], [0.22, 0.24, 0.2, 11.5]]) {
+    m.cylinder(x * s, 0.8, z * s, r * s, r * s, h, 20, { color: steel, surface: W, bay: [2.2, 3.7] });
+    for (let k = 1; k * 3.7 < h; k++) m.cylinder(x * s, 0.8 + k * 3.7 - 0.15, z * s, r * s + 0.14, r * s + 0.14, 0.3, 20, { color: '#6d7a84' });
+    m.cylinder(x * s, 0.8 + h, z * s, r * s + 0.1, 0.5, 1.9, 20, { color: '#78868f' });
+    m.box(x * s, h + 2.7, z * s, 0.5, 0.5, 0.5, { color: LAMP, surface: L });
+  }
+  m.box(0, 12.6, -0.22 * s, s * 0.1, 0.5, 0.9, { color: '#d9913d' });
+  m.box(0, 9.4, 0.24 * s, s * 0.1, 0.5, 0.9, { color: '#d9913d' });
+  m.box(-0.24 * s, 9.8, 0, 0.9, 0.5, s * 0.1, { color: '#d9913d' });
+};
+
+/** The orders app: a pair of glass towers, because everyone is inside it all day. */
+const erpApp: Make = (m, s) => {
+  m.block(0, 0, 0, s * 0.96, 4, s * 0.86, '#8a98a3', '#c5ced4', [1.7, 2]);
+  const glass = '#476073';
+  m.box(-s * 0.22, 4.4, -1, s * 0.34, 31, s * 0.44, { color: glass, surface: W, bay: [0.9, 1.35] });
+  m.box(s * 0.22, 4.4, 1, s * 0.34, 24, s * 0.44, { color: glass, surface: W, bay: [0.9, 1.35] });
+  for (const [x, z, y] of [[-0.22 * s, -1, 35.4], [0.22 * s, 1, 28.4]]) {
+    for (const dx of [-1, 1]) m.box(x + dx * s * 0.17, 4.4, z, 0.35, y - 4, s * 0.46, { color: '#c5ced4' });
+    m.box(x, y, z, s * 0.38, 0.6, s * 0.48, { color: '#c5ced4' });
+  }
+  m.box(0, 20, 0, s * 0.14, 2, 2.6, { color: '#9fc0d2', surface: W });
+  m.cylinder(-s * 0.22, 36, -1, 0.16, 0.04, 8, 5, { color: '#d2d9de' });
+  m.box(-s * 0.22, 44, -1, 0.3, 0.3, 0.3, { color: '#ff5a3c', surface: L });
+};
+
+/** The backup vault: thick walls, almost no windows, one round door. */
+const backup: Make = (m, s) => {
+  m.cylinder(0, 0, 0, s * 0.62, s * 0.5, 2.6, 8, { color: '#59605f' });
+  m.cylinder(0, 2.6, 0, s * 0.44, s * 0.37, 5.6, 8, { color: '#7a817d' });
+  m.cylinder(0, 8.2, 0, s * 0.39, s * 0.39, 0.7, 8, { color: '#9aa19b' });
+  m.cylinder(0, 8.9, 0, s * 0.3, s * 0.1, 2.6, 16, { color: '#5d6663' });
+  for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; m.box(Math.sin(a) * 2.3, 3.6 + 2.3 + Math.cos(a) * 2.3 - 0.2, s * 0.415, 0.42, 0.42, 0.7, { color: LAMP, surface: L }); }
+  for (let k = 0; k < 9; k++) { const y = -1.9 + k * 0.42, w = 2 * Math.sqrt(Math.max(0, 4 - (y + 0.2) ** 2)); m.box(0, 5.7 + y, s * 0.41, w, 0.43, 0.9, { color: '#b8a06a' }); }
+  m.box(0, 5.55, s * 0.41 + 0.55, 2.5, 0.28, 0.3, { color: '#3f3a2c' }); m.box(0, 4.45, s * 0.41 + 0.55, 0.28, 2.5, 0.3, { color: '#3f3a2c' });
+};
+
+/** The security watchtower. Its searchlight is a separate object. */
+const soc: Make = (m, s) => {
+  m.block(0, 0, 0, s * 0.8, 4.4, s * 0.8, '#59708a', '#93a7b8', [1.5, 2.2]);
+  m.cylinder(0, 4.8, 0, 2.5, 1.7, 20, 8, { color: '#8494a2' });
+  m.cylinder(0, 24.8, 0, 1.8, 4.2, 2.2, 12, { color: '#59708a' });
+  m.cylinder(0, 27, 0, 4.2, 4.5, 2.6, 12, { color: '#bfe3e0', surface: W, bay: [1, 2.6] });
+  m.cylinder(0, 29.6, 0, 4.8, 4.8, 0.5, 12, { color: '#93a7b8' });
+  m.cylinder(0, 30.1, 0, 1.2, 1, 1.5, 10, { color: '#d8f7ee', surface: L });
+};
+
+/** The admin jump server: a gatehouse at the end of the bridge. */
+const jump: Make = (m, s) => {
+  const stone = '#857d77', trim = '#aba39b';
+  for (const x of [-0.3, 0.3]) {
+    m.block(x * s, 0, 0, s * 0.27, 13, s * 0.5, stone, trim, [1.6, 2.6]);
+    for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) m.box(x * s + dx * s * 0.11, 13.4, dz * s * 0.2, 1.1, 1.2, 1.1, { color: trim });
+    m.cylinder(x * s, 13.4, 0, 1.8, 0.05, 4.4, 4, { color: '#3f4e5c' }, false);
+  }
+  m.box(0, 7, 0, s * 0.36, 4.6, s * 0.4, { color: stone, surface: W, bay: [1.4, 2.3] });
+  m.box(0, 11.6, 0, s * 0.38, 0.5, s * 0.43, { color: trim });
+  for (let i = -2; i <= 2; i++) m.box(i * 1.05, 0, s * 0.18, 0.16, 7, 0.16, { color: '#2b2f35' });
+  m.box(0, 5.6, s * 0.21, 1.6, 0.5, 0.3, { color: LAMP, surface: L });
+};
+
+const plainServer = (wall: string, trim: string, h: number, extra?: Make): Make => (m, s, r, host) => {
+  m.block(0, 0, 0, s * 0.9, h * 0.55, s * 0.78, wall, trim, [1.4, 1.9]);
+  m.block(-s * 0.1, h * 0.55 + 0.4, 0, s * 0.56, h * 0.45, s * 0.52, wall, trim, [1.4, 1.9]);
+  rooftop(m, s * 0.3, h * 0.55 + 0.4, 0, s * 0.4, r);
+  extra?.(m, s, r, host);
+};
+
+/** The warehouse system: a depot with container stacks. */
+const warehouse: Make = (m, s, r) => {
+  m.box(0, 0, -s * 0.16, s * 0.96, 6.2, s * 0.56, { color: '#6c7f86', surface: W, bay: [3.1, 6.2] });
+  m.gable(0, 6.2, -s * 0.16, s * 1, 3, s * 0.6, '#4c5a63', '#6c7f86');
+  const boxes = ['#b4553a', '#d29a3e', '#3f7f86', '#54718f', '#c9c0ad'];
+  for (let i = 0; i < 5; i++) for (let k = 0; k < 1 + Math.floor(r() * 3); k++) m.box(-s * 0.38 + i * s * 0.19, k * 1.35, s * 0.33, s * 0.17, 1.3, 3.2, { color: boxes[Math.floor(r() * 5)] });
+};
+
+const vpn: Make = (m, s) => { // lighthouse
+  m.cylinder(0, 0, 0, s * 0.42, s * 0.38, 1.6, 12, { color: '#7a7468' });
+  m.block(-s * 0.2, 1.6, 0.4, 4.6, 3, 4, '#d5c8ad', '#a4543f', [1.5, 1.5]);
+  for (let i = 0; i < 5; i++) m.cylinder(1.4, 1.6 + i * 3.4, 0, 2.2 - i * 0.18, 2.02 - i * 0.18, 3.4, 14, { color: i % 2 ? '#b5523c' : '#e4dccb' });
+  m.cylinder(1.4, 18.6, 0, 2, 2, 0.4, 14, { color: '#3f4a54' });
+  m.cylinder(1.4, 19, 0, 1.05, 1.05, 2, 10, { color: '#fff0c9', surface: L });
+  m.cylinder(1.4, 21, 0, 1.5, 0.05, 1.7, 14, { color: '#b5523c' }, false);
+};
+
+const mail: Make = (m, s) => { // harbor post office
+  m.block(0, 0, -0.6, s * 0.94, 5.4, s * 0.62, '#b79a72', '#e0d0ae', [1.6, 2.7]);
+  m.gable(0, 5.9, -0.6, s * 0.98, 2.8, s * 0.68, '#3f6f68', '#b79a72');
+  m.block(0, 0, -0.6, 3.6, 11, 3.6, '#b79a72', '#e0d0ae', [1.8, 2.7]);
+  m.cylinder(0, 11.4, -0.6, 2.7, 0.05, 3.2, 4, { color: '#3f6f68' }, false);
+  m.box(0, 8.2, 1.3, 1.9, 1.3, 0.16, { color: '#ffe3ae', surface: L });
+  m.box(s * 0.36, 0, s * 0.36, 0.5, 9, 0.5, { color: '#d29a3e' }); m.box(s * 0.36, 9, s * 0.52, 0.5, 0.5, 8, { color: '#d29a3e' });
+};
+
+const proxy: Make = (m, s) => { // customs house with a dome
+  m.block(0, 0, 0, s * 0.94, 6.4, s * 0.74, '#a7a297', '#d3cec1', [1.5, 2.1]);
+  m.cylinder(0, 6.8, 0, 3.3, 3.3, 2.4, 16, { color: '#a7a297', surface: W, bay: [1.1, 2.4] });
+  m.cylinder(0, 9.2, 0, 3.6, 2.7, 1.7, 16, { color: '#4b8b7a' }); m.cylinder(0, 10.9, 0, 2.7, 0.8, 1.4, 16, { color: '#4b8b7a' });
+  m.cylinder(0, 12.3, 0, 0.5, 0.5, 1, 8, { color: LAMP, surface: L });
+};
+
+const website: Make = (m, s) => { // showroom with a lit sign
+  m.box(0, 0, 0, s * 0.94, 4.2, s * 0.74, { color: '#8fa4b0', surface: W, bay: [2.3, 4.2] });
+  m.box(0, 4.2, 0, s, 0.6, s * 0.8, { color: '#d9d3c6' });
+  for (const x of [-4, 4]) m.box(x, 4.8, 0, 0.3, 3.2, 0.3, { color: '#3c444d' });
+  m.box(0, 7.2, 0, 11, 4.6, 0.6, { color: '#2e363f' });
+  m.box(0, 7.6, 0.36, 10.2, 3.8, 0.1, { color: '#f0b45c', surface: L });
+  for (let i = 0; i < 4; i++) m.box(-3.6 + i * 2.4, 8.3, 0.44, 1.5, 2.4, 0.1, { color: '#2e363f' });
+};
+
+const partner: Make = (m, s) => { // container terminal
+  m.block(-s * 0.26, 0, -s * 0.12, s * 0.38, 8, s * 0.5, '#6d7f8d', '#a9b7c1', [1.4, 1.9]);
+  for (const x of [0.05, 0.42]) for (const z of [-0.3, 0.3]) m.box(x * s, 0, z * s, 0.55, 11, 0.55, { color: '#c4563b' });
+  for (const x of [0.05, 0.42]) m.box(x * s, 11, s * 0.06, 0.6, 0.7, s * 1.02, { color: '#c4563b' });
+  m.box(s * 0.235, 11.7, s * 0.1, s * 0.44, 1.2, 2, { color: '#d9d3c6', surface: W, bay: [1.4, 1.2] });
+  for (let k = 0; k < 3; k++) m.box(s * 0.235, k * 1.35, 0, 3.8, 1.3, 7, { color: ['#3f7f86', '#d29a3e', '#54718f'][k] });
+};
+
+const MAKERS: Record<Host['kind'], Make> = {
+  workstation, 'domain-controller': domainController, 'file-server': fileServer, 'erp-app': erpApp, 'erp-db': erpDb, backup, jump, soc,
+  print: plainServer('#8a6a55', '#bda68c', 11), patch: plainServer('#68788a', '#9dabb8', 15), intranet: plainServer('#a5917a', '#d2c3a8', 13),
+  'hr-app': plainServer('#7d6466', '#b19c97', 17), 'warehouse-app': warehouse, 'mail-archive': plainServer('#7f8890', '#a9b0b5', 10),
+  'mail-gateway': mail, vpn, proxy, website, 'partner-api': partner,
+};
+
+export interface Buildings { mesh: Mesh; heights: number[]; time: IUniform<number>; update(hosts: HostView[], hover: number, selected: number): void }
+
+export function createBuildings(models: ReadonlyMap<string, Object3D>): Buildings {
+  const m = new MeshBuilder();
+  HOSTS.forEach((h, i) => {
+    const lot = lotOf(h.id);
+    m.begin(i, lot.cx, lot.cz);
+    const model = models.get(h.id);
+    if (model) m.model(model); else MAKERS[h.kind](m, lot.size, rng(i * 7919 + 13), h);
+    m.end();
+  });
+
+  const n = HOSTS.length, data = new Float32Array(n * 2 * 4);
+  const tex = new DataTexture(data, n, 2, RGBAFormat, FloatType);
+  tex.minFilter = tex.magFilter = NearestFilter;
+  const time = { value: 0 };
+
+  const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.05 });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uState = { value: tex };
+    shader.uniforms.uTime = time;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        attribute float aHost; attribute vec3 aWin; attribute float aRise;
+        uniform sampler2D uState;
+        varying vec3 vWin; varying float vRise; varying float vHost; varying vec4 vS0; varying vec4 vS1;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vWin = aWin; vRise = aRise; vHost = aHost;
+        vS0 = texelFetch(uState, ivec2(int(aHost + 0.5), 0), 0);
+        vS1 = texelFetch(uState, ivec2(int(aHost + 0.5), 1), 0);`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform float uTime;
+        varying vec3 vWin; varying float vRise; varying float vHost; varying vec4 vS0; varying vec4 vS1;
+        float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float infected = vS0.x, dark = vS0.y, damaged = vS0.z, isolated = vS0.w;
+        vec2 cell = floor(vWin.xy), f = fract(vWin.xy), aa = fwidth(vWin.xy);
+        float isWin = step(0.5, vWin.z) * step(vWin.z, 1.5), isLight = step(1.5, vWin.z);
+        vec2 seed = cell + vec2(vHost * 3.17 + floor(vNormal.x * 2.0 + 0.5) * 7.0, vHost * 1.31);
+        float r1 = h21(seed), r2 = h21(seed + 19.7), r3 = h21(seed + 41.3);
+        float near = 1.0 - smoothstep(0.35, 0.95, max(aa.x, aa.y));
+        vec2 e = clamp(aa, 0.001, 0.4);
+        float pane = smoothstep(0.17 - e.x, 0.17 + e.x, f.x) * smoothstep(0.83 + e.x, 0.83 - e.x, f.x)
+                   * smoothstep(0.2 - e.y, 0.2 + e.y, f.y) * smoothstep(0.8 + e.y, 0.8 - e.y, f.y);
+        pane = mix(0.4, pane, near) * isWin;
+        float mullion = smoothstep(0.5 - 0.035 - e.x, 0.5 - 0.035, f.x) * smoothstep(0.5 + 0.035 + e.x, 0.5 + 0.035, f.x) * near;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.05, 0.07), pane * 0.9);
+        // Soot: encrypted buildings lose their color as well as their lights.
+        float sweep = 1.0 - vRise * 0.8 - r3 * 0.2;
+        float gone = smoothstep(sweep - 0.06, sweep + 0.02, dark * 1.08);
+        diffuseColor.rgb *= mix(1.0, 0.36, gone);
+        float hurt = max(gone, step(r3, damaged * 0.55));`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.16, pane);`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float lit = step(r1, 0.56);
+        vec3 warm = mix(vec3(1.0, 0.36, 0.07), vec3(1.0, 0.62, 0.24), r2) * (0.4 + r3 * 1.3);
+        float climb = smoothstep(vRise * 0.75 + r3 * 0.25, vRise * 0.75 + r3 * 0.25 + 0.05, infected * 1.06);
+        float flick = 0.72 + 0.28 * sin(uTime * (3.0 + r2 * 7.0) + r1 * 40.0);
+        vec3 red = vec3(3.0, 0.14, 0.045) * flick * (0.7 + r2);
+        vec3 glow = mix(warm * lit, red * step(r1, 0.8), climb);
+        glow = mix(glow, vec3(0.2, 0.42, 0.62) * step(r1, 0.35) * 0.55, isolated);
+        glow *= 1.0 - hurt;
+        glow += vec3(0.75, 0.035, 0.012) * gone * step(0.93, r1) * (0.5 + 0.5 * sin(uTime * 1.3 + r2 * 20.0));
+        totalEmissiveRadiance += glow * pane * (1.0 - mullion * 0.75) * 0.8;
+        vec3 lamp = mix(diffuseColor.rgb * 1.7, vec3(2.4, 0.14, 0.05), infected);
+        totalEmissiveRadiance += lamp * isLight * (1.0 - gone) * (1.0 - isolated * 0.8);
+        // A band of light climbs the walls when something reaches this building.
+        float band = exp(-pow((vRise - fract(uTime * 0.75)) * 9.0, 2.0));
+        vec3 hit = mix(vec3(1.0, 0.16, 0.05), vec3(0.35, 1.0, 0.75), step(vS1.x, vS1.y));
+        totalEmissiveRadiance += hit * band * max(vS1.x, vS1.y) * 0.55;
+        totalEmissiveRadiance += vec3(0.95, 0.12, 0.04) * infected * (1.0 - gone) * exp(-vRise * 5.0) * 0.32;
+        totalEmissiveRadiance += vec3(0.85, 0.9, 1.0) * vS1.z * 0.1;`);
+  };
+
+  const mesh = new Mesh(m.geometry(), material);
+  mesh.castShadow = mesh.receiveShadow = true;
+  return {
+    mesh, heights: m.heights, time,
+    update(hosts, hover, selected) {
+      hosts.forEach((h, i) => {
+        data.set([h.infected, h.dark, h.damaged, h.isolated], i * 4);
+        data.set([h.pulse, h.shield, i === selected ? 1 : i === hover ? 0.6 : 0, 0], (n + i) * 4);
+      });
+      tex.needsUpdate = true;
+    },
+  };
+}
