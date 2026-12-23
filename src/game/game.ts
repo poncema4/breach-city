@@ -2,7 +2,7 @@ import { classic, storyOf } from './stories';
 import { deliver, falseAlarm, makeAlert } from './alerts';
 import { attackMoves } from './attack-moves';
 import { beginAttack, finishAttack } from './attack-run';
-import { attackScore, best, defendScore, REPEAT } from './bots';
+import { attackScore, best, defendScore, REPEAT, unclear } from './bots';
 import { DEFENSE_BY_ID } from './defenses';
 import { defendMoves, START } from './defend-moves';
 import { buy, finishDefend, sell } from './defend-run';
@@ -180,7 +180,8 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
       const skill = Number.isFinite(work?.skill) ? Math.max(0, Math.min(1, work!.skill)) : 0.5;
       s.skill = skill;
       // Clean work saves a few minutes and clumsy work costs some. Waiting is waiting, however well it is done.
-      const minutes = act.minutes < 5 || act.kind === 'wait' ? act.minutes : Math.max(1, Math.round(act.minutes * (1 + (0.5 - skill) * (s.side === 'attacker' ? 0.3 : 0.5))));
+      const minutes = act.minutes < 5 || act.kind === 'wait' ? act.minutes : Math.max(1, Math.round(act.minutes * (1 + (0.5 - skill) * (s.side === 'defender' ? (skill < 0.5 ? 0.6 : 0.4) : classic(s) === skill < 0.5 ? 0.6 : 0.3))));
+      if (act.minutes && act.kind !== 'wait') { s.workSum += skill; s.workCount++; }
       if (act.kind === 'buy') {
         buy(s, id.slice(4) as DefenseId);
         // Guided play talks about every choice, and this one would otherwise pass in silence.
@@ -206,7 +207,8 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
         if (s.phase === 'live') finishDefend(s, act);
       }
       s.skill = 0.5;
-      lastDone.set(id, s.minute);
+      // A job with an unclear result is not done, so nothing speaks against doing it again.
+      if (!s.events.slice(n).some(unclear)) lastDone.set(id, s.minute);
       judge(s);
       haunt();
       return judged(since(n), act, was, hint, options);

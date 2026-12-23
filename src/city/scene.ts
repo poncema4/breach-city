@@ -79,6 +79,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   let quality = guessQuality(String(probe.getParameter(probe.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? probe.RENDERER))); const start = SETTINGS[quality];
   probe.getExtension('WEBGL_lose_context')?.loseContext();
   const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  const view = { w: canvas.clientWidth || innerWidth, h: canvas.clientHeight || innerHeight }; // asking the page for its size on every use is slow
   renderer.debug.checkShaderErrors = import.meta.env.DEV; // asking for errors makes the browser wait for the graphics card
   renderer.toneMapping = NeutralToneMapping; renderer.toneMappingExposure = 1.32;
   renderer.shadowMap.enabled = start.shadows > 0; renderer.shadowMap.type = PCFShadowMap;
@@ -134,9 +135,9 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   let lastOpen = -1, resting = false, touched = false, dusk = 1, open = false, opening = 0, squeeze = 1, room: HostStatus = 'healthy';
 
   const wide = () => Math.max(1, 1.5 / (free().w / free().h));
-  const free = () => ({ w: Math.max(200, canvas.clientWidth - padTo.l - padTo.r), h: Math.max(200, canvas.clientHeight - padTo.t - padTo.b) });
+  const free = () => ({ w: Math.max(200, view.w - padTo.l - padTo.r), h: Math.max(200, view.h - padTo.t - padTo.b) });
   /** Panels above or below leave a shorter window, so everything has to be seen from further back. */
-  const tall = () => canvas.clientHeight / free().h;
+  const tall = () => view.h / free().h;
   const back = (c: { position: Vector3; target: Vector3 }): Pose => { const p = poseFrom(c.position, c.target); p.dist *= tall(); return p; };
   const homePose = (): Pose => ({ ...HOME, target: HOME.target.clone(), dist: Math.min(800, HOME.dist * Math.min(3, wide() > 1.3 ? wide() * 1.12 : wide()) * Math.min(1.35, tall())) });
   const hostPose = (i: number): Pose => {
@@ -179,11 +180,11 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   const aim = (x: number, y: number) => {
     const r = canvas.getBoundingClientRect(); ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera);
   };
-  const screen = (p: Vector3) => { p.project(camera); return p.z > 1 ? null : { x: (p.x * 0.5 + 0.5) * canvas.clientWidth, y: (-p.y * 0.5 + 0.5) * canvas.clientHeight }; };
+  const screen = (p: Vector3) => { p.project(camera); return p.z > 1 ? null : { x: (p.x * 0.5 + 0.5) * view.w, y: (-p.y * 0.5 + 0.5) * view.h }; };
   const settle = () => { controls.target.copy(rig.pose.target); controls.update(); };
 
   const applyQuality = () => {
-    const s = SETTINGS[quality], w = canvas.clientWidth, h = canvas.clientHeight;
+    const s = SETTINGS[quality], w = view.w, h = view.h;
     const ratio = Math.min(devicePixelRatio, 2, Math.sqrt((s.pixels * 1e6) / (w * h))) * squeeze;
     renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); composer.setPixelRatio(ratio); composer.setSize(w, h); bloom.resolution.set(w / 2, h / 2);
     bloom.enabled = s.bloom; water.every = s.mirrorEvery;
@@ -198,7 +199,8 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
     const next = () => { const id = HOSTS.findIndex((_, k) => !plans.has(k)); if (id < 0) { worker.terminate(); return; } const { pos, index, start, count, cx, cy, cz } = buildings.shape(id), out = new Float32Array(count * 3); for (let k = 0; k < count; k++) { const v = index[start + k] * 3; out[k * 3] = pos[v] - cx; out[k * 3 + 1] = pos[v + 1] - cy; out[k * 3 + 2] = pos[v + 2] - cz; } worker.postMessage({ id, pos: out, ...wants[id] } satisfies Task, [out.buffer]); };
     worker.onmessage = (e: MessageEvent<Result>) => { if (!plans.has(e.data.id)) plans.set(e.data.id, { section: e.data.section, need: wants[e.data.id].need }); setTimeout(next, 30); }; worker.onerror = () => worker.terminate(); next();
   };
-  const build = (i: number, inside: Inside) => { const lot = lotOf(HOSTS[i].id), p = planFor(i); if (lastOpen !== i) opening = 0; lastOpen = i; interior.open({ inside, x: lot.cx, y: lot.y, z: lot.cz, status: room, stuff: buildings.stuff(i), ...p }); buildings.slice(i, p.section); };
+  let seen: Inside | null = null;
+  const build = (i: number, inside: Inside) => { seen = inside; const lot = lotOf(HOSTS[i].id), p = planFor(i); if (lastOpen !== i) opening = 0; lastOpen = i; interior.open({ inside, x: lot.cx, y: lot.y, z: lot.cz, status: room, stuff: buildings.stuff(i), ...p }); buildings.slice(i, p.section); };
 
   const city: City = {
     canvas,
@@ -241,7 +243,12 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
     },
     refresh(inside) { return open && at >= 0 ? interior.change(inside).map((c) => c.effect) : []; },
     leave() { if (!open) return; open = false; interior.highlight(null); if (at >= 0) rig.fly(hostPose(at), 1.6); },
-    pickItem(x, y) { if (!open || opening < 0.9) return null; aim(x, y); return interior.pick(ray); },
+    pickItem(x, y) { if (!open || opening < 0.9) return null; 
+      aim(x, y); const hit = interior.pick(ray); if (hit || !seen) return hit;
+      const r = canvas.getBoundingClientRect(); let near = 24, best: { floor: number; item: number } | null = null; // a fingertip is bigger than a drawer in a tall tower, so the closest thing will do
+      seen.floors.forEach((f, floor) => f.items.forEach((_, item) => { const q = screen(interior.middle(floor, item)), d = q ? Math.hypot(q.x - x + r.left, q.y - y + r.top) : Infinity; if (d < near) { near = d; best = { floor, item }; } }));
+      return best;
+    },
     showItem(i, close) {
       if (!open) return; interior.highlight(i);
       if (!close) return;
@@ -252,11 +259,11 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
     openness: () => opening,
     inset(l, r, t, b) { Object.assign(padTo, { l, r, t, b }); },
     celebrate(seconds) { fireworks.celebrate(seconds); }, quality: () => quality,
-    resize() { camera.aspect = canvas.clientWidth / canvas.clientHeight; camera.updateProjectionMatrix(); applyQuality(); },
+    resize() { view.w = canvas.clientWidth || innerWidth; view.h = canvas.clientHeight || innerHeight; camera.aspect = view.w / view.h; camera.updateProjectionMatrix(); applyQuality(); },
     frame(v, dt) {
       const began = performance.now(); time += dt;
       const k = 1 - Math.exp(-dt * 5); for (const s of ['l', 'r', 't', 'b'] as const) pad[s] += (padTo[s] - pad[s]) * k;
-      const W = canvas.clientWidth, H = canvas.clientHeight; camera.setViewOffset(W, H, (pad.r - pad.l) / 2, (pad.b - pad.t) / 2, W, H);
+      const W = view.w, H = view.h; camera.setViewOffset(W, H, (pad.r - pad.l) / 2, (pad.b - pad.t) / 2, W, H);
 
       controls.minDistance = open ? 2.5 : 16; // rooms are small, so the camera may come close
       controls.enabled = !rig.flying && mode === 'free' || mode !== 'free';
@@ -298,7 +305,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   renderer.setRenderTarget(composer.renderTarget1); // programs differ by where they draw, so prepare them for the real target
   await interior.warm(renderer, camera); await pause();
   buildings.stuff(0); planFor(hostIndex('fin-03')); city.load(first); trails.load(first); trails.update(first.at(3), first, 0);
-  buildings.twin.visible = fireworks.points.visible = true; buildings.glass.children[0].visible = true; await renderer.compileAsync(scene, camera); buildings.twin.visible = fireworks.points.visible = false; renderer.setRenderTarget(null); progress(0.94); await pause();
+  buildings.twin.visible = fireworks.points.visible = true; for (const g of buildings.glass.children) g.visible = true; await renderer.compileAsync(scene, camera); composer.render(0.016); buildings.twin.visible = fireworks.points.visible = false; renderer.setRenderTarget(null); progress(0.94); await pause();
   city.frame(first.at(4), 0.016); progress(0.98); await pause();
   city.load(new Timeline()); city.frame(calm, 0.016); time = 0; last = 0; progress(1); survey();
   return city;

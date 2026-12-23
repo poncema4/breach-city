@@ -126,6 +126,7 @@ export const helpDeskCall: Story = {
   },
   falseAlarms: [['desk', ['itd-01']], ['push', ['itd-02', 'itd-03', 'fin-04']], ['new-phone', ['itd-02', 'itd-03']], ['login', ['itd-03', 'fin-04', 'jump']], ['copy', ['data', 'files']], ['role', ['vault']], ['report', ['itd-02', 'fin-04']], ['cloudkey', ['data', 'build']], ['web', ['itd-01', 'itd-03']]],
   outage: (s) => (s.phonesFrozen ? 1 : 0),
+  par: 9,
   harm: (s) => (s.facts.has('out') ? 25 : 0),
   report: (s, work, lost) => [
     { value: s.facts.has('out') ? 'Stolen' : 'Safe', label: 'the customer list' }, { value: String(lost), label: 'machines lost' },

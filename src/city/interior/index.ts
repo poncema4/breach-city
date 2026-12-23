@@ -50,6 +50,8 @@ export interface Interior {
   pick(raycaster: Raycaster): { floor: number; item: number } | null;
   highlight(i: { floor: number; item: number } | null): void;
   anchor(floor: number, item: number): Vector3;
+  /** The center of a thing, for finding the one closest to a fingertip. */
+  middle(floor: number, item: number): Vector3;
   /** The whole building. */
   camera(aspect: number): Shot;
   /** The floors of the story, as large as they go. */
@@ -187,13 +189,14 @@ export function createInterior(options: InteriorOptions): Interior {
     // --- the opening: the front is drawn up like a curtain and each room comes to life as it passes
     const D = L.roomData; let mean = 0;
     L.plan.rooms.forEach((q, f) => {
-      const on = stage.lamp(p, q.up), dead = mood.damage * (f === n - 1 ? 1 : 0), lit = on * on * (3 - 2 * on) * (q.story ? 1 : 0.62) * (1 - mood.dark) * (1 - dead) * (1 - mood.cold * 0.35), at = f * ROOM_ROW * 4; D[at + 6] = lit; D[at + 7] = dead; if (q.story) mean += lit / n;
+      const on = stage.lamp(p, q.up), dead = mood.damage * (f === n - 1 ? 1 : 0), lit = on * on * (3 - 2 * on) * (q.story ? 1 : 0.62) * (1 - mood.dark) * (1 - dead) * (1 - mood.damage * (0.25 + 0.3 * Math.max(0, Math.sin(t * 7.3 + f * 2.1) * Math.sin(t * 2.9 + f)))) * (1 - mood.cold * 0.35), at = f * ROOM_ROW * 4; D[at + 6] = lit; D[at + 7] = dead; if (q.story) mean += lit / n;
       room.dress[f].forEach((e, i) => { const d = settle(stage.dress(p, q.up, i % 3), 0.8); e.node.scale.set(0.6 + d * 0.4, Math.max(0.001, d), 0.6 + d * 0.4); if (d <= 0) e.node.scale.setScalar(0.001); });
       room.tape[f].node.scale.set(Math.max(0.001, mood.cold), mood.cold > 0.01 ? 1 : 0.001, 1);
     });
     L.roomTex.needsUpdate = true; u.uMean.value = mean; u.uOpen.value = stage.curtain(p);
     for (const h of room.hung) h.part.node.scale.setScalar(Math.max(0.001, settle(stage.dress(p, L.plan.rooms[h.floor].up, 0), 0.8)));
     const bad = Math.max(0, Math.min(1, (mood.threat - 0.45) * 2.4)); room.thief.forEach((q, i) => { const e = settle(Math.max(0, Math.min(1, bad * 1.5 - i * 0.16)) * stage.dress(p, L.plan.rooms[i].up, 2), 0.9); q.node.scale.set(0.5 + e * 0.5, Math.max(0.001, e), 0.5 + e * 0.5); if (e <= 0) q.node.scale.setScalar(0.001); });
+    const broken = settle(Math.max(mood.damage, Math.min(1, mood.mend * 1.6)) * p, 0.7); room.wreck.forEach((q) => q.node.scale.set(1, Math.max(0.001, broken), broken > 0.02 ? 1 : 0.001)); if (mood.damage > 0.01) room.hung.forEach((h, i) => { h.part.node.rotation.z += mood.damage * (i % 3 ? 0.34 : -0.42) * (i % 2 ? 1 : 0.5); });
     const busy = settle(Math.min(1, mood.mend * 8), 0.9); room.mend.forEach((q) => q.node.scale.set(0.6 + busy * 0.4, Math.max(0.001, busy), 0.6 + busy * 0.4));
     L.slots.forEach((s, i) => {
       const e = stage.item(p, L.plan.rooms[s.floor].up, s.item), d = settle(e, 1.3), r = L.roots[i], node = r.part.node; node.scale.setScalar(Math.max(0.001, d * s.fit)); node.rotation.y = (1 - Math.min(1, e * 1.2)) * -0.5; node.position.y = (1 - e) * (1 - e) * 0.35 * (e > 0 ? 1 : 0);
@@ -226,6 +229,7 @@ export function createInterior(options: InteriorOptions): Interior {
     },
     highlight(i) { selected = i && base ? base.slots.findIndex((s) => s.floor === i.floor && s.item === i.item) : -1; },
     anchor(floor, item) { const s = slotOf(floor, item); return world(s.x, s.y + s.h * 0.86, s.z + s.hz * 0.5); },
+    middle(floor, item) { const s = slotOf(floor, item); return world(s.x, s.y + s.h / 2, s.z); },
     camera(aspect) { // all of it, so a tower is seen as a tower
       if (!base) return shot(0, 5, 0, 14, 14, 0.2, 0.17, aspect); const { rooms, top } = base.plan, q = span(rooms), tall = aspect < 0.8; return shot((q.x0 + q.x1) / 2, top * 0.49, 0, q.x1 - q.x0 + (tall ? 2.4 : 4), top * 1.1 + 2, tall ? 0.14 : 0.24, top > 34 ? 0.1 : 0.16, aspect, q.zf);
     },
@@ -247,11 +251,11 @@ export function createInterior(options: InteriorOptions): Interior {
       for (const g of geos) { const q = g.getAttribute('position'), d = g.getAttribute('aData'); for (let i = 0; i < q.count; i++) { const id = d.getX(i), o = owner[id]; if (o >= 0) out[o].box.expandByPoint(v.fromBufferAttribute(q, i).applyMatrix4(L.parts[id].node.matrixWorld)); } } return out;
     },
     clashes() {
-      if (!live) return []; const L = live, owner = new Uint8Array(L.parts.length), out = new Set<string>(); L.roots.forEach((r) => owner.fill(1, r.from, r.to)); for (const h of [...L.room.thief, ...L.room.mend, ...L.room.tape]) h.node.scale.setScalar(1); L.root.node.updateMatrixWorld(true);
+      if (!live) return []; const L = live, owner = new Uint8Array(L.parts.length), out = new Set<string>(); L.roots.forEach((r) => owner.fill(1, r.from, r.to)); for (const h of [...L.room.thief, ...L.room.mend, ...L.room.wreck, ...L.room.tape]) h.node.scale.setScalar(1); L.root.node.updateMatrixWorld(true);
       for (const geo of [L.mesh.geometry, L.glass.geometry]) { const q = geo.getAttribute('position'), d = geo.getAttribute('aData'); for (let i = 0; i < q.count; i++) {
-        const id = d.getX(i); if (owner[id]) continue; v.fromBufferAttribute(q, i).applyMatrix4(L.parts[id].node.matrixWorld);
-        for (const s of L.slots) if (v.y > s.y + 0.06 && v.y < s.y + Math.min(s.h, 2.2) && Math.abs(v.x - s.x) < s.hx - 0.06 && v.z > s.z - s.hz + 0.06 && v.z < s.z + s.hz - 0.06) out.add(`${s.kind} ${s.floor}.${s.item}: something at ${v.toArray().map((n) => n.toFixed(2)).join(' ')}`);
-        for (const r of L.plan.rooms) if (v.y > r.y + 0.1 && v.y < r.y + r.h - 0.35 && v.x > r.x0 && v.x < r.x1 && v.z > r.zf + 0.2 && v.z < r.zf + 6) out.add(`in front of a room at ${v.toArray().map((n) => n.toFixed(2)).join(' ')}`);
+        const id = d.getX(i); if (owner[id] || d.getY(i) === K.Leaf) continue; /* the tips of a plant may reach over */ v.fromBufferAttribute(q, i).applyMatrix4(L.parts[id].node.matrixWorld);
+        for (const s of L.slots) if (v.y > s.y + 0.06 && v.y < s.y + Math.min(s.h, 2.05) && Math.abs(v.x - s.x) < s.hx - 0.06 && v.z > s.z - s.hz + 0.06 && v.z < s.z + s.hz - 0.06) out.add(`${s.kind} ${s.floor}.${s.item}: something at ${v.toArray().map((n) => n.toFixed(2)).join(' ')}`);
+        for (const r of L.plan.rooms) if (v.y > r.y + 0.45 && v.y < r.y + r.h - 0.95 && v.x > r.x0 && v.x < r.x1 && v.z > r.zf + 0.2 && v.z < r.zf + 6) out.add(`in front of a room at ${v.toArray().map((n) => n.toFixed(2)).join(' ')}`);
       } } return [...out];
     },
     stats: () => ({ buildMs, triangles: live?.triangles ?? 0, meshes: live ? 3 : 0 }),

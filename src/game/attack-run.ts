@@ -41,7 +41,7 @@ export function noticed(s: State, a: Act, kind: AlertKind, at: string, sure = fa
   const hit = s.roll() < (chance + (kind === 'memory' && edr ? 0.35 : 0)) * loud;
   const delay = edr || logs ? 1 + Math.floor(s.roll() * 4) : 4 + Math.floor(s.roll() * 14);
   if (n >= 2) s.done.add(`loud:${at}`);
-  if (!hit && !sure) return;
+  if (!hit && !sure) { if (s.side === 'defender' && n) s.missed.push({ kind, at, from: a.from === at ? undefined : a.from, minute: s.minute }); return; }
   const alert = makeAlert(s, kind, at, true, a.from === at ? undefined : a.from);
   alert.minute = s.minute + delay;
   s.arriving.push(alert);

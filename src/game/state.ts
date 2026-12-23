@@ -33,6 +33,12 @@ export interface State {
   seed: number;
   /** How well the player's current move is being done. The computer always works at 0.5. */
   skill: number;
+  /** Sum and number of the jobs done by hand, for the grade. */
+  workSum: number; workCount: number;
+  /** Real signs that no tool reported. Careful reading can still turn them up. */
+  missed: { kind: string; at: string; from?: string; minute: number }[];
+  /** How heavily each measure weighs on the company. Careful work lowers the price, clumsy work raises it. */
+  weight: Map<string, number>;
   phase: 'prepare' | 'live' | 'over';
   minute: number; fraction: number; deadline: number;
   defenses: Set<DefenseId>; bought: Set<DefenseId>; budget: number;
@@ -113,7 +119,7 @@ export function createState(o: { scenario: ScenarioId; side: Side; difficulty: D
   const sets = COMPANY_DEFENSES[o.scenario][o.difficulty];
   const picked = sets[Math.floor(roll() * sets.length)];
   return {
-    scenario: SCENARIO_BY_ID[o.scenario], side: o.side, difficulty: o.difficulty, seed: o.seed, skill: 0.5, tuning, roll,
+    scenario: SCENARIO_BY_ID[o.scenario], side: o.side, difficulty: o.difficulty, seed: o.seed, skill: 0.5, workSum: 0, workCount: 0, missed: [], weight: new Map(), tuning, roll,
     phase: attacking ? 'live' : 'prepare', minute: 0, fraction: 0, deadline: attacking ? tuning.attackDeadline : tuning.defendDeadline,
     defenses: new Set(over.defenses ?? (attacking ? picked : [])), bought: new Set(), budget: attacking ? 0 : over.budget ?? tuning.budget,
     status: Object.fromEntries(HOSTS.map((h) => [h.id, 'healthy'])),
@@ -196,7 +202,7 @@ export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n ==
 /** Machines the intruder can use right now. */
 export const held = (s: State): string[] => [...s.infected.keys()].filter((id) => s.status[id] === 'compromised' && commandable(s, id));
 /** Blocking the outside cuts the strings to everything except the cloud, which has its own door to the internet. */
-export const commandable = (s: State, id: string) => !(id === 'partner' && s.facts.has('shielded')) && (!s.outsideBlocked || host(id).segment === 'cloud');
+export const commandable = (s: State, id: string) => !(id === 'partner' && s.facts.has('shielded')) && !(s.portUp && host(id).segment === 'port') && (!s.outsideBlocked || host(id).segment === 'cloud');
 /** One call can explain several alarms at once. This closes the ones it explains. */
 export function explain(s: State, kinds: string[], innocent: string, stopped: string): void {
   for (const a of s.alerts) if (a.state === 'new' && kinds.includes(a.kind)) { a.state = a.real ? 'closed' : 'false-alarm'; a.handled = s.minute; a.finding = a.real ? stopped : innocent; }

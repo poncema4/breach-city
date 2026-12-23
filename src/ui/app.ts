@@ -197,7 +197,7 @@ export function createApp(city: City, reduced: boolean) {
 
   // ------------------------------------------------------------ saved game: a reload should not cost anyone their city
   interface Saved { scenario: ScenarioId; side: Side; level: Difficulty; seed: number; did: (string | number)[] }
-  let saved: Saved | undefined; const SAVE = 'breach:game';
+  let saved: Saved | undefined; const SAVE = 'breach:game2';
   const keep = (what: string | number) => { if (!saved) return; const last = saved.did.at(-1); if (typeof what === 'number' && typeof last === 'number') saved.did[saved.did.length - 1] = last + what; else saved.did.push(what); try { sessionStorage.setItem(SAVE, JSON.stringify(saved)); } catch { /* private mode */ } };
   /** Only a game this version knows. A tab may stay open across an update, and storage can hold anything. */
   const valid = (q: Saved | null): q is Saved => !!q && SCENARIOS.some((x) => x.id === q.scenario) && (q.side === 'attacker' || q.side === 'defender') && LEVELS.some(([id]) => id === q.level) && Number.isFinite(q.seed) && Array.isArray(q.did) && q.did.length > 0 && q.did.every((d) => (typeof d === 'number' ? Number.isFinite(d) && d >= 0 : typeof d === 'string'));

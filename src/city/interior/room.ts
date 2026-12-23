@@ -21,7 +21,7 @@ export function themes(inside: LiveInside): string[] {
 }
 
 export interface Rooms {
-  slabs: Part[]; hung: { part: Part; floor: number }[]; dress: Part[][]; /** Barrier tape, seen when the machine is cut off. */ tape: Part[]; /** Somebody who should not be here. */ thief: Part[]; /** Tools and a ladder, while it is being put right. */ mend: Part[];
+  slabs: Part[]; hung: { part: Part; floor: number }[]; dress: Part[][]; /** Barrier tape, seen when the machine is cut off. */ tape: Part[]; /** Somebody who should not be here. */ thief: Part[]; /** Tools and a ladder, while it is being put right. */ mend: Part[]; /** Fallen plaster, a broken beam, cracks and loose papers, once the machine is damaged. */ wreck: Part[];
   lamps: { floor: number; x: number; y: number; z: number; power: number }[];
   extras: { floor: number; x: number; z: number; hx: number; hz: number }[];
 }
@@ -42,7 +42,7 @@ export function* buildRooms(k: Kit, root: Part, inside: LiveInside, slots: Slot[
   const b = k.b, { rooms } = plan, n = inside.floors.length, seed = hash(inside.host), style = lookOf(inside.host), auto = style.rooms.length ? null : themes({ host: inside.host, floors: inside.floors.map((fl, f) => ({ ...fl, items: slots.filter((s) => s.floor === f).map((s) => ({ kind: s.home, name: '', about: '' })) })) });
   const look: Theme[] = rooms.map((_, f) => auto ? ROOMS[auto[f % n]] : style.rooms[f < n ? f % style.rooms.length : (f * 2 + 1) % style.rooms.length]);
   let r = rng(seed + 1);
-  const lamps: Rooms['lamps'] = [], extras: Rooms['extras'] = [], tape: Part[] = [], thief: Part[] = [], mend: Part[] = [], shell = b.newPart(root), fine = b.detail, sharp = b.soft;
+  const lamps: Rooms['lamps'] = [], extras: Rooms['extras'] = [], tape: Part[] = [], thief: Part[] = [], mend: Part[] = [], wreck: Part[] = [], shell = b.newPart(root), fine = b.detail, sharp = b.soft, calm = Math.min(0.55, Math.max(0.2, (fine < 0.9 ? 1.6 : 4) / Math.max(1, rooms.length - plan.story))); // a building with many quiet rooms gets simpler furniture in them
   cutFace(k, shell, sec, plan.scale, stuff); yield;
   const windowAt = (f: number, x: number, w: number) => { // evening city outside
     const t = look[f], y = rooms[f].y + 0.98, h = 1.4, z = rooms[f].zb; b.on(shell, f, () => {
@@ -71,7 +71,7 @@ export function* buildRooms(k: Kit, root: Part, inside: LiveInside, slots: Slot[
   const slabs: Part[] = [], hung: Rooms['hung'] = [], dress: Part[][] = []; let staff = 0;
   for (const [f, q] of rooms.entries()) {
     r = rng(seed + 11 + f * 37); // its own dice, so a change on one floor leaves the others alone
-    b.detail = q.story ? fine : fine * 0.55; b.soft = q.story ? sharp : 0.6;
+    b.detail = q.story ? fine : fine * calm; b.soft = q.story ? sharp : 0.33 / calm; b.least = q.story ? 0 : (0.55 - calm) * 0.5;
     const IN_L = q.x0, IN_R = q.x1, IN_BACK = q.zb, OPEN_Z = q.zf, ITEMS_L = q.x0 + 0.12, ITEMS_R = q.x1 - 0.1, CLEAR = q.h - SLAB, y0 = q.y, L = IN_R - IN_L, D = OPEN_Z - IN_BACK, mid = (IN_L + IN_R) / 2, mz = (IN_BACK + OPEN_Z) / 2;
     const t = look[f], slab = b.newPart(root, 0, q.y, 0); slabs.push(slab);
     b.on(slab, f, () => {
@@ -137,6 +137,16 @@ export function* buildRooms(k: Kit, root: Part, inside: LiveInside, slots: Slot[
       b.on(hold, f, () => { for (const m of [-1, 1]) for (const e of [-1, 1]) b.rod([e * 0.2, 0, m * 0.24], [e * 0.13, 1.5, m * 0.03], 0.024, PALE, 0.02, 6); for (let j = 0; j < 5; j++) b.box(0, 0.24 + j * 0.27, 0.21 - j * 0.042, 0.36 - j * 0.02, 0.03, 0.07, PALE, 0); b.box(0, 1.5, 0, 0.36, 0.04, 0.16, PALE, 0.01); b.lathe(0, 1.54, 0, [[0, 0], [0.075, 0], [0.09, 0.13], [0.08, 0.13], [0, 0.1]], TEAL, 12); b.box(-0.33, 0, 0.16, 0.26, 0.16, 0.17, RED, 0.02); b.rod([-0.42, 0.2, 0.16], [-0.24, 0.2, 0.16], 0.014, IRON, 0.014, 5); b.rod([0.36, 0, 0.1], [0.31, 0.72, 0.02], 0.016, WALNUTV, 0.016, 6); b.box(0.37, 0.0, 0.11, 0.17, 0.1, 0.06, BRASS, 0); }); break;
     }
 
+    // What is left when something was broken on purpose.
+    for (let i = 0; i < 40; i++) {
+      const x = IN_L + 0.75 + r() * (L - 1.5), z = IN_BACK + 1.35 + r() * (D - 2.1); if (!clear(x, z, 0.62, 0.42) && i < 39) continue; const ruin = i < 39, hold = b.newPart(slab, x, 0, z), PLASTER = paint('#d8cdb8'), SPLIT = paint('#7a4f2c', K.Wood), CRACK = paint('#241d18'); wreck.push(hold); if (ruin) boxes.push({ x, z, hx: 0.5, hz: 0.34 });
+      b.on(hold, f, () => {
+        if (ruin) { for (let j = 0; j < 9; j++) { const a = r() * 6.28, d = 0.08 + r() * 0.3, e = 0.07 + r() * 0.12; b.at(Math.sin(a) * d * 1.2, 0, Math.cos(a) * d * 0.8, () => b.box(0, 0, 0, e * 1.5, e, e, j % 3 ? PLASTER : paint('#a4553c'), 0.02), r() * 3, 1, (r() - 0.5) * 0.5); } b.rod([-0.46, 0.05, 0.14], [0.3, 0.95, -0.2], 0.06, SPLIT, 0.055, 5); b.rod([0.42, 0.05, 0.2], [-0.12, 0.3, 0.02], 0.055, SPLIT, 0.03, 5); }
+        for (let j = 0; j < 11; j++) { const px = IN_L + 0.4 + r() * (L - 0.8) - x, pz = IN_BACK + 1.0 + r() * (D - 1.4) - z; b.at(px, 0.012 + j * 0.0015, pz, () => b.box(0, 0, 0, 0.2, 0.004, 0.27, j % 4 ? SHEET : paint('#e3b04b'), 0), r() * 3.1); }
+        for (let j = 0; j < 2; j++) { let cx = IN_L + 0.7 + r() * (L - 1.4) - x, cy = CLEAR - 0.05; const cz = IN_BACK + 0.03 - z; for (let q = 0; q < 5; q++) { const nx = cx + (r() - 0.5) * 0.36, ny = cy - 0.12 - r() * 0.16; b.rod([cx, cy, cz], [nx, ny, cz], 0.02 - q * 0.003, CRACK, 0.017 - q * 0.003, 3); if (q === 1 || q === 3) b.rod([nx, ny, cz], [nx + (q === 1 ? 0.2 : -0.16), ny - 0.09, cz], 0.012, CRACK, 0.004, 3); cx = nx; cy = ny; } }
+      }); break;
+    }
+
     // Hanging lamps go between the items, never over them.
     const m = mine.length, spots = Array.from({ length: Math.max(0, m - 1) }, (_, i) => (mine[i].x + mine[i].hx + mine[i + 1].x - mine[i + 1].hx) / 2), xs = spots.length > 2 ? [spots[0], spots[spots.length >> 1], spots[spots.length - 1]].filter((o, i, a) => a.indexOf(o) === i) : spots;
     if (mine[0] && mine[0].x - mine[0].hx - IN_L > 0.35) xs.unshift(Math.max(IN_L + 0.32, (mine[0].x - mine[0].hx + IN_L) / 2)); xs.push(IN_R - 0.4); if (xs[0] - IN_L > 1.2) xs.unshift(IN_L + 0.4);
@@ -153,6 +163,6 @@ export function* buildRooms(k: Kit, root: Part, inside: LiveInside, slots: Slot[
     });
     yield;
   }
-  b.detail = fine; b.soft = sharp;
-  return { slabs, hung, dress, tape, thief, mend, lamps, extras };
+  b.detail = fine; b.soft = sharp; b.least = 0;
+  return { slabs, hung, dress, tape, thief, mend, wreck, lamps, extras };
 }

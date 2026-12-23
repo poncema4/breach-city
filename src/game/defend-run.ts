@@ -1,8 +1,8 @@
 import type { DefenseId, SegmentId } from '../sim/types';
-import { innocentReason, ownsUp } from './alerts';
+import { deliver, innocentReason, makeAlert, ownsUp, type AlertKind } from './alerts';
 import { DEFENSE_BY_ID } from './defenses';
 import { importance } from './rules';
-import { storyOf } from './stories';
+import { classic, storyOf } from './stories';
 import type { StepAct } from './story';
 import { untie } from './steps';
 import type { Show } from './types';
@@ -58,7 +58,50 @@ function story(s: State, h: string): string {
 
 const visible = (s: State, h: string) => s.side === 'defender' || (s.infected.get(h) === 'admin' && s.status[h] === 'compromised');
 
+/** Jobs that finish or fail. Looking and asking are not among them, and neither are the big levers. */
+const FIDDLY = new Set(['isolate', 'restore', 'reset', 'disable', 'lock-backups', 'care']);
+/** Careful work leaves people their tools, clumsy work takes a few more away. At 0.5 nothing changes. */
+const price = (s: State) => 1 - (s.skill - 0.5) * 1.4;
+
+/** Does the job, and lets the quality of the work show in the result. */
 export function finishDefend(s: State, a: Act): void {
+  const n = s.events.length, mine = s.side === 'defender', d = mine ? s.skill - 0.5 : 0, looks = a.group === 'investigate';
+  if (d < 0 && !looks && FIDDLY.has(a.kind) && s.roll() < -d * (s.difficulty === 'guided' ? 0.3 : 0.5)) {
+    emit(s, 'defender', 'defender', { title: 'That did not work', detail: `${a.kind === 'isolate' ? `The wrong cable. ${cap(the(a.to!))} is still online.` : 'One step was skipped, so nothing has changed.'} The time is gone. Try again, and take it slowly.`, seen: true, from: 'soc', to: a.to || 'soc' });
+    return;
+  }
+  if (d) for (const k of [a.kind === 'isolate' ? a.to! : a.kind === 'care' ? 'story' : a.kind]) if (['isolate', 'care', 'bridge', 'cables', 'outside'].includes(a.kind) && !looks) s.weight.set(k, price(s));
+  const lost = s.lostWork;
+  carryOut(s, a);
+  if (d && s.lostWork > lost) s.lostWork = lost + (s.lostWork - lost) * price(s);
+  const e = s.events[n];
+  if (!e || !d) return;
+  if (d > 0.15 && a.kind === 'isolate') e.detail += ' You moved people to other machines first, so fewer of them lost their work.';
+  if (d < -0.15 && a.kind === 'isolate') e.detail += ' You did not warn anyone, and more people lost their work than necessary.';
+  if (d > 0 && looks && s.phase === 'live') e.detail += secondLook(s, d);
+  if (d < 0 && looks && s.difficulty !== 'guided') e.detail += heavyHands(s, -d);
+}
+
+/** Clumsy searching can be felt on the other side, and whoever is there starts to hurry. Said whether or not somebody is. */
+function heavyHands(s: State, d: number): string {
+  if (s.roll() >= d * (classic(s) ? 0.5 : 2)) return '';
+  const minutes = Math.round((classic(s) ? 8 : 20) + d * 60);
+  s.attackIdleUntil = Math.min(s.attackIdleUntil, s.minute + 1);
+  if (s.attackJob) s.attackJob.doneAt = Math.max(s.minute + 1, s.attackJob.doneAt - minutes);
+  return ' You left the lights on while you looked. If somebody is watching, they will hurry now.';
+}
+
+/** What careful eyes find beside the thing they were looking for. */
+function secondLook(s: State, d: number): string {
+  const live = s.missed.filter((m) => (!classic(s) || s.infected.has(m.at)) && s.minute - m.minute < 240 && s.status[m.at] !== 'isolated' && s.status[m.at] !== 'encrypted' && !s.confirmed.has(m.at));
+  if (!live.length || s.roll() >= d * 0.4) return '';
+  const m = live.at(-1)!, before = s.alerts.length;
+  s.missed = s.missed.filter((x) => x !== m);
+  deliver(s, makeAlert(s, m.kind as AlertKind, m.at, true, m.from));
+  return s.alerts.length > before ? ` You read carefully, and one more line catches your eye. It is about ${the(m.at)}, and no tool had reported it.` : '';
+}
+
+function carryOut(s: State, a: Act): void {
   const to = a.to ?? '', mine = s.side === 'defender';
   const say = (title: string, detail: string, seen = mine, effects?: Parameters<typeof emit>[3]['effects']) =>
     emit(s, 'defender', 'defender', { title, detail, seen, effects, ...(to ? { from: 'soc', to } : { from: 'soc', to: 'soc' }) });
@@ -75,23 +118,24 @@ export function finishDefend(s: State, a: Act): void {
       const alert = s.alerts.find((x) => x.id === a.id.slice(6))!;
       if (alert.state !== 'new') return say('Already explained', 'The machine behind this alert has been dealt with.');
       // Rushed reading misses things, and it says so. The alert stays open and the time is gone.
-      if (mine && s.skill < 0.4 && s.roll() < (0.4 - s.skill) * 1.5) return say(`You are not sure about ${the(alert.host)}`, 'You read the lines too quickly, and one of them does not fit the rest. Look at the times and the addresses again.');
+      if (mine && s.skill < 0.5 && s.roll() < (0.5 - s.skill) * (classic(s) ? 0.7 : 1.2)) return say(`You are not sure about ${the(alert.host)}`, 'You read the lines too quickly, and one of them does not fit the rest. Look at the times and the addresses again.');
       alert.handled = s.minute;
       return verdict(s, alert, say);
     }
     case 'look': {
       const infected = s.infected.has(to) && s.status[to] === 'compromised';
-      const hasty = mine && infected && s.skill < 0.4 && s.roll() < (0.4 - s.skill) * 1.5, missed = hasty || (infected && s.wiped.has(to) && !s.defenses.has('logging') && s.roll() < (mine ? 1 - s.skill : 0.5));
+      const hasty = mine && infected && s.skill < 0.5 && s.roll() < (0.5 - s.skill) * (classic(s) ? 0.7 : 1.2), missed = hasty || (infected && s.wiped.has(to) && !s.defenses.has('logging') && s.roll() < (mine ? 1 - s.skill : 0.5));
       if (infected && !missed) {
         confirm(s, to);
         note(s, to, 'Intruder found', false);
         if (to === 'vpn' && s.scenario.id === 'forgotten-login') s.oldLoginFound = true;
         return say(`${mine ? 'You find' : 'Security finds'} ${mine ? 'an intruder' : 'you'} on ${the(to)}`, mine ? story(s, to) : NOTICED, visible(s, to));
       }
+      if (hasty) return say(`You are not sure about ${the(to)}`, 'You found nothing, and you skipped the list of programs that start by themselves. Somebody should look again.', true);
       s.suspected.delete(to);
       note(s, to, missed ? 'Nothing found, but the records have holes' : 'Clean', !missed);
       s.alerts.filter((x) => x.host === to && x.state === 'new' && !infected).forEach((x) => { x.state = x.real ? 'closed' : 'false-alarm'; x.handled = s.minute; x.finding = x.real ? stoppedText(s, x) : innocentReason(s, x); });
-      return say(`${cap(the(to))} looks clean`, hasty ? 'Nothing found, but you skipped the list of programs that start by themselves. You cannot be sure.' : missed ? 'Nothing found. Part of the diary on this machine is missing, which is strange.' : 'Every corner was searched. Nobody is hiding here.', visible(s, to));
+      return say(`${cap(the(to))} looks clean`, missed ? 'Nothing found. Part of the diary on this machine is missing, which is strange.' : 'Every corner was searched. Nobody is hiding here.', visible(s, to));
     }
     case 'call': {
       for (const x of s.alerts) if (x.host === to && x.state === 'new') { const v = storyOf(s)?.verdict?.(s, x); if (v?.said) { s.staffSaid.set(to, v.said); prove(s, x, v); return say(`${personAt(to) ? whoLong(to) : cap(the(to))} answers the phone`, `"${v.said}"`, mine); } }

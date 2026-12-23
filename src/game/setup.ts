@@ -49,7 +49,7 @@ export const FOE: Record<ScenarioId, Record<Difficulty, { loud: number; entries:
   'forgotten-login': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.6, entries: 7 }, expert: { loud: 0.9, entries: 4 } },
   'trusted-update': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.65, entries: 6 }, expert: { loud: 1.05, entries: 4 } },
   'helpful-assistant': { guided: { loud: 1.4, entries: 3 }, standard: { loud: 0.55, entries: 5 }, expert: { loud: 0.35, entries: 6 } },
-  'cold-port': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.35, entries: 6 }, expert: { loud: 0.3, entries: 9, haste: 0.8 } },
+  'cold-port': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.35, entries: 6 }, expert: { loud: 1, entries: 9 } },
   'help-desk-call': { guided: { loud: 0.9, entries: 4 }, standard: { loud: 0.12, entries: 10, haste: 0.5 }, expert: { loud: 0.05, entries: 10, haste: 0.4 } },
   'familiar-face': { guided: { loud: 1, entries: 3 }, standard: { loud: 0.45, entries: 7, haste: 0.75 }, expert: { loud: 0.25, entries: 8, haste: 0.45 } },
   'unlocked-window': { guided: { loud: 0.9, entries: 4 }, standard: { loud: 0.3, entries: 6, haste: 0.65 }, expert: { loud: 0.25, entries: 6, haste: 0.6 } },

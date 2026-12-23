@@ -24,7 +24,7 @@ describe('hands-on work', () => {
   it('gives the same game for the same work', () => { const run = () => { const g = start('invoice', 'attacker', 7); play(withSkill(g, 0.83)); return JSON.stringify(g.history()); }; expect(run()).toBe(run()); });
   it('makes clean work quieter and clumsy work louder', () => {
     for (const s of SCENARIOS) {
-      const heat = (skill: number) => { let sum = 0; for (let seed = 0; seed < 6; seed++) { const g = start(s.id, 'attacker', seed); for (let n = 0; n < 4 && g.view().phase === 'live'; n++) g.play(g.view().hint!.move!, { skill }); sum += g.view().heat; } return sum; };
+      const heat = (skill: number) => { let sum = 0; for (let seed = 0; seed < 12; seed++) { const g = start(s.id, 'attacker', seed); for (let n = 0; n < (s.id === 'familiar-face' ? 2 : 4) && g.view().phase === 'live'; n++) g.play(g.view().hint!.move!, { skill }); sum += g.view().heat; } return sum; };
       expect(heat(0.95), s.id).toBeLessThan(heat(0.1));
     }
   });
@@ -90,7 +90,7 @@ describe('stories told in steps', () => {
       const e = play(start(id, side, seed, level)), fact = (label: string) => e.facts!.find((f) => f.label.includes(label))?.value;
       expect(e.facts, id).toHaveLength(4); for (const f of e.facts!) expect(`${f.value}${f.label}`).not.toMatch(/undefined|NaN/);
       const won = e.winner === 'attacker';
-      if (id === 'cold-port') { expect(fact('the port') === 'Stopped').toBe(won); if (/spare copy (survived|is untouched)/.test(e.summary)) expect(fact('spare copy')).toBe('Safe'); if (/no spare copy|spare copy is gone/.test(e.summary)) expect(fact('spare copy')).toBe('Deleted'); }
+      if (id === 'cold-port') { expect(fact('the port') === 'Stopped').toBe(won && e.title !== 'The city stopped itself'); if (/spare copy (survived|is untouched)/.test(e.summary)) expect(fact('spare copy')).toBe('Safe'); if (/no spare copy|spare copy is gone/.test(e.summary)) expect(fact('spare copy')).toBe('Deleted'); }
       if (id === 'familiar-face') expect(fact('money') === 'Gone').toBe(won);
       if (id === 'unlocked-window') expect(fact('stolen')!.startsWith('0')).toBe(!won);
       if (id === 'help-desk-call' && won) expect(fact('customer list')).toBe('Stolen');

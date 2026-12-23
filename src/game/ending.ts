@@ -23,17 +23,20 @@ export function finishGame(s: State, winner: Side, reason: Reason): void {
   s.ending = e;
 }
 
+/** Up to about ten points for clean hands, and as many lost for clumsy ones. Ordinary work changes nothing. */
+const hands = (s: State) => (s.workCount ? (s.workSum / s.workCount - 0.5) * 20 : 0);
+
 function grade(s: State, winner: Side, encrypted: number, work: number): Ending['grade'] {
   const won = winner === s.side;
   if (s.side === 'attacker') {
     if (!won) return goals(s).some((g) => g.done) || s.done.has('took-dc') ? 'C' : 'D';
     // Top marks are for a job nobody noticed, not for a fast one.
     const cut = s.moments.filter((m) => m.tag?.startsWith('cut:')).length, walls = s.moments.filter((m) => m.tag?.startsWith('block:')).length;
-    const x = 100 - s.peakHeat * 0.5 - (s.minute / s.deadline) * 12 - cut * 2 - walls * 2;
-    return x >= (classic(s) ? 86 : 89) ? 'S' : x >= 54 ? 'A' : x >= 42 ? 'B' : 'C';
+    const x = 100 - s.peakHeat * 0.5 - (s.minute / s.deadline) * 12 - cut * 2 - walls * 2 + hands(s) + (storyOf(s)?.par ?? 0);
+    return x >= (classic(s) ? 86 : 82) ? 'S' : x >= 54 ? 'A' : x >= 42 ? 'B' : 'C';
   }
   if (!won) return !s.backupsDead && s.sent.size === 0 && !s.facts.has('gone') && !s.facts.has('out') && work > 60 ? 'C' : 'D';
-  const x = 100 - s.everInfected.size * 2.5 - encrypted * 2 - s.sent.size * 20 - (storyOf(s)?.harm?.(s) ?? 0) - (100 - work) * 0.9;
+  const x = 100 - s.everInfected.size * 2.5 - encrypted * 2 - s.sent.size * 20 - (storyOf(s)?.harm?.(s) ?? 0) - (100 - work) * 0.9 + hands(s);
   return x >= 96 ? 'S' : x >= 80 ? 'A' : x >= 65 ? 'B' : x >= 48 ? 'C' : 'D';
 }
 

@@ -117,7 +117,7 @@ const ANY = ['A test that somebody forgot to announce.', 'A new laptop was being
 export function innocentReason(s: State, a: TrueAlert): string {
   const own = TEMPLATES[a.kind as AlertKind].innocent, start = a.minute + host(a.host).lot[0];
   const all = [...own.map((_, i) => own[(start + i) % own.length]), ...ANY.map((_, i) => ANY[(start + i) % ANY.length])];
-  const text = all.find((x) => !s.excuses.has(x)) ?? `A repair ticket from ${clock(a.minute)} explains it. Everything was planned.`;
+  const text = all.find((x) => !s.excuses.has(x)) ?? `A repair ticket for ${the(a.host)} from ${clock(a.minute)} explains it. Everything was planned.`;
   s.excuses.add(text);
   return text;
 }

@@ -68,9 +68,9 @@ const ALERTS: Tag[] = [
 
 const REPORT: Tag[] = [
   tag('grade', 'Your grade', 'A letter for how well you did, from S at the top to D. Winning matters most, and then how clean the win was.', 'The report shows the moments that decided it, so you can try again and do better.'),
-  tag('grade:S', 'Grade S', 'The best grade. Attackers earn it by winning almost unseen, and defenders by winning with almost no harm done.', 'It takes good choices from the first minute, because early mistakes cannot be undone.'),
-  tag('grade:A', 'Grade A', 'A strong win. The attacker drew only some attention, or the defender lost only a little.', 'Look at the moments that went wrong in the report to find the last bit.'),
-  tag('grade:B', 'Grade B', 'A win with a price. The attacker was noticed more than needed, or the defender lost machines or work along the way.', 'One earlier decision often makes the difference to an A.'),
+  tag('grade:S', 'Grade S', 'The best grade. Attackers earn it by winning almost unseen, and defenders by winning with almost no harm done.', 'Good choices matter most, and clean work with your tools often makes the last bit of difference.'),
+  tag('grade:A', 'Grade A', 'A strong win. The attacker drew only some attention, or the defender lost only a little.', 'Look at the moments that went wrong in the report, and at the tools where your hands slipped.'),
+  tag('grade:B', 'Grade B', 'A win with a price. The attacker was noticed more than needed, or the defender lost machines or work along the way.', 'One earlier decision, or steadier work with the tools, often makes the difference to an A.'),
   tag('grade:C', 'Grade C', 'A messy win, or a good try. Attackers get it for reaching part of the goal, and defenders for losing while the backups, the data and most of the work survive.', 'A company that can rebuild has lost a day, not everything.'),
   tag('grade:D', 'Grade D', 'It went wrong. The attacker got little done, or the defender lost something that is hard to get back.', 'Real teams learn the most from days like this, so read what decided it.', 'incident-response'),
   tag('report:machines-lost', 'Machines lost', 'Computers with locked files, plus computers where the intruder was still inside at the end.', 'Each one has to be wiped and rebuilt before anyone can trust it again.', 'incident-response'),

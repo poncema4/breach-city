@@ -135,5 +135,8 @@ export function section(shape: Shape, need: number, rooms: number, storey = 3.12
     const up = above < below, level = Math.min(o.levels - 1, up ? q - 1 : q), j0 = row(Math.min(below, above)), far = Math.max(below, above), j1 = far === Infinity ? o.size - 1 : row(far); both.fill(0); for (let i = j0 * o.size, a = level * N, c = Math.min(o.levels - 1, up ? q : q - 1) * N; i < (j1 + 1) * o.size; i++) both[i] = o.solid[a + i] & (q < o.levels ? o.solid[c + i] : 1); let open: { a: number; b: number; j: number }[] = [];
     for (let j = j0; j <= j1 + 1; j++) { const now = j <= j1 ? runs(both, j * o.size, o.size) : [], stay: typeof open = []; for (const h of open) if (now.some((n) => n.a === h.a && n.b === h.b)) stay.push(h); else lids.push([X(h.a + 0.4), X(h.b - 0.4), q * o.step, Z(h.j), Z(j), up ? 1 : 0]); for (const n of now) if (!stay.some((h) => h.a === n.a && h.b === n.b)) stay.push({ ...n, j }); open = stay; }
   }
+  for (const l of lids) for (const c of best.cells) { // levels are coarser than rooms, so a lid gives way to the floor or the ceiling it would cut into
+    if (l[2] <= c.y || l[2] >= c.y + c.h || Math.min(l[1], c.x1) - Math.max(l[0], c.x0) < 0.02 || Math.min(l[4], c.zf) - Math.max(l[3], c.zb) < 0.02) continue; l[2] = l[2] < c.y + c.h / 2 ? c.y - 0.012 : c.y + c.h + 0.012;
+  }
   return { cells: best.cells, scale: best.s, top: o.top, step: o.step, cut: best.cut, faces: joined, lids };
 }

@@ -2,7 +2,7 @@ import type { DefenseId } from '../sim/types';
 import { makeAlert, deliver } from './alerts';
 import { blocked, gain, infect, noticed, worked } from './attack-run';
 import type { Step, StepAct, Story } from './story';
-import { storyOf } from './stories';
+import { classic, storyOf } from './stories';
 import { addHeat, cap, emit, held, They, them, their, they, type Act, type State } from './state';
 import { cutOff } from './rules';
 
@@ -56,7 +56,7 @@ export function finishStep(s: State, a: Act): void {
   const wall = x.walls?.find((w) => s.defenses.has(w.by) && (!w.when || w.when(s)));
   if (wall) return blocked(s, a, wall.by as DefenseId, say(s, wall.title), say(s, wall.detail), { at: wall.at, kind: wall.alert });
   // Careful preparation tilts the odds, and it never decides them alone.
-  const odds = x.odds ? Math.min(0.97, x.odds(s) + (s.side === 'attacker' ? (s.skill - 0.5) * 0.5 : 0)) : 1;
+  const odds = x.odds ? Math.min(0.97, x.odds(s) + (s.side === 'attacker' ? (s.skill - 0.5) * (s.skill < 0.5 ? 0.3 : 0.5) : 0)) : 1;
   if (x.odds && s.roll() > odds) {
     const m = x.miss!;
     emit(s, 'attacker', 'info', { title: say(s, m.title), detail: say(s, m.detail), from: a.from, to: a.to, lesson: x.lesson });
@@ -78,7 +78,7 @@ export function finishStep(s: State, a: Act): void {
 }
 
 /** Clean work makes less noise, clumsy work makes more. At 0.5 nothing changes. */
-export const loudness = (s: State) => (s.side === 'attacker' ? 1 + (0.5 - s.skill) * 1.1 : 1);
+export const loudness = (s: State) => (s.side === 'attacker' ? 1 + (0.5 - s.skill) * (s.skill < 0.5 && !classic(s) ? 0.6 : 1.1) : 1);
 
 /** Facts that die with a password or a machine. */
 export function untie(s: State, story: Story | undefined, how: 'reset' | 'rebuilt', what: string): string[] {

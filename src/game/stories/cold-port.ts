@@ -1,5 +1,7 @@
 import { held, span, type State } from '../state';
+import { HOSTS } from '../../sim/world';
 import type { Story } from '../story';
+import type { GameView } from '../types';
 
 /**
  * The silent port. The machines that move real things are old and trust whoever speaks to them,
@@ -9,6 +11,10 @@ import type { Story } from '../story';
 
 const HERE = ['tos', 'scada', 'historian', 'eng'];
 const PAPER = (s: State) => (s.onPaper ? 0.4 : 1);
+
+const PORT = new Set(HOSTS.filter((h) => h.segment === 'port').map((h) => h.id)), TAKEN = 'Someone else controls';
+/** Someone was found inside the port within the last hour and a half, or is still there. */
+const inPort = (v: GameView) => v.alerts.some((a) => PORT.has(a.host) && a.finding?.includes(TAKEN) && v.minute - a.minute < 90) || [...PORT].some((h) => v.hosts[h].status === 'compromised');
 
 export const coldPort: Story = {
   id: 'cold-port', classic: true,
@@ -38,7 +44,7 @@ export const coldPort: Story = {
     { id: 'visit:eng', family: 'log-in', group: 'spread', from: 'internet', to: 'eng', shown: (s) => s.knownDefenses.has('ot-segmentation'), label: 'Ride along on a technician\'s laptop', why: 'The guard lets booked visits in. If a technician\'s own laptop is yours, you come in with him.', lesson: 'vendor-risk', minutes: 80, noise: 1, tries: 2, entry: true, until: ['bench'],
       walls: [{ by: 'app-allowlisting', title: 'The station ignores the laptop', detail: 'It runs only what is on its list. Whatever came along with the technician never starts.', known: 'The engineering station runs approved programs only.', alert: 'script', at: 'eng' }],
       closed: (s) => (s.portUp ? 'The port bridge is up, and visits are canceled.' : undefined),
-      odds: (s) => (s.side === 'attacker' ? 0.55 : s.difficulty === 'guided' ? 0 : 0.28), miss: { title: 'The visit is moved to Thursday', detail: 'The technician has a cold. {They} will have to find another visit.' },
+      odds: (s) => (s.side === 'attacker' ? 0.55 : s.difficulty === 'guided' ? 0 : s.difficulty === 'expert' ? 0.5 : 0.28), miss: { title: 'The visit is moved to Thursday', detail: 'The technician has a cold. {They} will have to find another visit.' },
       title: '{They} arrive with the technician', detail: 'He booked his visit, showed his badge and plugged in his laptop. Nobody looked at what else was on it.', gives: ['bench'], host: ['eng', 'user'], maps: ['tos', 'scada', 'historian', 'eng'], alert: { kind: 'vendor-login', at: 'eng' }, spot: ['eng', 'person'], want: 640,
       missing: { by: 'app-allowlisting', title: 'A guest brought a guest', what: 'something on a visitor\'s laptop started on the engineering station.', weight: 7 },
       words: { ask: 'The port bridge has a guard. Who is allowed to cross?', hint: 'Technicians cross every week with their own laptops. One of those laptops could carry you.', good: ['The guard checked the visitor and not his bag.', 'You let somebody else open the gate.'], weak: ['It takes more than an hour, and he may not come today.', 'You are waiting for a stranger\'s calendar.'], because: 'booked visits are the one thing the guard lets through' } },
@@ -73,13 +79,13 @@ export const coldPort: Story = {
       words: { ask: 'The port is in your hands. What now?', hint: 'Everything is ready. Lock the terminal system, and the port stands still.', good: ['One lock, and a whole harbor holds its breath.', 'You prepared everything before the loud part.'], weak: ['Too early.', 'It ends the quiet for good.'], because: 'everything else is done' } },
   ],
   cares: [
-    { id: 'raise-port', family: 'switch-path', group: 'contain', to: 'tos', label: 'Raise the port bridge', why: 'Nothing crosses to the port. It keeps working for a while, then trucks and cold boxes begin to wait.', lesson: 'ot-segmentation', minutes: 2, disruption: 2, spot: ['tos', 'door'], shown: (s) => !s.portUp,
-      run: (s, say) => { s.portUp = true; say('You raise the port bridge', 'The port is an island again. Operators can still see their cranes, and no new orders arrive.'); },
-      want: (v) => { const port = new Set(['tos', 'scada', 'historian', 'eng', 'gate', 'crane', 'reefer', 'safety']); const core = v.alerts.filter((a) => a.finding?.includes('Someone else controls') && a.state === 'confirmed'); return core.some((a) => !port.has(a.host)) ? 560 : 5; },
+    { id: 'raise-port', family: 'switch-path', group: 'contain', to: 'tos', label: 'Raise the port bridge', why: 'Nothing crosses, so a stranger inside loses their line too. After a while, trucks and cold boxes begin to wait.', lesson: 'ot-segmentation', minutes: 2, disruption: 2, spot: ['tos', 'door'], shown: (s) => !s.portUp,
+      run: (s, say) => { s.portUp = true; say('You raise the port bridge', 'The port is an island again. Operators can still see their cranes, and no orders arrive from outside. That goes for strangers as well.'); },
+      want: (v) => (inPort(v) ? 1005 : v.alerts.some((a) => a.state === 'confirmed' && a.finding?.includes(TAKEN)) ? 560 : 5),
       words: { ask: 'They are close to the port. How do you keep them out?', hint: 'The port can live without the rest of the company for a few hours. Raise its bridge.', good: ['The port became an island in time.', 'You protected the part that cannot be restored from a backup.'], weak: ['Trucks and ships feel it, and nothing pointed at the port.', 'It costs money every hour.'], because: 'the port cannot defend itself' } },
     { id: 'lower-port', family: 'switch-path', group: 'recover', to: 'tos', label: 'Lower the port bridge', why: 'Orders reach the port again. So does anyone who is still hiding on the server island.', lesson: 'ot-segmentation', minutes: 2, disruption: 0, spot: ['tos', 'door'], shown: (s) => s.portUp,
       run: (s, say) => { s.portUp = false; say('You lower the port bridge', 'Orders flow again, and the queue of trucks starts to move.'); },
-      want: (v) => (Object.values(v.hosts).some((h) => h.status === 'compromised') ? 5 : 655),
+      want: (v) => (inPort(v) || Object.values(v.hosts).some((h) => h.status === 'compromised') ? 5 : 655),
       words: { ask: 'The port is cut off, and trucks are waiting. What now?', hint: 'The danger is dealt with, so let orders reach the port again.', good: ['The port works again, and that is what it is for.', 'You did not keep it closed longer than needed.'], weak: ['Somebody may still be on the other side.', 'Too early to be sure.'], because: 'the danger has passed and trucks are waiting' } },
     { id: 'paper:port', family: 'paper-plan', group: 'recover', to: 'tos', label: 'Switch the port to paper', why: 'Clipboards, radios and printed lists. Slow, and much better than standing still.', lesson: 'paper-plan', minutes: 20, disruption: 1, spot: ['tos', 'person'], shown: (s) => !s.onPaper && (s.portUp || ['isolated', 'encrypted'].includes(s.status.tos) || ['isolated', 'encrypted'].includes(s.status.scada)),
       run: (s, say) => { s.onPaper = true; say('The port works from paper', 'People with clipboards walk between the containers. About half of the work gets done.', 'port-starts'); },

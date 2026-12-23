@@ -192,7 +192,7 @@ export function defendScore(m: Move, v: GameView): number {
     case 'restore': return v.hosts[at].status === 'isolated' ? 600 + (v.hosts[at].facts[1].value.includes('Much') ? 200 : v.hosts[at].facts[1].value.includes('Several') ? 100 : 0) : 5;
     case 'lock-backups': return trouble && v.scenario.id !== 'helpful-assistant' && v.scenario.id !== 'trusted-update' ? 680 : 20;
     case 'stop-updates': return v.scenario.id === 'trusted-update' && trouble ? 690 : 1;
-    case 'hunt': return trouble ? (cut.concat(hot).some((h) => ZONE.get(h.id) === arg) ? 640 : 400) : 90;
+    case 'hunt': return trouble ? (cut.concat(hot).some((h) => ZONE.get(h.id) === arg) ? 640 : 400) : v.scenario.id === 'cold-port' && (arg === 'port' || arg === 'edge') ? 92 : 90;
     case 'lower-bridge': case 'start-cables': case 'open-outside': return hot.length ? 5 : 650;
     default: return 1;
   }
@@ -223,10 +223,11 @@ export function playDefense(g: Game): number {
   for (; n < 600 && g.view().phase !== 'over'; n++) {
     const v = g.view(), pick = best(g.moves(), (m) => (v.minute - (last.get(m.id) ?? -999) < REPEAT(m.id) ? -1 : defendScore(m, v)));
     if (pick.score < 85) { g.advance(5); continue; }
-    last.set(pick.move!.id, v.minute);
-    g.play(pick.move!.id);
+    if (!g.play(pick.move!.id).some(unclear)) last.set(pick.move!.id, v.minute);
   }
   return n;
 }
+/** The work left the question open, so a sensible person does it again. */
+export const unclear = (e: { title: string }) => /^(You are not sure|That did not work)/.test(e.title);
 /** Minutes before doing the same slow thing again is worth it. */
 export const REPEAT = (id: string) => (/^(ring|recall|warn|hold|release|signout):/.test(id) ? 45 : id.startsWith('hunt') ? 80 : id.startsWith('reset') ? 240 : id.startsWith('look') ? 60 : 0);

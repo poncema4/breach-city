@@ -33,6 +33,8 @@ export class Builder {
   detail = 1;
   /** Boxes thinner than this get plain edges. */
   soft = 0.19;
+  /** Details smaller than this are left out. */
+  least = 0;
   constructor(readonly parts: Part[], room = 2000) {
     this.cap = room; this.capI = room * 3; const f = (k: number) => new Float32Array(room * k);
     this.pos = f(3); this.nor = f(3); this.col = f(4); this.dat = f(4); this.uvs = f(2); this.idx = new Uint32Array(this.capI);
@@ -83,7 +85,7 @@ export class Builder {
   quad(a: number, b: number, c: number, d: number) { this.tri(a, b, c); this.tri(a, c, d); }
 
   /** A box standing on y, centered on x and z, with softened edges. Pass bevel 0 for tiny pieces. */
-  box(x: number, y: number, z: number, w: number, h: number, d: number, p: Paint, bevel = 0.025) {
+  box(x: number, y: number, z: number, w: number, h: number, d: number, p: Paint, bevel = 0.025) { if (Math.max(w, h, d) < this.least) return;
     { const mid = (w + h + d - Math.max(w, h, d) - Math.min(w, h, d)) * this.zoom; if (mid < this.soft || Math.min(w, h, d) * this.zoom < 0.026) bevel = 0; } // too small for a soft edge to show
     const b = Math.min(bevel, w * 0.3, h * 0.3, d * 0.3), X = w / 2, Y = h / 2, Z = d / 2, cy = y + Y, lo = this.shade;
     // One vertex per corner and face; the bevel strips join them, so its shading runs smoothly round the edge.
@@ -125,13 +127,13 @@ export class Builder {
     if (Math.min(h, r0) * this.zoom < 0.05) bevel = 0; const b = Math.min(bevel, h * 0.3, r0 * 0.4, r1 * 0.4 || 0.001);
     this.lathe(x, y, z, b > 0.004 ? [[0, 0], [r0 - b, 0], [r0, b], [r1, h - b], [r1 - b, h], [0, h]] : [[0, 0], [r0, 0], [r1, h], [0, h]], p, n);
   }
-  ball(x: number, y: number, z: number, rx: number, ry: number, rz: number, p: Paint, n = 12, from = 0, to = 1) {
+  ball(x: number, y: number, z: number, rx: number, ry: number, rz: number, p: Paint, n = 12, from = 0, to = 1) { if (Math.max(rx, ry, rz) * 2 < this.least) return;
     n = Math.min(n, Math.max(5, Math.round((5 + Math.max(rx, ry, rz) * this.zoom * (p.k === K.Lamp ? 75 : 46)) * this.detail))); const k = Math.max(2, Math.round(n * 0.52 * (to - from))), prof: [number, number][] = [];
     for (let i = 0; i <= k; i++) { const a = (from + ((to - from) * i) / k) * Math.PI; prof.push([Math.max(0, Math.sin(a)), -Math.cos(a)]); }
     this.at(x, y, z, () => this.lathe(0, 0, 0, prof, p, n), 0, [rx, ry, rz]);
   }
   /** A round bar between two points, optionally tapered, with rounded ends. */
-  rod(a: P3, b: P3, r: number, p: Paint, r2 = r, n = 8) {
+  rod(a: P3, b: P3, r: number, p: Paint, r2 = r, n = 8) { if (this.least > 0 && Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) < this.least) return;
     v1.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); const L = v1.length() || 1e-3; v1.divideScalar(L);
     const q = q0.setFromUnitVectors(UP, v1), m = this.save(), pl = this.plain;
     this.m.multiply(this.local.compose(v2.set(a[0], a[1], a[2]), q, ONE)); this.nm.getNormalMatrix(this.m); this.plain = false;

@@ -175,9 +175,10 @@ function broken(s: State): number {
 }
 /** Work that is stopped because somebody switched things off on purpose. A practiced team works around a third of it. */
 function switchedOff(s: State): number {
-  let sum = (s.bridgeUp ? 28 : 0) + (s.cablesStopped ? 12 : 0) + (s.outsideBlocked ? 38 : 0) + (s.updatesOff ? 1 : 0);
-  for (const id in s.status) if (s.status[id] === 'isolated') sum += importance(id) * (s.onPaper && host(id).segment === 'port' ? 0.45 : 1);
-  sum += storyOf(s)?.outage?.(s) ?? 0;
+  const by = (k: string) => s.weight.get(k) ?? 1;
+  let sum = (s.bridgeUp ? 28 * by('bridge') : 0) + (s.cablesStopped ? 12 * by('cables') : 0) + (s.outsideBlocked ? 38 * by('outside') : 0) + (s.updatesOff ? 1 : 0);
+  for (const id in s.status) if (s.status[id] === 'isolated') sum += importance(id) * by(id) * (s.onPaper && host(id).segment === 'port' ? 0.45 : 1);
+  sum += (storyOf(s)?.outage?.(s) ?? 0) * by('story');
   return sum * (s.defenses.has('incident-response') ? 0.7 : 1);
 }
 /** Percent of normal work that is stopped at this moment. */
