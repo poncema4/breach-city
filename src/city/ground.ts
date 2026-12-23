@@ -3,6 +3,7 @@ import {
   MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, type Object3D,
 } from 'three';
 import { HOSTS } from '../sim/world';
+import { bake } from './bake';
 import { BRIDGES, DOCK, ISLANDS, islandHalf, lotOf, QUAY, ROAD, SIDEWALK, xLine, zLine, type Island } from './layout';
 import { createProp } from './props';
 import { rng } from './rng';
@@ -157,5 +158,6 @@ export function createGround(px: number, models: ReadonlyMap<string, Object3D>):
   const clearFront = (at: { x: number; z: number; size: number } | null) => {
     for (const { mesh, home } of loose) { const a = mesh.instanceMatrix.array; for (let k = 0; k < mesh.count; k++) { const x = home[k * 16 + 12], z = home[k * 16 + 14], near = at && Math.abs(x - at.x) < at.size * 0.62 + Math.max(0, z - at.z) * 0.42 && z > at.z + at.size * 0.2 && z < at.z + at.size * 3.4; for (let q = 0; q < 16; q++) a[k * 16 + q] = near ? none[q] : home[k * 16 + q]; } mesh.instanceMatrix.needsUpdate = true; }
   };
+  bake(group);
   return { group, detail, clearFront, lampLight: { set: (v) => { for (const q of lampMats) q.emissiveIntensity = 0.42 * v; power.value = v; } } };
 }

@@ -1,4 +1,5 @@
 import { BoxGeometry, Color, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial } from 'three';
+import { bake } from './bake';
 import { BRIDGES, bridgeSpan, ROAD } from './layout';
 
 /** Drawbridges. Raising one is what blocked network traffic looks like. */
@@ -32,7 +33,7 @@ export function createBridges(): { group: Group; /** Switches off tower lamps th
       box(root, 1.7, h, 1.7, x, h / 2 - 0.2, zz, stone); box(root, 2.05, 0.4, 2.05, x, h, zz, stone); box(root, 0.7, 0.75, 0.7, x, h + 0.55, zz, lamp);
     }
     if (tall) for (const side of [-1, 1]) box(root, 0.7, 0.8, ROAD + 1.9, side * (half + 1.1), 7.4, 0, steel);
-    group.add(root);
+    for (const l of leaves) bake(l.leaf); bake(root); group.add(root);
     return { id: b.id, leaves, lamp, edge, root };
   });
   return {

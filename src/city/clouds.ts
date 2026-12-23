@@ -1,3 +1,4 @@
+import { bake } from './bake';
 import {
   BoxGeometry, CatmullRomCurve3, Color, CylinderGeometry, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   SphereGeometry, TubeGeometry, Vector3, type Object3D,
@@ -50,6 +51,7 @@ export function createCloud(models: ReadonlyMap<string, Object3D>): { group: Gro
       group.add(g); return { id: c.id, curve, g, n, at: n * 0.5, glass: glass.material as MeshBasicMaterial };
     });
   });
+  bake(group);
   const m = new Matrix4(), p = new Vector3();
   return {
     group,
