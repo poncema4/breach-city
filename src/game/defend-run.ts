@@ -64,7 +64,7 @@ export function finishDefend(s: State, a: Act): void {
     emit(s, 'defender', 'defender', { title, detail, seen, effects, ...(to ? { from: 'soc', to } : { from: 'soc', to: 'soc' }) });
 
   if (a.kind === 'care') {
-    const show = (title: string, detail: string, act?: Show) => emit(s, 'defender', 'defender', { title: mine ? title : asSecurity(title), detail, seen: true, show: act, from: 'soc', to: to || 'soc' });
+    const show = (title: string, detail: string, act?: Show) => emit(s, 'defender', 'defender', { title: mine ? title : FROM_OUTSIDE[a.id]?.[0] ?? asSecurity(title), detail: mine ? detail : FROM_OUTSIDE[a.id]?.[1] ?? detail, seen: true, show: act, from: 'soc', to: to || 'soc' });
     const kept = new Set(s.facts);
     (a as StepAct).care!.run(s, show);
     if (!mine && [...kept].some((f) => !s.facts.has(f))) addHeat(s, Math.max(6, 62 - s.heat));
@@ -203,6 +203,14 @@ function prove(s: State, a: TrueAlert, v: { finding: string; then?: () => void }
   if (s.side === 'defender' && a.kind !== 'notice') moment(s, { title: 'You asked the right question', learn: 'incident-response', good: true, weight: 7, tag: 'asked', lesson: `At ${clock(s.minute)} you found out that an alert about ${the(a.host)} was real. ${v.finding}` });
   v.then?.();
 }
+/** What an attacker can tell from the outside. They see that somebody acts, and never hear the answer. */
+const FROM_OUTSIDE: Record<string, [title: string, detail: string]> = {
+  'paper:port': ['Security has the port work from paper', 'Clipboards and radios come out of a cupboard. The port will feel a stop less now.'], 'screens:port': ['Security brings the port back to its screens', 'The clipboards go back into the cupboard.'],
+  'ring:margot': ['Security rings the real Margot', 'You cannot hear what she says. If you used her name, your story may be over.'], 'release:payments': ['Security lets payments go out again', 'Finance is back at work.'],
+  'recall:bank': ['Security rings the bank', 'They ask about every payment of the last hours. Money that is still on its way can be stopped.'], 'warn:finance': ['Security warns finance about fake faces', 'From now on, people there ask one more question.'],
+  'ring:ruben': ['Security rings the real Ruben', 'You cannot hear what he says. If you are using his name, they may know it now.'], 'signout:admins': ['Security signs out every administrator', 'All sessions end at once. New keys are handed out in person, at the desk.'], 'freeze:phones': ['Security refuses new sign-in phones', 'Nobody can add a phone today, honest or not.'],
+  'unshield:partner': ['Security opens the partner door again', 'Partners and customs papers move again.'], 'clear:partner': ['Security clears old files off the gateway', 'Most of the shelves are empty now.'],
+};
 /** "You pause every payment" is "Security pauses every payment" when the other side does it. */
 const asSecurity = (t: string) => t.replace(/^You (\w+)/, (_, w: string) => `Security ${/(s|sh|ch|x)$/.test(w) ? `${w}es` : `${w}s`}`);
 

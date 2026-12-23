@@ -2,6 +2,7 @@ import { h } from '../../ui/dom';
 import { dice, shuffle } from '../kit';
 import type { Tool } from '../types';
 import { bench, clamp, covers, draw, LEVELS, pick, shake } from './parts';
+import { STAFF, the } from './who';
 
 /** The torch: everything that belongs on a machine carries the company stamp. The rest has to be found in the dark. */
 
@@ -9,11 +10,11 @@ export type Stamp = 'anchor' | 'none' | 'other';
 export interface Thing { shape: number; name: string; stamp: Stamp }
 const NAMES: [string, string[]][] = [
   ['pump', ['Mail pump', 'Print pump', 'Sync pump']], ['clock', ['Time clock', 'Alarm clock']], ['lamp', ['Screen lamp', 'Status lamp']], ['crate', ['Photo crate', 'Font crate', 'Map crate']],
-  ['gear', ['Route gear', 'Label gear', 'Update gear']], ['barrel', ['Copy barrel', 'Cache barrel']], ['horn', ['Call horn', 'Sound horn']], ['valve', ['Network valve', 'Paper valve']],
+  ['gear', ['Orders gear', 'Warehouse gear', 'Update gear', 'Route gear']], ['barrel', ['Copy barrel', 'Cache barrel']], ['horn', ['Call horn', 'Sound horn']], ['valve', ['Network valve', 'Paper valve']],
 ];
-export function room(seed: number, level: 0 | 1 | 2): { things: Thing[]; odd: number } {
+export function room(seed: number, level: 0 | 1 | 2, owner = ''): { things: Thing[]; odd: number } {
   const r = dice(seed), count = [10, 15, 15][level], odd = [2, 2 + Math.floor(r() * 2), 3][level], bad = new Set(shuffle([...Array(count).keys()], r).slice(0, odd));
-  return { odd, things: Array.from({ length: count }, (_, i) => { const shape = Math.floor(r() * NAMES.length); return { shape, name: pick(NAMES[shape][1], r), stamp: !bad.has(i) ? 'anchor' : level === 0 || (level === 1 && r() < 0.5) ? 'none' : 'other' }; }) };
+  return { odd, things: Array.from({ length: count }, (_, i) => { const shape = Math.floor(r() * NAMES.length); return { shape, name: `${owner && [2, 3, 5].includes(shape) ? `${owner}'s ` : ''}${pick(NAMES[shape][1], r)}`.replace(/'s ([A-Z])/, (_, c: string) => `'s ${c.toLowerCase()}`), stamp: !bad.has(i) ? 'anchor' : level === 0 || (level === 1 && r() < 0.5) ? 'none' : 'other' }; }) };
 }
 export const torchSkill = (found: number, odd: number, misses: number, seconds: number, calm: boolean) => clamp(found / odd - misses * 0.22 - (calm ? 0 : clamp((seconds - 22) / 100, 0, 0.2)), 0.05);
 
@@ -29,7 +30,7 @@ export const torch: Tool = {
   id: 'torch', name: 'Torch', what: 'Lights up the dark inside of a machine, to find whatever has no company stamp.', side: 'defender', icon: 'M4 8h6l6-3v10l-6-3H4zM7 8v4M18 7v6',
   fits: covers(['search-machine'], /^look:/),
   open(job, stage, done) {
-    const p = room(job.seed, LEVELS[job.level]), b = bench(job, stage, done, 'torch', `Shine around in ${job.to?.kind === 'workstation' ? 'the laptop' : 'the machine'}. ${p.odd} things in here have no company stamp, or the wrong one. Tag them.`);
+    const id = job.to?.id ?? job.move.to, p = room(job.seed, LEVELS[job.level], STAFF.find((x) => x.id === id)?.first), b = bench(job, stage, done, 'torch', `Shine around in ${the(id)}. ${p.odd} things in here have no company stamp, or the wrong one. Tag them.`);
     const tagged = new Set<number>(); let misses = 0, seconds = 0, lit = -1;
     const things = p.things.map((t, i) => h('button', { class: 't-thing', 'aria-label': `${t.name}. ${t.stamp === 'anchor' ? 'Anchor stamp' : t.stamp === 'none' ? 'No stamp' : 'A stamp that is upside down'}.`, onclick: () => tag(i) },
       draw('0 0 56 50', SHAPES[t.shape], 't-shape'), h('span', { class: 't-plate', 'data-stamp': t.stamp }, t.stamp !== 'none' && draw('0 0 18 18', t.stamp === 'anchor' ? ANCHOR : OTHER))));

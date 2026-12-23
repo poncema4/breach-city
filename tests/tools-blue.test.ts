@@ -13,10 +13,11 @@ import { bestPosts, caught, netSkill, plan, ROWS } from '../src/tools/blue/net';
 import { fitsHole, kit, patchSkill } from '../src/tools/blue/patch';
 import { call, phoneSkill } from '../src/tools/blue/phone';
 import { MAX, MIN, pulse, pulseSkill, share } from '../src/tools/blue/pulse';
-import { breaks, readerSkill, records, type Theme } from '../src/tools/blue/reader';
+import { breaks, readerSkill, records, subjectOf, type Theme } from '../src/tools/blue/reader';
 import { changed, lastClean, reel, rewindSkill } from '../src/tools/blue/rewind';
 import { room, torchSkill } from '../src/tools/blue/torch';
 import { bestCopy, BLOCKS, checkSkill, LIMIT, lockupSkill, rack, wind } from '../src/tools/blue/vault';
+import { STAFF } from '../src/tools/blue/who';
 import type { ToolJob, ToolResult } from '../src/tools/types';
 
 const LV = [0, 1, 2] as const, SEEDS = 200, LEVELS: Difficulty[] = ['guided', 'standard', 'expert'];
@@ -25,7 +26,7 @@ const score = (n: number) => { expect(n).toBeGreaterThanOrEqual(0); expect(n).to
 
 describe('every puzzle can be solved, whatever the seed', () => {
   it('log reader: exactly one line breaks a habit', () => each((seed, level) => {
-    for (const t of ['login', 'program', 'files', 'money', 'port'] as Theme[]) { const p = records(seed, level, t), odd = p.lines.map((l, i) => (breaks(l, p.habits[l.who]) ? i : -1)).filter((i) => i >= 0); expect(odd).toEqual([p.odd]); expect(p.lines.every((l) => l.at >= 0 && l.at < 1440)).toBe(true); }
+    for (const t of ['login', 'proof', 'remote', 'blocked', 'program', 'files', 'money', 'port', 'web'] as Theme[]) for (const id of [undefined, HOSTS[seed % HOSTS.length].id]) { const who = subjectOf(t, id), p = records(seed, level, t, who); if (who) expect(p.lines[p.odd].who).toBe(who); const odd = p.lines.map((l, i) => (breaks(l, p.habits[l.who]) ? i : -1)).filter((i) => i >= 0); expect(odd).toEqual([p.odd]); expect(p.lines.every((l) => l.at >= 0 && l.at < 1440)).toBe(true); }
     for (let n = 0; n < 5; n++) score(readerSkill(n)); expect(readerSkill(0)).toBe(1);
   }));
   it('rhythm: the comb fits one line and no other', () => each((seed, level) => {
@@ -84,6 +85,7 @@ describe('the case fits the game', () => {
     const met = [...families.keys()]; for (const f of ['check-alert', 'call-person', 'search-machine', 'hunt', 'review-accounts', 'cut-off', 'reconnect', 'rebuild', 'reset-passwords', 'close-account', 'switch-path', 'stop-updates', 'patch-hole', 'clear-files', 'check-backups', 'lock-backups', 'hold-payments', 'recall-money', 'warn-people', 'block-phones', 'paper-plan']) expect(met).toContain(f);
   });
   it('still finds the tool when a move has no family', () => { for (const m of allMoves()) if (!NO_TOOL.includes(m.family ?? '')) { const bare = { ...m, family: undefined }; expect(BLUE_TOOLS.filter((t) => t.fits(bare)).length, m.id).toBe(1); } });
+  it('a card nobody can place never belongs to a real colleague', () => each((seed, level) => { const real = new Set(STAFF.map((x) => x.full)); for (const c of stack(seed, level, 'accounts').cards) if (!c.listed) expect(real.has(c.text)).toBe(false); }));
   it('never picks up a tool for the attacker', () => { for (const s of SCENARIOS) for (const m of newGame({ scenario: s.id, side: 'attacker', difficulty: 'standard', seed: 1 }).moves()) expect(BLUE_TOOLS.some((t) => t.fits(m)), m.id).toBe(false); });
   it('knows which road a move is about', () => { expect(roadOf({ id: 'stop-cables', family: 'switch-path' })).toBe('cables'); expect(roadOf({ id: 'raise-port', family: 'switch-path' })).toBe('bridge'); expect(roadOf({ id: 'freeze:phones', family: 'block-phones' })).toBe('phones'); expect(roadOf({ id: 'hold:payments', family: 'hold-payments' })).toBe('money'); });
   it('reads well: no dashes, semicolons or shouting', () => { for (const t of BLUE_TOOLS) { expect(t.what).toMatch(/\.$/); expect(t.what + t.name).not.toMatch(/[\u2013\u2014;]/); expect(t.icon).toMatch(/^M/); } });

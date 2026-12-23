@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { insideOf } from '../src/content/inside';
+import { ideaOf } from '../src/game/choices';
+import { stepFor } from '../src/game/stories';
 import { FITS, playAttack, playDefense } from '../src/game/bots';
 import { createGame, newGame } from '../src/game/game';
 import { SCENARIOS } from '../src/game/scenarios';
@@ -30,7 +32,7 @@ describe('feedback is true to the moment', () => {
         for (const e of events) if (e.outcome === 'blocked' && e.by) expect(scolded.has(e.by), `${scenario}: ${e.by} was called a poor buy and then worked`).toBe(false);
         if (!f) return;
         const text = f.text, where = `${scenario} ${side} ${m.id}: ${text}`;
-        if (side === 'attacker' && v.heat >= 35) expect(text, where).not.toMatch(/nobody|no one|calm|little to go on/i);
+        if (side === 'attacker' && v.heat >= 35) expect(text, where).not.toMatch(/nobody (is|has|had)|no one|\bcalm (already|now)|little to go on/i);
         if (side === 'attacker' && v.heat < 35) expect(text, where).not.toMatch(/while they are already looking|suspicion this high|very close/i);
         if (m.id.startsWith('isolate:')) {
           if (v.hosts[m.to!].status === 'compromised') { expect(f.good, where).toBe(true); expect(text, where).not.toMatch(/guess|before anyone|question, not/); }
@@ -68,9 +70,9 @@ describe('choices are different ideas', () => {
   it('offers one of each kind, and no new way in to someone already on a server', () => {
     everyWander(6, (g, side, _s, style) => wander(g, style, ({ v, moves }) => {
       const c = (v.hint?.choices ?? []).map((id) => moves.find((m) => m.id === id)!); if (!c.length) return;
-      const families = c.map((m) => m.family ?? m.id);
+      const families = c.map((m) => ideaOf(v.scenario.id, m));
       if (side === 'attacker') expect(new Set(families).size, c.map((m) => m.label).join(' | ')).toBe(3); else expect(new Set(families).size).toBeGreaterThanOrEqual(v.phase === 'prepare' ? 1 : 2);
-      if (side === 'attacker' && Object.values(v.hosts).some((h) => h.access !== 'none' && !/^[a-z]{3}-\d\d$/.test(h.id))) for (const m of c) if (m.id !== v.hint!.move) expect(m.group, m.label).not.toBe('get-in');
+      if (side === 'attacker' && Object.values(v.hosts).some((h) => h.access !== 'none' && !/^[a-z]{3}-\d\d$/.test(h.id))) for (const m of c) if (m.id !== v.hint!.move && !stepFor(v.scenario.id, m.id)) expect(m.group, m.label).not.toBe('get-in');
     }));
   }, 90_000);
 

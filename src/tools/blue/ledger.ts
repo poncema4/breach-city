@@ -3,21 +3,22 @@ import { h } from '../../ui/dom';
 import { dice, shuffle } from '../kit';
 import type { Tool } from '../types';
 import { bench, clamp, covers, drag, LEVELS, pick } from './parts';
+import { STAFF, the } from './who';
 
 /** The card index: a stack of cards against one honest list. Used for logins, for old files and for a port that runs on paper. */
 
 export type Theme = 'accounts' | 'files' | 'port' | 'screens';
 export interface Card { text: string; sub: string; listed: boolean }
 export interface Stack { list: string[]; cards: Card[] }
-const PEOPLE: [string, string][] = [['Samuel Ortiz', 'Sam Ortiz'], ['Katarina Voss', 'Kat Voss'], ['Benjamin Hale', 'Ben Hale'], ['Theodora Lind', 'Thea Lind'], ['Matthew Osei', 'Matt Osei'], ['Alexandra Roy', 'Alex Roy'], ['Joseph Tan', 'Joe Tan'], ['Elizabeth Marsh', 'Liz Marsh'], ['Nicolas Ferro', 'Nico Ferro'], ['Victoria Bloom', 'Vicky Bloom']];
-const GONE = ['Samir Orman', 'Karla Voss', 'Bernard Hale', 'Theo Lindt', 'Mateo Osa', 'Alec Royce', 'Josef Tarn', 'Lisa March', 'Nick Farrow', 'Viktor Blume'];
-const JOBS = ['Dispatch', 'Sales', 'Finance', 'People', 'Warehouse', 'Drivers'];
+/** Not one of them works here. They only sound like people who do. */
+const GONE = ['Nadine Brandt', 'Samuel Whitmore', 'Yusra Demir', 'Marcel Vale', 'Ingo Solberg', 'Greta Hollis', 'Theresa Marsh', 'Pavla Dvorak', 'Sophie March', 'Helen Orwell', 'Hanna Seto', 'Thomas Boyle', 'Jonas Beck', 'Priya Ramos', 'Diego Romero', 'Lena Fischer'];
+const JOBS = [...new Set(STAFF.map((x) => x.dept))], initial = (full: string) => full.replace(/^(\w)\S*/, '$1.');
 const FILES = ['Open orders', 'Driver rota', 'Price list', 'Customs, this year', 'Fuel cards', 'Dock plan', 'Repair log', 'Staff contacts'], OLD = ['Orders 2014', 'Rota 2016', 'Price list 2015', 'Customs 2013', 'Old fuel cards', 'Dock plan, draft', 'Repairs 2012', 'Former staff', 'Contracts 2011', 'Scans, unsorted'];
 export function stack(seed: number, level: 0 | 1 | 2, theme: Theme): Stack {
   const r = dice(seed), count = [6, 8, 10][level], off = [2, 2 + Math.floor(r() * 2), 3 + Math.floor(r() * 2)][level], on = Math.min(count - off, 8);
   if (theme === 'accounts') {
-    const who = shuffle(PEOPLE, r), here = who.slice(0, 8), rest = shuffle(GONE, r).slice(0, off);
-    return { list: here.map((x) => x[0]).sort(), cards: shuffle([...here.slice(0, on).map(([full, short]) => ({ text: level > 0 && r() < 0.45 ? short : full, sub: pick(JOBS, r), listed: true })), ...rest.map((text) => ({ text, sub: pick(JOBS, r), listed: false }))], r) };
+    const who = shuffle(STAFF, r), here = who.slice(0, 8), rest = shuffle(GONE, r).slice(0, off);
+    return { list: here.map((x) => x.full).sort(), cards: shuffle([...here.slice(0, on).map((x) => ({ text: level > 0 && r() < 0.45 ? initial(x.full) : x.full, sub: x.dept, listed: true })), ...rest.map((text) => ({ text, sub: pick(JOBS, r), listed: false }))], r) };
   }
   if (theme === 'files') { const need = shuffle(FILES, r), old = shuffle(OLD, r).slice(0, off); return { list: [...need], cards: shuffle([...need.slice(0, on).map((text) => ({ text, sub: 'Folder', listed: true })), ...old.map((text) => ({ text, sub: 'Folder', listed: false }))], r) }; }
   const codes = new Set<string>(); while (codes.size < 8) codes.add(String(1000 + Math.floor(r() * 9000))); const list = [...codes], swap = (c: string) => { const k = Math.floor(r() * 3); return c.slice(0, k) + c[k + 1] + c[k] + c.slice(k + 2); }, other = new Set<string>();
@@ -28,8 +29,8 @@ export const ledgerSkill = (cards: number, wrong: number) => clamp(1 - (wrong / 
 export const themeOf = (m: Pick<Move, 'family' | 'id'>): Theme => (m.family === 'clear-files' || /file/.test(m.id) ? 'files' : m.family === 'paper-plan' || /paper/.test(m.id) ? (/^screens/.test(m.id) ? 'screens' : 'port') : 'accounts');
 
 const T: Record<Theme, { brief: string; list: string; keep: string; move: string; good: string; bad: string; missed: string }> = {
-  accounts: { brief: 'Each card is a login. Is the person on the staff list? Slide the card to its tray.', list: 'Staff list', keep: 'On the list', move: 'Ask about it', good: 'Every login has a person, or a question. The lists drift apart whenever someone leaves, so this is worth an hour every month.', bad: 'You put someone who works here on the question pile. Short names fool a quick eye, and a locked-out colleague calls you within minutes.', missed: 'A login without a person went back in the box. Old accounts are popular with thieves, because nobody notices when they are used.' },
-  files: { brief: 'Which folders are still needed on this machine? Slide each card to its tray.', list: 'Needed this month', keep: 'Keep it here', move: 'Move it away', good: 'Only what is needed stays on the exposed machine. What is not there cannot be stolen from there.', bad: 'You moved a folder that people need this month. Cleaning up works when the people who use the files are asked first.', missed: 'Old files stayed on the exposed machine. They help nobody today, and a thief would be glad to have them.' },
+  accounts: { brief: 'Each card is a login. Is the person on the staff list? Slide the card to its tray.', list: 'Staff list', keep: 'On the list', move: 'Ask about it', good: 'Every login has a person, or a question. The lists drift apart whenever someone leaves, so this is worth an hour every month.', bad: 'You put someone who works here on the question pile. A first letter instead of a name fools a quick eye, and a locked-out colleague calls you within minutes.', missed: 'A login without a person went back in the box. Old accounts are popular with thieves, because nobody notices when they are used.' },
+  files: { brief: 'Which folders are still needed on {it}? Slide each card to its tray.', list: 'Needed this month', keep: 'Keep it here', move: 'Move it away', good: 'Only what is needed stays on the exposed machine. What is not there cannot be stolen from there.', bad: 'You moved a folder that people need this month. Cleaning up works when the people who use the files are asked first.', missed: 'Old files stayed on the exposed machine. They help nobody today, and a thief would be glad to have them.' },
   port: { brief: 'The screens are off. Check each container against the paper list for the ship.', list: 'On today\'s ship', keep: 'Load it', move: 'Leave it here', good: 'The ship is loaded from paper, and not one box is wrong. A plan that works without computers keeps a port alive while they are repaired.', bad: 'A box that belongs on the ship stays behind. On paper, every number deserves a second look.', missed: 'A wrong box went on the ship. Two digits changed places, which is easy to miss on paper and expensive at sea.' },
   screens: { brief: 'The screens are back. Check each container they show against your paper list.', list: 'On paper', keep: 'It matches', move: 'It is wrong', good: 'Screen and paper agree again, and the wrong ones are marked. One check by hand comes before you trust a system that was under attack.', bad: 'You marked a container that was right. The list has it, so the trucks now wait for nothing.', missed: 'A container that is not on paper slipped through. Someone may have changed the screens while they were out of your hands.' },
 };
@@ -37,7 +38,7 @@ export const ledger: Tool = {
   id: 'card-index', name: 'Card index', what: 'Goes through a stack of cards against one honest list, and pulls out what does not belong.', side: 'defender', icon: 'M3 7h14v9H3zM5 7V4h5v3M6 11h8M6 13.5h5',
   fits: covers(['review-accounts', 'clear-files', 'paper-plan'], /^(review|clear|paper|screens)/),
   open(job, stage, done) {
-    const theme = themeOf(job.move), t = T[theme], p = stack(job.seed, LEVELS[job.level], theme), b = bench(job, stage, done, 'ledger', t.brief); let at = 0, bad = 0, missed = 0, busy = false;
+    const theme = themeOf(job.move), t = T[theme], p = stack(job.seed, LEVELS[job.level], theme), b = bench(job, stage, done, 'ledger', t.brief.replace('{it}', the(job.to?.id ?? job.move.to))); let at = 0, bad = 0, missed = 0, busy = false;
     const list = h('div', { class: 'd-list k-paper' }, h('b', {}, t.list), h('ul', {}, ...p.list.map((x) => h('li', {}, x)))), pile = h('div', { class: 'd-pile', tabindex: '0', role: 'group', 'aria-label': `Stack of cards. Left arrow for ${t.keep.toLowerCase()}, right arrow for ${t.move.toLowerCase()}.` }), left = h('p', { class: 'sr', role: 'status' });
     const trays = [h('button', { class: 'd-tray', onclick: () => send(true) }, t.keep), h('button', { class: 'd-tray', onclick: () => send(false) }, t.move)]; b.root.append(h('div', { class: 'd-top' }, list, pile), h('div', { class: 'd-trays' }, ...trays), left);
     const cards = p.cards.map((c) => h('div', { class: 'd-card' }, h('b', {}, c.text), h('span', {}, c.sub)));

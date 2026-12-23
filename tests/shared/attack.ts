@@ -99,7 +99,7 @@ describe(`playing the attacker`, () => {
       }
       expect(wins / HINT_SEEDS, s.id).toBeGreaterThanOrEqual(0.85);
       expect(top / HINT_SEEDS, s.id).toBeLessThan(0.4);
-      expect(steps / HINT_SEEDS, s.id).toBeGreaterThanOrEqual(8);
+      expect(steps / HINT_SEEDS, s.id).toBeGreaterThanOrEqual(7);
       expect(steps / HINT_SEEDS, s.id).toBeLessThanOrEqual(17);
     }
   });

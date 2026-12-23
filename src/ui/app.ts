@@ -108,10 +108,12 @@ export function createApp(city: City, reduced: boolean) {
   const learn = (id: string | undefined, text = 'Learn more') => id && lessonById.has(id) ? h('button', { class: 'link', onclick: (e: Event) => { e.stopPropagation(); openGuide(id); } }, text) : null;
   const statusOf = (i: number): { status: LiveStatus; known: boolean } => { const v = view?.hosts[HOSTS[i].id]; return v ? { status: v.status, known: v.known } : { status: 'healthy', known: true }; };
   const hostName = (id?: string) => (!id || id === 'internet' ? 'outside' : HOST_BY_ID.get(id)?.kind === 'workstation' ? whoShort(id) : HOST_BY_ID.get(id)?.name ?? id);
+  /** How much of a phone's screen the open sheet covers right now. */
+  const covered = () => { const top = [...ui.querySelectorAll('.left, .right')].map((e) => e.getBoundingClientRect()).filter((r) => r.height > 1 && r.top > innerHeight * 0.2).map((r) => r.top)[0]; return top === undefined ? Math.min(innerHeight * 0.56, 480) : Math.min(innerHeight * 0.68, innerHeight - top); };
   const insets = () => {
     if (innerWidth < 960 && innerHeight < 500 && innerWidth > innerHeight && (screen === 'play' || screen === 'explore')) { city.inset(0, screen === 'play' || selected >= 0 ? innerWidth * 0.46 : 0, 60, 0); return; }
     if (mapOn) { city.inset(0, 0, 60, 90); return; }
-    if (innerWidth < 900) { city.inset(0, 0, screen === 'play' ? Math.max(60, (ui.querySelector('.top')?.getBoundingClientRect().bottom ?? 60) + 6) : 60, screen === 'title' ? 330 : Math.min(innerHeight * 0.56, 480)); return; }
+    if (innerWidth < 900) { city.inset(0, 0, screen === 'play' ? Math.max(60, (ui.querySelector('.top')?.getBoundingClientRect().bottom ?? 60) + 6) : 60, screen === 'title' ? 330 : covered()); return; }
     if (screen === 'title') city.inset(0, 0, 60, 290); else if (screen === 'cases') city.inset(Math.min(900, innerWidth * 0.62), 0, 0, 0); else if (screen === 'debrief') city.inset(620, 0, 0, 0);
     else if (screen === 'replay') city.inset(0, 0, 0, 90); else if (screen === 'explore') city.inset(0, selected >= 0 ? 380 : 0, 0, 0); else city.inset(360, 380, 40, view?.phase === 'live' ? 120 : 0);
   };
@@ -356,13 +358,14 @@ export function createApp(city: City, reduced: boolean) {
     ...(v.news ?? []).map((n) => h('div', { class: 'news' }, h('b', {}, n.title), h('p', {}, ...rich(n.text)))));
 
   /** Trust, money on its way, time until a fix: whatever this story turns on. */
-  const small2 = () => innerWidth < 900;
-  const meters = (v: GameView): Node | null => v.meters?.length ? h('div', { class: 'more-meters' }, ...v.meters.map((q) => h('div', { class: `meter${q.good ? ' good' : ''}` }, h('span', { title: q.text }, h('b', {}, q.label), small2() ? null : ` ${q.text}`), h('div', { class: 'track2', role: 'meter', 'aria-label': q.label, 'aria-valuenow': Math.round(q.value), 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: `transform:scaleX(${Math.max(0, Math.min(1, q.value / 100))})` }))))) : null;
+  const meters = (v: GameView): Node | null => v.meters?.length ? h('div', { class: 'more-meters' }, ...v.meters.map((q) => h('div', { class: `meter${q.good ? ' good' : ''}` }, h('span', { title: q.text }, h('b', {}, q.label), ` ${q.text}`), h('div', { class: 'track2', role: 'meter', 'aria-label': q.label, 'aria-valuenow': Math.round(q.value), 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: `transform:scaleX(${Math.max(0, Math.min(1, q.value / 100))})` }))))) : null;
   let aimed = '', aims: number[] = [];
   /** The tool a colleague would pick up now. */
   const best0 = (v: GameView, list: Move[]) => { const m = list.find((x) => x.id === v.hint?.move && !x.locked); return m ? toolOf(m)?.id : undefined; };
 
+  let drawn = 0;
   function drawPlay() {
+    if (innerWidth < 900 && ++drawn % 12 === 0 && !city.inside && !mapOn) insets();
     const attack = side === 'attacker', busy = world.busy, small = innerWidth < 900;
     if (!busy) { if (waiting.length) { const w = waiting; waiting = []; w.forEach((run) => run()); } if (stale) { stale = undefined; if (small && view!.phase === 'live') tab = attack || view!.alerts.every((a) => a.state !== 'new') ? 'moves' : 'story'; } }
     // While something is still on its way, the desk keeps showing what was true before. No spoilers.
@@ -373,13 +376,13 @@ export function createApp(city: City, reduced: boolean) {
       attack ? h('div', { class: 'meter', 'data-hot': v.heat >= 60 }, tag('heat', heatWord(v.heat)), h('div', { class: 'track2', role: 'meter', 'aria-label': 'How close security is to catching you', 'aria-valuenow': Math.round(v.heat), 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: `transform:scaleX(${v.heat / 100})` })))
         : h('div', { class: 'meter good', 'data-hot': v.uptime < 70 }, tag('uptime', `${Math.round(v.uptime)}% of work is running`), h('div', { class: 'track2', role: 'meter', 'aria-label': 'Work still running', 'aria-valuenow': Math.round(v.uptime), 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: `transform:scaleX(${v.uptime / 100})` }))),
       h('div', { class: 'num when' }, clock(v.minute)),
-      small ? meters(v) : null,
+      null,
       !attack && !prep ? h('div', { class: 'speeds', role: 'group', 'aria-label': 'Time' }, h('button', { 'data-key': 'pause', 'aria-pressed': String(paused), 'aria-label': paused ? 'Let time run' : 'Pause', onclick: () => { paused = !paused; skipping = false; } }, icon(paused ? 'play' : 'pause')), ...[1, 3].map((n) => h('button', { 'data-key': `x${n}`, 'aria-pressed': String(!paused && !skipping && speed === n), onclick: () => { speed = n; paused = false; skipping = false; } }, `${n}x`)), h('button', { class: 'skip', 'data-key': 'skip', 'aria-pressed': String(skipping && !paused), title: 'Skip ahead until something happens', 'aria-label': 'Skip ahead until something happens', onclick: () => { skipping = true; paused = false; } }, icon('next'))) : null,
     ]);
 
     const lit = world.time - flash < 3.5 ? story?.by : undefined;
     regions.get('story')!.draw(JSON.stringify([story?.index, story?.title, log.length, v.alerts, v.keys, v.goals, prep, selected, busy, verdict, lit, v.defenses, v.meters, small]), () => {
-      const now = story, out: (Node | null)[] = small ? [] : [meters(v)], open = v.alerts.filter((a) => a.state === 'new' || a.state === 'confirmed').reverse(), done = v.alerts.filter((a) => a.state === 'closed' || a.state === 'false-alarm').reverse();
+      const now = story, out: (Node | null)[] = [meters(v)], open = v.alerts.filter((a) => a.state === 'new' || a.state === 'confirmed').reverse(), done = v.alerts.filter((a) => a.state === 'closed' || a.state === 'false-alarm').reverse();
       const latest = now && h('div', { class: 'now', 'data-o': now.outcome }, h('h2', {}, now.title), h('p', {}, ...rich(now.detail)), now.by && DEFENSE_BY_ID[now.by] ? h('p', { class: 'by' }, DEFENSE_BY_ID[now.by].name) : null, now.technique ? learn(now.technique.id, `Learn: ${plainName(now.technique.id)}`) : now.by ? learn(now.by, 'Learn how this works') : null);
       if (!attack && !prep) {
         out.push(h('h2', {}, open.length ? plural(open.length, 'open alert') : 'No open alerts'), open.length ? null : h('p', { class: 'quiet' }, v.alerts.length ? 'Everything here has been checked. Quiet does not always mean safe.' : 'Nothing yet. Quiet does not always mean safe.'), ...open.map((a) => alertCard(a, busy)));

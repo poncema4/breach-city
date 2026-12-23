@@ -121,7 +121,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   composer.addPass(new RenderPass(scene, camera)); composer.addPass(bloom); composer.addPass(new OutputPass());
 
   const controls = new OrbitControls(camera, canvas);
-  Object.assign(controls, { enableDamping: true, dampingFactor: 0.07, minDistance: 16, maxDistance: 660, minPolarAngle: 0.2, maxPolarAngle: 1.42, screenSpacePanning: false, zoomSpeed: 0.8, zoomToCursor: true });
+  Object.assign(controls, { enableDamping: true, dampingFactor: 0.07, minDistance: 16, maxDistance: 820, minPolarAngle: 0.2, maxPolarAngle: 1.42, screenSpacePanning: false, zoomSpeed: 0.8, zoomToCursor: true });
   const rig = new Rig(camera, HOME), ray = new Raycaster(), ndc = new Vector2(), tmp = new Vector3();
   const cuts = new Float32Array(HOSTS.length), pad = { l: 0, r: 0, t: 0, b: 0 }, padTo = { l: 0, r: 0, t: 0, b: 0 };
   const boxes = HOSTS.map((h, i) => { const l = lotOf(h.id), k = l.size * 0.46; return new Box3(new Vector3(l.cx - k, l.y, l.cz - k), new Vector3(l.cx + k, l.y + buildings.heights[i] * 0.94, l.cz + k)); });
@@ -137,7 +137,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   /** Panels above or below leave a shorter window, so everything has to be seen from further back. */
   const tall = () => canvas.clientHeight / free().h;
   const back = (c: { position: Vector3; target: Vector3 }): Pose => { const p = poseFrom(c.position, c.target); p.dist *= tall(); return p; };
-  const homePose = (): Pose => ({ ...HOME, target: HOME.target.clone(), dist: Math.min(640, HOME.dist * Math.min(2.4, wide()) * Math.min(1.35, tall())) });
+  const homePose = (): Pose => ({ ...HOME, target: HOME.target.clone(), dist: Math.min(800, HOME.dist * Math.min(3, wide() > 1.3 ? wide() * 1.12 : wide()) * Math.min(1.35, tall())) });
   const hostPose = (i: number): Pose => {
     const lot = lotOf(HOSTS[i].id), h = Math.min(buildings.heights[i], 38);
     return { target: new Vector3(lot.cx, lot.y + h * 0.42, lot.cz), dist: (34 + Math.max(lot.size * 1.5, h * 1.55)) * Math.min(1.5, wide()) * Math.min(1.5, tall()), yaw: 0.36, pitch: 0.42 };
@@ -269,6 +269,8 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
       if (opening > 0 || open) interior.update(opening, time, dt); else if (before > 0) { interior.close(); buildings.slice(-1, null); lastOpen = -1; ground.clearFront(null); bridges.clearFront(null); }
       clear(dt); v.hosts.forEach((h, i) => { h.cut = cuts[i]; });
 
+      // From far away, as on an upright phone, the haze would swallow the city.
+      const haze = Math.min(1, 290 / Math.max(1, camera.position.distanceTo(controls.target))); (scene.fog as FogExp2).density = 0.0014 * haze; water.clear.value = haze;
       buildings.time.value = time; buildings.update(v.hosts, hover, open || opening > 0.4 ? -1 : selected, targets, opening > 0.05); buildings.curtain.value = stage.curtain(opening);
       bridges.update(v.lift, time); cloud.update(v.lift, time, dt); traffic.tick(dt, v.hosts, v.lift); water.tick(time);
       const b = timeline?.beats[v.beat], sailing = b?.path && b.event.from === 'internet' && b.path.points[0].y < 0, sea = sailing ? along(b.path!, Math.min(v.trails.find((t) => t.beat === v.beat)?.head ?? 0, SEA_LENGTH)) : null;

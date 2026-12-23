@@ -29,11 +29,17 @@ export function plan(seed: number, level: 0 | 1 | 2): Plan {
 export const netSkill = (p: Plan, got: number) => clamp((got / p.best) ** 1.6, 0.05);
 
 const ZONE: Record<string, string> = { office: 'the office island', core: 'the server island', edge: 'the harbor gate', cloud: 'the cloud platform', port: 'the port' };
+/** The way onto each island, and what is worth taking there. */
+const ENDS: Record<string, [ways: string[], goals: string[]]> = {
+  office: [['Mail gateway', 'VPN gateway', 'Web proxy', 'Server bridge'], ['Grace, FIN-01', 'Helena, EXE-01', 'Ruben, ITD-02', 'Tamsin, HRS-01']], core: [['Server bridge', 'Jump server', 'VPN gateway', 'Update server'], ['Domain controller', 'Backup vault', 'File server', 'Orders database']],
+  edge: [['Customers', 'Remote staff', 'Partners', 'Suppliers'], ['VPN gateway', 'Mail gateway', 'Website', 'Partner gateway']], cloud: [['Cable cars', 'Customer login', 'Program keys', 'AI assistant'], ['Key vault', 'Cloud storage', 'Data warehouse', 'Build server']],
+  port: [['Port bridge', 'Supplier line', 'Truck gate', 'Archive link'], ['Control room', 'Crane controller', 'Cold store', 'Safety system']],
+};
 export const net: Tool = {
   id: 'tripwire', name: 'Tripwire net', what: 'Sets a few listening posts on the plan of an island, to see who passes in the night.', side: 'defender', icon: 'M3 16V8M17 16V8M3 10c4 4 10 4 14 0M10 13v3M8 16h4',
   fits: covers(['hunt'], /^hunt:/),
   open(job, stage, done) {
-    const p = plan(job.seed, LEVELS[job.level]), zone = ZONE[job.move.id.split(':')[1]] ?? 'the island', b = bench(job, stage, done, 'net', `Wide roads carry more people. Place ${p.posts} posts on ${zone}, where most of them must pass.`);
+    const p = plan(job.seed, LEVELS[job.level]), isle = job.move.id.split(':')[1], zone = ZONE[isle] ?? 'the island', [ways, goals] = ENDS[isle] ?? ENDS.office, b = bench(job, stage, done, 'net', `Wide roads carry more people. Place ${p.posts} posts on ${zone}, where most of them must pass.`);
     const X = (c: number) => 8 + (c / (p.cols - 1)) * 84, Y = (row: number) => 13 + row * 24.7, r = dice(job.seed ^ 77), jig = Array.from({ length: p.cols * ROWS }, () => [between(r, -1.6, 1.6), between(r, -2.6, 2.6)]);
     const at = (c: number, row: number): [number, number] => { const e = c === 0 || c === p.cols - 1; return [X(c) + (e ? 0 : jig[c * ROWS + row][0]), Y(row) + (e ? 0 : jig[c * ROWS + row][1])]; };
     const roads = draw('0 0 100 100', '', 'n-roads'); roads.setAttribute('preserveAspectRatio', 'none'); const wide = new Map<string, number>(); p.walks.forEach((w) => w.slice(1).forEach((row, c) => { const k = `${c},${w[c]},${row}`; wide.set(k, (wide.get(k) ?? 0) + 1); }));
@@ -42,7 +48,7 @@ export const net: Tool = {
     const load = (c: number, row: number) => p.walks.filter((w) => w[c] === row).length;
     for (let c = 0; c < p.cols; c++) for (let row = 0; row < ROWS; row++) {
       const n = load(c, row); if (!n) continue; const [x, y] = at(c, row), style = `left:${x}%;top:${y}%`;
-      if (c === 0) map.append(h('i', { class: 'n-gate', style })); else if (c === p.cols - 1) map.append(h('i', { class: 'n-goal', style }));
+      if (c === 0) map.append(h('i', { class: 'n-gate', style }), h('b', { class: 'n-name', style }, ways[row])); else if (c === p.cols - 1) map.append(h('i', { class: 'n-goal', style }), h('b', { class: 'n-name n-far', style }, goals[row]));
       else { const id = c * ROWS + row, el = h('button', { class: 'n-spot', style, 'aria-pressed': 'false', 'aria-label': `Corner ${c}, row ${row + 1}, ${n} of ${p.walks.length} people pass`, onclick: () => toggle(id, el) }); nodes.push(el); map.append(el); el.dataset.id = String(id); }
     }
     const left = h('p', { class: 'n-left' }), go = h('button', { class: 'k-key b-main', disabled: true, onclick: () => listen() }, 'Listen for a night');
