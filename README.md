@@ -1,7 +1,5 @@
 # Breach City
 
-**Play it: https://breach-city.vercel.app** (works on phones and computers, nothing to install)
-
 ![Breach City at dusk: five islands, an airship platform and a container port](docs/city.webp)
 
 A company network is invisible, so this turns one into a city you can walk through. Every building is a computer. Every car is network traffic. A drawbridge is a firewall. When an attacker gets into a machine, its windows turn red. When ransomware hits, the lights go out.
