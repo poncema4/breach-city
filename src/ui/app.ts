@@ -114,8 +114,9 @@ export function createApp(city: City, reduced: boolean) {
     if (innerWidth < 960 && innerHeight < 500 && innerWidth > innerHeight && (screen === 'play' || screen === 'explore')) { city.inset(0, screen === 'play' || selected >= 0 ? innerWidth * 0.46 : 0, 60, 0); return; }
     if (mapOn) { city.inset(0, 0, 60, 90); return; }
     if (innerWidth < 900) { city.inset(0, 0, screen === 'play' ? Math.max(60, (ui.querySelector('.top')?.getBoundingClientRect().bottom ?? 60) + 6) : 60, screen === 'title' ? 330 : covered()); return; }
-    if (screen === 'title') city.inset(0, 0, 60, 290); else if (screen === 'cases') city.inset(Math.min(900, innerWidth * 0.62), 0, 0, 0); else if (screen === 'debrief') city.inset(620, 0, 0, 0);
-    else if (screen === 'replay') city.inset(0, 0, 0, 90); else if (screen === 'explore') city.inset(0, selected >= 0 ? 380 : 0, 0, 0); else city.inset(360, 380, 40, view?.phase === 'live' ? 120 : 0);
+    const z = innerWidth >= 2400 && innerHeight >= 1200 ? 1.35 : innerWidth >= 1800 && innerHeight >= 900 ? 1.12 : 1; // the panels are larger on large screens, see the end of style.css
+    if (screen === 'title') city.inset(0, 0, 60, 290 * z); else if (screen === 'cases') city.inset(Math.min(900, innerWidth * 0.62), 0, 0, 0); else if (screen === 'debrief') city.inset(620 * z, 0, 0, 0);
+    else if (screen === 'replay') city.inset(0, 0, 0, 90 * z); else if (screen === 'explore') city.inset(0, selected >= 0 ? 380 * z : 0, 0, 0); else city.inset(360 * z, 380 * z, 40, view?.phase === 'live' ? 120 * z : 0);
   };
 
   function go(next: Screen) {
