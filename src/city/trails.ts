@@ -1,13 +1,13 @@
 import { AdditiveBlending, BufferGeometry, Color, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, PointLight, RingGeometry, ShaderMaterial, SphereGeometry } from 'three';
 import { along, lotOf } from './layout';
-import { hostIndex, type CityView, type Playback } from './playback';
+import { hostIndex, type CityView, type Timeline } from './playback';
 import { HOSTS } from '../sim/world';
 
 const ATTACK = new Color(3.2, 0.32, 0.1), DEFEND = new Color(0.35, 2.6, 1.8);
 const LIFT = 0.32, WIDTH = 0.62;
 
 /** The path an attack takes through the streets: a burning line with a bright head. */
-export function createTrails(): { group: Group; load(p: Playback): void; update(v: CityView, p: Playback, time: number): void; dispose(): void } {
+export function createTrails(): { group: Group; load(p: Timeline): void; update(v: CityView, p: Timeline, time: number): void; dispose(): void } {
   const group = new Group(), ribbons = new Map<number, Mesh<BufferGeometry, ShaderMaterial>>();
   const headMat = new MeshBasicMaterial({ color: ATTACK.clone() });
   const head = new Mesh(new SphereGeometry(0.62, 16, 12), headMat), glow = new PointLight('#ff4a22', 0, 34, 1.6);
@@ -15,13 +15,14 @@ export function createTrails(): { group: Group; load(p: Playback): void; update(
   const ring = new Mesh(new RingGeometry(0.94, 1, 72).rotateX(-Math.PI / 2), ringMat), ring2 = new Mesh(ring.geometry, ringMat);
   group.add(head, glow, ring, ring2);
 
+  let current: Timeline | undefined, built = 0;
   const clear = () => { for (const m of ribbons.values()) { group.remove(m); m.geometry.dispose(); m.material.dispose(); } ribbons.clear(); };
   return {
     group, dispose: clear,
     load(p) {
-      clear();
+      if (p !== current) { clear(); current = p; built = 0; }
       p.beats.forEach((b, i) => {
-        if (!b.path) return;
+        if (i < built || !b.path) return;
         const pos: number[] = [], at: number[] = []; let d = 0;
         for (let k = 1; k < b.path.points.length; k++) {
           const A = b.path.points[k - 1], B = b.path.points[k], len = Math.hypot(B.x - A.x, B.y - A.y, B.z - A.z);
@@ -39,10 +40,14 @@ export function createTrails(): { group: Group; load(p: Playback): void; update(
           fragmentShader: `uniform float uHead, uGlow, uTime; uniform vec3 uColor; varying vec2 vAt;
             void main(){ if (vAt.x > uHead) discard; float core = 1.0 - smoothstep(0.35, 1.0, abs(vAt.y));
               float near = exp(-(uHead - vAt.x) * 0.075); float dash = 0.6 + 0.4 * smoothstep(0.25, 0.5, abs(fract(vAt.x * 0.22 - uTime * 0.9) - 0.5) * 2.0);
-              gl_FragColor = vec4(uColor * core * dash * (0.5 + near * 1.1) * uGlow, 1.0); }`,
+              gl_FragColor = vec4(uColor * core * dash * (0.5 + near * 1.1) * uGlow, 1.0);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+ }`,
         });
         const mesh = new Mesh(g, mat); mesh.frustumCulled = false; mesh.visible = false; ribbons.set(i, mesh); group.add(mesh);
       });
+      built = p.beats.length;
     },
     update(v, p, time) {
       for (const m of ribbons.values()) m.visible = false;
@@ -64,7 +69,7 @@ export function createTrails(): { group: Group; load(p: Playback): void; update(
       if (hit >= 0) {
         const lot = lotOf(HOSTS[hit].id), k = Math.max(v.hosts[hit].shield, v.hosts[hit].pulse), good = s >= 0 || b?.event.outcome === 'defender';
         ringMat.color.copy(good ? DEFEND : ATTACK).multiplyScalar(k * 0.55);
-        [ring, ring2].forEach((q, n) => { const f = (time * 0.55 + n * 0.5) % 1; q.position.set(lot.cx, 0.4, lot.cz); q.scale.setScalar(lot.size * (0.62 + f * 0.75)); });
+        [ring, ring2].forEach((q, n) => { const f = (time * 0.55 + n * 0.5) % 1; q.position.set(lot.cx, lot.y + 0.4, lot.cz); q.scale.setScalar(lot.size * (0.62 + f * 0.75)); });
         ringMat.opacity = 1;
       }
     },

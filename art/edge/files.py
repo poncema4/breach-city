@@ -11,6 +11,7 @@ b = B(pal('Brick', 'Trim', 'Slate', 'Dark', 'Timber', 'Steel', 'Ochre', Paving='
 K, T, L, D, W, M, O, Q = ('Wall_' + n for n in ('Brick', 'Trim', 'Slate', 'Dark', 'Timber', 'Steel', 'Ochre', 'Paving'))
 kw = dict(smat=T, fmat=M)
 g = 0.2
+b.share = True  # one light per window opening
 b.prism(rect(-7.95, 7.95, -7.6, 7.7), 0, g, Q, ch=0.05)
 
 X, Y0, Y1, eave, N = 7.4, -5.3, 4.5, 5.1, 5
@@ -66,11 +67,11 @@ for i in range(N):
     fr = Fr((xr, yc, low - 0.02), (v.z, 0, lean), v)
     h, w = v.length - 0.06, yb - ya
     b.face([fr.p(-w / 2, 0), fr.p(w / 2, 0), fr.p(w / 2, h), fr.p(-w / 2, h)], M)
-    n = 13
+    n, bays = 12, [b.light() for _ in range(4)]  # the roof glass lights in bays of three columns
     for k in range(n):
         u0, u1 = -w / 2 + 0.12 + (w - 0.24) * k / n, -w / 2 + 0.12 + (w - 0.24) * (k + 1) / n
         for v0, v1 in ((0.3, 1.12), (1.2, 2.0)):
-            b.pane([fr.p(u0 + 0.045, v0, 0.035), fr.p(u1 - 0.045, v0, 0.035), fr.p(u1 - 0.045, v1, 0.035), fr.p(u0 + 0.045, v1, 0.035)])
+            b.pane([fr.p(u0 + 0.045, v0, 0.035), fr.p(u1 - 0.045, v0, 0.035), fr.p(u1 - 0.045, v1, 0.035), fr.p(u0 + 0.045, v1, 0.035)], bays[k // 3])
     b.beam((xr - lean, ya, high + 0.02), (xr - lean, yb, high + 0.02), 0.2, D, 0.1)
     b.beam(fr.p(-w / 2, 0.14, 0.05), fr.p(w / 2, 0.14, 0.05), 0.14, D, 0.12)
     for y in (-2.6, 1.8):  # ridge ventilators
@@ -98,7 +99,7 @@ b.shingle((dx - 1.4, Y0 - 1.25, 3.62), (dx + 1.4, Y0 - 1.25, 3.62), (dx + 1.4, Y
 b.box(dx - 1.45, dx + 1.45, Y0 - 1.33, Y0 - 1.22, 3.5, 3.7, D, skip='')
 for x in (dx - 1.3, dx + 1.3): b.beam((x, Y0 - 1.2, 3.58), (x, Y0 - 0.02, 4.55), 0.05, D); b.beam((x, Y0 - 1.2, 3.58), (x, Y0, 3.58), 0.06, D)
 b.cbox(dx, Y0 - 1.0, 3.38, 0.34, 0.24, 0.16, 'Light', bottom=True)
-for x, y, z, s, r, a, c in ((dx + 1.2, -6.5, 0, 0.72, 4, W, T), (dx + 1.22, -6.48, 0.72, 0.52, -10, W, O), (dx + 0.42, -6.62, 0, 0.56, 9, W, O), (dx - 1.0, -6.6, 0, 0.6, -6, O, W), (dx + 1.3, -5.72, 0, 0.6, 0, W, T)):
+for x, y, z, s, r, a, c in ((dx + 1.2, -6.5, 0, 0.72, 4, W, T), (dx + 1.22, -6.48, 0.72, 0.52, -10, W, O), (dx + 0.42, -6.62, 0, 0.56, 9, W, O), (dx - 1.0, -6.6, 0, 0.6, -6, O, W), (dx + 1.3, -5.84, 0, 0.58, 0, W, T)):
     b.crate(x, y, dk + 0.02 + z, s, a, c, r)
 b.crate(dx - 2.1, -6.6, g, 0.7, W, T, 12); b.crate(dx - 2.15, -6.6, g + 0.7, 0.5, W, O, 30); b.crate(dx - 2.75, -6.2, g, 0.5, O, W, -8)
 

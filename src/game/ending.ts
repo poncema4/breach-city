@@ -1,0 +1,97 @@
+import { alive, moment, name, plural, the, type Moment, type State } from './state';
+import { DEFENSE_BY_ID } from './defenses';
+import { goals, uptime } from './rules';
+import type { Ending, Side } from './types';
+
+export type Reason = 'goal' | 'lights-out' | 'settled' | 'caught' | 'time' | 'locked-out' | 'gave-up' | 'stopped-work';
+
+export function finishGame(s: State, winner: Side, reason: Reason): void {
+  if (s.phase === 'over') return;
+  s.phase = 'over';
+  const encrypted = Object.values(s.status).filter((x) => x === 'encrypted' || x === 'damaged').length;
+  const stillIn = alive(s).length, stolen = s.sent.size > 0, work = uptime(s);
+  const lost = encrypted + stillIn;
+  const e: Ending = {
+    winner, ...words(s, winner, reason), grade: grade(s, winner, encrypted, work),
+    machinesLost: lost, dataStolen: stolen, recoverable: !s.backupsDead, uptime: work, turningPoints: [],
+  };
+  if (s.side === 'defender') defenderMoments(s, winner, work); else attackerMoments(s, winner, reason);
+  e.turningPoints = choose(s.moments, winner === s.side).map(({ minute, title, lesson, learn, good }) => ({ minute, title, lesson, learn, good }));
+  s.ending = e;
+}
+
+function grade(s: State, winner: Side, encrypted: number, work: number): Ending['grade'] {
+  const won = winner === s.side;
+  if (s.side === 'attacker') {
+    if (!won) return goals(s).some((g) => g.done) || s.done.has('took-dc') ? 'C' : 'D';
+    // Top marks are for a job nobody noticed, not for a fast one.
+    const cut = s.moments.filter((m) => m.tag?.startsWith('cut:')).length, walls = s.moments.filter((m) => m.tag?.startsWith('block:')).length;
+    const x = 100 - s.peakHeat * 0.6 - (s.minute / s.deadline) * 12 - cut * 4 - walls * 3;
+    return x >= 82 ? 'S' : x >= 60 ? 'A' : x >= 45 ? 'B' : 'C';
+  }
+  if (!won) return !s.backupsDead && s.sent.size === 0 && work > 60 ? 'C' : 'D';
+  const x = 100 - s.everInfected.size * 2.5 - encrypted * 2 - s.sent.size * 20 - (100 - work) * 0.9;
+  return x >= 96 ? 'S' : x >= 80 ? 'A' : x >= 65 ? 'B' : x >= 48 ? 'C' : 'D';
+}
+
+function words(s: State, winner: Side, r: Reason): { title: string; summary: string } {
+  const me = s.side === 'attacker', t = plural(s.minute, 'minute'), n = plural(s.everInfected.size, 'machine');
+  switch (r) {
+    case 'goal':
+      if (me) return { title: s.done.has('encrypted') ? 'The city goes dark' : 'You got what you came for', summary: `It took ${t} and ${n}. ${backups(s)}Now look at the moments where one ordinary defense would have ended it.` };
+      return { title: s.done.has('encrypted') ? 'The city goes dark' : 'They got what they came for', summary: `The attack took ${t} and passed through ${n}. ${s.done.has('encrypted') ? 'Every screen shows the same message.' : 'The stolen data cannot be called back.'} ${backups(s)}There were moments when it could have been stopped.` };
+    case 'lights-out': return me ? { title: 'Dark, but not beaten', summary: 'You locked the machines without finishing the job. They restore from clean copies and never pay you.' } : { title: 'Dark, but not beaten', summary: 'The machines were locked, but the attackers did not get everything they needed. You have clean copies, so the company rebuilds instead of paying.' };
+    case 'settled': return me ? { title: 'You settle for scraps', summary: `You lock ${plural(Object.values(s.status).filter((x) => x === 'encrypted').length, 'machine')} and leave. It is a bad day for a few people and not the end of the company.` } : { title: 'They leave with little', summary: 'Every way forward was closed, so they locked what they could reach and left. The company keeps going.' };
+    case 'caught': return { title: 'They found you', summary: `After ${t} the security team had seen enough. They cut every line at once, and you are out.` };
+    case 'time': return me ? { title: 'The night is over', summary: 'You ran out of time. A full check of every machine found what you left behind.' } : { title: 'You held on', summary: 'Outside experts arrive and sweep the city from end to end. The attackers never reached their goal.' };
+    case 'locked-out': return { title: 'Every door is closed', summary: `You held ${n} and lost them all, and no way back in is left.` };
+    case 'gave-up': return { title: 'They gave up', summary: s.everInfected.size ? `They got into ${n}, and you pushed them out of every one. After ${t} they went looking for an easier city.` : `They tried ${plural(s.entriesUsed, 'way')} in and none of them worked. After ${t} they went looking for an easier city.` };
+    case 'stopped-work': return { title: 'The city stopped itself', summary: 'So much was switched off for so long that the company could not work. The attackers did not need to do it for you.' };
+  }
+  return winner === 'attacker' ? { title: 'The attack succeeds', summary: '' } : { title: 'The attack fails', summary: '' };
+}
+
+/** A dark city with living backups is a very different morning. */
+function backups(s: State): string {
+  if (!s.done.has('encrypted')) return '';
+  if (s.backupsDead) return 'The backups are gone too, so there is nothing to rebuild from. ';
+  return `The backups survived, so the company can rebuild its machines in days or weeks without paying for a key. ${s.sent.size ? 'What was stolen stays stolen, and that is the threat that remains. ' : ''}`;
+}
+
+function defenderMoments(s: State, winner: Side, work: number): void {
+  for (const a of s.alerts) if (a.real && !a.stopped) {
+    const until = a.handled ?? s.minute, wait = until - a.minute, spread = new Set(s.hops.filter((h) => h.minute > a.minute && h.minute <= until).map((h) => h.to)).size;
+    const more = spread ? `While it waited they reached ${plural(spread, 'more machine')}.` : 'You were lucky that they did not move on in that time.';
+    if (a.handled === undefined && wait >= 10) moment(s, { minute: a.minute, title: `Nobody looked at ${name(a.host)}`, learn: 'incident-response', good: false, weight: 8 + spread, tag: `wait:${s.moments.filter((m) => m.tag?.startsWith('wait')).length < 2 ? a.host : 'more'}`, lesson: `At minute ${a.minute} an alert about ${the(a.host)} came in, and it was real. It was never checked. ${spread ? more : 'The attackers were free to carry on.'}` });
+    else if (a.handled !== undefined && wait >= 20) moment(s, { minute: a.minute, title: `${name(a.host)} had to wait`, learn: 'incident-response', good: false, weight: 6 + spread, tag: `wait:${s.moments.filter((m) => m.tag?.startsWith('wait')).length < 2 ? a.host : 'more'}`, lesson: `The alert about ${the(a.host)} at minute ${a.minute} waited ${wait} minutes. ${more}` });
+    else if (a.handled !== undefined && a.state === 'confirmed') moment(s, { minute: until, title: `Quick eyes on ${name(a.host)}`, learn: 'incident-response', good: true, weight: 5, tag: 'quick', lesson: `The alert about ${the(a.host)} was checked within ${plural(Math.max(1, wait), 'minute')}. The faster you know, the less there is to clean up.` });
+  }
+  if (work < 80) moment(s, { title: 'The company paid for the safety', learn: 'network-isolation', good: false, weight: 7, tag: 'work', lesson: `Only ${work}% of normal work got done. Cutting everything off does stop an attacker, and it stops everyone else too. Cut small, cut early, and reconnect clean machines quickly.` });
+  else if (winner === 'defender') moment(s, { title: 'Work went on', learn: 'incident-response', good: true, weight: 3, tag: 'work', lesson: `${work}% of normal work got done during an attack. Most people went home without knowing how close it was.` });
+  if (!s.defenses.has('logging')) fill(s, { title: 'Too many alarms, too little detail', learn: 'logging', good: false, weight: 1, lesson: 'Without central logging every tool tells its own small story, and false alarms eat the time you need for real ones.' });
+  fill(s, { title: 'Alarms are not the only eyes', learn: 'threat-hunting', good: winner === 'defender', weight: 0.5, lesson: 'Some steps of this attack never raised an alarm. Searching without waiting for one is how quiet intruders are found.' });
+  fill(s, { title: 'What you bought set the stage', learn: s.defenses.size ? [...s.defenses][0] : 'least-privilege', good: s.defenses.size > 0, weight: 0.4, lesson: s.defenses.size ? `Before the day began you chose ${DEFENSE_BY_ID[[...s.defenses][0]].name.toLowerCase()}. Good preparation makes the attacker slower, and slow attackers get caught.` : 'You opened the city with no defenses at all. Even one of them would have forced the attackers to find another way.' });
+}
+
+function attackerMoments(s: State, winner: Side, r: Reason): void {
+  if (r === 'caught') moment(s, { title: 'The noise added up', learn: 'edr', good: false, weight: 9, tag: 'end', lesson: `By minute ${s.minute} too many loud steps had come too close together. Lying low, or choosing the slower move, would have let the alerts grow old.` });
+  if (r === 'time') moment(s, { title: 'Too slow', learn: 'threat-hunting', good: false, weight: 9, tag: 'end', lesson: 'Waiting is safe for a while. But every hour inside is another hour in which somebody might look, and sooner or later somebody does.' });
+  if (r === 'lights-out') moment(s, { title: 'They had a way back', learn: 'immutable-backups', good: false, weight: 9, tag: 'end', lesson: 'You turned out the lights while clean backups still existed and nothing had been stolen. A company that can restore does not have to pay.' });
+  if (r === 'locked-out') moment(s, { title: 'No second way in', learn: 'incident-response', good: false, weight: 9, tag: 'end', lesson: `At minute ${s.minute} the last machine was cut off and there was nothing to fall back on. Defenders win by finding every foothold, not only the first.` });
+  if (r === 'settled') moment(s, { title: 'You stopped early', learn: 'T1486', good: false, weight: 8, tag: 'end', lesson: 'Locking a few laptops hurts, but the company goes on. That is why defenders work so hard to keep one lost laptop from becoming a lost company.' });
+  if (winner === 'attacker' && s.peakHeat < 50) moment(s, { title: 'Nobody noticed', learn: 'logging', good: true, weight: 6, tag: 'quiet', lesson: `Suspicion never went above ${Math.round(s.peakHeat)} out of 100. Many real intruders stay inside for weeks this way, which is why defenders search without waiting for an alarm.` });
+  else if (s.peakHeat > 60) moment(s, { title: 'It got warm', learn: 'threat-hunting', good: false, weight: 5, tag: 'warm', lesson: `Suspicion climbed to ${Math.round(s.peakHeat)} out of 100. A few quieter choices would have kept the security team busy with something else.` });
+  fill(s, { title: 'One machine was never the point', learn: 'segmentation', good: winner === 'attacker', weight: 1, lesson: 'The first machine you touched was worth almost nothing. The danger is in what it can reach, and that is exactly what walls inside a network limit.' });
+  fill(s, { title: 'Passwords open more than holes do', learn: 'least-privilege', good: winner === 'attacker', weight: 0.5, lesson: 'Most of an attack is ordinary logins used by the wrong person. The fewer powerful logins lie around, the shorter the attack.' });
+  fill(s, { title: 'Someone was watching', learn: 'logging', good: false, weight: 0.4, lesson: 'Every step leaves a trace somewhere. If the records are kept in one safe place, the whole story can be read later.' });
+}
+
+const fill = (s: State, m: Omit<Moment, 'minute'>) => { if (s.moments.length < 3) moment(s, m); };
+
+/** The heaviest six, never all of one kind, in the order they happened. */
+function choose(all: Moment[], won: boolean): Moment[] {
+  const sorted = [...all].sort((a, b) => b.weight - a.weight || a.minute - b.minute), out: Moment[] = [];
+  for (const good of [won, !won]) out.push(...sorted.filter((m) => m.good === good).slice(0, good === won ? 3 : 2));
+  for (const m of sorted) if (out.length < 5 && !out.includes(m)) out.push(m);
+  return out.sort((a, b) => a.minute - b.minute);
+}

@@ -21,11 +21,14 @@ export function createSky(): Group {
         vec3 band = mix(vec3(0.075, 0.13, 0.185), vec3(0.50, 0.215, 0.20), west);
         vec3 c = mix(low, band, smoothstep(0.0, 0.10, y));
         c = mix(c, mid, smoothstep(0.06, 0.30, y)); c = mix(c, zenith, smoothstep(0.25, 0.85, y));
-        float cl = fbm(vec2(atan(d.x, d.z) * 3.2, y * 15.0)); cl = smoothstep(0.47, 0.72, cl) * smoothstep(0.02, 0.09, y) * (1.0 - smoothstep(0.2, 0.42, y));
+        float cl = fbm(vec2(d.x * 3.4 + d.z * 1.7, y * 15.0 + d.z * 0.8)); cl = smoothstep(0.47, 0.72, cl) * smoothstep(0.02, 0.09, y) * (1.0 - smoothstep(0.2, 0.42, y));
         c = mix(c, mix(vec3(0.05, 0.075, 0.11), vec3(0.62, 0.19, 0.12), west * (1.0 - smoothstep(0.05, 0.2, y))), cl * 0.75);
         vec2 sp = vec2(atan(d.x, d.z) * 90.0, d.y * 120.0); float s = step(0.9965, h(floor(sp))) * smoothstep(0.35, 0.05, length(fract(sp) - 0.5));
         c += s * smoothstep(0.2, 0.55, y) * 0.55;
         gl_FragColor = vec4(c, 1.0);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+
       }`,
   }));
   group.add(dome);

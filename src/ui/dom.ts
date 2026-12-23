@@ -1,0 +1,45 @@
+type Child = Node | string | number | false | null | undefined;
+type Props = Record<string, unknown>;
+
+/** Makes an element. Text is always set as text, never as HTML. */
+export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props = {}, ...children: Child[]): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v as EventListener);
+    else if (k === 'class') el.className = String(v);
+    else if (k === 'style') el.setAttribute('style', String(v));
+    else el.setAttribute(k, v === true ? '' : String(v));
+  }
+  el.append(...children.filter((c): c is Node | string | number => c !== false && c !== null && c !== undefined).map((c) => (typeof c === 'number' ? String(c) : c)));
+  return el;
+}
+
+const ICONS = {
+  play: 'M6 3.5v13l10.5-6.5z', pause: 'M5 3.5h3.8v13H5zM11.2 3.5H15v13h-3.8z', back: 'M12.5 4 6.5 10l6 6', close: 'M5 5l10 10M15 5 5 15',
+  sound: 'M3 8v4h3l4 3.5v-11L6 8zM13 7.5a3.5 3.5 0 0 1 0 5M15.3 5.2a7 7 0 0 1 0 9.6', mute: 'M3 8v4h3l4 3.5v-11L6 8zM13.5 8l4 4M17.5 8l-4 4',
+  book: 'M10 5.5C8 4 5.5 3.7 3 4v11.5c2.5-.3 5 0 7 1.5 2-1.5 4.5-1.8 7-1.5V4c-2.5-.3-5 0-7 1.5zM10 5.5V17', home: 'M3.5 9.5 10 4l6.5 5.5V16h-4.5v-4h-4v4H3.5z',
+  key: 'M12.5 8.5a3.5 3.5 0 1 0-2.6 3.4L11.5 13.5H13V15h1.5v1.5H17V14l-4.7-4.2z', door: 'M5 17V3h10v14M3 17h14M12 10v.01',
+};
+export type IconName = keyof typeof ICONS;
+export function icon(name: IconName): SVGSVGElement {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  s.setAttribute('viewBox', '0 0 20 20'); s.setAttribute('aria-hidden', 'true'); s.classList.add('icon', name === 'play' || name === 'pause' ? 'solid' : 'line');
+  p.setAttribute('d', ICONS[name]); s.append(p); return s;
+}
+
+export const clock = (minutes: number) => { const m = Math.max(0, Math.round(minutes)); return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`; };
+export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** Rebuilds a region only when its content would differ, so focus and scroll survive. */
+export class Region {
+  private key = '\0';
+  constructor(readonly el: HTMLElement) {}
+  draw(key: string, make: () => Child[]) {
+    if (key === this.key) return; this.key = key;
+    const focused = this.el.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : undefined;
+    this.el.replaceChildren(...make().filter((c): c is Node => c instanceof Node));
+    if (focused) this.el.querySelector<HTMLElement>(`[data-key="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+  }
+  clear() { this.key = '\0'; this.el.replaceChildren(); }
+}

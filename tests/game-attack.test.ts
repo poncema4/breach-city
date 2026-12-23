@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest';
+import { route } from '../src/city/layout';
+import { best, playAttack } from '../src/game/bots';
+import { newGame } from '../src/game/game';
+import { SCENARIOS } from '../src/game/scenarios';
+import type { Difficulty, Game, ScenarioId } from '../src/game/types';
+
+/** Bots play the attacker through the public interface only. The win rates are the balance of the game. */
+
+const SEEDS = 40;
+const roads = new Map<string, number>();
+/** Steps on the road between two places. Throws when there is no road. */
+const road = (a: string, b: string) => { const k = `${a}>${b}`; if (!roads.has(k)) roads.set(k, route(a, b).points.length); return roads.get(k)!; };
+const LEVELS: Difficulty[] = ['guided', 'standard', 'expert'];
+const RANGE: Record<Difficulty, [number, number]> = { guided: [85, 100], standard: [55, 85], expert: [30, 65] };
+
+function sound(g: Game, label: string): void {
+  const v = g.view(), h = g.history();
+  expect(v.phase, label).toBe('over');
+  expect(v.ending!.turningPoints.length, label).toBeGreaterThanOrEqual(3);
+  expect(v.ending!.turningPoints.length, label).toBeLessThanOrEqual(6);
+  h.forEach((e, i) => {
+    expect(e.index).toBe(i);
+    if (i) expect(e.at, label).toBeGreaterThanOrEqual(h[i - 1].at);
+    if (e.from && e.to) expect(road(e.from, e.to), `${e.from} to ${e.to}`).toBeGreaterThan(0);
+    if (e.outcome === 'blocked') expect(e.by, `${label} ${e.title}`).toBeTruthy();
+  });
+}
+
+/** Always grabs the loudest thing on offer and never hides. */
+function reckless(g: Game): number {
+  let n = 0;
+  for (; n < 200 && g.view().phase !== 'over'; n++) g.play(best(g.moves(), (m) => (m.locked || m.id === 'settle' ? -1 : (m.noise ?? 0) * 10 + (m.group === 'wait' ? -5 : 0))).move!.id);
+  return n;
+}
+
+describe('playing the attacker', () => {
+  const table: string[] = [];
+  for (const s of SCENARIOS) it(`${s.id}: a careful player wins at a fair rate, a reckless one does not`, () => {
+    for (const difficulty of LEVELS) {
+      let wins = 0, wild = 0, moves = 0;
+      for (let seed = 0; seed < SEEDS; seed++) {
+        const g = newGame({ scenario: s.id, side: 'attacker', difficulty, seed }), n = playAttack(g);
+        sound(g, `${s.id} ${difficulty} ${seed}`);
+        expect(n).toBeLessThan(90);
+        moves += n;
+        if (g.view().ending!.winner === 'attacker') wins++;
+        const r = newGame({ scenario: s.id, side: 'attacker', difficulty, seed });
+        expect(reckless(r)).toBeLessThan(150);
+        expect(r.view().phase).toBe('over');
+        if (r.view().ending!.winner === 'attacker') wild++;
+      }
+      const rate = (wins / SEEDS) * 100, bad = (wild / SEEDS) * 100;
+      table.push(`${s.id.padEnd(18)} ${difficulty.padEnd(9)} careful ${rate.toFixed(0).padStart(3)}%  reckless ${bad.toFixed(0).padStart(3)}%  moves ${(moves / SEEDS).toFixed(0)}`);
+      expect(rate, `${s.id} ${difficulty}`).toBeGreaterThanOrEqual(RANGE[difficulty][0]);
+      expect(rate, `${s.id} ${difficulty}`).toBeLessThanOrEqual(RANGE[difficulty][1]);
+      expect(bad, `${s.id} ${difficulty} reckless`).toBeLessThanOrEqual(15);
+    }
+    if (table.length === 12) console.log(`ATTACKER WIN RATES\n${table.join('\n')}`);
+  }, 30_000);
+
+  const ROUTES: Record<ScenarioId, Record<string, string[]>> = {
+    invoice: { 'through the jump server': ['go:local-admin:itd-02'], 'without the jump server': ['go:helpdesk:jump', 'go:domain-admin:jump'] },
+    'forgotten-login': { 'warehouse and program passwords': ['flaw', 'mail', 'thread'], 'old hole in the update server': ['go:contractor:wms'] },
+    'trusted-update': { 'the system administrator': ['wake:itd-01', 'support'], 'the help desk': ['wake:itd-02', 'support'] },
+    'helpful-assistant': { 'the assistant itself': ['ask-secrets', 'flaw', 'mail', 'thread'], 'over-powered cloud keys': ['ask-wide', 'flaw', 'mail', 'thread'] },
+  };
+  for (const s of SCENARIOS) it(`${s.id}: two different routes reach the goal`, () => {
+    for (const [name, off] of Object.entries(ROUTES[s.id])) {
+      let wins = 0;
+      for (let seed = 0; seed < 12; seed++) {
+        const g = newGame({ scenario: s.id, side: 'attacker', difficulty: 'guided', seed });
+        playAttack(g, (id) => off.some((x) => id.startsWith(x)));
+        if (g.view().ending!.winner === 'attacker') wins++;
+      }
+      expect(wins, name).toBeGreaterThanOrEqual(6);
+    }
+  });
+
+  it('hints win guided games, and top marks take more than hints', () => {
+    for (const s of SCENARIOS) {
+      let wins = 0, top = 0, steps = 0;
+      for (let seed = 0; seed < SEEDS; seed++) {
+        const g = newGame({ scenario: s.id, side: 'attacker', difficulty: 'guided', seed });
+        for (let n = 0; n < 100 && g.view().phase !== 'over'; n++, steps++) g.play(g.view().hint!.move!);
+        const e = g.view().ending!;
+        if (e.winner === 'attacker') wins++;
+        if (e.grade === 'S') top++;
+      }
+      expect(wins / SEEDS, s.id).toBeGreaterThanOrEqual(0.85);
+      expect(top / SEEDS, s.id).toBeLessThan(0.4);
+      expect(steps / SEEDS, s.id).toBeGreaterThanOrEqual(8);
+      expect(steps / SEEDS, s.id).toBeLessThanOrEqual(17);
+    }
+  });
+});

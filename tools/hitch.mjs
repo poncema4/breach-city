@@ -1,0 +1,11 @@
+// Looks for stutter: records real frame times while flying to a building, stepping inside and leaving.
+import { createRequire } from 'node:module';
+import path from 'node:path';
+const { chromium } = createRequire(path.join(process.env.LOCALAPPDATA, 'claude-web-tools', 'package.json'))('playwright-core');
+const base = process.env.BREACH_URL ?? 'http://localhost:5198/', browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const page = await (await browser.newContext({ viewport: { width: 1440, height: 810 } })).newPage(); await page.goto(`${base}?quality=${process.argv[2] ?? 'medium'}`); await page.waitForSelector('#loader', { state: 'detached', timeout: 60000 });
+await page.evaluate(() => { window.__t = []; let last = performance.now(); const f = (n) => { window.__t.push(n - last); last = n; requestAnimationFrame(f); }; requestAnimationFrame(f); });
+const part = async (name, act, ms) => { await page.evaluate(() => { window.__t.length = 0; }); await act(); await page.waitForTimeout(ms); const t = await page.evaluate(() => [...window.__t]), s = [...t].sort((a, b) => a - b); console.log(name.padEnd(16), `typical ${s[s.length >> 1].toFixed(0)} ms, worst ${s.at(-1).toFixed(0)} ms, over 50 ms: ${t.filter((x) => x > 50).length} of ${t.length}`); };
+await part('title', async () => {}, 1500); await part('open the city', () => page.click('text=Walk around the city'), 2500);
+await part('fly to building', () => page.mouse.click(1010, 440), 2800); const inside = page.locator('button:has-text("Step inside")'); if (await inside.count()) { await part('step inside', () => inside.click(), 3500); await part('look at a thing', () => page.locator('.things button').first().click(), 1800); await part('step outside', async () => { await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); }, 2200); await part('second building', async () => { await page.keyboard.press('Escape'); await page.waitForTimeout(1500); await page.mouse.click(600, 520); }, 2500); if (await inside.count()) await part('inside again', () => inside.click(), 3000); } else console.log('did not hit a building');
+await browser.close();

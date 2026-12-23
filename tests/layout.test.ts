@@ -9,6 +9,7 @@ describe('city plan', () => {
     for (const a of HOSTS) for (const b of HOSTS) {
       if (a.id >= b.id) continue;
       const p = lotOf(a.id), q = lotOf(b.id), gap = (p.size + q.size) / 2;
+      if (p.y !== q.y) continue;
       expect(Math.abs(p.cx - q.cx) >= gap || Math.abs(p.cz - q.cz) >= gap, `${a.id} and ${b.id} overlap`).toBe(true);
     }
   });

@@ -1,0 +1,20 @@
+/** Every lesson the game can point at. The learning content must have an entry for each one. */
+export const LESSON_IDS = [
+  'T1566.001', 'T1204.002', 'T1071.001', 'T1003.001', 'T1018', 'T1021.002', 'T1021.001', 'T1078', 'T1078.002',
+  'T1078.004', 'T1133', 'T1195.002', 'T1552', 'T1550.001', 'T1530', 'T1567.002', 'T1114', 'T1490', 'T1484.001', 'T1486', 'T1070.001',
+  'mfa', 'segmentation', 'edr', 'least-privilege', 'immutable-backups', 'patching', 'email-filtering', 'logging', 'incident-response',
+  'network-isolation', 'password-reset', 'threat-hunting', 'app-allowlisting', 'vendor-risk', 'prompt-injection', 'ai-guardrails', 'cloud-permissions',
+] as const;
+export type LessonId = (typeof LESSON_IDS)[number];
+
+const NAMES: Partial<Record<LessonId, string>> = {
+  'T1566.001': 'Spearphishing Attachment', 'T1204.002': 'User Execution: Malicious File', 'T1071.001': 'Web Protocols',
+  'T1003.001': 'LSASS Memory', T1018: 'Remote System Discovery', 'T1021.002': 'SMB/Windows Admin Shares', 'T1021.001': 'Remote Desktop Protocol',
+  T1078: 'Valid Accounts', 'T1078.002': 'Domain Accounts', 'T1078.004': 'Cloud Accounts', T1133: 'External Remote Services',
+  'T1195.002': 'Compromise Software Supply Chain', T1552: 'Unsecured Credentials', 'T1550.001': 'Application Access Token',
+  T1530: 'Data from Cloud Storage', 'T1567.002': 'Exfiltration to Cloud Storage', T1114: 'Email Collection', T1490: 'Inhibit System Recovery',
+  'T1484.001': 'Group Policy Modification', T1486: 'Data Encrypted for Impact', 'T1070.001': 'Clear Windows Event Logs',
+};
+
+/** The ATT&CK technique behind a lesson, when the lesson is one. */
+export const technique = (id: LessonId): { id: string; name: string } | undefined => (NAMES[id] ? { id, name: NAMES[id] } : undefined);

@@ -1,0 +1,180 @@
+import { networkAllows } from '../sim/engine';
+import type { DefenseId } from '../sim/types';
+import { HOSTS } from '../sim/world';
+import { held, host, type Act, type Dataset, type KeyId, type State } from './state';
+
+/**
+ * The laws of the city. Each question is asked with a set of defenses: the real ones when a move is carried out,
+ * and only the ones the attacker has found out about when their options are listed.
+ */
+
+export type Protocol = 'admin-share' | 'rdp' | 'file-share' | 'web';
+type Defenses = ReadonlySet<DefenseId>;
+/** Yes, no because of a defense, or not what this key is for. */
+export type Answer = { ok: true; level: 'user' | 'admin' } | { ok: false; by: DefenseId } | undefined;
+
+export function opens(s: State, key: KeyId, to: string, d: Defenses): Answer {
+  const h = host(to), yes = (level: 'user' | 'admin' = 'admin'): Answer => ({ ok: true, level }), no = (by: DefenseId): Answer => ({ ok: false, by });
+  switch (key) {
+    case 'staff': return to === 'files' || to === 'assistant' ? yes('user') : undefined;
+    case 'local-admin': return h.kind !== 'workstation' ? undefined : d.has('least-privilege') ? no('least-privilege') : yes();
+    case 'helpdesk':
+      if (to === 'jump') return d.has('mfa') && !s.deskFooled ? no('mfa') : yes();
+      return h.kind === 'workstation' ? yes() : undefined;
+    case 'domain-admin':
+      if (to === 'jump') return d.has('mfa') && !s.deskFooled ? no('mfa') : yes();
+      return h.domainJoined && to !== 'backup' ? yes() : undefined;
+    case 'contractor':
+      if (to === 'vpn') return d.has('mfa') ? no('mfa') : yes('user');
+      return to === 'wms' ? yes('user') : undefined;
+    case 'spare': return to !== 'vpn' ? undefined : d.has('mfa') ? no('mfa') : yes('user');
+    case 'service': return to === 'wms' || to === 'erp-app' || to === 'erp-db' ? yes() : undefined;
+    case 'build-key': return to === 'build' ? yes() : undefined;
+    case 'cloud-key': return to !== 'storage' && to !== 'data' && to !== 'vault' ? undefined : d.has('cloud-permissions') ? no('cloud-permissions') : yes();
+    case 'token': return to === 'storage' ? yes('user') : undefined;
+  }
+}
+
+export function protocolFor(key: KeyId, to: string): Protocol {
+  if (to === 'jump') return 'rdp';
+  if (host(to).segment === 'cloud' || to === 'vpn' || key === 'contractor') return 'web';
+  if (key === 'staff') return 'file-share';
+  return 'admin-share';
+}
+
+const island = (id: string) => host(id).segment;
+/** Is an emergency measure cutting this path? The attacker notices these at once, so they are never a surprise. */
+export function cutOff(s: State, from: string, to: string): 'bridge' | 'cables' | 'outside' | undefined {
+  if (from === 'internet') return s.outsideBlocked && island(to) !== 'cloud' ? 'outside' : undefined;
+  const a = island(from), b = island(to);
+  if (a === b) return undefined;
+  if (a === 'cloud' || b === 'cloud') return s.cablesStopped ? 'cables' : undefined;
+  return s.bridgeUp && (a === 'core' || b === 'core') ? 'bridge' : undefined;
+}
+
+export const pathAllowed = (from: string, to: string, p: Protocol, d: Defenses) =>
+  from === 'internet' || from === to || island(from) === 'cloud' || island(to) === 'cloud' || networkAllows(from, to, p, d);
+
+/** Public parts of the cloud answer to anyone on the internet who has the right key. */
+const PUBLIC_CLOUD = new Set(['storage', 'data', 'cloud-app']);
+
+/** Places that hold data but cannot be steered like a computer. */
+const STORES = new Set(['storage', 'data', 'erp-db', 'vault']);
+
+/** The best machine to try from, using only what the attacker knows. */
+export function stage(s: State, to: string, p: Protocol): { from?: string; why?: string } {
+  const rank = (id: string) => (island(id) === island(to) ? 0 : island(id) === 'core' ? 1 : host(id).dept === 'IT' ? 2 : island(id) === 'office' ? 3 : 4);
+  const bases = held(s).filter((id) => id !== to && !STORES.has(id)).sort((a, b) => rank(a) - rank(b));
+  const open = bases.filter((id) => !cutOff(s, id, to));
+  const good = open.find((id) => pathAllowed(id, to, p, s.knownDefenses));
+  if (good) return { from: good };
+  if (PUBLIC_CLOUD.has(to)) return { from: 'internet' };
+  if (!bases.length) return { why: 'You need a machine inside first.' };
+  if (!open.length) return { why: cutOff(s, bases[0], to) === 'cables' ? 'The cable cars are stopped. Nothing gets up to the cloud.' : 'The server bridge is up. Nothing crosses until they lower it.' };
+  return { why: to === 'jump' ? 'Only IT laptops may use this door. You need one of those first.' : 'Network segmentation stops this kind of traffic from where you are.' };
+}
+
+/** Logins sitting in a machine's memory because somebody used them there. */
+export function memoryOf(s: State, id: string): KeyId[] {
+  const lp = s.defenses.has('least-privilege');
+  if (host(id).kind === 'workstation') {
+    const found: KeyId[] = ['staff'];
+    if (!lp) found.push('local-admin');
+    if (id === 'itd-01' || (!lp && (id === s.repaired || (s.difficulty === 'guided' && id === 'fin-03')))) found.push('helpdesk');
+    if (id === 'itd-02' && !lp) found.push('domain-admin');
+    return found;
+  }
+  if (id === 'jump') return ['helpdesk', 'domain-admin'];
+  if (id === 'dc') return ['domain-admin'];
+  if (id === 'erp-app') return lp ? ['service'] : ['service', 'domain-admin'];
+  if (id === 'wms') return ['service'];
+  return [];
+}
+
+/** Passwords somebody wrote down in a file, a script or a setting. */
+export function writtenOn(s: State, id: string): { keys: KeyId[]; by?: DefenseId } {
+  if (id === 'files') return s.defenses.has('least-privilege') && s.infected.get(id) !== 'admin' ? { keys: [], by: 'least-privilege' } : { keys: ['service', 'build-key'] };
+  if (id === 'intranet' || id === 'wms' || id === 'erp-app') return { keys: ['service'] };
+  if (id === 'itd-03' || id === 'cloud-app') return { keys: ['build-key'] };
+  if (id === 'build' || id === 'vault') return { keys: ['cloud-key'] };
+  return { keys: [] };
+}
+
+/** What you find when you look around from here. */
+export function neighbours(s: State, id: string): string[] {
+  const zone = island(id);
+  if (zone === 'cloud') return HOSTS.filter((h) => h.segment === 'cloud').map((h) => h.id);
+  if (zone === 'core') return [...HOSTS.filter((h) => h.segment === 'core').map((h) => h.id), 'itd-02', 'assistant'];
+  if (zone === 'edge') return ['wms', 'intranet', 'files', 'jump', 'patch', 'erp-app', 'itd-01'];
+  return [...HOSTS.filter((h) => h.dept === host(id).dept).map((h) => h.id), s.repaired, 'itd-01', 'itd-02', 'itd-03', 'exe-01', 'files', 'intranet', 'jump', 'patch', 'dc', 'assistant', 'erp-app'];
+}
+
+export const DATASETS: Record<Dataset, string> = {
+  files: 'company files', 'erp-db': 'the orders database', storage: 'customer documents', data: 'years of customer data', mail: 'company mail',
+};
+
+export interface Goal { id: string; text: string; done: boolean }
+
+export function goals(s: State): Goal[] {
+  const dark = wideDark(s), got = (...d: Dataset[]) => d.some((x) => s.sent.has(x));
+  switch (s.scenario.id) {
+    case 'invoice': return [
+      { id: 'leverage', text: 'Destroy the backups, or steal company files', done: s.backupsDead || s.sent.size > 0 },
+      { id: 'encrypt', text: 'Encrypt the whole company', done: dark }];
+    case 'forgotten-login': return [
+      { id: 'steal', text: 'Steal the orders database', done: got('erp-db') },
+      { id: 'encrypt', text: 'Encrypt the whole company', done: dark }];
+    case 'trusted-update': return [
+      { id: 'domain', text: 'Take the domain controller', done: s.done.has('took-dc') },
+      { id: 'steal', text: 'Send out company mail or files', done: got('mail', 'files') }];
+    case 'helpful-assistant': return [
+      { id: 'steal', text: 'Get customer data out of the cloud', done: got('storage', 'data') }];
+  }
+}
+
+/** In these stories getting data out takes a prepared way out, and choosing it is part of the play. */
+export const needsDoor = (s: State) => s.scenario.id === 'trusted-update' || s.scenario.id === 'helpful-assistant';
+
+/** Datasets that count toward this scenario's goal. */
+export const wanted = (s: State): Dataset[] =>
+  ({ invoice: ['files'], 'forgotten-login': ['erp-db'], 'trusted-update': ['mail', 'files'], 'helpful-assistant': ['storage', 'data'] } satisfies Record<string, Dataset[]>)[s.scenario.id] as Dataset[];
+
+/** Twenty dark machines is a company that has stopped. */
+export const wideDark = (s: State) => Object.values(s.status).filter((x) => x === 'encrypted').length >= 20;
+
+/** Share of normal work, in percent, that stops when this machine is off. */
+export function importance(id: string): number {
+  const h = host(id);
+  if (h.kind === 'workstation') return h.dept === 'Leadership' ? 1.2 : 0.9;
+  const w: Record<string, number> = { dc: 22, 'erp-app': 14, 'erp-db': 14, wms: 13, files: 9, mail: 9, proxy: 7, vpn: 4, partner: 5, website: 4, 'cloud-app': 6, storage: 5, data: 3, vault: 6, print: 3 };
+  return w[id] ?? 2;
+}
+export const disruptionOf = (id: string): 0 | 1 | 2 | 3 => { const w = importance(id); return w >= 12 ? 3 : w >= 5 ? 2 : 1; };
+
+/** Work that is stopped because machines are locked or broken. */
+function broken(s: State): number {
+  let sum = 0;
+  for (const id in s.status) sum += s.status[id] === 'encrypted' ? importance(id) : s.status[id] === 'damaged' ? importance(id) / 2 : 0;
+  return sum;
+}
+/** Work that is stopped because somebody switched things off on purpose. A practiced team works around a third of it. */
+function switchedOff(s: State): number {
+  let sum = (s.bridgeUp ? 28 : 0) + (s.cablesStopped ? 12 : 0) + (s.outsideBlocked ? 38 : 0) + (s.updatesOff ? 1 : 0);
+  for (const id in s.status) if (s.status[id] === 'isolated') sum += importance(id);
+  return sum * (s.defenses.has('incident-response') ? 0.7 : 1);
+}
+/** Percent of normal work that is stopped at this moment. */
+export const outage = (s: State) => Math.min(100, broken(s) + switchedOff(s));
+/** Work already lost, plus what locked machines will cost from here, plus a first bite for what is switched off right now. */
+export const uptime = (s: State) => Math.max(0, Math.round(100 - s.lostWork - broken(s) - switchedOff(s) * 0.25));
+
+/** Can the move still finish, or did the defenders cut something while it was under way? */
+export function attackHolds(s: State, a: Act): boolean {
+  if (a.kind === 'wait' || a.kind === 'desk') return true;
+  if (a.key && !s.keys.has(a.key)) return false;
+  if (a.from === 'internet') return !(a.to && (s.status[a.to] === 'isolated' || cutOff(s, 'internet', a.to)));
+  if (a.from && !held(s).includes(a.from)) return false;
+  if (a.kind === 'wake' && s.updatesOff) return false;
+  if (a.kind === 'encrypt' && s.bridgeUp) return false;
+  return !(a.from && a.to && a.to !== a.from && (s.status[a.to] === 'isolated' || cutOff(s, a.from, a.to)));
+}

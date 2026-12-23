@@ -7,12 +7,15 @@ import bpy, math, os
 from mathutils import Vector as V
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Raw exports; set ART_OUT to try a model out somewhere else first.
+OUT = os.environ.get('ART_OUT') or os.path.join(ROOT, 'art', 'export')
 Z = V((0, 0, 1))
 PALETTE = {
     'Window': '#2c3b49', 'Light': '#ffe3ae',
     'Wall_Stone': '#c6b594', 'Wall_Trim': '#e2d6bb', 'Wall_Plinth': '#8f8571', 'Wall_Brick': '#97604a',
     'Wall_Slate': '#5f7080', 'Wall_Steel': '#a9b5bd', 'Wall_Dark': '#3a4149', 'Wall_Copper': '#4b8b7a',
     'Wall_Brass': '#b8a06a', 'Wall_Ochre': '#d9913d', 'Wall_Concrete': '#8b9190', 'Wall_Pale': '#ced5d8',
+    'Wall_Cream': '#ddd2b8', 'Wall_Teal': '#4d7f86', 'Wall_Rust': '#b4553a', 'Wall_Leaf': '#5c7d52',
 }
 
 
@@ -41,6 +44,16 @@ def chamfered(x0, x1, y0, y1, c):
     pts = [(x0, y0 + a), (x0 + a, y0), (x1 - b, y0), (x1, y0 + b), (x1, y1 - e), (x1 - e, y1), (x0 + d, y1), (x0, y1 - d)]
     pts = pts[1:] + pts[:1]  # side 0 is the front, then front-right cut, right, ... front-left cut
     return [p for i, p in enumerate(pts) if p != pts[i - 1]]
+
+
+def rounded(x0, x1, y0, y1, r, seg=4):
+    """Rectangle with round corners; r = radius at (front-left, front-right, back-right, back-left), 0 for square."""
+    out = []
+    for (cx, cy, a0), k in zip(((x0, y0, 180), (x1, y0, 270), (x1, y1, 0), (x0, y1, 90)), r):
+        if not k: out.append((cx, cy)); continue
+        ox, oy = cx + (k if cx == x0 else -k), cy + (k if cy == y0 else -k)
+        out += [(ox + k * math.cos(math.radians(a0 + 90 * i / seg)), oy + k * math.sin(math.radians(a0 + 90 * i / seg))) for i in range(seg + 1)]
+    return out
 
 
 def ngon(n, apothem, cx=0, cy=0):
@@ -207,6 +220,39 @@ class Model:
             self.face(rings[0][::-1], mat)
             self.face(rings[-1], mat)
 
+    def rings(self, polys, mat, cap=None, base=None):
+        """Skin a stack of outlines [(points, z)] that all have the same number of corners."""
+        R = [[(x, y, z) for x, y in p] for p, z in polys]
+        n = len(R[0])
+        for a, b in zip(R, R[1:]):
+            for i in range(n):
+                j = (i + 1) % n
+                self.face([a[i], a[j], b[j], b[i]], mat)
+        if cap: self.face(R[-1], cap)
+        if base: self.face(R[0][::-1], base)
+
+    def slab(self, f, pts, d0, d1, mat, back=True):
+        """Flat plate of any outline [(u, v)] (counter-clockwise) standing on a wall plane."""
+        self.face([f.p(u, v, d1) for u, v in pts], mat)
+        if back: self.face([f.p(u, v, d0) for u, v in pts][::-1], mat)
+        for a, b in zip(pts, pts[1:] + pts[:1]):
+            self.face([f.p(*a, d0), f.p(*b, d0), f.p(*b, d1), f.p(*a, d1)], mat)
+
+    def vault(self, x0, x1, y0, y1, z, rise, mat, seg=8, ends=None, thick=0.0):
+        """Barrel roof along y, springing at height z."""
+        w, c = (x1 - x0) / 2, (x0 + x1) / 2
+        r = (w * w + rise * rise) / (2 * rise)
+        a = math.asin(min(1, w / r)) if rise <= w else math.pi - math.asin(w / r)
+        pt = [(c - r * math.sin(a - 2 * a * i / seg), z + rise - r + r * math.cos(a - 2 * a * i / seg)) for i in range(seg + 1)]
+        nn = [V((p[0] - c, 0, p[1] - (z + rise - r))).normalized() for p in pt]
+        for i in range(seg):
+            p, q = pt[i], pt[i + 1]
+            self.face([(p[0], y0, p[1]), (q[0], y0, q[1]), (q[0], y1, q[1]), (p[0], y1, p[1])], mat, [nn[i], nn[i + 1], nn[i + 1], nn[i]])
+        if ends:
+            self.face([(x, y0, h) for x, h in pt[::-1]], ends)
+            self.face([(x, y1, h) for x, h in pt], ends)
+        return pt
+
     # ---- architecture
     def facade(self, p0, p1, z0, z1, cols, rows, pane, depth=0.16, band=0.1, pier_mat='Wall_Stone', band_mat=None,
                edge=0.0, ends=(1, 1), omit=None, fill=None, sill=None, mullion=None, v=Z, band_ext=False):
@@ -322,8 +368,160 @@ class Model:
         d = lambda t: e1 * math.cos(t) + e2 * math.sin(t)
         self.tube([c + d(2 * math.pi * i / seg) * r for i in range(seg)], t, mat, tseg, closed=True)
         for i in range(spokes):
-            self.tube([c, c + d(2 * math.pi * (i + 0.25) / spokes) * r], t * 0.75, mat, 4, False)
+            self.tube([c + d(2 * math.pi * (i + 0.25) / spokes) * t * 2, c + d(2 * math.pi * (i + 0.25) / spokes) * r], t * 0.75, mat, 4, False)
         self.lathe(c - ax * t * 2, [(t * 3, 0), (t * 3, t * 4), (t * 1.6, t * 6), (0, t * 6)], 8, mat, ax)
+
+    # ---- shared street and roof furniture
+    def lamp(self, x, y, z, h=1.9, mat='Wall_Dark'):
+        self.lathe((x, y, z), [(.14, 0), (.14, .1), (.05, .18), (.045, h)], 6, mat)
+        self.lathe((x, y, z + h), [(.05, 0), (.18, .06), (.18, .26), (0, .36)], 8, 'Light', smooth=False)
+
+    def unit(self, x, y, z, w, d, h, mat='Wall_Steel'):
+        """Rooftop air handler with a fan."""
+        self.box(x - w / 2, x + w / 2, y - d / 2, y + d / 2, z, z + h, mat)
+        r = min(w, d) * .34
+        self.lathe((x, y, z + h), [(r, 0), (r, .09), (r * .75, .09), (0, .02)], 10, 'Wall_Dark')
+
+    def shrub(self, x, y, z, r=.4, mat='Wall_Leaf', seg=7):
+        self.lathe((x, y, z), [(r * .65, 0), (r, r * .75), (r * .7, r * 1.6), (0, r * 2.1)], seg, mat, phase=x * 3 + y, smooth=False)
+
+    def planter(self, x0, x1, y0, y1, z, mat, n=3, r=.34):
+        self.loft(rect(x0, x1, y0, y1), [(0, z), (0, z + .34), (-.07, z + .34), (-.07, z + .28)], mat, 'Wall_Leaf')
+        for i in range(n):
+            t = (i + .5) / n
+            lx = x1 - x0 > y1 - y0
+            self.shrub(x0 + (x1 - x0) * t if lx else (x0 + x1) / 2, (y0 + y1) / 2 if lx else y0 + (y1 - y0) * t, z + .26, r * (1 if i % 2 else 1.25))
+
+    def container(self, x, y, z, mat, along='y', l=3.0, w=1.2, h=1.25):
+        """Shipping container with pressed ribs and door bars."""
+        a, b = (l, w) if along == 'x' else (w, l)
+        self.box(x - a / 2, x + a / 2, y - b / 2, y + b / 2, z, z + h, mat, 'b')
+        for n in ((V((0, -1, 0)), b, a), (V((1, 0, 0)), a, b), (V((0, 1, 0)), b, a), (V((-1, 0, 0)), a, b)):
+            f = Frame(V((x, y, z)) + n[0] * n[1] / 2, Z.cross(n[0]))
+            L = n[2] / 2
+            if n[2] == l:
+                k = 6
+                for i in range(k):
+                    u = -L + (i + .5) * l / k
+                    self.fbox(f, u - .13, u + .13, .12, h - .12, 0, .045, mat, 'tb')
+            else:
+                for u in (-.38, -.12, .12, .38):
+                    self.fbox(f, u * w - .025, u * w + .025, .08, h - .08, 0, .05, 'Wall_Steel', 'tb')
+
+    def truss(self, a, b, w, h, n, mat, r=.09, r2=.05, up=Z):
+        """Square lattice girder between two points (a and b run along its bottom centre line)."""
+        a, b = V(a), V(b)
+        d = (b - a).normalized(); s = d.cross(up).normalized() * w / 2; t = s.cross(d).normalized() * h
+        c = [(-s, V((0, 0, 0))), (s, V((0, 0, 0))), (s, t), (-s, t)]
+        for p, q in c:
+            self.tube([a + p + q, b + p + q], r, mat, 4, False, caps=True)
+        for i in range(n):
+            p, q = a.lerp(b, i / n), a.lerp(b, (i + 1) / n)
+            if i % 2: p, q = q, p
+            for k in range(4):
+                e, g = c[k], c[(k + 1) % 4]
+                self.tube([p + e[0] + e[1], q + g[0] + g[1]], r2, mat, 3, False)
+
+    def gable(self, f, w, z, rise, d0, d1, mat, wall=None, over=.3, t=.16):
+        """Pitched roof: f looks at the gable end, u runs across the span from its left wall."""
+        k = rise / (w / 2)
+        for s in (0, 1):
+            pts = [(-over, z - over * k), (w / 2, z + rise), (w / 2, z + rise + t), (-over, z - over * k + t)]
+            if s: pts = [(w - u, v) for u, v in pts][::-1]
+            self.slab(f, pts, d0 - over, d1 + over, mat)
+        if wall:
+            self.face([f.p(0, z, d1), f.p(w, z, d1), f.p(w / 2, z + rise, d1)], wall)
+            self.face([f.p(0, z, d0), f.p(w / 2, z + rise, d0), f.p(w, z, d0)], wall)
+
+    def hip(self, x0, x1, y0, y1, z, rise, mat, over=.25):
+        """Hipped roof with a short ridge along the longer side."""
+        x0, x1, y0, y1 = x0 - over, x1 + over, y0 - over, y1 + over
+        w, d = x1 - x0, y1 - y0
+        i = min(w, d) / 2
+        if w >= d: a, b = (x0 + i, (y0 + y1) / 2, z + rise), (x1 - i, (y0 + y1) / 2, z + rise)
+        else: a, b = ((x0 + x1) / 2, y0 + i, z + rise), ((x0 + x1) / 2, y1 - i, z + rise)
+        A, B, C, D = (x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)
+        for q in ([A, B, b, a], [B, C, b], [C, D, a, b], [D, A, a]) if w >= d else ([A, B, a], [B, C, b, a], [C, D, b], [D, A, a, b]):
+            self.face(q, mat)
+        self.face([D, C, B, A], mat)
+        if a != b: self.tube([a, b], .06, mat, 4, False)
+
+    def arched(self, f, u, v, w, h, frame, bar, cols=2, rows=3, seg=8, d=.12):
+        """Tall round-headed window: raised surround, panes, glazing bars. h is the height to the springing."""
+        r, R = w / 2, w / 2 + .16
+        for s in (-1, 1):
+            x0, x1 = sorted((u + s * r, u + s * R))
+            self.fbox(f, x0, x1, v, v + h, 0, d, frame, 'tb')
+        self.fbox(f, u - R - .06, u + R + .06, v - .14, v, 0, d + .065, frame)
+        P = [(math.cos(math.pi * i / seg), math.sin(math.pi * i / seg)) for i in range(seg + 1)]
+        for (c0, s0), (c1, s1) in zip(P, P[1:]):
+            q = lambda k, c, s, e: f.p(u + k * c, v + h + k * s, e)
+            self.face([q(r, c0, s0, d), q(R, c0, s0, d), q(R, c1, s1, d), q(r, c1, s1, d)], frame)
+            self.face([q(R, c0, s0, 0), q(R, c1, s1, 0), q(R, c1, s1, d), q(R, c0, s0, d)][::-1], frame)
+            self.face([q(r, c0, s0, 0), q(r, c1, s1, 0), q(r, c1, s1, d), q(r, c0, s0, d)], frame)
+        self.fbox(f, u - .1, u + .1, v + h + r - .02, v + h + R + .1, d, d + .07, frame)
+        cw, ch, g = w / cols, h / rows, .035
+        for i in range(cols):
+            for j in range(rows):
+                x, y = u - r + i * cw, v + j * ch
+                self.pane([f.p(x + g, y + g, .03), f.p(x + cw - g, y + g, .03), f.p(x + cw - g, y + ch - g, .03), f.p(x + g, y + ch - g, .03)])
+        self.pane([f.p(u + (r - .05) * c, v + h + .04 + (r - .06) * s, .03) for c, s in P])
+        self.face([f.p(u - r, v, .01), f.p(u + r, v, .01)] + [f.p(u + r * c, v + h + r * s, .01) for c, s in P], bar)
+
+    def doors(self, f, u, w, z, h, frame='Wall_Dark', n=2, d=0.0):
+        """Lit glazed doors in a frame."""
+        self.fbox(f, u - w / 2 - .1, u + w / 2 + .1, z, z + h + .12, d, d + .1, frame, 'b')
+        for i in range(n):
+            a, b = u - w / 2 + i * w / n, u - w / 2 + (i + 1) * w / n
+            self.face([f.p(a + .06, z + .1, d + .115), f.p(b - .06, z + .1, d + .115), f.p(b - .06, z + h, d + .115), f.p(a + .06, z + h, d + .115)], 'Light')
+
+    def truck(self, x, y, z, cab, body, facing=-1):
+        """Lorry parked along y; facing is the side its cab looks to."""
+        k = facing
+        ys = lambda a, b: sorted((y + k * a, y + k * b))
+        a, b = ys(-1.9, .75); self.box(x - .6, x + .6, a, b, z + .42, z + 1.75, body, '')
+        a, b = ys(-1.9, 1.75); self.box(x - .5, x + .5, a, b, z + .26, z + .4, 'Wall_Dark', '')
+        a, b = ys(.85, 1.8); self.box(x - .55, x + .55, a, b, z + .34, z + 1.35, cab, '')
+        f = Frame((x, y + k * 1.8, z), (-k, 0, 0))
+        self.fbox(f, -.46, .46, .8, 1.22, 0, .03, 'Wall_Dark', 'lrtb')
+        for u in (-.42, .42): self.fbox(f, u - .08, u + .08, .45, .58, 0, .05, 'Light', 'b')
+        for v in (-1.35, -.75, 1.25):
+            for s in (-1, 1):
+                self.lathe((x + s * .42, y + k * v, z + .26), [(.26, 0), (.26, .2), (.12, .2), (0, .16)], 10, 'Wall_Dark', (s, 0, 0))
+
+    def shutter(self, f, u, w, z, h, mat='Wall_Steel', frame='Wall_Dark', lit=True, open_=0.0):
+        """Roller door with slats, a frame and a lamp over it."""
+        for s in (-1, 1): self.fbox(f, u + s * (w / 2 + .07) - .07, u + s * (w / 2 + .07) + .07, z, z + h, 0, .16, frame, 'b')
+        self.fbox(f, u - w / 2 - .14, u + w / 2 + .14, z + h, z + h + .28, 0, .24, frame)
+        if open_: self.face([f.p(u - w / 2, z, .02), f.p(u + w / 2, z, .02), f.p(u + w / 2, z + h * open_, .02), f.p(u - w / 2, z + h * open_, .02)], 'Light')
+        z0 = z + h * open_
+        n = max(2, round((z + h - z0) / .34)); s = (z + h - z0) / n
+        for i in range(n):
+            a, b = z0 + i * s, z0 + (i + 1) * s
+            self.face([f.p(u - w / 2, a, .1), f.p(u + w / 2, a, .1), f.p(u + w / 2, b, .04), f.p(u - w / 2, b, .04)], mat)
+            self.face([f.p(u - w / 2, a, .04), f.p(u + w / 2, a, .04), f.p(u + w / 2, a, .1), f.p(u - w / 2, a, .1)], mat)
+        if lit: self.fbox(f, u - .22, u + .22, z + h + .34, z + h + .48, 0, .2, 'Light')
+
+    def text(self, f, u, v, h, s, d, mat, aspect=1.15):
+        """Block letters, three cells wide and five high, drawn as flat strips on a wall plane."""
+        G = {'A': ('010', '101', '111', '101', '101'), 'C': ('111', '100', '100', '100', '111'), 'D': ('110', '101', '101', '101', '110'),
+             'E': ('111', '100', '110', '100', '111'), 'I': ('111', '010', '010', '010', '111'), 'K': ('101', '101', '110', '101', '101'),
+             'L': ('100', '100', '100', '100', '111'), 'P': ('111', '101', '111', '100', '100'), 'T': ('111', '010', '010', '010', '010'),
+             'Y': ('101', '101', '010', '010', '010')}
+        c = h / 5; w = c * aspect
+        for ch in s:
+            if ch == ' ': u += w * 2; continue
+            for r, row in enumerate(G[ch]):
+                x = 0
+                while x < 3:
+                    if row[x] == '1':
+                        e = x
+                        while e < 3 and row[e] == '1': e += 1
+                        y = v + h - (r + 1) * c
+                        self.face([f.p(u + x * w, y, d), f.p(u + e * w, y, d), f.p(u + e * w, y + c, d), f.p(u + x * w, y + c, d)], mat)
+                        x = e
+                    else: x += 1
+            u += w * 4
 
     # ---- output
     def tris(self):
@@ -352,7 +550,7 @@ class Model:
         me.normals_split_custom_set(nor)
         ob = bpy.data.objects.new(self.name, me)
         bpy.context.scene.collection.objects.link(ob)
-        path = os.path.join(ROOT, 'public', 'models', self.name + '.glb')
+        path = os.path.join(OUT, self.name + '.glb')
         bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_apply=True, export_animations=False,
                                   export_cameras=False, export_lights=False, export_draco_mesh_compression_enable=False, export_extras=False)
         zs = [v[2] for v in self.verts]

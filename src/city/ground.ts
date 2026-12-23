@@ -1,14 +1,15 @@
 import {
-  BoxGeometry, CanvasTexture, Color, CylinderGeometry, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, PlaneGeometry, SRGBColorSpace,
+  BoxGeometry, CanvasTexture, Color, CylinderGeometry, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, 
+  MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, type Object3D,
 } from 'three';
 import { HOSTS } from '../sim/world';
-import { BRIDGES, DOCK, ISLANDS, islandHalf, lotOf, QUAY, ROAD, SIDEWALK, WATER_Y, xLine, zLine, type Island } from './layout';
+import { BRIDGES, DOCK, ISLANDS, islandHalf, lotOf, QUAY, ROAD, SIDEWALK, xLine, zLine, type Island } from './layout';
+import { createProp } from './props';
 import { rng } from './rng';
 
-const PX = 14;
+let PX = 14;
 
-interface Spot { x: number; z: number }
+interface Spot { x: number; z: number; y?: number }
 
 function lampsFor(i: Island): Spot[] {
   const out: Spot[] = [], off = ROAD / 2 + 0.55;
@@ -75,19 +76,21 @@ function paint(i: Island, lamps: Spot[]): { map: CanvasTexture; light: CanvasTex
   return { map, light };
 }
 
-export function createGround(): { group: Group; lampLight: { set(v: number): void } } {
+export function createGround(px: number, models: ReadonlyMap<string, Object3D>): { group: Group; /** Trees and lamps, left out of the reflection. */ detail: Group; lampLight: { set(v: number): void }; /** Takes street furniture away from in front of an open building, or puts it all back. */ clearFront(at: { x: number; z: number; size: number } | null): void } {
+  PX = px;
   const group = new Group(), lampMats: MeshStandardMaterial[] = [];
   const stone = new MeshStandardMaterial({ color: '#57534c', roughness: 0.95 });
   const coping = new MeshStandardMaterial({ color: '#8f897c', roughness: 0.9 });
   const allLamps: Spot[] = [], trees: (Spot & { s: number })[] = [], bollards: Spot[] = [], r = rng(77);
 
   for (const i of ISLANDS) {
-    const { hx, hz } = islandHalf(i), lamps = lampsFor(i); allLamps.push(...lamps);
+    const { hx, hz } = islandHalf(i), lamps = lampsFor(i); allLamps.push(...lamps.map((s) => ({ ...s, y: i.y })));
     const { map, light } = paint(i, lamps);
-    const mat = new MeshStandardMaterial({ map, roughness: 0.92, emissiveMap: light, emissive: new Color('#ffffff'), emissiveIntensity: 0.85 });
+    const mat = new MeshStandardMaterial({ map, roughness: 0.92, emissiveMap: light, emissive: new Color('#ffffff'), emissiveIntensity: 0.42 });
     lampMats.push(mat);
     const top = new Mesh(new PlaneGeometry(hx * 2, hz * 2).rotateX(-Math.PI / 2), mat);
-    top.position.set(i.cx, 0, i.cz); top.receiveShadow = true; group.add(top);
+    top.position.set(i.cx, i.y, i.cz); top.receiveShadow = true; group.add(top);
+    if (i.id === 'cloud') continue; // the platform under it is a Blender model
     const base = new Mesh(new BoxGeometry(hx * 2, 6, hz * 2), stone); base.position.set(i.cx, -3.02, i.cz); group.add(base);
 
     // Low harbor wall, left open where a bridge lands.
@@ -125,24 +128,29 @@ export function createGround(): { group: Group; lampLight: { set(v: number): voi
   const pier = new Mesh(new BoxGeometry(5, 0.5, 13), new MeshStandardMaterial({ color: '#6b5440', roughness: 0.95 }));
   pier.position.set(DOCK.x + 6, -1.4, DOCK.z + 5.5); pier.castShadow = pier.receiveShadow = true; group.add(pier);
 
-  const m = new Matrix4();
-  const crown = new InstancedMesh(new IcosahedronGeometry(1, 1), new MeshStandardMaterial({ color: '#ffffff', roughness: 1, flatShading: true }), trees.length);
-  const trunk = new InstancedMesh(new CylinderGeometry(0.12, 0.17, 1.4, 5), new MeshStandardMaterial({ color: '#4a3a2e', roughness: 1 }), trees.length);
-  const greens = ['#3f5f49', '#4c6d4c', '#5d7347', '#7a6a3f'].map((c) => new Color(c));
-  trees.forEach((t, k) => {
-    crown.setMatrixAt(k, m.makeScale(t.s * 1.25, t.s * 1.5, t.s * 1.25).setPosition(t.x, 1.1 + t.s * 1.35, t.z));
-    crown.setColorAt(k, greens[Math.floor(r() * 4)]);
-    trunk.setMatrixAt(k, m.makeTranslation(t.x, 0.7, t.z));
+  const detail = new Group(); group.add(detail);
+  const m = new Matrix4(), turn = new Matrix4(), power = { value: 1 };
+  const greens = ['#3f5f49', '#4c6d4c', '#5d7347', '#80703f'].map((c) => new Color(c));
+  const kinds = [1, 2, 3].map((k) => models.get(`tree-${k}`)).filter((k) => !!k);
+  if (kinds.length) kinds.forEach((kind, n) => {
+    const mine = trees.filter((_, k) => k % kinds.length === n), mesh = createProp(kind, mine.length, { tint: 'Leaf' });
+    mine.forEach((t, k) => { mesh.setMatrixAt(k, m.makeScale(t.s * 1.15, t.s * 1.25, t.s * 1.15).multiply(turn.makeRotationY(r() * 6.28)).setPosition(t.x, 0, t.z)); mesh.setColorAt(k, greens[Math.floor(r() * 4)]); });
+    mesh.castShadow = mesh.receiveShadow = true; detail.add(mesh);
   });
-  crown.castShadow = trunk.castShadow = crown.receiveShadow = true; group.add(crown, trunk);
-
-  const pole = new InstancedMesh(new CylinderGeometry(0.05, 0.08, 3.4, 5), new MeshStandardMaterial({ color: '#2c3238', roughness: 0.7 }), allLamps.length);
-  const bulb = new InstancedMesh(new IcosahedronGeometry(0.22, 1), new MeshBasicMaterial({ color: new Color(3.4, 1.9, 0.85) }), allLamps.length);
-  allLamps.forEach((p, k) => { pole.setMatrixAt(k, m.makeTranslation(p.x, 1.7, p.z)); bulb.setMatrixAt(k, m.makeTranslation(p.x, 3.5, p.z)); });
-  group.add(pole, bulb);
+  else {
+    const crown = new InstancedMesh(new IcosahedronGeometry(1, 1), new MeshStandardMaterial({ roughness: 1, flatShading: true }), trees.length);
+    trees.forEach((t, k) => { crown.setMatrixAt(k, m.makeScale(t.s * 1.25, t.s * 1.5, t.s * 1.25).setPosition(t.x, 1.1 + t.s * 1.35, t.z)); crown.setColorAt(k, greens[Math.floor(r() * 4)]); });
+    crown.castShadow = true; detail.add(crown);
+  }
+  const lamp = models.get('lamp'); let lampMesh: InstancedMesh | undefined;
+  if (lamp) { const mesh = lampMesh = createProp(lamp, allLamps.length, { glow: { Light: [2.6, 1.25, 0.42] } }, power); allLamps.forEach((p, k) => mesh.setMatrixAt(k, m.makeTranslation(p.x, p.y ?? 0, p.z))); detail.add(mesh); }
 
   const post = new InstancedMesh(new CylinderGeometry(0.2, 0.26, 0.8, 7), coping, bollards.length);
   bollards.forEach((p, k) => post.setMatrixAt(k, m.makeTranslation(p.x, 0.4, p.z))); group.add(post);
-  void WATER_Y;
-  return { group, lampLight: { set: (v) => { for (const q of lampMats) q.emissiveIntensity = 0.55 * v; (bulb.material as MeshBasicMaterial).color.setRGB(2.6 * v, 1.25 * v, 0.42 * v); } } };
+  const clearFront = (at: { x: number; z: number; size: number } | null) => {
+    if (!lampMesh) return;
+    allLamps.forEach((p, k) => { const near = at && Math.abs(p.x - at.x) < at.size * 0.95 && p.z > at.z && p.z < at.z + at.size * 1.6; lampMesh!.setMatrixAt(k, near ? m.makeScale(0, 0, 0) : m.makeTranslation(p.x, p.y ?? 0, p.z)); });
+    lampMesh.instanceMatrix.needsUpdate = true;
+  };
+  return { group, detail, clearFront, lampLight: { set: (v) => { for (const q of lampMats) q.emissiveIntensity = 0.42 * v; power.value = v; } } };
 }

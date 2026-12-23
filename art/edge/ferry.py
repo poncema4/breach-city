@@ -42,7 +42,7 @@ b.sweep(up, [(0, z1), (0.03, z1 + 0.02), (0.03, z1 + 0.12), (0, z1 + 0.14)], O);
 for x in (-1.5, 1.5):
     for y in (-5.75, 5.75): b.beam((x * 0.96, y, DK), (x * 0.96, y, z1), 0.1, W)
 for x in (-2.18, 2.18):
-    for y in spread(5, 2.1): b.beam((x, y, DK), (x, y, z1), 0.07, W)
+    for y in spread(5, 2.16): b.beam((x, y, DK), (x, y, z1), 0.07, W)
 z2 = z1 + 0.14
 # --- upper saloon
 ux, uy, z3 = 1.4, 3.2, z2 + 1.25
@@ -66,9 +66,9 @@ for s in (-1, 1):
     b.lathe(0, my, [(0.055, z4 + 1.1), (0.03, z4 + 2.5)], 6, T); b.beam((-0.4, my, z4 + 1.95), (0.4, my, z4 + 1.95), 0.04, T, caps=True)
     b.lathe(0, my, [(0.07, z4 + 2.5), (0.1, z4 + 2.52), (0.1, z4 + 2.68), (0, z4 + 2.76)], 8, ['Light', 'Light', D])
     for x in (-0.6, 0.6): b.cbox(x, s * 2.9, z4 + 1.17, 0.14, 0.12, 0.12, 'Light')
-    for x, m in ((-0.93, R), (0.93, U)): b.cbox(x, s * 2.4, z4 + 0.62, 0.1, 0.2, 0.16, m, bottom=True)
+    for x, m in ((-0.93, R), (0.93, U)): b.cbox(x * 0.98, s * 2.4, z4 + 1.13, 0.08, 0.24, 0.13, m)
 F = lambda z, r: (r, z4 + z)
-b.lathe(0, 0, [F(0, 0.6), F(0.1, 0.56), F(0.95, 0.52), F(1.18, 0.515), F(1.42, 0.51), F(1.75, 0.5), F(1.75, 0.56), F(1.84, 0.56), F(1.84, 0.44), F(1.6, 0.42), F(1.6, 0)], 18, [D, O, O, W, O, D, D, D, D, D])
+b.lathe(0, 0, [F(0, 0.6), F(0.1, 0.56), F(0.95, 0.52), F(1.18, 0.515), F(1.42, 0.51), F(1.75, 0.5), F(1.75, 0.56), F(1.84, 0.56), F(1.84, 0.44), F(1.6, 0.42), F(1.6, 0)], 14, [D, O, O, W, O, D, D, D, D, D])
 b.lathe(0.0, 0.72, [(0.05, z4), (0.05, z4 + 1.5), (0.07, z4 + 1.52), (0, z4 + 1.6)], 6, D)
 for g in (-1, 1):  # lifeboats on the roof
     x = g * 1.12
@@ -80,18 +80,17 @@ for g in (-1, 1):  # lifeboats on the roof
     for v in b.v[k:]: v.x += x
     for y in (-0.5, 0.5): b.box(x - 0.2, x + 0.2, y - 0.04, y + 0.04, z4, z4 + 0.2, D)
 # --- railings, benches, life rings
-q = offset(up, -0.06); b.railing([(x, y, z2) for x, y in q], 0.5, W, step=1.05, rails=3, t=0.034, closed=True)
+q = offset(up, -0.06); b.railing([(x, y, z2) for x, y in q], 0.5, W, step=1.05, rails=3, t=0.034, closed=True, caps=False)
 for s in (-1, 1):
     pts = [(x * 0.96, y * 0.985) for x, y in edge if y * s > 0 and abs(y) > 4.4]
     pts = sorted(pts, key=lambda p: -abs(p[1]))
     path = [(-x, y, DK) for x, y in reversed(pts)] + [(x, y, DK) for x, y in pts[1:]]
-    b.railing(path, 0.5, W, step=0.9, rails=3, t=0.034)
+    b.railing(path, 0.5, W, step=0.9, rails=3, t=0.034, caps=False)
     for y in (3.75, 4.5, 5.25):
         w = 1.35 if y < 5 else 1.05
         b.box(-w, w, *sorted((s * y, s * (y + 0.26))), z2 + 0.18, z2 + 0.24, T, skip=''); b.box(-w, w, s * (y - 0.02) - 0.025, s * (y - 0.02) + 0.025, z2 + 0.26, z2 + 0.48, T, skip='')
         for x in (-w + 0.15, w - 0.15): b.box(x - 0.03, x + 0.03, s * (y + 0.1) - 0.1, s * (y + 0.1) + 0.1, z2, z2 + 0.18, D)
     for x in (-1.25, 1.25): b.lathe(x, s * 6.0, [(0.09, DK), (0.07, DK + 0.05), (0.07, DK + 0.22), (0.11, DK + 0.24), (0.11, DK + 0.3), (0, DK + 0.31)], 8, D)
-    fr = Fr((s * ux, 0, 0), (s, 0, 0))
-    for y in (-2.65, 2.65): b.collar(fr, y, z2 + 0.75, 0.09, 0.17, 0, 0.06, R, 10)
+    for y in (-1, 1): b.collar(Fr((s * (ux - 0.2), y * (uy - 0.2), 0), (s, y, 0)), 0, z2 + 0.72, 0.09, 0.17, 0, 0.06, R, 10)
 for y in (-5.4, 5.4): b.cbox(0, y, z1 - 0.12, 0.3, 0.2, 0.12, 'Light', bottom=True)
 b.export('ferry')

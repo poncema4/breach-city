@@ -28,6 +28,9 @@ const server = (
 const edge = (id: string, name: string, kind: HostKind, about: string, col: number): Host =>
   ({ id, name, kind, segment: 'edge', dept: 'Edge', about, domainJoined: false, lot: [col, 0] });
 
+const cloud = (id: string, name: string, kind: HostKind, about: string, lot: [number, number]): Host =>
+  ({ id, name, kind, segment: 'cloud', dept: 'Cloud', about, domainJoined: false, lot });
+
 export const HOSTS: Host[] = [
   ...workstations,
   server('wms', 'Warehouse system', 'warehouse-app', 'Knows where every pallet is', [0, 0]),
@@ -47,6 +50,12 @@ export const HOSTS: Host[] = [
   edge('proxy', 'Web proxy', 'proxy', 'Office web traffic leaves through here', 2),
   edge('website', 'Public website', 'website', 'What customers see', 3),
   edge('partner', 'Partner gateway', 'partner-api', 'Ports and customs systems connect here', 4),
+  cloud('cloud-app', 'Customer portal', 'cloud-app', 'Where customers track their shipments', [0, 0]),
+  cloud('storage', 'Cloud storage', 'object-storage', 'Documents, scans and exports', [1, 0]),
+  cloud('data', 'Data warehouse', 'data-warehouse', 'Years of shipping data for reports', [2, 0]),
+  cloud('vault', 'Key vault', 'key-vault', 'Passwords and keys that programs use', [0, 1]),
+  cloud('assistant', 'AI assistant', 'ai-assistant', 'Reads mail and files to answer staff questions', [1, 1]),
+  cloud('build', 'Build server', 'build-server', 'Turns the company\'s code into running software', [2, 1]),
 ];
 
 export const HOST_BY_ID: ReadonlyMap<string, Host> = new Map(HOSTS.map((h) => [h.id, h]));
