@@ -1,4 +1,6 @@
 import { it } from 'vitest';
+import { appendFileSync } from 'node:fs';
+const console={log:(...a:any[])=>appendFileSync(process.env.OUT!,a.map(x=>typeof x==='string'?x:JSON.stringify(x)).join(' ')+'\n')};
 import { newGame } from '../src/game/game';
 import { playAttack, playDefense } from '../src/game/bots';
 it('trace',()=>{ const [sc,side,d,seed]=(process.env.G??'invoice,attacker,guided,0').split(',') as any;

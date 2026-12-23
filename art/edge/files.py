@@ -11,6 +11,7 @@ b = B(pal('Brick', 'Trim', 'Slate', 'Dark', 'Timber', 'Steel', 'Ochre', Paving='
 K, T, L, D, W, M, O, Q = ('Wall_' + n for n in ('Brick', 'Trim', 'Slate', 'Dark', 'Timber', 'Steel', 'Ochre', 'Paving'))
 kw = dict(smat=T, fmat=M)
 g = 0.2
+b.share = True  # one light per window opening
 b.prism(rect(-7.95, 7.95, -7.6, 7.7), 0, g, Q, ch=0.05)
 
 X, Y0, Y1, eave, N = 7.4, -5.3, 4.5, 5.1, 5
@@ -66,11 +67,11 @@ for i in range(N):
     fr = Fr((xr, yc, low - 0.02), (v.z, 0, lean), v)
     h, w = v.length - 0.06, yb - ya
     b.face([fr.p(-w / 2, 0), fr.p(w / 2, 0), fr.p(w / 2, h), fr.p(-w / 2, h)], M)
-    n = 13
+    n, bays = 12, [b.light() for _ in range(4)]  # the roof glass lights in bays of three columns
     for k in range(n):
         u0, u1 = -w / 2 + 0.12 + (w - 0.24) * k / n, -w / 2 + 0.12 + (w - 0.24) * (k + 1) / n
         for v0, v1 in ((0.3, 1.12), (1.2, 2.0)):
-            b.pane([fr.p(u0 + 0.045, v0, 0.035), fr.p(u1 - 0.045, v0, 0.035), fr.p(u1 - 0.045, v1, 0.035), fr.p(u0 + 0.045, v1, 0.035)])
+            b.pane([fr.p(u0 + 0.045, v0, 0.035), fr.p(u1 - 0.045, v0, 0.035), fr.p(u1 - 0.045, v1, 0.035), fr.p(u0 + 0.045, v1, 0.035)], bays[k // 3])
     b.beam((xr - lean, ya, high + 0.02), (xr - lean, yb, high + 0.02), 0.2, D, 0.1)
     b.beam(fr.p(-w / 2, 0.14, 0.05), fr.p(w / 2, 0.14, 0.05), 0.14, D, 0.12)
     for y in (-2.6, 1.8):  # ridge ventilators

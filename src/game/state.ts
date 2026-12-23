@@ -111,6 +111,7 @@ export const name = (id: string) => host(id).name;
 export function the(id: string): string {
   const h = host(id);
   if (h.kind === 'workstation') return h.name;
+  if (id === 'storage') return 'cloud storage';
   return `the ${/^(VPN|HR|AI) /.test(h.name) ? h.name : h.name[0].toLowerCase() + h.name.slice(1)}`;
 }
 export const cap = (s: string) => s[0].toUpperCase() + s.slice(1);

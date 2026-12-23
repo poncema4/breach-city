@@ -14,7 +14,7 @@ def slab():
     p, top = rect(-X, X, y0, y1), g + n * h
     # glass lobby set back, round columns in front of it
     L = rect(-3.1, 3.1, -2.2, 0.9)
-    b.walls(L, lambda i, fr, w: b.grid(fr, w, 0, g, 6 if i % 2 == 0 else 3, [(0.12, g - 0.25)], pier=0.08, d=0.06, sp=0.01, pm=DARK, doors=(2, 3) if i == 0 else (), nx=1, dm=TRIM) if i != 2 else None)
+    b.walls(L, lambda i, fr, w: b.grid(fr, w, 0, g, 6 if i % 2 == 0 else 3, [(0.12, g - 0.25)], pier=0.08, d=0.1, sp=0.01, pm=DARK, doors=(2, 3) if i == 0 else (), nx=1, dm=TRIM) if i != 2 else None)
     for x in spread(5, 1.95):
         for y in (y0 + 0.4, y1 - 0.4): b.lathe(x, y, [(0.19, 0), (0.19, g)], 10, TRIM)
     b.face([(x, y, g) for x, y in reversed(p)], TRIM)
@@ -43,7 +43,7 @@ def slab():
     b.box(-1.0, 1.2, -1.2, 0.7, t, t + 1.7, MAIN); b.box(-1.1, 1.3, -1.3, 0.8, t + 1.7, t + 1.84, TRIM, skip='', top=ROOF); b.unit(0.1, -0.2, t + 1.84, 1.1, 0.8)
     q = rect(1.2, 3.6, -1.7, 0.5)
     b.walls(q, lambda i, fr, w: b.grid(fr, w, t, t + 1.25, 3 if i % 2 == 0 else 2, [(t + 0.08, t + 1.12)], pier=0.07, d=0.05, sp=0.01, pm=DARK) if i != 3 else None)
-    b.box(1.1, 3.95, -2.15, 0.7, t + 1.25, t + 1.37, TRIM, skip='', top=ROOF)
+    b.box(1.1, 3.95, -2.15, 0.66, t + 1.25, t + 1.37, TRIM, skip='', top=ROOF)
     for x in (-3.9, -3.1, -2.3, -1.5): b.box(x - 0.04, x + 0.04, -2.8, -0.4, t + 1.1, t + 1.2, WOOD, skip='')
     for y in (-2.6, -0.6):
         b.box(-4.0, -1.4, y - 0.05, y + 0.05, t + 1.0, t + 1.1, WOOD, skip='')
@@ -56,7 +56,7 @@ def slab():
     b.walls(q, lambda i, fr, w: b.shops(fr, w, zt, 5 if i == 2 else 3, doors=(1,), pier=0.22, awnings=(2, 3) if i == 2 else ()) if i else None)
     b.sweep(q, [(0, zt), (0.1, zt + 0.02), (0.1, zt + 0.3), (-0.14, zt + 0.3), (-0.14, zt + 0.05)], TRIM); b.fill([offset(q, -0.14)], zt + 0.05, LEAF)
     b.box(-3.9, 2.0, 2.3, 2.9, zt + 0.05, zt + 0.09, TRIM); b.tree(-3.2, 3.4, zt, 1.5, 0.55, 21); b.tree(1.2, 3.6, zt, 1.3, 0.5, 25); b.planter(-1.0, 3.55, zt, 2.2, 0.4, 30); b.skylight(-1.0, 1.65, zt + 0.05, 1.6, 0.9, 0.4, 2)
-    b.box(2.2, 4.3, 1.0, 4.2, 0, 0.08, ROOF); b.unit(3.2, 3.5, 0.08, 1.1, 0.8, 0.7); b.planter(3.9, 2.0, 0.05, 0.42, 1.6, 40)
+    b.box(2.2, 4.3, 1.0, 4.2, 0, 0.06, ROOF); b.unit(3.2, 3.5, 0.08, 1.1, 0.8, 0.7); b.planter(3.9, 2.0, 0.05, 0.42, 1.6, 40)
     return b
 
 
@@ -75,10 +75,10 @@ def warehouse():
             holes = [H(x, z + 0.38, bw - 0.1, h - 0.56, 's', nx=3, ny=2, sur=0, seg=6) for x in xs if not (i == 0 and x == xs[2])]
             b.facade(fr, L, h, holes, MAIN, depth=0.18, b0=z, fmat=DARK)
             for q in holes:
-                b.fbox(fr, q.x - q.w / 2 - 0.08, q.x + q.w / 2 + 0.08, q.y - 0.09, q.y, 0, 0.09, TRIM, skip='kb')
+                b.fbox(fr, q.x - q.w / 2 - 0.08, q.x + q.w / 2 + 0.08, q.y - 0.08, q.y + 0.012, 0, 0.09, TRIM, skip='kb')
         b.facade(fr, L, 0.42, [], MAIN, b0=g + n * h)
         for q in range(k + 1):  # buttress piers with stone shoulders
-            pitch = xs[1] - xs[0]; x = max(-L / 2 + 0.06, min(L / 2 - 0.06, xs[0] - pitch / 2 + pitch * q))
+            pitch = xs[1] - xs[0]; x = -L / 2 + 0.06 if q == 0 else L / 2 - 0.06 if q == k else xs[0] - pitch / 2 + pitch * q
             b.fbox(fr, x - 0.19, x + 0.19, 0.0, g + n * h - 0.15, 0, 0.13, MAIN, skip='kbt'); b.fbox(fr, x - 0.24, x + 0.24, g + n * h - 0.15, g + n * h + 0.02, 0, 0.19, TRIM)
             b.fbox(fr, x - 0.23, x + 0.23, 0, 0.45, 0, 0.18, TRIM, skip='kb')
         b.fbox(fr, -L / 2, L / 2, g - 0.1, g + 0.08, 0, 0.07, TRIM)
@@ -95,7 +95,7 @@ def warehouse():
     b.roof(p, top, 'thin', 0.4)
     # sawtooth studio
     q = rect(-2.9, 2.9, -1.4, 2.9); zs = top; ze = top + 1.05
-    b.walls(q, lambda i, fr, L: b.grid(fr, L, zs, ze, 6 if i % 2 == 0 else 4, [(zs + 0.16, ze - 0.1)], pier=0.09, end=0.12, d=0.06, sp=0.01, pm=DARK, doors=(2,) if i == 0 else (), dm=TRIM))
+    b.walls(q, lambda i, fr, L: b.grid(fr, L, zs, ze, 6 if i % 2 == 0 else 4, [(zs + 0.16, ze - 0.1)], pier=0.09, end=0.12, d=0.1, sp=0.01, pm=DARK, doors=(2,) if i == 0 else (), dm=TRIM))
     m, tw = 4, 5.8 / 4
     for i in range(m):
         xl, xr = -2.9 + tw * i, -2.9 + tw * (i + 1); hi = ze + 0.95
@@ -122,7 +122,7 @@ def hotel():
     p = rect(-4.1, 4.1, -4.1, 4.1)
     def base(i, fr, L):
         b.shops(fr, L, g, 5, doors=(2,) if i != 2 else (0, 4), awnings=(0, 1, 3, 4) if i != 2 else (), end=0.5, depth=0.46)
-        b.grid(fr, L, g + 0.06, pz, 5, [(g + 0.5, pz - 0.42)], pier=0.5, end=0.62, d=0.2, sp=0.03, nx=2, ny=2, pm=TRIM, sill=TRIM)
+        b.grid(fr, L, g + 0.06, pz, 5, [(g + 0.5, pz - 0.42)], pier=0.5, end=0.62, d=0.2, sp=0.03, nx=2, pm=TRIM, sill=TRIM)
     b.walls(p, base)
     b.sweep(p, [(0, pz - 0.2), (0.1, pz - 0.14), (0.28, pz), (0.28, pz + 0.1), (0, pz + 0.14), (0, pz + 0.42), (-0.2, pz + 0.42), (-0.2, pz)], TRIM); b.fill([offset(p, -0.2)], pz, ROOF)
     # shaft with projecting corner bays
@@ -138,8 +138,8 @@ def hotel():
         for sx in (-1, 1): b.fbox(fr, sx * (L / 2 - 0.17) - 0.17, sx * (L / 2 - 0.17) + 0.17, pz, z1, 0, 0.08, TRIM, skip='kbt')
     b.walls(q, shaft)
     for z in belts: b.sweep(q, [(0, z - 0.08), (0.14, z - 0.02), (0.17, z + 0.08), (0, z + 0.16)], TRIM)
-    b.sweep(q, [(0, z1), (0.1, z1 + 0.04), (0.1, z1 + 0.2), (0.36, z1 + 0.34), (0.36, z1 + 0.46), (0.05, z1 + 0.52), (0.05, z1 + 0.85), (-0.16, z1 + 0.85), (-0.16, z1 + 0.5)], TRIM); b.fill([offset(q, -0.16)], z1 + 0.5, ROOF)
-    b.dentils(q, z1 + 0.08, z1 + 0.28, 0.26, TRIM, 0.6, 0.18)
+    b.sweep(q, [(0, z1), (0.1, z1 + 0.04), (0.1, z1 + 0.2), (0.36, z1 + 0.31), (0.36, z1 + 0.46), (0.05, z1 + 0.52), (0.05, z1 + 0.85), (-0.16, z1 + 0.85), (-0.16, z1 + 0.5)], TRIM); b.fill([offset(q, -0.16)], z1 + 0.5, ROOF)
+    b.dentils(q, z1 + 0.08, z1 + 0.28, 0.26, TRIM, 0.8, 0.2)
     for x in (-1, 1):
         for y in (-1, 1): b.lathe(x * 2.55, y * 2.55, [(0.22, z1 + 0.85), (0.22, z1 + 1.15), (0.28, z1 + 1.2), (0, z1 + 1.85)], 6, [TRIM, TRIM, C], sharp=20)
     # crown: arcaded lantern storey, steep copper roof, mast
@@ -164,7 +164,7 @@ def hotel():
             z = pz + 2.4 + k * 0.88; a = [fr.p(x, z, 0.24), fr.p(x, z, 0.73), fr.p(x, z + 0.7, 0.73), fr.p(x, z + 0.7, 0.24)]; b.face(a if x < 0 else a[::-1], AWN)
     b.fbox(fr, -0.13, 0.13, pz + 8.6, pz + 8.7, 0.08, 0.9, 'Light', skip='')
     f = Fr((0, -4.1, 0), (0, -1, 0))
-    b.fbox(f, -1.1, 1.1, g - 0.46, g - 0.2, 0, 0.48, AWN, skip='k'); b.fbox(f, -1.12, 1.12, g - 0.5, g - 0.44, 0, 0.5, 'Light', skip='k')
+    b.fbox(f, -1.1, 1.1, g - 0.45, g - 0.2, 0, 0.48, AWN, skip='k'); b.fbox(f, -1.12, 1.12, g - 0.5, g - 0.44, 0, 0.5, 'Light', skip='k')
     for x, y, w, d in ((-2.4, -3.45, 2.6, 0.45), (2.4, -3.45, 2.6, 0.45), (3.45, 0.5, 0.45, 3.0), (-3.45, 0.5, 0.45, 3.0)): b.planter(x, y, pz, w, d, int(x * 7 + y * 3), bush=0.27)
     for x, y in ((3.4, -2.2), (-3.4, -2.2), (3.4, 3.4), (-3.4, 3.4)): b.tree(x, y, pz, 1.3, 0.46, int(x * 5 + y))
     b.unit(0, 3.35, pz, 1.4, 0.8); b.unit(1.6, 3.35, pz, 0.9, 0.8, 0.5)
@@ -182,7 +182,7 @@ def court():
     rows = floors(g, n, h, 0.38, 0.24)
     k = {0: 3, 1: 4, 2: 4, 3: 3, 4: 7, 5: 7}
     def side(i, fr, L):
-        b.shops(fr, L, g, k[i] if i < 4 else 6, doors={0: (1,), 1: (2,), 2: (1,), 3: (), 4: (1, 4), 5: (3,)}[i], awnings={0: (0, 2), 1: (), 2: (2, 3), 3: (), 4: (2,), 5: (0, 1, 5)}[i], end=0.4, depth=0.36)
+        b.shops(fr, L, g, k[i] if i < 4 else 6, doors={0: (1,), 1: (2,), 2: (1,), 3: (), 4: (1, 4), 5: (3,)}[i], awnings={0: (0, 2), 1: (), 2: (2, 3), 3: (), 4: (2,), 5: (0, 1, 5)}[i], end=0.4, depth=0.36, z0=0.08)
         b.grid(fr, L, g + 0.06, top, k[i], rows, pier=0.54, end=0.45, d=0.18, sp=0.02, ny=2, nx=2, sill=TRIM)
     b.walls(p, side)
     z = g + 2 * h + 0.04
@@ -206,7 +206,7 @@ def court():
     fr = Fr((-2.35, -4.2, 0), (0, -1, 0))
     b.facade(fr, 0, 0, [H(0, top + 0.35, 0.9, 0.95, 'r', sur=0.1, seg=6, head=False)], MAIN, outline=[(-1.95, top), (1.95, top), (0, rz - 0.02)], depth=0.12, smat=TRIM, fmat=DARK)
     for t in (-1, 1): b.beam((-2.35 + t * 2.1, -4.24, zt + 0.04), (-2.35, -4.24, rz + 0.06), 0.16, TRIM, 0.16, caps=True)
-    for fr, xs in ((Fr((0, 0.62, 0), (0, -1, 0)), (0.9, 2.3, 3.5)), (Fr((-0.62, 0, 0), (1, 0, 0)), (-3.2, -1.8, -0.5)), (Fr((0, 4.08, 0), (0, 1, 0)), (-3.0, -1.2, 0.6, 2.4)), (Fr((-4.08, 0, 0), (-1, 0, 0)), (-2.6, -0.8, 1.0, 2.8))):
+    for fr, xs in ((Fr((0, 0.62, 0), (0, -1, 0)), (0.9, 2.3, 3.5)), (Fr((-0.62, 0, 0), (1, 0, 0)), (-3.2, -1.8, -0.5)), (Fr((0, 4.08, 0), (0, 1, 0)), (-3.0, -1.2, 0.6, 2.4)), (Fr((-4.08, 0, 0), (-1, 0, 0)), (0.35, 1.65, 2.95))):
         for x in xs: b.dormer(fr, x, top + 0.12, 0.84, 0.95, 1.0, 0.36, TRIM, S, TRIM, DARK)
     for x, y in ((1.6, 2.75), (-1.95, -1.2), (-2.75, 2.75)):
         q = rect(x - 0.28, x + 0.28, y - 0.38, y + 0.38); b.sweep(q, [(0, rz - 0.9), (0, rz + 0.55), (0.07, rz + 0.58), (0.07, rz + 0.72)], [MAIN, TRIM, TRIM]); b.fill([offset(q, 0.07)], rz + 0.72, TRIM)
@@ -241,7 +241,7 @@ def terraces():
             b.grid(fr, L, z + (0.06 if s == 0 else 0), z1, k, floors(z, n, h, 0.34 if i in (0, 1) else 0.42, 0.24), pier=0.26 if i in (0, 1) else 0.42, end=0.36, d=0.24, sp=0.08 if i in (0, 1) else 0.03, nx=2, ny=1 if i in (0, 1) else 2, sill=TRIM)
         b.walls(q, side)
         nxt = steps[s + 1] if s < 3 else None
-        b.sweep(q, [(0, z1 - 0.12), (0.12, z1 - 0.08), (0.12, z1 + 0.1), (0.02, z1 + 0.12), (0.02, z1 + 0.34), (-0.16, z1 + 0.34), (-0.16, z1 + 0.02)], TRIM)
+        b.sweep(q, [(0, z1 - 0.12), (0.12, z1 - 0.08), (0.12, z1 + 0.1), (0.02, z1 + 0.12), (0.02, z1 + 0.31), (-0.16, z1 + 0.31), (-0.16, z1 + 0.02)], TRIM)
         b.fill([offset(q, -0.16)], z1 + 0.02, ROOF if s == 3 else WOOD if s % 2 else ROOF)
         zz = z1 + 0.02
         if nxt:
@@ -252,7 +252,7 @@ def terraces():
             if s: b.tree(x0 + 0.5, y0 + 0.8, zz, 1.15, 0.42, s + 50)
             if nxt[1] < x1:  # side terrace
                 b.box(nxt[1] + 0.25, x1 - 0.3, 0.8, 3.8, zz, zz + 0.05, 'Wall_Lawn'); b.planter(x1 - 0.42, 0.4 + s * 0.4, zz, 0.36, 1.9, s + 60, bush=0.25); b.tree(x1 - 0.6, 3.4, zz, 1.4, 0.5, s + 70)
-        b.railing([(x0 + 0.06, y0 + 0.06, z1 + 0.34), (x1 - 0.06, y0 + 0.06, z1 + 0.34), (x1 - 0.06, y1 - 0.1, z1 + 0.34)], 0.26, DARK, step=1.6, rails=1, t=0.035, caps=False)
+        b.railing([(x0 + 0.06, y0 + 0.06, z1 + 0.31), (x1 - 0.06, y0 + 0.06, z1 + 0.31), (x1 - 0.06, y1 - 0.1, z1 + 0.31)], 0.26, DARK, step=1.6, rails=1, t=0.035, caps=False)
     t = steps[3][4] + 2 * h + 0.02
     b.box(-3.8, 0.0, 1.6, 3.8, t, t + 1.25, MAIN); b.box(-3.95, 0.15, 1.3, 3.95, t + 1.25, t + 1.38, TRIM, skip='', top=ROOF)
     fr = Fr((-1.9, 1.6, 0), (0, -1, 0)); num = [b.light() for _ in range(5)]

@@ -1,7 +1,7 @@
 import type { DefenseId } from '../sim/types';
 import { HOSTS } from '../sim/world';
 import { START } from './defend-moves';
-import type { Game, GameView, Move, ScenarioId } from './types';
+import type { Alert, Game, GameView, HostView, Move, ScenarioId } from './types';
 
 /**
  * The computer players. They decide from a view and a list of moves, exactly what a person gets.
@@ -86,22 +86,36 @@ export const BUY_ORDER: Record<ScenarioId, DefenseId[]> = {
 
 const NAMES = HOSTS.map((h) => ({ id: h.id, text: h.kind === 'workstation' ? h.name : h.name.toLowerCase(), zone: h.segment }));
 
+interface Room { proven: Alert[]; hot: HostView[]; cut: HostView[]; findings: string; latest: number }
+const rooms = new WeakMap<GameView, Room>();
+/** What the whole picture says. Worked out once for each view, because every move asks. */
+function readRoom(v: GameView): Room {
+  let r = rooms.get(v);
+  if (!r) {
+    const proven = v.alerts.filter((a) => a.state === 'confirmed'), hosts = Object.values(v.hosts);
+    r = { proven, hot: hosts.filter((h) => h.status === 'compromised'), cut: hosts.filter((h) => h.status === 'isolated'), findings: proven.map((a) => a.finding ?? '').join(' '), latest: Math.max(-1, ...proven.map((a) => a.minute)) };
+    rooms.set(v, r);
+  }
+  return r;
+}
+
 /** How much a careful defender wants a move. Below 100 means it is better to watch and wait. */
 export function defendScore(m: Move, v: GameView): number {
   if (m.locked) return -1;
-  const kind = kindOf(m.id), arg = m.id.split(':')[1] ?? '', at = m.to ?? '', now = v.minute;
-  const proven = v.alerts.filter((a) => a.state === 'confirmed'), hot = Object.values(v.hosts).filter((h) => h.status === 'compromised'), cut = Object.values(v.hosts).filter((h) => h.status === 'isolated');
-  const trouble = proven.length > 0 || hot.length > 0, findings = proven.map((a) => a.finding ?? '').join(' ');
+  const kind = kindOf(m.id);
+  if (kind === 'call') return 1;
+  if (kind === 'isolate') return v.hosts[m.to!].status === 'compromised' ? 1000 - (m.disruption ?? 0) : -1;
+  const arg = m.id.split(':')[1] ?? '', at = m.to ?? '', now = v.minute, { proven, hot, cut, findings, latest } = readRoom(v);
+  const trouble = proven.length > 0 || hot.length > 0;
   const checkedAt = (id: string) => { const f = v.hosts[id].facts.find((x) => x.label.startsWith('Checked at minute')); return f ? Number(f.label.split(' ').at(-1)) : -1; };
   const named = (id: string) => { const n = NAMES.find((x) => x.id === id)!; return findings.includes(n.text) || findings.toLowerCase().includes(`the ${n.text}`); };
   switch (kind) {
-    case 'isolate': return v.hosts[at].status === 'compromised' ? 1000 - (m.disruption ?? 0) : -1;
     case 'disable': return 980;
     case 'check': {
       const a = v.alerts.find((x) => x.id === arg)!, base = { high: 900, medium: 820, low: 700 }[a.severity];
       return base + (named(a.host) ? 60 : 0) + Math.min(50, (now - a.minute) / 2);
     }
-    case 'look': return trouble && named(at) && v.hosts[at].status !== 'compromised' && checkedAt(at) < Math.max(...proven.map((a) => a.minute)) ? 910 : v.hosts[at].status === 'suspicious' ? 80 : 5;
+    case 'look': return trouble && named(at) && v.hosts[at].status !== 'compromised' && checkedAt(at) < latest ? 910 : v.hosts[at].status === 'suspicious' ? 80 : 5;
     case 'reset': {
       if (hot.length) return 10;
       if (arg === 'admins') return /Administrator passwords|records were erased/.test(findings) ? 760 : 10;

@@ -1,12 +1,12 @@
 import { deliver, falseAlarm } from './alerts';
 import { attackMoves } from './attack-moves';
-import { beginAttack, attackHolds, finishAttack } from './attack-run';
+import { beginAttack, finishAttack } from './attack-run';
 import { attackScore, best, defendScore, REPEAT } from './bots';
 import { defendMoves, START } from './defend-moves';
 import { buy, finishDefend } from './defend-run';
 import { finishGame } from './ending';
 import { hintFor } from './hints';
-import { goals, outage, uptime } from './rules';
+import { attackHolds, goals, outage, uptime } from './rules';
 import { addHeat, alive, createState, held, type Act, type Overrides, type State } from './state';
 import type { CreateGame, Game, GameEvent, GameView, Move } from './types';
 import type { DefenseId } from '../sim/types';
@@ -73,7 +73,7 @@ function computerDefends(s: State): void {
   if (s.minute < s.defendIdleUntil) return;
   const v = viewFor(s, 'defender');
   const pick = best(defendMoves(s), (m) => (s.minute - (s.defendLast.get(m.id) ?? -999) < REPEAT(m.id) * 1.5 ? -1 : defendScore(m, v)));
-  if (pick.score < 100) return;
+  if (pick.score < 100) { s.defendIdleUntil = s.minute + 4; return; }
   const act = pick.move as Act;
   s.defendLast.set(act.id, s.minute);
   s.defendJob = { act, doneAt: s.minute + act.minutes };

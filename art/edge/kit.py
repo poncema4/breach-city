@@ -57,7 +57,7 @@ class K(B):
             self.face([P(L, lo, -d), P(R, lo, -d), P(R, hi, -d), P(L, hi, -d)], fm)
             for i in range(n):
                 a, c = x0 + pitch * i + pier / 2, x0 + pitch * (i + 1) - pier / 2
-                if sill and not (r == 0 and i in doors): self.fbox(fr, a - 0.06, c + 0.06, lo - 0.08, lo, -sp - 0.01, 0.06, sill, skip='kb')
+                if sill and not (r == 0 and i in doors): self.fbox(fr, a - 0.06, c + 0.06, lo - 0.07, lo + 0.014, -sp - 0.01, 0.06, sill, skip='kb')
                 if (r, i) in blank:
                     self.face([P(a, lo, -d + 0.03), P(c, lo, -d + 0.03), P(c, hi, -d + 0.03), P(a, hi, -d + 0.03)], sm); continue
                 y = lo

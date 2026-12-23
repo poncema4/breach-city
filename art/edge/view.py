@@ -82,6 +82,8 @@ if __name__ == '__main__':
             step = 13 if g[0].startswith('office') else 4
             objs = [load(g[0], (0, 0, 0)), load(g[0], right * step, 180)]; name = g[0]
         else:
-            objs = [load(n, right * (i % 5) * 13.5 + back * (i // 5) * 17, 0, TINT[i % 6]) for i, n in enumerate(g)]; name = 'sheet'
+            small = not g[0].startswith('office')
+            objs = [load(n, right * (i % (4 if small else 5)) * (2.4 if small else 13.5) + back * (i // (4 if small else 5)) * (3.2 if small else 17), 0, None if small else TINT[i % 6]) for i, n in enumerate(g)]; name = 'street' if small else 'sheet'
+            if small: objs += [load(n, right * (i % 4) * 2.4 - back * 3.4, 180) for i, n in enumerate(g[:4])]
         for m in bpy.data.materials: light_up(m, dusk) if m.use_nodes and m.name != 'ground' else None
         shoot(sc, objs, os.path.join(out, name + ('-dusk' if dusk else '') + '.png'))

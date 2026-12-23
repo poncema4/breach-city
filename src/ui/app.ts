@@ -1,6 +1,6 @@
 import type { City, Item } from '../city/scene';
 import { blankLook, hostIndex, LiveCity, Playback, type CityView, type LiveStatus } from '../city/playback';
-import { caseById, INSIDE_BY_HOST, lessonById } from '../content';
+import { caseById, insideOf, lessonById } from '../content';
 import type { Inside } from '../content/types';
 import { createGame } from '../game';
 import { DEFENSE_BY_ID } from '../game/defenses';
@@ -72,7 +72,7 @@ export function createApp(city: City, reduced: boolean) {
     title: () => [
       h('header', { class: 'brand big' }, h('h1', {}, 'Breach City'), h('p', {}, 'A company network you can walk through. Every building is a computer. Pick a side.')),
       h('div', { class: 'sides' },
-        h('button', { class: 'side attack', 'data-first': true, onclick: () => { side = 'attacker'; sound.open(); go('cases'); } }, h('span', { class: 'pic boat' }), h('b', {}, 'Break in'), h('span', {}, 'Play the red team. Find a way in, stay unnoticed, and learn why it works.')),
+        h('button', { class: 'side attack', onclick: () => { side = 'attacker'; sound.open(); go('cases'); } }, h('span', { class: 'pic boat' }), h('b', {}, 'Break in'), h('span', {}, 'Play the red team. Find a way in, stay unnoticed, and learn why it works.')),
         h('button', { class: 'side defend', onclick: () => { side = 'defender'; sound.open(); go('cases'); } }, h('span', { class: 'pic tower' }), h('b', {}, 'Hold the city'), h('span', {}, 'Play the blue team. Spend wisely, chase the alerts, and stop the attack.'))),
       h('nav', { class: 'extras' }, h('button', { onclick: () => { sound.tap(); go('explore'); } }, 'Walk around the city'), h('button', { onclick: () => openGuide() }, 'Read the field guide')),
     ],
@@ -152,7 +152,7 @@ export function createApp(city: City, reduced: boolean) {
   }
 
   const insideStatus = (i: number) => { const s = statusOf(i).status; return s === 'suspicious' ? 'healthy' : s; };
-  const roomFor = (i: number): Inside => INSIDE_BY_HOST(HOSTS[i].id);
+  const roomFor = (i: number): Inside => insideOf(HOSTS[i].id);
 
   function choose(i: number, fly = true) {
     if (i === selected && fly && !city.inside) { if (i >= 0 && statusOf(i).known) enter(i); return; }

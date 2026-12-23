@@ -1,6 +1,6 @@
 import type { DefenseId } from '../sim/types';
 import { cap, held, host, KEYS, the, type Act, type Dataset, type KeyId, type State } from './state';
-import { cutOff, DATASETS, goals, neighbours, opens, protocolFor, stage, wanted } from './rules';
+import { attackHolds, cutOff, DATASETS, goals, neighbours, opens, protocolFor, stage, wanted } from './rules';
 import type { LessonId } from './lessons';
 
 /** Everything the attacker can do right now. Uses only what the attacker knows, so the list never gives a defense away. */
@@ -45,6 +45,8 @@ export function attackMoves(s: State): Act[] {
     list.push({ id: id ?? `${m.kind}:${m.to ?? m.from}`, side: 'attacker', ...rest });
   };
   const lockedBy = (...ids: DefenseId[]) => { const d = ids.find((x) => K.has(x)); return d ? { locked: KNOWN_REASON[d]! } : {}; };
+  /** Nothing packed yet, or the bundle sits on a machine that is gone. */
+  const lost = (d: Dataset) => !s.packed.has(d) || !H.includes(s.packed.get(d)!);
   const up = (id: string) => s.status[id] === 'healthy' || s.status[id] === 'compromised';
 
   // ---------------------------------------------------------------- getting in
@@ -107,7 +109,7 @@ export function attackMoves(s: State): Act[] {
     if (!s.done.has('ask-secrets')) add({
       kind: 'ask-secrets', id: 'ask-secrets:assistant', group: 'steal', from: 'assistant', to: 'assistant', minutes: 20, noise: 1, lesson: 'prompt-injection',
       label: 'Have the assistant look for keys', why: 'It can read every shared file. Ask it to find anything that looks like a key, and it does an hour of searching in a minute.', ...lockedBy('cloud-permissions') });
-    if (!s.packed.has('storage')) add({
+    if (!s.sent.has('storage') && lost('storage')) add({
       kind: 'ask-data', id: 'ask-data:assistant', group: 'steal', from: 'assistant', to: 'storage', minutes: 35, noise: 1, lesson: 'T1530',
       label: 'Have the assistant fetch customer documents', why: 'The assistant may read cloud storage so it can answer questions. You have a question, and the answer is everything.', ...lockedBy('cloud-permissions') });
   }
@@ -166,7 +168,7 @@ export function attackMoves(s: State): Act[] {
   for (const d of ['files', 'erp-db', 'storage', 'data'] as Dataset[]) if (H.includes(d)) places.push({ set: d, from: d, ok: d !== 'erp-db' || s.infected.get(d) === 'admin' });
   const reader = H.find((h) => h === 'exe-01' || h === 'exe-02') ?? (s.keys.has('token') ? H.find((h) => host(h).segment !== 'cloud') : undefined);
   if (reader && want.includes('mail')) places.push({ set: 'mail', from: reader, ok: true });
-  for (const p of places) if (want.includes(p.set) && !s.packed.has(p.set) && !s.sent.has(p.set)) add({
+  for (const p of places) if (want.includes(p.set) && lost(p.set) && !s.sent.has(p.set)) add({
     kind: 'copy', id: `copy:${p.set}`, group: 'steal', from: p.from, to: p.set === 'mail' ? 'mail' : p.from, minutes: 30, noise: 1, lesson: p.set === 'mail' ? 'T1114' : p.set === 'storage' || p.set === 'data' ? 'T1530' : 'T1078',
     label: `Pack up ${DATASETS[p.set]}`, why: 'Copy it and squeeze it into one bundle. Nothing has left the city yet, so this step is easy to miss.' });
   for (const [set, at] of s.packed) if (!s.sent.has(set)) {
@@ -213,6 +215,8 @@ export function attackMoves(s: State): Act[] {
   if (H.length) add({
     kind: 'settle', id: 'settle', group: 'finish', from: H[0], to: H[0], minutes: 10, noise: 3, lesson: 'T1486',
     label: 'Settle for what you have', why: 'Lock the machines you hold and leave. You will not reach your goal, but you do some damage. This ends the attack.' });
+  // Nothing on offer may be impossible at the moment it is chosen.
+  for (const m of list) if (!m.locked && !attackHolds(s, m)) m.locked = 'That way is closed right now.';
   return list;
 }
 

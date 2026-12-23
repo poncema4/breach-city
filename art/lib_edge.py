@@ -634,6 +634,8 @@ class B:
     def export(self, name):
         for o in list(bpy.data.objects):
             bpy.data.objects.remove(o)
+        for m in list(bpy.data.materials):  # a second model in one run must not get names like Window.001
+            bpy.data.materials.remove(m)
         used = sorted(set(self.m))
         remap = {o: i for i, o in enumerate(used)}
         self.names, self.m = [self.names[i] for i in used], [remap[i] for i in self.m]

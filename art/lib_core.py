@@ -46,6 +46,16 @@ def chamfered(x0, x1, y0, y1, c):
     return [p for i, p in enumerate(pts) if p != pts[i - 1]]
 
 
+def rounded(x0, x1, y0, y1, r, seg=4):
+    """Rectangle with round corners; r = radius at (front-left, front-right, back-right, back-left), 0 for square."""
+    out = []
+    for (cx, cy, a0), k in zip(((x0, y0, 180), (x1, y0, 270), (x1, y1, 0), (x0, y1, 90)), r):
+        if not k: out.append((cx, cy)); continue
+        ox, oy = cx + (k if cx == x0 else -k), cy + (k if cy == y0 else -k)
+        out += [(ox + k * math.cos(math.radians(a0 + 90 * i / seg)), oy + k * math.sin(math.radians(a0 + 90 * i / seg))) for i in range(seg + 1)]
+    return out
+
+
 def ngon(n, apothem, cx=0, cy=0):
     """Regular polygon with one flat side facing the front."""
     r = apothem / math.cos(math.pi / n)
@@ -464,6 +474,33 @@ class Model:
         for i in range(n):
             a, b = u - w / 2 + i * w / n, u - w / 2 + (i + 1) * w / n
             self.face([f.p(a + .06, z + .1, d + .115), f.p(b - .06, z + .1, d + .115), f.p(b - .06, z + h, d + .115), f.p(a + .06, z + h, d + .115)], 'Light')
+
+    def truck(self, x, y, z, cab, body, facing=-1):
+        """Lorry parked along y; facing is the side its cab looks to."""
+        k = facing
+        ys = lambda a, b: sorted((y + k * a, y + k * b))
+        a, b = ys(-1.9, .75); self.box(x - .6, x + .6, a, b, z + .42, z + 1.75, body, '')
+        a, b = ys(-1.9, 1.75); self.box(x - .5, x + .5, a, b, z + .26, z + .4, 'Wall_Dark', '')
+        a, b = ys(.85, 1.8); self.box(x - .55, x + .55, a, b, z + .34, z + 1.35, cab, '')
+        f = Frame((x, y + k * 1.8, z), (-k, 0, 0))
+        self.fbox(f, -.46, .46, .8, 1.22, 0, .03, 'Wall_Dark', 'lrtb')
+        for u in (-.42, .42): self.fbox(f, u - .08, u + .08, .45, .58, 0, .05, 'Light', 'b')
+        for v in (-1.35, -.75, 1.25):
+            for s in (-1, 1):
+                self.lathe((x + s * .42, y + k * v, z + .26), [(.26, 0), (.26, .2), (.12, .2), (0, .16)], 10, 'Wall_Dark', (s, 0, 0))
+
+    def shutter(self, f, u, w, z, h, mat='Wall_Steel', frame='Wall_Dark', lit=True, open_=0.0):
+        """Roller door with slats, a frame and a lamp over it."""
+        for s in (-1, 1): self.fbox(f, u + s * (w / 2 + .07) - .07, u + s * (w / 2 + .07) + .07, z, z + h, 0, .16, frame, 'b')
+        self.fbox(f, u - w / 2 - .14, u + w / 2 + .14, z + h, z + h + .28, 0, .24, frame)
+        if open_: self.face([f.p(u - w / 2, z, .02), f.p(u + w / 2, z, .02), f.p(u + w / 2, z + h * open_, .02), f.p(u - w / 2, z + h * open_, .02)], 'Light')
+        z0 = z + h * open_
+        n = max(2, round((z + h - z0) / .34)); s = (z + h - z0) / n
+        for i in range(n):
+            a, b = z0 + i * s, z0 + (i + 1) * s
+            self.face([f.p(u - w / 2, a, .1), f.p(u + w / 2, a, .1), f.p(u + w / 2, b, .04), f.p(u - w / 2, b, .04)], mat)
+            self.face([f.p(u - w / 2, a, .04), f.p(u + w / 2, a, .04), f.p(u + w / 2, a, .1), f.p(u - w / 2, a, .1)], mat)
+        if lit: self.fbox(f, u - .22, u + .22, z + h + .34, z + h + .48, 0, .2, 'Light')
 
     # ---- output
     def tris(self):

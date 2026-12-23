@@ -11,6 +11,7 @@ b = B(pal('Dark', 'Timber', 'Brass', Stone='#a1957e', Trim='#c2b69c', Slate='#56
 S, T, L, D, W, G, Q = ('Wall_' + n for n in ('Stone', 'Trim', 'Slate', 'Dark', 'Timber', 'Brass', 'Cobble'))
 kw = dict(smat=T, fmat=D)
 g = 0.3
+b.share = True  # one light per window opening
 
 # --- rock shelf and the road that runs through the arch
 shelf = [(-7.2, -5.6), (-2.1, -5.6), (-2.1, -7.8), (2.1, -7.8), (2.1, -5.6), (7.2, -5.6), (7.8, -4.8), (7.8, 5.9), (7.2, 6.6), (2.1, 6.6), (2.1, 7.8), (-2.1, 7.8), (-2.1, 6.6), (-7.2, 6.6), (-7.8, 5.9), (-7.8, -4.8)]
@@ -68,13 +69,13 @@ for s in (-1, 1):
     b.lathe(cx, TY, [(2.0, 12.7), (2.42, 12.66)], 22, W)
     # cone roof, bell-cast at the eave, in stepped slate courses
     prof, n = [], 8
-    cone = lambda t: (2.46 * (1 - t) ** 1.0 * (1 - 0.22 * math.sin(math.pi * min(1, t * 1.25)) * (1 - t)) + 0.06, 12.62 + 5.7 * t)
+    cone = lambda t: (2.46 * (1 - t) ** 1.0 * (1 - 0.22 * math.sin(math.pi * min(1, t * 1.25)) * (1 - t)) + 0.06, 12.62 + 3.7 * t)
     for i in range(n):
         (r0, za), (r1, zb) = cone(i / n), cone((i + 1) / n)
         prof += [(r0 + 0.055, za - 0.02), (r1, zb)] if i == 0 else [(r0 + 0.055, za - 0.03), (r1, zb)]
     b.lathe(cx, TY, prof, 20, L)
-    b.lathe(cx, TY, [(0.17, 18.1), (0.13, 18.4), (0.05, 18.5), (0.05, 18.62), (0.14, 18.76), (0.04, 18.9), (0.025, 19.7), (0, 19.72)], 6, G)
-    b.beam((cx - 0.4, TY, 19.35), (cx + 0.45, TY, 19.35), 0.05, G, caps=True); b.box(cx + 0.2, cx + 0.5, TY - 0.02, TY + 0.02, 19.25, 19.5, G, skip='')
+    b.lathe(cx, TY, [(0.17, 16.1), (0.13, 16.4), (0.05, 16.5), (0.05, 16.62), (0.14, 16.76), (0.04, 16.9), (0.025, 17.7), (0, 17.72)], 6, G)
+    b.beam((cx - 0.4, TY, 17.35), (cx + 0.45, TY, 17.35), 0.05, G, caps=True); b.box(cx + 0.2, cx + 0.5, TY - 0.02, TY + 0.02, 17.25, 17.5, G, skip='')
     for a in (0, 180):  # lucarnes in the cone
         b.dormer(around(cx, TY, 1.72, a), 0, 13.5, 0.72, 0.74, 0.9, 0.4, S, L, T, D)
 

@@ -1,7 +1,7 @@
 import { networkAllows } from '../sim/engine';
 import type { DefenseId } from '../sim/types';
 import { HOSTS } from '../sim/world';
-import { held, host, type Dataset, type KeyId, type State } from './state';
+import { held, host, type Act, type Dataset, type KeyId, type State } from './state';
 
 /**
  * The laws of the city. Each question is asked with a set of defenses: the real ones when a move is carried out,
@@ -58,10 +58,13 @@ export const pathAllowed = (from: string, to: string, p: Protocol, d: Defenses) 
 /** Public parts of the cloud answer to anyone on the internet who has the right key. */
 const PUBLIC_CLOUD = new Set(['storage', 'data', 'cloud-app']);
 
+/** Places that hold data but cannot be steered like a computer. */
+const STORES = new Set(['storage', 'data', 'erp-db', 'vault']);
+
 /** The best machine to try from, using only what the attacker knows. */
 export function stage(s: State, to: string, p: Protocol): { from?: string; why?: string } {
   const rank = (id: string) => (island(id) === island(to) ? 0 : island(id) === 'core' ? 1 : host(id).dept === 'IT' ? 2 : island(id) === 'office' ? 3 : 4);
-  const bases = held(s).filter((id) => id !== to).sort((a, b) => rank(a) - rank(b));
+  const bases = held(s).filter((id) => id !== to && !STORES.has(id)).sort((a, b) => rank(a) - rank(b));
   const open = bases.filter((id) => !cutOff(s, id, to));
   const good = open.find((id) => pathAllowed(id, to, p, s.knownDefenses));
   if (good) return { from: good };
@@ -156,3 +159,14 @@ export function outage(s: State): number {
   return Math.min(100, sum * (s.defenses.has('incident-response') ? 0.7 : 1));
 }
 export const uptime = (s: State) => Math.max(0, Math.round(100 - s.lostWork));
+
+/** Can the move still finish, or did the defenders cut something while it was under way? */
+export function attackHolds(s: State, a: Act): boolean {
+  if (a.kind === 'wait' || a.kind === 'desk') return true;
+  if (a.key && !s.keys.has(a.key)) return false;
+  if (a.from === 'internet') return !(a.to && (s.status[a.to] === 'isolated' || cutOff(s, 'internet', a.to)));
+  if (a.from && !held(s).includes(a.from)) return false;
+  if (a.kind === 'wake' && s.updatesOff) return false;
+  if (a.kind === 'encrypt' && s.bridgeUp) return false;
+  return !(a.from && a.to && a.to !== a.from && (s.status[a.to] === 'isolated' || cutOff(s, a.from, a.to)));
+}

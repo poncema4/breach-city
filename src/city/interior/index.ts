@@ -1,0 +1,189 @@
+import {
+  Box3, BufferGeometry, DataTexture, DepthTexture, FloatType, Group, LessEqualCompare, LinearFilter, Matrix4, Mesh, NearestFilter, OrthographicCamera, Ray, RGBAFormat, Scene, UnsignedIntType, Vector3, Vector4,
+  WebGLRenderTarget, type Camera, type Raycaster, type Texture, type WebGLRenderer,
+} from 'three';
+import type { Inside } from '../../content/types';
+import type { HostStatus } from '../../sim/types';
+import { artSheet, roomSheet, screenSheet } from './art';
+import { Builder, type Part } from './geo';
+import { makeItem } from './items';
+import { BASE, BACK, fit, floorY, FRONT, layout, OPEN_Z, ROOF, settle, STOREY, stage, topOf, W, type Fit, type Slot } from './plan';
+import { Kit, type Moment } from './props';
+import { buildRoom, type Room } from './room';
+import { createUniforms, depthMaterial, glassMaterial, glowMaterial, solidMaterial } from './shader';
+
+export interface InteriorOptions {
+  quality: 'high' | 'medium' | 'low';
+  /** No idle movement: people, screens, machines and the lift hold still. The opening still plays; skip it by passing progress 1. */
+  reduced?: boolean;
+  /** Vertical field of view of the camera that will look at it, in degrees. The city uses 32. */
+  fov?: number;
+}
+export interface OpenOptions {
+  inside: Inside; x: number; y: number; z: number; width: number; depth: number; height: number; status: HostStatus;
+  /** Color of the outside walls, to match the city building. Chosen from the host name when left out. */
+  tint?: string;
+}
+export interface Shot { target: Vector3; position: Vector3 }
+export interface Interior {
+  group: Group;
+  open(o: OpenOptions): void;
+  close(): void;
+  setStatus(s: HostStatus): void;
+  update(progress: number, time: number, dt: number): void;
+  pick(raycaster: Raycaster): { floor: number; item: number } | null;
+  highlight(i: { floor: number; item: number } | null): void;
+  anchor(floor: number, item: number): Vector3;
+  camera(aspect: number): Shot;
+  focus(floor: number, item: number, aspect: number): Shot;
+  dispose(): void;
+  /** Builds the shaders ahead of time, so the first opening has no hitch. Call once while the city loads. */
+  warm(renderer: WebGLRenderer, camera: Camera): Promise<void>;
+  /** World size of the open cutaway. */
+  bounds(): Box3;
+  /** Exact size of every item right now, in dollhouse units. Slow; for tests. */
+  extents(): { slot: Slot; box: Box3 }[];
+  stats(): { buildMs: number; triangles: number; meshes: number };
+}
+
+/** The key light comes from above the viewer's left shoulder, low enough to reach well into each room. */
+const KEY = new Vector3(-0.42, 0.5, 1).normalize();
+
+interface Live {
+  mesh: Mesh; glass: Mesh; glow: Mesh; depth: Mesh; depthScene: Scene; parts: Part[]; root: Part; room: Room; kit: Kit; slots: Slot[]; roots: { part: Part; from: number; to: number }[];
+  pose: Float32Array; poseTex: DataTexture; sheet: Texture; fit: Fit; floors: number; buildMs: number; triangles: number; hi: Float32Array;
+}
+
+export function createInterior(options: InteriorOptions): Interior {
+  const { quality, reduced = false, fov = 32 } = options, group = new Group(); group.name = 'interior'; group.visible = false;
+  const screens = screenSheet(), art = artSheet(), blank = new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); blank.needsUpdate = true;
+  const u = createUniforms(screens, art, blank), solid = solidMaterial(u, quality), glassMat = glassMaterial(u), glowMat = glowMaterial(u), depthMat = depthMaterial(u);
+  u.uKeyDir.value.copy(KEY);
+  const shadowSize = quality === 'high' ? 2048 : 1024, keyCam = new OrthographicCamera(-1, 1, 1, -1, 1, 60);
+  let shadow: WebGLRenderTarget | null = null, live: Live | null = null, selected = -1, lastProgress = -1, shown = 0, shadowDirty = true, frame = 0, lost = 0;
+  const mood = { threat: 0, dark: 0, cold: 0, damage: 0 }, goal = { ...mood }, inv = new Matrix4(), cam = new Vector3(), v = new Vector3();
+
+  const shadowMap = () => {
+    if (quality === 'low') return null;
+    if (!shadow) { // only the depth is used, compared in hardware for soft edges
+      const d = new DepthTexture(shadowSize, shadowSize, UnsignedIntType); d.compareFunction = LessEqualCompare; d.minFilter = d.magFilter = LinearFilter;
+      shadow = new WebGLRenderTarget(shadowSize, shadowSize, { depthTexture: d, minFilter: NearestFilter, magFilter: NearestFilter, generateMipmaps: false }); u.uShadow.value = d;
+    }
+    return shadow;
+  };
+
+  const aimKey = (floors: number) => { // fits the light's view around the model
+    const c = new Vector3(0, topOf(floors) / 2, 0), H = topOf(floors) + 3.4; keyCam.position.copy(c).addScaledVector(KEY, 30); keyCam.up.set(0, 1, 0); keyCam.lookAt(c); keyCam.updateMatrixWorld(true);
+    const box = new Box3(), m = keyCam.matrixWorld.clone().invert(); for (const x of [-W / 2 - 0.3, W / 2 + 0.3]) for (const y of [0, H]) for (const z of [BACK, FRONT]) box.expandByPoint(v.set(x, y, z).applyMatrix4(m));
+    Object.assign(keyCam, { left: box.min.x, right: box.max.x, bottom: box.min.y, top: box.max.y, near: -box.max.z - 0.5, far: -box.min.z + 0.5 }); keyCam.updateProjectionMatrix();
+    u.uKeyMat.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(keyCam.projectionMatrix).multiply(keyCam.matrixWorldInverse);
+  };
+
+  /** Runs just before the cutaway is drawn: finds the camera, and refreshes the shadows if something moved. */
+  const before = (renderer: WebGLRenderer, _scene: Scene, camera: Camera) => {
+    if (!live) return;
+    inv.copy(group.matrixWorld).invert(); u.uCam.value.copy(cam.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inv));
+    const map = shadowMap(); if (!map || !shadowDirty) return; shadowDirty = false;
+    const target = renderer.getRenderTarget(), auto = renderer.autoClear, sm = renderer.shadowMap.autoUpdate; u.uShadow.value = null; renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(map); renderer.autoClear = false; renderer.clear(true, true, false); renderer.render(live.depthScene, keyCam);
+    renderer.setRenderTarget(target); renderer.autoClear = auto; renderer.shadowMap.autoUpdate = sm; u.uShadow.value = map.depthTexture; u.uShadowOn.value = 1;
+  };
+
+  const close = () => {
+    if (!live) return;
+    for (const m of [live.mesh, live.glass, live.glow]) { group.remove(m); m.geometry.dispose(); }
+    live.depthScene.clear(); live.poseTex.dispose(); live.sheet.dispose(); u.uPose.value = null; u.uRoom.value = blank;
+    shadow?.dispose(); shadow = null; u.uShadow.value = null; u.uShadowOn.value = 0; live = null; group.visible = false; selected = -1;
+  };
+
+  const setStatus = (s: HostStatus) => { goal.threat = s === 'compromised' ? 1 : s === 'encrypted' || s === 'damaged' ? 0.35 : 0; goal.dark = s === 'encrypted' ? 1 : 0; goal.cold = s === 'isolated' ? 1 : 0; goal.damage = s === 'damaged' ? 1 : 0; };
+
+  const open = (o: OpenOptions) => {
+    close(); const t0 = performance.now(), floors = o.inside.floors.length, slots = layout(o.inside), size = fit(o.width, o.depth, floors), parts: Part[] = [];
+    const b = new Builder(parts), g = new Builder(parts), h = new Builder(parts), kit = new Kit(b, g, h), root = b.newPart(null);
+    const room = buildRoom(kit, root, o.inside, slots, o.tint), roots: Live['roots'] = [];
+    for (const s of slots) {
+      const from = parts.length, part = b.newPart(room.slabs[s.floor], s.x, 0, s.z); makeItem(kit, part, s);
+      kit.pool(part, s.floor, 0, 0.022, 0.02, s.hx * 2.5, s.hz * 2.5, '#ffb04a', 1, 4);
+      if (s.prize) { // worth stealing: a brass inlay in the floor and a soft glow behind
+        b.on(part, s.floor, () => { const p = { r: 0.68, g: 0.4, b: 0.1, k: 2, e: 0 }; for (const q of [-1, 1]) { b.box(0, 0.002, q * (s.hz + 0.02), s.hx * 2 + 0.02, 0.022, 0.035, p, 0.006); b.box(q * (s.hx - 0.01), 0.002, 0, 0.035, 0.022, s.hz * 2, p, 0.006); } });
+        kit.halo(part, s.floor, 0, Math.min(1.35, s.h * 0.56), -s.hz * 0.2, Math.max(1.15, s.h * 0.62), '#ffb03c', 0.36, 3);
+      }
+      roots.push({ part, from, to: parts.length });
+    }
+    if (quality !== 'low') for (let i = 0; i < 26; i++) { const f = i % floors; kit.halo(root, f, -4 + ((i * 2.618) % 9.6), floorY(f) + 0.5 + ((i * 0.77) % 2), -2.6 + ((i * 1.37) % 3.4), 0.016, '#ffd9a0', i / 26, 1); }
+    const pose = new Float32Array(parts.length * 16), poseTex = new DataTexture(pose, 4, parts.length, RGBAFormat, FloatType); poseTex.minFilter = poseTex.magFilter = NearestFilter;
+    const make = (geo: BufferGeometry, mat: Mesh['material'], order: number) => { const m = new Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = order; m.raycast = () => {}; m.castShadow = m.receiveShadow = false; group.add(m); return m; };
+    const mesh = make(b.geometry(), solid, -10), glass = make(g.geometry(), glassMat, 20), glow = make(h.geometry(), glowMat, 21); mesh.onBeforeRender = before as unknown as Mesh['onBeforeRender'];
+    const depthScene = new Scene(), depth = new Mesh(mesh.geometry, depthMat); depth.frustumCulled = false; depthScene.add(depth);
+    const sheet = roomSheet(o.inside.floors.map((f) => f.name), slots, room.extras);
+    Object.assign(u.uPose, { value: poseTex }); u.uRoom.value = sheet; u.uTop.value = topOf(floors);
+    (u.uLamp.value as Vector4[]).forEach((q) => q.set(0, 0, 0, 0)); const count = [0, 0, 0, 0]; for (const l of room.lamps) if (count[l.floor] < 4) (u.uLamp.value as Vector4[])[l.floor * 4 + count[l.floor]++].set(l.x, l.y, l.z, l.power);
+    group.position.set(o.x, o.y, o.z); group.scale.setScalar(size.scale); group.updateMatrixWorld(true); aimKey(floors);
+    setStatus(o.status); Object.assign(mood, goal); lost = 0; lastProgress = -1; shadowDirty = true;
+    live = { mesh, glass, glow, depth, depthScene, parts, root, room, kit, slots, roots, pose, poseTex, sheet, fit: size, floors, buildMs: 0, triangles: (b.ni + g.ni + h.ni) / 3, hi: new Float32Array(slots.length) };
+    update(0, 0, 0); live.buildMs = performance.now() - t0;
+  };
+
+  const update = (progress: number, time: number, dt: number) => {
+    const L = live; if (!L) return; const p = Math.max(0, Math.min(1, progress)), n = L.floors, { room } = L;
+    group.visible = p > 0.0005; shown = p;
+    const k = 1 - Math.exp(-dt * 1.6); for (const q of Object.keys(mood) as (keyof typeof mood)[]) { mood[q] += (goal[q] - mood[q]) * k; if (Math.abs(goal[q] - mood[q]) < 0.002) mood[q] = goal[q]; }
+    const t = reduced ? 4.2 : time; if (!reduced) lost += dt * Math.max(mood.dark, mood.cold * 0.75);
+    const m: Moment = { t, mt: t - lost, shut: mood.cold, dead: mood.dark, on: 1 - mood.dark };
+    for (const a of L.kit.anims) a(m);
+
+    // --- the opening
+    const rise = stage.shell(p), y = Math.max(0.001, rise), leaf = stage.leaf(p), H = topOf(n) - BASE, level = u.uLevel.value as Vector4;
+    room.shell.node.scale.y = y; room.facade.node.scale.y = y; room.roof.node.position.y = BASE + H * rise; room.roof.node.scale.setScalar(Math.max(0.001, Math.min(1, rise * 5)));
+    for (const l of room.leaves) { l.a.node.rotation.y = (l.side * leaf * Math.PI) / 2; l.b.node.rotation.y = -l.side * leaf * Math.PI; }
+    for (let f = 0; f < n; f++) { // floors leave the ground in order, top one last, each settling with a small overshoot
+      const s = stage.slab(p, f), e = settle(s, 0.55); room.slabs[f].node.position.y = floorY(f) * e - (1 - e) * 0.02; room.slabs[f].node.visible = s > 0;
+      const on = stage.lamp(p, f); level.setComponent(f, on * on * (3 - 2 * on) * (1 - mood.dark) * (1 - mood.damage * (f === n - 1 ? 1 : 0)) * (1 - mood.cold * 0.35));
+      room.dress[f].forEach((q, i) => { const d = settle(stage.dress(p, f, i), 0.8); q.node.scale.set(0.6 + d * 0.4, Math.max(0.001, d), 0.6 + d * 0.4); if (d <= 0) q.node.scale.setScalar(0.001); });
+    }
+    room.lift.node.scale.y = Math.max(0.001, stage.lift(p));
+    L.slots.forEach((s, i) => {
+      const e = stage.item(p, s.floor, s.item), d = settle(e, 1.3), r = L.roots[i], node = r.part.node; node.scale.setScalar(Math.max(0.001, d)); node.rotation.y = (1 - Math.min(1, e * 1.2)) * -0.5; node.position.y = (1 - e) * (1 - e) * 0.35 * (e > 0 ? 1 : 0);
+      const want = i === selected ? 1 : 0; L.hi[i] += (want - L.hi[i]) * (1 - Math.exp(-dt * 9)); if (dt === 0) L.hi[i] = want; const glow = e * (s.kind === 'door' && !s.prize ? 1 - mood.cold : 1); for (let q = r.from; q < r.to; q++) { L.parts[q].hi = L.hi[i]; L.parts[q].glow = glow; }
+    });
+    u.uTime.value = t; u.uThreat.value = mood.threat; u.uDark.value = mood.dark; u.uCold.value = mood.cold; u.uDamage.value = mood.damage; u.uLeaf.value = leaf;
+
+    L.root.node.updateMatrixWorld(true);
+    for (const q of L.parts) { const e = q.node.matrixWorld.elements, o = q.id * 16; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) L.pose[o + r * 4 + c] = e[c * 4 + r]; L.pose[o + 12] = q.glow; L.pose[o + 13] = q.hi; }
+    L.poseTex.needsUpdate = true; if (p !== lastProgress || (!reduced && ++frame % (quality === 'high' ? 2 : 4) === 0)) shadowDirty = true; lastProgress = p;
+  };
+
+  const slotOf = (floor: number, item: number) => { const s = live?.slots.find((q) => q.floor === floor && q.item === item); if (!s) throw new Error(`No item ${item} on floor ${floor}`); return s; };
+  const world = (x: number, y: number, z: number) => group.localToWorld(new Vector3(x, y, z));
+  /** A camera that fits a rectangle, w by h, standing at z. */
+  const shot = (x: number, y: number, z: number, w: number, h: number, yaw: number, pitch: number, aspect: number): Shot => {
+    const tan = Math.tan((fov * Math.PI) / 360), d = Math.max(h / 2 / tan, w / 2 / (tan * aspect)), c = Math.cos(pitch);
+    return { target: world(x, y, z), position: world(x + Math.sin(yaw) * c * d, y + Math.sin(pitch) * d, z + Math.cos(yaw) * c * d) };
+  };
+
+  return {
+    group, open, close, setStatus, update,
+    pick(raycaster) {
+      if (!live || shown < 0.9) return null; const ray = new Ray().copy(raycaster.ray).applyMatrix4(inv.copy(group.matrixWorld).invert()), box = new Box3(); let best: { floor: number; item: number } | null = null, near = Infinity;
+      for (const s of live.slots) { box.min.set(s.x - s.hx, s.y, s.z - s.hz); box.max.set(s.x + s.hx, s.y + s.h, s.z + s.hz); const hit = ray.intersectBox(box, v); if (hit) { const d = hit.distanceToSquared(ray.origin); if (d < near) { near = d; best = { floor: s.floor, item: s.item }; } } }
+      return best;
+    },
+    highlight(i) { selected = i && live ? live.slots.findIndex((s) => s.floor === i.floor && s.item === i.item) : -1; },
+    anchor(floor, item) { const s = slotOf(floor, item); return world(s.x, s.y + s.h * 0.86, s.z + s.hz * 0.5); },
+    camera(aspect) { const n = live?.floors ?? 4, top = topOf(n) + ROOF, tall = aspect < 0.8; return shot(0.15, top / 2 + 0.05, tall ? 1.2 : 0.4, W + (tall ? 1.5 : 3.4), top + 3.2, tall ? 0.14 : 0.2, tall ? 0.15 : 0.17, aspect); },
+    focus(floor, item, aspect) { const s = slotOf(floor, item), side = -(s.x - 0.6) / 6; return shot(s.x, s.y + 1.32, s.z + s.hz * 0.4, aspect < 0.8 ? 3.1 : 5, 3.75, side * 0.42, 0.13, aspect); },
+    bounds() { const n = live?.floors ?? 4; return new Box3(world(-W / 2 - 0.3, 0, BACK), world(W / 2 + 0.3, topOf(n) + 3.2, FRONT)); },
+    async warm(renderer, camera) {
+      const s = new Scene(), g = new BufferGeometry(), t = new WebGLRenderTarget(4, 4), old = renderer.getRenderTarget(), b = new Builder([]); b.newPart(null); b.box(0, 0, 0, 1, 1, 1, { r: 1, g: 1, b: 1, k: 0, e: 0 }); const geo = b.geometry();
+      for (const mat of [solid, glassMat, glowMat, depthMat]) s.add(new Mesh(geo, mat)); renderer.setRenderTarget(t); const ready = renderer.compileAsync(s, camera); renderer.setRenderTarget(old); await ready; geo.dispose(); g.dispose(); t.dispose();
+    },
+    extents() {
+      if (!live) return []; const L = live, geos = [L.mesh.geometry, L.glass.geometry], out = L.slots.map((slot) => ({ slot, box: new Box3() })), owner = new Int32Array(L.parts.length).fill(-1); L.roots.forEach((r, i) => owner.fill(i, r.from, r.to));
+      for (const g of geos) { const q = g.getAttribute('position'), d = g.getAttribute('aData'); for (let i = 0; i < q.count; i++) { const id = d.getX(i), o = owner[id]; if (o >= 0) out[o].box.expandByPoint(v.fromBufferAttribute(q, i).applyMatrix4(L.parts[id].node.matrixWorld)); } } return out;
+    },
+    stats: () => ({ buildMs: live?.buildMs ?? 0, triangles: live?.triangles ?? 0, meshes: live ? 3 : 0 }),
+    dispose() { close(); for (const m of [solid, glassMat, glowMat, depthMat]) m.dispose(); for (const t of [screens, art, blank]) t.dispose(); group.removeFromParent(); },
+  };
+}
+export { OPEN_Z, STOREY };

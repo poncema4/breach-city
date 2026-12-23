@@ -8,7 +8,7 @@ import { rng } from '../rng';
 
 export const W = 13;            // outside width
 export const BACK = -4.25;      // outside face of the back wall
-export const FRONT = 4.35;      // edge of the forecourt
+export const FRONT = 4.7;       // edge of the forecourt
 export const WALL = 0.25;
 export const OPEN_Z = 1.0;      // where the front opens
 export const BASE = 0.45;       // height of the plinth
@@ -72,7 +72,7 @@ export function layout(inside: Inside): Slot[] {
 
 export interface Fit { scale: number; width: number; depth: number; height: number }
 export function fit(width: number, depth: number, floors: number): Fit {
-  const scale = Math.min((width * MAX_WIDER) / W, (depth * MAX_WIDER) / (FRONT - BACK), 17 / W);
+  const scale = Math.min((width * MAX_WIDER) / (W + 0.6), (depth * MAX_WIDER) / (FRONT - BACK), 17 / W);
   return { scale, width: W * scale, depth: (FRONT - BACK) * scale, height: (topOf(floors) + ROOF) * scale };
 }
 

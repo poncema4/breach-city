@@ -4,7 +4,7 @@ import { deliver, makeAlert, type AlertKind } from './alerts';
 import { READERS } from './attack-moves';
 import { DEFENSE_BY_ID } from './defenses';
 import type { LessonId } from './lessons';
-import { cutOff, DATASETS, memoryOf, neighbours, opens, pathAllowed, protocolFor, writtenOn } from './rules';
+import { attackHolds, DATASETS, memoryOf, neighbours, opens, pathAllowed, protocolFor, writtenOn } from './rules';
 import { addHeat, cap, emit, held, host, KEYS, moment, name, plural, the, type Act, type Dataset, type KeyId, type State } from './state';
 
 /** Carries out attack moves against the real city. The player's moves and the computer's go through here alike. */
@@ -17,17 +17,6 @@ export function beginAttack(s: State, act: Act): void {
     title: act.kind === 'mail' ? 'A strange document arrives by email' : 'A reply lands in a real conversation', lesson: 'T1566.001', from: 'internet', to: 'mail',
     detail: `It is addressed to ${the(act.to!)}. ${host(act.to!).about}. It looks like a normal working day.` });
   if (act.kind === 'note') emit(s, 'attacker', 'info', { title: 'An odd email arrives', lesson: 'T1566.001', from: 'internet', to: 'mail', detail: 'A person would find it boring. Between the lines are orders meant for the AI assistant.' });
-}
-
-/** Can the move still finish, or did the defenders cut something while it was under way? */
-export function attackHolds(s: State, a: Act): boolean {
-  if (a.kind === 'wait' || a.kind === 'desk') return true;
-  if (a.key && !s.keys.has(a.key)) return false;
-  if (a.from === 'internet') return !(a.to && (s.status[a.to] === 'isolated' || cutOff(s, 'internet', a.to)));
-  if (a.from && !held(s).includes(a.from)) return false;
-  if (a.kind === 'wake' && s.updatesOff) return false;
-  if (a.kind === 'encrypt' && s.bridgeUp) return false;
-  return !(a.from && a.to && a.to !== a.from && (s.status[a.to] === 'isolated' || cutOff(s, a.from, a.to)));
 }
 
 /** Suspicion and alerts caused by one step. */

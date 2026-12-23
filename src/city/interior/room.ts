@@ -1,9 +1,9 @@
 import type { Inside } from '../../content/types';
 import { rng } from '../rng';
-import { plateUV, Scr } from './art';
+import { plateUV } from './art';
 import { K, paint, type Paint, type Part } from './geo';
 import { BACK, BASE, CLEAR, floorY, FRONT, hash, IN_BACK, IN_L, IN_R, ITEMS_L, ITEMS_R, LIFT, OPEN_Z, SLAB, STOREY, topOf, W, WALL, type Slot } from './plan';
-import { AMBER, BLACK, BRASS, COPPER, CREAM, CREAMM, DARK, DTEAL, fabric, GREY, INK, IRON, Kit, LAMP, LEAFA, LEAFB, NAVY, OAK, OCHRE, PALE, pick, PICTURE, RED, SAGE, SHEET, SOIL, STEEL, TEAL, TERRA, WALNUT, WALNUTV, WHITE } from './props';
+import { AMBER, BLACK, BRASS, CREAM, CREAMM, DARK, DTEAL, fabric, GREY, INK, IRON, Kit, LAMP, LEAFA, LEAFB, NAVY, OAK, OCHRE, pick, PICTURE, RED, SHEET, SOIL, STEEL, TEAL, TERRA, WALNUT, WALNUTV } from './props';
 
 /** The building around the clickable things: walls, floors, lift, furniture, roof, and the front that folds away. */
 
@@ -125,7 +125,7 @@ export function buildRoom(k: Kit, root: Part, inside: Inside, slots: Slot[], tin
     if (t.rug) { const free = mine.filter((s) => !s.wall), cx = free.length ? free[Math.floor(free.length / 2)].x : (ITEMS_L + ITEMS_R) / 2, w = 4.3, x = Math.max(ITEMS_L + w / 2, Math.min(ITEMS_R - w / 2, cx)), rug = t.rug; b.on(parts[1], f, () => b.at(x, 0.014, -0.75, () => { b.box(0, -0.014, 0, w + 0.03, 0.012, 2.18, paint('#d8b27a', K.Cloth), 0); b.at(0, 0.0, 0, () => b.card(0, 0, 0, w, 2.15, PICTURE, ({ rugRed: [0.002, 0.002, 0.498, 0.248], rugTeal: [0.502, 0.002, 0.998, 0.248], rugNavy: [0.002, 0.252, 0.498, 0.498], runner: [0.502, 0.252, 0.998, 0.373] } as const)[rug]), 0, 1, -Math.PI / 2); for (const s of [-1, 1]) for (let i = 0; i < 22; i++) b.box(s * (w / 2 + 0.05), -0.012, -1.03 + i * 0.098, 0.08, 0.01, 0.03, SHEET, 0); })); }
     const small: [number, number, () => void][] = [
       [0.24, 0.22, () => k.plant(0, 0, r)],
-      [0.27, 0.27, () => { b.cyl(0, 0, 0, 0.27, 0.27, 0.32, fabric('#c39a55'), 20, 0.07); b.torus(0, 0.16, 0, 0, 0, BRASS, 0, 0); b.ball(0, 0.325, 0, 0.03, 0.012, 0.03, BRASS, 8); }],
+      [0.27, 0.27, () => { b.cyl(0, 0, 0, 0.27, 0.27, 0.32, fabric('#c39a55'), 20, 0.07); b.ball(0, 0.325, 0, 0.03, 0.012, 0.03, BRASS, 8); }],
       [0.22, 0.22, () => { b.cyl(0, 0, 0, 0.16, 0.16, 0.02, BRASS, 16); b.rod([0, 0.02, 0], [0, 0.5, 0], 0.018, BRASS); b.cyl(0, 0.5, 0, 0.22, 0.22, 0.03, WALNUT, 20, 0.01); b.lathe(0, 0.53, 0, [[0, 0], [0.05, 0], [0.075, 0.07], [0.035, 0.16], [0.045, 0.19], [0, 0.15]], TEAL, 12); for (let i = 0; i < 6; i++) { b.rod([0, 0.7, 0], [Math.sin(i * 1.1) * 0.1, 0.86 + (i % 2) * 0.05, Math.cos(i * 1.1) * 0.1], 0.007, LEAFA, 0.007, 4); b.ball(Math.sin(i * 1.1) * 0.1, 0.89 + (i % 2) * 0.05, Math.cos(i * 1.1) * 0.1, 0.045, 0.045, 0.045, fabric(i % 2 ? '#d9694a' : '#f0d6a2'), 7); } }],
       [0.16, 0.16, () => { b.lathe(0, 0, 0, [[0, 0.02], [0.12, 0.02], [0.12, 0], [0.16, 0.36], [0.145, 0.36], [0.11, 0.04], [0, 0.04]], BRASS, 16); b.ball(0.02, 0.32, 0, 0.09, 0.07, 0.08, SHEET, 6); }],
       [0.2, 0.2, () => { b.at(0, 0, 0, () => { for (let i = 0; i < 5; i++) b.at(0, i * 0.055, 0, () => b.box(0, 0, 0, 0.36, 0.05, 0.27, fabric(['#8d3c2d', '#2c6562', '#c39a55', '#27435c', '#ddcfae'][i]), 0.01), i * 0.37); }); }],
@@ -188,6 +188,6 @@ export function buildRoom(k: Kit, root: Part, inside: Inside, slots: Slot[], tin
     }
   });
   for (const side of [-1, 1]) { const a = b.newPart(facade, (side * W) / 2, 0, OPEN_Z + 0.16 + T); panel(a, -side, side < 0 ? 0 : 3); const c = b.newPart(a, -side * P, 0, -T - 0.05); c.node.userData.shift = T + 0.05; const d = b.newPart(c, 0, 0, T + 0.05); panel(d, -side, side < 0 ? 1 : 2); leaves.push({ a, b: c, side }); }
-  void COPPER; void SAGE; void PALE; void WHITE; void Scr;
+
   return { shell, roof, slabs, dress, leaves, facade, lift, car, lamps, extras };
 }

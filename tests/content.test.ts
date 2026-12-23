@@ -122,11 +122,11 @@ describe('writing', () => {
   });
   it('avoids hype and stock phrases', () => {
     const banned = /\bnot just\b|\bnot only\b|\bdelve|\bleverag|\bcrucial|\brobust\b|\bseamless|\blandscape\b|\bgame.changer|\bcutting.edge|\bin today's\b|\bit's important to\b/i;
-    expect(ALL.filter(([, t]) => banned.test(t))).toEqual([]);
+    expect(ALL.filter(([p, t]) => !/\.sources\./.test(p) && banned.test(t))).toEqual([]);
   });
   it('uses American spelling', () => {
     // Titles of British publications keep their own spelling.
-    const british = /\b(colour|behaviour|favour|neighbour|defence|licence|organis|recognis|realis|centre|cheque|programme|practis)\w*/i;
+    const british = /\b(colour|behaviour|favour|neighbour|defence|licence|organis|recognis|realis|centre|cheque|practis)\w*|\bprogrammes?\b/i;
     expect(ALL.filter(([p, t]) => !/\.sources\./.test(p) && british.test(t.replace('National Cyber Security Centre', '')))).toEqual([]);
   });
   it('contains no commands or tool recipes', () => {

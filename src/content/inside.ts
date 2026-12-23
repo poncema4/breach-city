@@ -45,7 +45,7 @@ export const INSIDE: Inside[] = [
   {
     host: 'itd-01',
     floors: [
-      laptopDoors(webDoor),
+      laptopDoors(webDoor, item('door', 'Path to the admin jump server', 'IT laptops may knock on the admin door to the server island. That makes this laptop worth more than its neighbors.')),
       floor('The help desk', 'People call here when things break, so this team is trusted by everyone.',
         item('person', 'Theo Marsh, help desk', 'He is patient and quick to help. Attackers phone help desks because helping is the job.'),
         item('screen', 'Ticket queue, 23 open', 'Tickets describe what is broken and who is stuck. They are also a map of the company\'s weak spots.'),
@@ -53,7 +53,7 @@ export const INSIDE: Inside[] = [
       floor('The tool room', 'Programs here can reach into other laptops.',
         prize('program', 'Remote support tool', 'One click puts Theo on any laptop in the company. In the wrong hands it does the same.'),
         item('files', 'Setup guide for new laptops', 'It lists every step for a new machine. If a password is written in step nine, everyone who reads the guide has it.'),
-        item('door', 'Path to the admin jump server', 'IT laptops may knock on the admin door to the server island. That makes this laptop worth more than its neighbors.')),
+        item('camera', 'Record of every remote visit', 'It lists which laptop was visited, when and by whom. A visit with no ticket behind it is worth a question.')),
       floor('Memory', 'Theo is logged in, so proof of who he is sits here all day.',
         prize('key', 'The help desk login', 'It opens every laptop and the admin jump server. A physical key at the jump server would make it useless on its own.'),
         sharedAdmin,
@@ -498,7 +498,7 @@ const DESKS: Record<string, Desk> = {
   'sal-03': { who: 'Diego Ramos, sales pipeline', about: 'He keeps track of every deal in progress. If his account is stolen, so is the company\'s next year.', thing: item('program', 'Customer tracking program', 'It runs in a browser, so his password is worth as much as his laptop.'), file: prize('files', 'Deals close to signing', 'Secret until they are done. Someone who knows them early can do harm.') },
   'sal-04': { who: 'Priya Raman, regional lead', about: 'She travels a lot and works from hotels and trains. Her laptop meets more strange networks than any other.', thing: item('screen', 'Boarding pass, saved to desktop', 'Small personal details help an attacker write a message that feels real.'), file: prize('files', 'Sales plan for the region', 'Who to call, what to offer and how low to go.') },
   'sal-05': { who: 'Demo account, no owner', about: 'A shared laptop for showing the product. Nobody owns it, so nobody updates it.', thing: item('key', 'Login on a label: demo / demo', 'Easy for visitors. Easy for everyone else too.'), file: item('files', 'Demo data that is really real', 'Somebody copied real orders to make the demo look good. Made-up data would have done the job.') },
-  'fin-01': { who: 'Grace Holloway, supplier payments', about: 'She sends the money. Criminals want to be on her screen more than almost anywhere.', thing: item('program', 'Online banking page', 'Large payments need two people to agree. That simple rule has stopped a great many thefts.'), file: prize('files', 'Payment run, Friday', 'A list of accounts and amounts. Change one line and the money goes elsewhere.') },
+  'fin-01': { who: 'Grace Holloway, supplier payments', about: 'She sends the money. Criminals want to be on her screen more than almost anywhere.', thing: item('program', 'Online banking page', 'Large payments need two people to agree. That simple rule makes a theft much harder.'), file: prize('files', 'Payment run, Friday', 'A list of accounts and amounts. Change one line and the money goes elsewhere.') },
   'fin-02': { who: 'Pavel Dvorak, invoicing', about: 'He sends hundreds of invoices a week. If his mailbox is stolen, customers will trust the fakes.', thing: item('mail', 'Sent invoices, 5,300', 'An attacker can reply inside one of these real conversations. It is much harder to spot than a cold email.'), file: item('files', 'Invoice template', 'Clean, official and easy to copy.') },
   'fin-04': { who: 'Yusuf Demir, payroll', about: 'He pays everyone in the company. Around payday, his laptop is one of the most important machines here.', thing: item('screen', 'Payday countdown: 3 days', 'Attackers like deadlines. People under pressure pay faster and check less.'), file: prize('files', 'Payroll, 640 people', 'Names, salaries and bank accounts. A leak here hurts every colleague at once.') },
   'fin-05': { who: 'Margot Lindgren, head of finance', about: 'She can approve large payments. A fake message in her name could move a lot of money.', thing: item('mail', '"Please approve before noon"', 'Real requests and fake ones use the same words. A two-minute phone call tells them apart.'), file: prize('files', 'Year-end results, not yet public', 'Secret today and public next month. In between, it is worth stealing.') },

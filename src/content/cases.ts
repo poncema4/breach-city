@@ -81,7 +81,7 @@ export const CASES: RealCase[] = [
   },
   {
     id: 'maersk-notpetya-2017', name: 'Maersk and NotPetya', year: 2017,
-    who: 'A.P. Moller - Maersk, the Danish shipping giant. It was one of many companies hit by malware that was aimed mainly at Ukraine.',
+    who: 'A.P. Moller - Maersk, the Danish shipping giant. It was one of many companies hit by malware, which means harmful software, that was aimed mainly at Ukraine.',
     story: [
       { when: 'By April 14, 2017', what: 'Attackers are inside the maker of M.E.Doc, a popular tax program in Ukraine.' },
       { when: 'June 27, 2017', what: 'Malware called NotPetya spreads through that program. It steals logins from each machine and uses them to jump to the next.' },
@@ -135,7 +135,7 @@ export const CASES: RealCase[] = [
       { title: '2019 Capital One Cyber Incident: What Happened', publisher: 'Capital One', url: 'https://www.capitalone.com/digital/facts2019/' },
       { title: 'United States v. Thompson, No. 22-30179 (March 17, 2025)', publisher: 'U.S. Court of Appeals, Ninth Circuit', url: 'https://cdn.ca9.uscourts.gov/datastore/opinions/2025/03/17/22-30179.pdf' },
       { title: 'OCC Assesses $80 Million Civil Money Penalty Against Capital One', publisher: 'Office of the Comptroller of the Currency', url: 'https://www.occ.gov/news-issuances/news-releases/2020/nr-occ-2020-101.html' },
-      { title: 'Order on Resentencing, November 3, 2025 (court filing hosted by CyberScoop)', publisher: 'U.S. District Court, Western District of Washington', url: 'https://develop.cyberscoop.com/wp-content/uploads/sites/3/2025/11/gov.uscourts.wawd_.277257.463.0-1.pdf' },
+      { title: 'Order on Resentencing, November 3, 2025 (court filing hosted by CyberScoop)', publisher: 'U.S. District Court, Western District of Washington', url: 'https://cyberscoop.com/wp-content/uploads/sites/3/2025/11/gov.uscourts.wawd_.277257.463.0-1.pdf' },
     ],
   },
 ];

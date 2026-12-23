@@ -165,7 +165,7 @@ const TECHNIQUES: Lesson[] = [
   {
     id: 'T1490', kind: 'technique', name: 'Inhibit System Recovery',
     simple: 'Before cutting the power, the intruder goes round and smashes every spare generator.',
-    how: 'Ransomware only works if you need what was locked. If you can restore everything from a copy, there is no reason to pay. So attackers go for the copies first. They delete backups, switch off recovery features and wipe the snapshots that let a machine step back in time. With administrator rights this can take minutes, since administrators are allowed to manage backups. A backup that any administrator can delete is one stolen password away from being gone. This step often comes just before the lights go out, so it is a precious last warning.',
+    how: 'Locking your files only hurts if there is no other copy. If you can restore everything yourself, you do not need the criminals\' key. So attackers go for the copies first. They delete backups, switch off recovery features and wipe the snapshots that let a machine step back in time. With administrator rights this can take minutes, since administrators are allowed to manage backups. A backup that any administrator can delete is one stolen password away from being gone. This step often comes just before the lights go out, so it is a precious last warning.',
     signs: 'Backups being deleted, backup jobs stopping, or recovery features being switched off on several machines at once.',
     stops: ['Keep at least one copy that nobody can change or delete', 'Keep one copy offline or outside the company\'s normal logins', 'Limit who can touch backups', 'Treat any backup deletion as an emergency'],
     sources: [attack('T1490', 'Inhibit System Recovery'), BACKUPS],
@@ -296,7 +296,7 @@ const DEFENSES: Lesson[] = [
   {
     id: 'app-allowlisting', kind: 'defense', name: 'Approved programs only',
     simple: 'The doorman has a guest list, and if your name is not on it, you do not come in.',
-    how: 'Most computers run anything that is not known to be bad. Allowlisting turns that around. Only programs on an approved list may start, and everything else is refused. A brand-new piece of malware does not need to be recognized. It is simply not on the list. The price is upkeep. Someone has to add new tools, and people get annoyed when something useful is blocked. Attackers may also misuse programs that are on the list already, such as built-in admin tools, so those need rules of their own.',
+    how: 'Most computers run anything that is not known to be bad. Allowlisting turns that around. Only programs on an approved list may start, and everything else is refused. Brand-new harmful software does not have to be recognized. It is simply not on the list. The price is upkeep. Someone has to add new tools, and people get annoyed when something useful is blocked. Attackers may also misuse programs that are on the list already, such as built-in admin tools, so those need rules of their own.',
     signs: 'A blocked program. It may be a designer trying a new font tool, or it may be an attack stopped at the door.',
     stops: ['Harmful attachments that need to start a program', 'Unknown software of every kind', 'Tools an intruder brings along'],
     sources: [{ title: 'Guide to Application Whitelisting (SP 800-167)', publisher: 'NIST', url: 'https://csrc.nist.gov/pubs/sp/800/167/final' }, { title: 'Execution Prevention (M1038)', publisher: 'MITRE ATT&CK', url: 'https://attack.mitre.org/mitigations/M1038/' }],
