@@ -2,7 +2,7 @@ import { BoxGeometry, Color, Group, Mesh, MeshBasicMaterial, MeshStandardMateria
 import { BRIDGES, bridgeSpan, ROAD } from './layout';
 
 /** Drawbridges. Raising one is what blocked network traffic looks like. */
-export function createBridges(): { group: Group; update(lift: Record<string, number>, time: number): void } {
+export function createBridges(): { group: Group; /** Switches off tower lamps that would shine into an open building. */ clearFront(at: { x: number; z: number } | null): void; update(lift: Record<string, number>, time: number): void } {
   const group = new Group();
   const steel = new MeshStandardMaterial({ color: '#5e7480', roughness: 0.6, metalness: 0.35 }), deck = new MeshStandardMaterial({ color: '#33373c', roughness: 0.95 });
   const stone = new MeshStandardMaterial({ color: '#8f8778', roughness: 0.95 }), dash = new MeshStandardMaterial({ color: '#d8d0ba', roughness: 0.9 });
@@ -33,10 +33,11 @@ export function createBridges(): { group: Group; update(lift: Record<string, num
     }
     if (tall) for (const side of [-1, 1]) box(root, 0.7, 0.8, ROAD + 1.9, side * (half + 1.1), 7.4, 0, steel);
     group.add(root);
-    return { id: b.id, leaves, lamp, edge };
+    return { id: b.id, leaves, lamp, edge, root };
   });
   return {
     group,
+    clearFront(at) { for (const p of parts) p.root.visible = !at || Math.hypot(p.root.position.x - at.x, p.root.position.z - at.z) > 34; },
     update(lift, time) {
       for (const p of parts) {
         const k = lift[p.id] ?? 0, ease = k * k * (3 - 2 * k);
