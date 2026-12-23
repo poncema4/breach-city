@@ -1,13 +1,14 @@
-import { BoxGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, SphereGeometry } from 'three';
+import { BoxGeometry, Color, Group, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, SphereGeometry } from 'three';
 import { HOSTS } from '../sim/world';
 import { along, DOCK, route, WATER_Y, type Route } from './layout';
 import { hostIndex, type HostLook } from './playback';
+import { createProp } from './props';
 import { rng } from './rng';
 
 interface Car { r: Route; d: number; speed: number; to: string; from: string; scale: number }
 
 /** Cars are ordinary network traffic: people using the orders app, files, email and the web. They thin out as the city dies. */
-export function createTraffic(count: number): { group: Group; tick(dt: number, hosts: HostLook[], lift: Record<string, number>): void } {
+export function createTraffic(count: number, models: ReadonlyMap<string, Object3D>): { group: Group; tick(dt: number, hosts: HostLook[], lift: Record<string, number>): void } {
   const r = rng(2024), group = new Group();
   const popular = ['erp-app', 'erp-app', 'erp-app', 'files', 'files', 'mail', 'proxy', 'proxy', 'intranet', 'dc', 'wms', 'website'];
   const office = HOSTS.filter((h) => h.segment === 'office').map((h) => h.id);
@@ -16,16 +17,11 @@ export function createTraffic(count: number): { group: Group; tick(dt: number, h
     return Object.assign(car, { from: out ? a : b, to: out ? b : a, r: route(out ? a : b, out ? b : a), d: 0, speed: 7.5, scale: 0 }) as Car;
   };
   const cars = Array.from({ length: count }, () => { const c = plan({}); c.d = r() * c.r.length; return c; });
-  const body = new InstancedMesh(new BoxGeometry(0.85, 0.62, 1.8), new MeshStandardMaterial({ roughness: 0.35, metalness: 0.3 }), count);
-  const cabin = new InstancedMesh(new BoxGeometry(0.72, 0.42, 0.95), new MeshStandardMaterial({ color: '#141b22', roughness: 0.15 }), count);
-  const head = new InstancedMesh(new BoxGeometry(0.72, 0.16, 0.06), new MeshBasicMaterial({ color: new Color(3.2, 2.7, 1.9) }), count);
-  const tail = new InstancedMesh(new BoxGeometry(0.72, 0.14, 0.06), new MeshBasicMaterial({ color: new Color(1.5, 0.16, 0.08) }), count);
-  const paint = ['#c9c4b8', '#3f5a6b', '#a8543f', '#30363c', '#d3a04a', '#6d7a70'].map((c) => new Color(c));
-  for (let k = 0; k < count; k++) body.setColorAt(k, paint[Math.floor(r() * paint.length)]);
-  for (const m of [body, cabin, head, tail]) { m.frustumCulled = false; group.add(m); }
-  body.castShadow = false;
-  const o = new Object3D(), m = new Matrix4();
-  const put = (mesh: InstancedMesh, k: number, x: number, y: number, z: number) => { m.makeTranslation(x, y, z).premultiply(o.matrix); mesh.setMatrixAt(k, m); };
+  const paint = ['#c9c4b8', '#3f5a6b', '#a8543f', '#30363c', '#d3a04a', '#6d7a70'].map((c) => new Color(c)), glow = { Head: [3, 2.5, 1.7], Tail: [1.5, 0.14, 0.07] } as Record<string, [number, number, number]>;
+  // Mostly cars and vans, a few trucks, one bus in twelve.
+  const kinds = [1, 1, 2, 1, 3, 2, 1, 2, 1, 3, 1, 4], sets = [1, 2, 3, 4].map((k) => { const model = models.get(`car-${k}`), mine = cars.map((_, n) => n).filter((n) => kinds[n % 12] === k); return model && mine.length ? { mine, mesh: createProp(model, mine.length, { tint: 'Paint', glow }) } : null; }).filter((x) => !!x);
+  for (const q of sets) { q.mine.forEach((_, k) => q.mesh.setColorAt(k, paint[Math.floor(r() * paint.length)])); group.add(q.mesh); }
+  const o = new Object3D(), places = cars.map(() => new Matrix4());
   return {
     group,
     tick(dt, hosts, lift) {
@@ -40,10 +36,9 @@ export function createTraffic(count: number): { group: Group; tick(dt: number, h
         const want = gone > 0.4 || stranded ? 0 : Math.max(0, ends);
         c.scale += (want - c.scale) * Math.min(1, dt * 6);
         const p = along(c.r, c.d);
-        o.position.set(p.x - p.dz * 1.15, p.y + 0.42, p.z + p.dx * 1.15); o.rotation.y = Math.atan2(p.dx, p.dz); o.scale.setScalar(Math.max(0.0001, c.scale)); o.updateMatrix();
-        put(body, k, 0, 0, 0); put(cabin, k, 0, 0.48, -0.1); put(head, k, 0, 0, 0.92); put(tail, k, 0, 0.05, -0.92);
+        o.position.set(p.x - p.dz * 1.15, p.y + 0.01, p.z + p.dx * 1.15); o.rotation.y = Math.atan2(p.dx, p.dz); o.scale.setScalar(Math.max(0.0001, c.scale)); o.updateMatrix(); places[k].copy(o.matrix);
       });
-      for (const q of [body, cabin, head, tail]) q.instanceMatrix.needsUpdate = true;
+      for (const q of sets) { q.mine.forEach((n, k) => q.mesh.setMatrixAt(k, places[n])); q.mesh.instanceMatrix.needsUpdate = true; }
     },
   };
 }

@@ -68,7 +68,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   const camera = new PerspectiveCamera(32, 1, 1.5, 2200);
   const pause = () => new Promise<void>((r) => setTimeout(r)); // let the loading screen draw
 
-  const models = await loadModels((f) => progress(f * 0.6)); await pause();
+  const models = await loadModels((f) => progress(f * 0.6), quality === 'low'); await pause();
   scene.add(createSky());
   { const env = new Scene(); env.add(createSky()); const g = new PMREMGenerator(renderer); scene.environment = g.fromScene(env, 0, 1, 1200).texture; scene.environmentIntensity = 0.9; g.dispose(); }
   scene.add(new HemisphereLight('#8fa6c2', '#2b2c30', 0.7));
@@ -78,8 +78,8 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   Object.assign(moon.shadow.camera, { left: -160, right: 160, top: 130, bottom: -110, near: 10, far: 460 }); moon.shadow.camera.updateProjectionMatrix();
   progress(0.66); await pause();
   const buildings = createBuildings(models); progress(0.74); await pause();
-  const ground = createGround(start.ground); progress(0.82); await pause();
-  const bridges = createBridges(), cloud = createCloud(models), traffic = createTraffic(start.cars), boats = createBoats(models), trails = createTrails(), water = createWater(start.mirror);
+  const ground = createGround(start.ground, models); progress(0.82); await pause();
+  const bridges = createBridges(), cloud = createCloud(models), traffic = createTraffic(start.cars, models), boats = createBoats(models), trails = createTrails(), water = createWater(start.mirror);
   water.every = start.mirrorEvery;
   const interior = createInterior({ quality, reduced });
   scene.add(ground.group, buildings.mesh, bridges.group, cloud.group, traffic.group, boats.group, trails.group, water.mesh, interior.group);
@@ -168,7 +168,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
     setHover(i) { hover = i; }, setSelected(i) { selected = i; },
     onManual(cb) { manual = cb; },
     pick(x, y) {
-      aim(x, y); const hits = ray.intersectObject(buildings.mesh, false), host = buildings.mesh.geometry.getAttribute('aHost');
+      aim(x, y); const hits = ray.intersectObject(buildings.mesh, false), host = buildings.mesh.geometry.getAttribute('aMeta');
       for (const h of hits) { const i = Math.round(host.getX(h.face!.a)); if (cuts[i] < 0.5) return i; }
       return -1;
     },

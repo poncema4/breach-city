@@ -100,13 +100,13 @@ export function createInterior(options: InteriorOptions): Interior {
 
   const open = (o: OpenOptions) => {
     close(); const t0 = performance.now(), floors = o.inside.floors.length, slots = layout(o.inside), size = fit(o.width, o.depth, floors), parts: Part[] = [];
-    const b = new Builder(parts), g = new Builder(parts), h = new Builder(parts), kit = new Kit(b, g, h), root = b.newPart(null);
+    const b = new Builder(parts, 90000), g = new Builder(parts), h = new Builder(parts, 600), kit = new Kit(b, g, h), root = b.newPart(null);
     const room = buildRoom(kit, root, o.inside, slots, o.tint), roots: Live['roots'] = [];
     for (const s of slots) {
       const from = parts.length, part = b.newPart(room.slabs[s.floor], s.x, 0, s.z); makeItem(kit, part, s);
       kit.pool(part, s.floor, 0, 0.022, 0.02, s.hx * 2.5, s.hz * 2.5, '#ffb04a', 1, 4);
       if (s.prize) { // worth stealing: a brass inlay in the floor and a soft glow behind
-        b.on(part, s.floor, () => { const p = { r: 0.68, g: 0.4, b: 0.1, k: 2, e: 0 }; for (const q of [-1, 1]) { b.box(0, 0.002, q * (s.hz + 0.02), s.hx * 2 + 0.02, 0.022, 0.035, p, 0.006); b.box(q * (s.hx - 0.01), 0.002, 0, 0.035, 0.022, s.hz * 2, p, 0.006); } });
+        b.on(part, s.floor, () => { const p = { r: 0.68, g: 0.4, b: 0.1, k: 2, e: 0 }; for (const q of [-1, 1]) { b.box(0, 0.002, q * (s.hz + 0.02), s.hx * 2 + 0.02, 0.028, 0.035, p, 0.006); b.box(q * (s.hx - 0.01), 0.002, 0, 0.035, 0.028, s.hz * 2, p, 0.006); } });
         kit.halo(part, s.floor, 0, Math.min(1.35, s.h * 0.56), -s.hz * 0.2, Math.max(1.15, s.h * 0.62), '#ffb03c', 0.36, 3);
       }
       roots.push({ part, from, to: parts.length });
@@ -171,7 +171,7 @@ export function createInterior(options: InteriorOptions): Interior {
     },
     highlight(i) { selected = i && live ? live.slots.findIndex((s) => s.floor === i.floor && s.item === i.item) : -1; },
     anchor(floor, item) { const s = slotOf(floor, item); return world(s.x, s.y + s.h * 0.86, s.z + s.hz * 0.5); },
-    camera(aspect) { const n = live?.floors ?? 4, top = topOf(n) + ROOF, tall = aspect < 0.8; return shot(0.15, top / 2 + 0.05, tall ? 1.2 : 0.4, W + (tall ? 1.5 : 3.4), top + 3.2, tall ? 0.14 : 0.2, tall ? 0.15 : 0.17, aspect); },
+    camera(aspect) { const n = live?.floors ?? 4, top = topOf(n) + ROOF, tall = aspect < 0.8; return shot(0.15, top / 2 + 0.05, tall ? 1.2 : 0.4, W + (tall ? 1.3 : 3), top + 2.7, tall ? 0.14 : 0.2, tall ? 0.15 : 0.17, aspect); },
     focus(floor, item, aspect) { const s = slotOf(floor, item), side = -(s.x - 0.6) / 6; return shot(s.x, s.y + 1.32, s.z + s.hz * 0.4, aspect < 0.8 ? 3.1 : 5, 3.75, side * 0.42, 0.13, aspect); },
     bounds() { const n = live?.floors ?? 4; return new Box3(world(-W / 2 - 0.3, 0, BACK), world(W / 2 + 0.3, topOf(n) + 3.2, FRONT)); },
     async warm(renderer, camera) {

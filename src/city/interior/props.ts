@@ -4,7 +4,7 @@ import { ART, Scr, screenUV } from './art';
 /** Paints and small pieces shared by the furniture and the clickable items. */
 
 export const OAK = paint('#a9723f', K.Wood), OAKV = paint('#a9723f', K.Wood, 1), WALNUT = paint('#70442a', K.Wood), WALNUTV = paint('#70442a', K.Wood, 1), DARK = paint('#4a2d1e', K.Wood), PALE = paint('#cfa36c', K.Wood);
-export const BRASS = paint('#d8a24a', K.Brass), COPPER = paint('#c9764a', K.Brass), STEEL = paint('#aeb6ba', K.Brass), IRON = paint('#2b3238', K.Metal), GREY = paint('#7d8a90', K.Metal), SILVER = paint('#b9c0c2', K.Metal);
+export const BRASS = paint('#cf9a55', K.Brass), COPPER = paint('#c9764a', K.Brass), STEEL = paint('#aeb6ba', K.Brass), IRON = paint('#2b3238', K.Metal), GREY = paint('#7d8a90', K.Metal), SILVER = paint('#b9c0c2', K.Metal);
 export const CREAM = paint('#eadfc6', K.Gloss), CREAMM = paint('#e6dac0'), TEAL = paint('#2f7470', K.Gloss), DTEAL = paint('#1d4a4c', K.Gloss), NAVY = paint('#22405a', K.Gloss), INK = paint('#15212c', K.Gloss), RED = paint('#a8402c', K.Gloss), OCHRE = paint('#cf943b', K.Gloss), SAGE = paint('#7f9a7d', K.Gloss);
 export const WHITE = paint('#f4eddb'), BLACK = paint('#12171b', K.Gloss), RUBBER = paint('#1a1d20'), SHEET = paint('#f3ead6'), LEAFA = paint('#3f7a4d', K.Leaf), LEAFB = paint('#2c5f49', K.Leaf), LEAFC = paint('#6c8d45', K.Leaf), TERRA = paint('#b5623c'), SOIL = paint('#33231a');
 export const PICTURE = paint('#ffffff', K.Art), LAMP = paint('#ffc583', K.Lamp, 2.1), LAMPLOW = paint('#ffc583', K.Lamp, 1.2);
@@ -57,7 +57,7 @@ export class Kit {
   }
   books(x: number, y: number, z: number, w: number, r: () => number, h = 0.3) {
     const cs = ['#8d3c2d', '#2c6562', '#27435c', '#c39a55', '#ddcfae', '#5b3a28', '#54718f', '#7b7f55']; let u = x - w / 2;
-    while (u < x + w / 2 - 0.05) { const t = 0.035 + r() * 0.045, k = h * (0.72 + r() * 0.28), lean = r() > 0.93; this.b.at(u + t / 2, y, z, () => this.b.box(0, 0, 0, t - 0.006, k, 0.2 + r() * 0.03, fabric(pick(r, cs)), 0.008), 0, 1, 0, lean ? -0.12 : 0); u += t + (lean ? 0.03 : 0) + (r() > 0.9 ? 0.09 : 0); }
+    while (u < x + w / 2 - 0.05) { const t = 0.035 + r() * 0.045, k = h * (0.72 + r() * 0.28), lean = r() > 0.93; this.b.at(u + t / 2, y, z, () => this.b.box(0, 0, 0, t - 0.006, k, 0.2 + r() * 0.03, fabric(pick(r, cs)), 0), 0, 1, 0, lean ? -0.12 : 0); u += t + (lean ? 0.03 : 0) + (r() > 0.9 ? 0.09 : 0); }
   }
   /** Loose sheets, slightly turned, so desks look used. */
   papers(x: number, y: number, z: number, r: () => number, n = 3) { for (let i = 0; i < n; i++) this.b.at(x + (r() - 0.5) * 0.08, y + 0.006 + i * 0.006, z + (r() - 0.5) * 0.06, () => { this.b.at(0, 0, 0, () => this.b.card(0, 0, 0, 0.2, 0.27, PICTURE, ART.paper), 0, 1, -Math.PI / 2); }, (r() - 0.5) * 0.7); }

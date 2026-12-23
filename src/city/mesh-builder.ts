@@ -1,4 +1,4 @@
-import { BufferGeometry, Color, Float32BufferAttribute, Matrix3, Vector3, type Mesh, type MeshStandardMaterial, type Object3D } from 'three';
+import { BufferAttribute, BufferGeometry, Color, Float32BufferAttribute, Matrix3, Vector3, type Mesh, type MeshStandardMaterial, type Object3D } from 'three';
 
 /** What the building shader does with a surface. */
 export const enum Surface { Solid = 0, Windows = 1, Light = 2 }
@@ -95,19 +95,20 @@ export class MeshBuilder {
   }
 
   /** Adds a model made in Blender. Material names say what each surface is: Window, Light, or a wall. */
-  model(root: Object3D) {
-    root.updateMatrixWorld(true);
+  model(root: Object3D, turnBy = 0, recolor?: { main: string; trim: string }) {
+    root.rotation.y = turnBy; root.updateMatrixWorld(true);
     root.traverse((o) => {
       const mesh = o as Mesh; if (!mesh.isMesh) return;
       const mat = mesh.material as MeshStandardMaterial;
       const g = mesh.geometry, index = g.index, v = new Vector3(), k = new Vector3(), turn = new Matrix3().getNormalMatrix(mesh.matrixWorld);
+      const tone = recolor && mat.name === 'Wall_main' ? this.c.set(recolor.main) : recolor && mat.name === 'Wall_trim' ? this.c.set(recolor.trim) : mat.color;
       const s = mat.name.startsWith('Window') ? Surface.Windows : mat.name.startsWith('Light') ? Surface.Light : Surface.Solid;
       const p = g.getAttribute('position'), n = g.getAttribute('normal'), uv = g.getAttribute('uv');
       for (let c = 0; c < (index?.count ?? p.count); c++) { // packed models store positions as small integers, so read them through the matrix
         const i = index ? index.getX(c) : c;
         v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld); k.fromBufferAttribute(n, i).applyMatrix3(turn).normalize();
         this.pos.push(v.x + this.ox, v.y + this.oy, v.z + this.oz); this.nor.push(k.x, k.y, k.z);
-        this.col.push(mat.color.r, mat.color.g, mat.color.b); this.host.push(this.id); this.rise.push(0);
+        this.col.push(tone.r, tone.g, tone.b); this.host.push(this.id); this.rise.push(0);
         this.win.push(uv ? uv.getX(i) : 0.35, uv ? 1000 - uv.getY(i) : 0.5, s);
       }
     });
@@ -116,11 +117,16 @@ export class MeshBuilder {
   geometry(): BufferGeometry {
     const g = new BufferGeometry();
     g.setAttribute('position', new Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new Float32BufferAttribute(this.nor, 3));
-    g.setAttribute('color', new Float32BufferAttribute(this.col, 3));
-    g.setAttribute('aHost', new Float32BufferAttribute(this.host, 1));
-    g.setAttribute('aWin', new Float32BufferAttribute(this.win, 3));
-    g.setAttribute('aRise', new Float32BufferAttribute(this.rise, 1));
+    // Over a million corners, so everything but position is stored in as few bytes as it needs.
+    const n = this.pos.length / 3, nor = new Int8Array(n * 4), col = new Uint16Array(n * 4), win = new Float32Array(n * 2), meta = new Uint8Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      for (let k = 0; k < 3; k++) { nor[i * 4 + k] = Math.round(this.nor[i * 3 + k] * 127); col[i * 4 + k] = Math.round(Math.min(1, this.col[i * 3 + k]) * 65535); }
+      win[i * 2] = this.win[i * 3]; win[i * 2 + 1] = this.win[i * 3 + 1];
+      meta.set([this.host[i], this.win[i * 3 + 2], Math.round(Math.max(0, Math.min(1, this.rise[i])) * 255)], i * 4);
+    }
+    g.setAttribute('normal', new BufferAttribute(nor, 4, true)); g.setAttribute('aCol', new BufferAttribute(col, 4, true));
+    g.setAttribute('aWin', new BufferAttribute(win, 2)); g.setAttribute('aMeta', new BufferAttribute(meta, 4));
+    this.pos = []; this.nor = []; this.col = []; this.win = []; this.host = []; this.rise = [];
     return g;
   }
 }

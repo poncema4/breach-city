@@ -3,6 +3,7 @@ import { HOSTS } from '../sim/world';
 import { deliver, makeAlert, type AlertKind } from './alerts';
 import { READERS } from './attack-moves';
 import { DEFENSE_BY_ID } from './defenses';
+import { FOE } from './setup';
 import type { LessonId } from './lessons';
 import { attackHolds, DATASETS, memoryOf, neighbours, opens, pathAllowed, protocolFor, writtenOn } from './rules';
 import { addHeat, cap, emit, held, host, KEYS, moment, name, plural, the, type Act, type Dataset, type KeyId, type State } from './state';
@@ -25,8 +26,9 @@ function noticed(s: State, a: Act, kind: AlertKind, at: string, sure = false): v
   const edr = s.defenses.has('edr') && endpoint, logs = s.defenses.has('logging');
   const spy = s.scenario.id === 'trusted-update' ? 1.15 : 1;
   addHeat(s, NOISE_HEAT[n] * s.tuning.heat * spy * (near ? 1.2 : 1) * (edr ? 1.3 : 1) * (logs ? 1.2 : 1));
-  const chance = Math.min(0.97, NOISE_SEEN[n] * s.tuning.detect + (n && edr ? 0.3 : 0) + (n && logs ? 0.2 : 0) + (n && near ? 0.08 : 0));
-  const hit = s.roll() < chance;
+  const chance = Math.min(0.97, NOISE_SEEN[n] * (s.side === 'attacker' ? s.tuning.watch : s.tuning.detect) + (n && edr ? 0.3 : 0) + (n && logs ? 0.2 : 0) + (n && near ? 0.08 : 0));
+  const loud = s.side === 'defender' ? FOE[s.scenario.id][s.difficulty].loud : 1;
+  const hit = s.roll() < (chance + (kind === 'memory' && edr ? 0.35 : 0)) * loud;
   const delay = edr || logs ? 1 + Math.floor(s.roll() * 4) : 4 + Math.floor(s.roll() * 14);
   if (n >= 2) s.done.add(`loud:${at}`);
   if (!hit && !sure) return;
@@ -164,7 +166,7 @@ export function finishAttack(s: State, a: Act): void {
         detail: fresh.length ? `Taken from ${the(from!)}: ${listKeys(fresh)}.${strong.includes('domain-admin') ? ' That one opens every machine in the company.' : ''}` : 'The logins here are ones already in hand.' });
       if (strong.includes('helpdesk') || strong.includes('local-admin') || (strong.includes('domain-admin') && from !== 'jump')) worked(s, 'least-privilege', 'Powerful logins were left lying around', `${listKeys(strong)} ${strong.length > 1 ? 'were' : 'was'} sitting in memory on ${the(from!)}.`, 7);
       if (!s.defenses.has('edr')) worked(s, 'edr', 'Nobody saw the passwords go', `passwords were read from memory on ${the(from!)}.`, 4);
-      return noticed(s, a, 'memory', from!, D.has('edr'));
+      return noticed(s, a, 'memory', from!, D.has('edr') && s.difficulty === 'guided');
     }
     case 'search': {
       s.done.add(a.id);

@@ -9,7 +9,7 @@ import type { Alert, Game, GameView, HostView, Move, ScenarioId } from './types'
  */
 
 export type Avoid = (moveId: string) => boolean;
-const kindOf = (id: string) => id.split(':')[0];
+const kindOf = (id: string) => { const i = id.indexOf(':'); return i < 0 ? id : id.slice(0, i); };
 
 /** How much the attacker wants a move. Below 60 means there is nothing useful left to do. */
 export function attackScore(m: Move, v: GameView): number {

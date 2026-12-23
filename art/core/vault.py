@@ -89,7 +89,6 @@ g = Frame((0, Y, 0), (1, 0, 0))
 m.loft(rect(-1.95, 1.95, Y, -3.0), [(.12, .16), (.12, .6), (0, .72)], SL, None, (2,))
 outer = [(-1.95, .72), (1.95, .72), (1.95, 4.3)] + [(1.95 * math.cos(math.pi * i / 12), 4.3 + 1.0 * math.sin(math.pi * i / 12)) for i in range(1, 12)] + [(-1.95, 4.3)]
 m.slab(g, outer, -1.35, 0, CR, False)
-for i in range(3, len(outer) - 1): pass
 top = outer[2:]
 for (x0, z0), (x1, z1) in zip(top, top[1:]):  # brass moulding over the arch
     s = 1.07
@@ -122,7 +121,7 @@ for i in range(3, 18, 2):  # studs around the frame
     x, z = keyhole(.4)[i]
     m.lathe(g.p(x, z, .25), [(.06, 0), (.06, .06), (0, .06)], 6, D, g.n, smooth=False)
 for k in range(3):
-    m.box(-1.3 + k * .0, 1.3, Y - .44 + k * .14, Y - .1, .16 + k * .13, .29 + k * .13, P)
+    m.box(-1.3, 1.3, Y - .44 + k * .14, Y - .1, .16 + k * .13, .29 + k * .13, P)
 for x in (-1.55, 1.55):
     m.fbox(g, x - .12, x + .12, 3.0, 3.1, 0, .2, B); m.fbox(g, x - .09, x + .09, 3.1, 3.55, .04, .2, 'Light', 'b'); m.fbox(g, x - .12, x + .12, 3.55, 3.65, 0, .22, B)
 for x in (-2.6, 2.6): m.lamp(x, -3.85, .16, 1.3)

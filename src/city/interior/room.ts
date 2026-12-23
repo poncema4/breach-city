@@ -9,13 +9,14 @@ import { AMBER, BLACK, BRASS, CREAM, CREAMM, DARK, DTEAL, fabric, GREY, INK, IRO
 
 interface Theme { wall: Paint; low: Paint; trim: Paint; rail: Paint; floor: Paint; rug: 'rugRed' | 'rugTeal' | 'rugNavy' | 'runner' | null; lamp: 'globe' | 'dome' | 'cage' | 'lantern'; shade: Paint; ceiling: Paint; beams: boolean; panel: boolean }
 const wall = (hex: string, e: number) => paint(hex, K.Wall, e), ground = (hex: string, e: number) => paint(hex, K.Floor, e);
+const GILT = paint('#a87c42', K.Metal);
 const THEMES: Record<string, Theme> = {
-  lobby: { wall: wall('#dcc89f', 1), low: WALNUT, trim: CREAM, rail: BRASS, floor: ground('#e6d9ba', 2), rug: 'rugRed', lamp: 'globe', shade: BRASS, ceiling: CREAMM, beams: false, panel: true },
+  lobby: { wall: wall('#dcc89f', 1), low: WALNUT, trim: CREAM, rail: GILT, floor: ground('#e6d9ba', 2), rug: 'rugRed', lamp: 'globe', shade: BRASS, ceiling: CREAMM, beams: false, panel: true },
   office: { wall: wall('#4d827c', 2), low: CREAM, trim: CREAM, rail: CREAM, floor: ground('#a36c39', 0), rug: 'rugNavy', lamp: 'dome', shade: BRASS, ceiling: CREAMM, beams: false, panel: true },
-  library: { wall: wall('#274560', 2), low: WALNUT, trim: WALNUT, rail: BRASS, floor: ground('#8a5630', 1), rug: 'rugRed', lamp: 'dome', shade: TEAL, ceiling: paint('#c9b48c'), beams: true, panel: true },
+  library: { wall: wall('#274560', 2), low: WALNUT, trim: WALNUT, rail: GILT, floor: ground('#8a5630', 1), rug: 'rugRed', lamp: 'dome', shade: TEAL, ceiling: paint('#c9b48c'), beams: true, panel: true },
   studio: { wall: wall('#b4694a', 0), low: DTEAL, trim: CREAM, rail: CREAM, floor: ground('#c1915a', 0), rug: 'rugTeal', lamp: 'lantern', shade: BRASS, ceiling: CREAMM, beams: true, panel: true },
-  engine: { wall: wall('#9c5f48', 3), low: paint('#41605e', K.Gloss), trim: IRON, rail: BRASS, floor: ground('#8d8370', 3), rug: null, lamp: 'cage', shade: RED, ceiling: paint('#a8926c'), beams: true, panel: false },
-  garden: { wall: wall('#93a585', 1), low: CREAM, trim: CREAM, rail: BRASS, floor: ground('#97643a', 1), rug: 'runner', lamp: 'globe', shade: BRASS, ceiling: CREAMM, beams: false, panel: true },
+  engine: { wall: wall('#9c5f48', 3), low: paint('#41605e', K.Gloss), trim: IRON, rail: GILT, floor: ground('#8d8370', 3), rug: null, lamp: 'cage', shade: RED, ceiling: paint('#a8926c'), beams: true, panel: false },
+  garden: { wall: wall('#93a585', 1), low: CREAM, trim: CREAM, rail: GILT, floor: ground('#97643a', 1), rug: 'runner', lamp: 'globe', shade: BRASS, ceiling: CREAMM, beams: false, panel: true },
 };
 const LIKES: Partial<Record<string, string[]>> = { pipe: ['engine'], program: ['engine', 'studio'], robot: ['studio'], door: ['lobby'], person: ['office', 'lobby'], mail: ['lobby', 'garden'], vault: ['library'], key: ['library'], files: ['library', 'garden'], screen: ['office', 'studio'], camera: ['studio', 'garden'] };
 /** The look follows what is on the floor, and no two floors share one. */
@@ -49,10 +50,10 @@ export function buildRoom(k: Kit, root: Part, inside: Inside, slots: Slot[], tin
     for (const x of [-1, 1]) {
       b.box(x * 3.7, BASE, 3.5, 2.2, 0.42, 0.72, trim, 0.04); b.box(x * 3.7, BASE + 0.4, 3.5, 2.04, 0.04, 0.56, SOIL, 0);
       for (let i = 0; i < 9; i++) { const u = x * 3.7 - 0.88 + i * 0.22; b.ball(u, BASE + 0.55 + (i % 2) * 0.05, 3.5 + ((i * 7) % 3 - 1) * 0.09, 0.2, 0.2 + (i % 3) * 0.03, 0.2, i % 3 ? LEAFB : LEAFA, 8); if (i % 2) b.ball(u + 0.05, BASE + 0.74, 3.62, 0.05, 0.05, 0.05, fabric(i % 4 === 1 ? '#e8b75c' : '#d9694a'), 6); }
-      b.lathe(x * 1.95, BASE, 3.6, [[0, 0], [0.14, 0], [0.15, 0.05], [0.06, 0.14], [0.045, 1.35], [0.09, 1.4], [0.09, 1.44], [0, 1.44]], IRON, 10); b.ball(x * 1.95, BASE + 1.6, 3.6, 0.17, 0.17, 0.17, paint('#ffc583', K.Lamp, 1.9), 14); b.ball(x * 1.95, BASE + 1.77, 3.6, 0.07, 0.05, 0.07, BRASS, 8);
+      b.lathe(x * 1.95, BASE, 3.5, [[0, 0], [0.15, 0], [0.16, 0.05], [0.09, 0.1], [0.08, 0.34], [0.13, 0.38], [0, 0.4]], IRON, 14); b.cyl(x * 1.95, BASE + 0.39, 3.5, 0.095, 0.095, 0.19, paint('#ffc583', K.Lamp, 1.7), 14); b.lathe(x * 1.95, BASE + 0.58, 3.5, [[0.16, 0], [0.13, 0.05], [0.03, 0.1], [0, 0.13]], BRASS, 14);
     }
   });
-  for (const x of [-1, 1]) { k.halo(base, -1, x * 1.95, BASE + 1.6, 3.65, 1.0, '#ffad5c', 0.6); k.pool(base, -1, x * 1.95, BASE + 0.03, 3.4, 3.4, 2.2, '#ff9f4a', 1, 2); }
+  for (const x of [-1, 1]) { k.halo(base, -1, x * 1.95, BASE + 0.48, 3.55, 0.6, '#ffad5c', 0.5); k.pool(base, -1, x * 1.95, BASE + 0.03, 3.4, 3.4, 2.2, '#ff9f4a', 1, 2); }
   k.pool(base, -1, 0, 0.05, FRONT + 0.6, W * 1.5, 6, '#ff9a48', 1, 2); k.pool(base, -1, 0, BASE + 0.03, OPEN_Z + 1.1, W * 1.15, 3.6, '#ffa04c', 1, 2);
 
   // ------------------------------------------------------------ back and side walls
@@ -94,20 +95,20 @@ export function buildRoom(k: Kit, root: Part, inside: Inside, slots: Slot[], tin
     b.on(slab, -1, () => { // the cut edge, finished like a picture frame, with the floor's name
       b.box(0, -SLAB, OPEN_Z + 0.03, W - 0.02, SLAB, 0.09, trim, 0.03); b.box(0, -0.055, OPEN_Z + 0.06, W, 0.06, 0.1, BRASS, 0.018); b.box(0, -SLAB - 0.02, OPEN_Z + 0.05, W, 0.06, 0.08, WALNUT, 0.018);
     });
-    b.on(slab, -1, () => { b.box(-3.7, -0.4, OPEN_Z + 0.12, 1.92, 0.42, 0.045, WALNUT, 0.018); b.card(-3.7, -0.19, OPEN_Z + 0.1445, 1.78, 0.36, paint('#ffffff', K.Plate), plateUV(f)); });
+    b.on(slab, -1, () => { b.box(-4.9, -0.44, OPEN_Z + 0.12, 2.3, 0.54, 0.045, BRASS, 0.018); b.card(-4.9, -0.17, OPEN_Z + 0.1445, 2.2, 0.46, paint('#ffffff', K.Plate), plateUV(f)); });
 
     // ---------- furniture that is not clickable
     const mine = slots.filter((s) => s.floor === f), parts = [0, 1, 2].map(() => b.newPart(slab)), at = (x: number) => parts[x < -1.4 ? 0 : x < 2.4 ? 1 : 2]; dress.push(parts);
     const boxes = mine.map((s) => ({ x: s.x, z: s.z, hx: s.hx, hz: s.hz }));
     const put = (x: number, z: number, hx: number, hz: number, fn: () => void, shadow = true) => { boxes.push({ x, z, hx, hz }); if (shadow) extras.push({ floor: f, x, z, hx, hz }); b.on(at(x), f, () => b.at(x, 0, z, fn)); };
-    const clear = (x: number, z: number, hx: number, hz: number) => x - hx > IN_L + 0.05 && x + hx < IN_R - 0.05 && z + hz < OPEN_Z - 0.1 && boxes.every((q) => Math.abs(q.x - x) > q.hx + hx + 0.04 || Math.abs(q.z - z) > q.hz + hz + 0.04);
+    const clear = (x: number, z: number, hx: number, hz: number) => x - hx > IN_L + 0.05 && x + hx < IN_R - 0.05 && z + hz < OPEN_Z - 0.1 && boxes.every((q) => Math.abs(q.x - x) > q.hx + hx + 0.04 || Math.abs(q.z - z) > q.hz + hz + 0.04) && mine.every((q) => q.z > z || Math.abs(q.x - x) > q.hx * 0.9 + hx); // and never in front of something clickable
 
     // Along the back wall, between the clickable things.
     let from = ITEMS_L; const gaps: [number, number][] = []; for (const s of mine.filter((q) => q.wall)) { if (s.x - s.hx - from > 0.4) gaps.push([from, s.x - s.hx - 0.08]); from = s.x + s.hx + 0.08; } if (ITEMS_R - from > 0.4) gaps.push([from, ITEMS_R]);
-    let windows = 0, last = -1; const zB = IN_BACK + 0.09;
+    let windows = 0; const used = new Set<number>(); const zB = IN_BACK + 0.09;
     for (const [g0, g1] of gaps) {
       let x = g0; while (g1 - x > 0.42) {
-        const left = g1 - x, opts = ([[1.75, 0], [1.3, 1], [1.45, 2], [1.0, 3], [0.7, 4], [0.62, 5], [0.95, 6], [0.5, 7], [1.5, 8]] as const).filter(([w, id]) => w <= left && id !== last && (id !== 0 || windows < 2)), wantWindow = !windows && left >= 1.75, [w, id] = wantWindow ? ([1.75, 0] as const) : opts.length ? pick(r, opts) : ([left, 9] as const); last = id;
+        const left = g1 - x, opts = ([[1.75, 0], [1.3, 1], [1.45, 2], [1.0, 3], [0.7, 4], [0.62, 5], [0.95, 6], [0.5, 7], [1.5, 8]] as const).filter(([w, id]) => w <= left && (id === 0 ? windows < 2 : !used.has(id))), wantWindow = !windows && left >= 1.75, [w, id] = wantWindow ? ([1.75, 0] as const) : opts.length ? pick(r, opts) : ([Math.min(left, 0.6), 9] as const); used.add(id);
         const c = x + Math.min(w, left) / 2, y0 = floorY(f) - BASE; x += w + 0.06;
         if (id === 0) { windows++; windowAt(f, c, 1.2); put(c, zB + 0.12, 0.6, 0.12, () => { for (let i = 0; i < 9; i++) b.box(-0.48 + i * 0.12, 0.08, 0, 0.095, 0.62, 0.13, CREAM, 0.035); b.box(0, 0.13, 0, 1.06, 0.05, 0.08, CREAM, 0.015); b.rod([0.56, 0, 0], [0.56, 0.24, 0], 0.022, BRASS); }); }
         else if (id === 1) put(c, zB + 0.18, 0.6, 0.18, () => { const wd = pick(r, [WALNUT, OAK]); for (const u of [-0.58, 0.58]) b.box(u, 0, 0, 0.05, 2.05, 0.34, wd, 0.012); b.box(0, 0, -0.14, 1.14, 2.05, 0.03, DARK, 0); for (let j = 0; j < 6; j++) { b.box(0, j * 0.4, 0, 1.14, 0.035, 0.33, wd, 0.008); if (j < 5) { if ((j + f) % 4 === 3) { b.ball(-0.3, j * 0.4 + 0.15, 0.02, 0.1, 0.12, 0.1, pick(r, [OCHRE, TEAL, RED]), 10); k.books(0.18, j * 0.4 + 0.035, 0.02, 0.6, r, 0.3); } else k.books(0, j * 0.4 + 0.035, 0.02, 1.06, r, 0.32); } } b.box(0, 2.04, 0, 1.24, 0.07, 0.4, wd, 0.02); });
@@ -118,19 +119,19 @@ export function buildRoom(k: Kit, root: Part, inside: Inside, slots: Slot[], tin
         else if (id === 6) { b.on(shell, f, () => { k.picture(c, y0 + 1.7, IN_BACK + 0.03, 0.8, 0.46, 'notes', OAK, false); }); put(c, zB + 0.17, 0.4, 0.17, () => { for (let i = 0; i < 3; i++) { b.box(-0.1 + i * 0.1, i * 0.28, 0, 0.62 - i * 0.12, 0.27, 0.32, paint(['#b98f5e', '#a86a4a', '#c9a26a'][i]), 0.014); b.box(-0.1 + i * 0.1, i * 0.28 + 0.12, 0, 0.625 - i * 0.12, 0.035, 0.325, paint('#e9d6a8'), 0); } }); }
         else if (id === 7) put(c, zB + 0.2, 0.2, 0.18, () => { b.lathe(0, 0, 0, [[0, 0], [0.19, 0], [0.2, 0.03], [0.04, 0.08], [0.026, 1.75], [0.045, 1.8], [0, 1.88]], WALNUT, 10); for (let i = 0; i < 5; i++) { const a = i * 1.26; b.rod([0, 1.62, 0], [Math.sin(a) * 0.17, 1.74, Math.cos(a) * 0.17], 0.014, BRASS, 0.014, 5); } b.lathe(0.09, 0.82, 0.12, [[0.15, 0], [0.13, 0.35], [0.1, 0.72], [0.03, 0.82]], fabric(pick(r, ['#c39a55', '#2c4257', '#8d3c2d'])), 10); b.ball(-0.12, 1.78, 0.1, 0.11, 0.07, 0.11, fabric('#3a2a20'), 12); b.cyl(-0.12, 1.75, 0.1, 0.17, 0.17, 0.018, fabric('#3a2a20'), 14); });
         else if (id === 8) { b.on(shell, f, () => { k.picture(c, y0 + 1.78, IN_BACK + 0.03, 1.2, 0.68, 'world', WALNUT); }); put(c, zB + 0.24, 0.68, 0.24, () => { const q = fabric(pick(r, ['#7c3527', '#2f6d6a', '#33506a', '#b98545'])); b.box(0, 0.14, 0, 1.34, 0.24, 0.46, q, 0.05); for (const u of [-0.32, 0.32]) b.box(u, 0.34, 0.03, 0.6, 0.13, 0.42, q, 0.05); b.box(0, 0.34, -0.17, 1.3, 0.46, 0.14, q, 0.06); for (const u of [-0.63, 0.63]) b.box(u, 0.18, 0, 0.13, 0.42, 0.48, q, 0.055); k.legs(1.2, 0.36, 0.15, 0.05, DARK); b.at(-0.4, 0.44, 0, () => b.box(0, 0, 0, 0.3, 0.28, 0.1, fabric('#e0b45c'), 0.045), 0.2, 1, -0.3); }); }
-        else if (left > 0.42) put(c, zB + 0.22, 0.2, 0.18, () => k.plant(0, 0, r, false));
+        else if (w > 0.42) put(c, zB + 0.22, 0.2, 0.18, () => k.plant(0, 0, r, w > 0.55 && r() > 0.5));
       }
     }
     // On the open floor: a rug, and small things where they fit.
     if (t.rug) { const free = mine.filter((s) => !s.wall), cx = free.length ? free[Math.floor(free.length / 2)].x : (ITEMS_L + ITEMS_R) / 2, w = 4.3, x = Math.max(ITEMS_L + w / 2, Math.min(ITEMS_R - w / 2, cx)), rug = t.rug; b.on(parts[1], f, () => b.at(x, 0.014, -0.75, () => { b.box(0, -0.014, 0, w + 0.03, 0.012, 2.18, paint('#d8b27a', K.Cloth), 0); b.at(0, 0.0, 0, () => b.card(0, 0, 0, w, 2.15, PICTURE, ({ rugRed: [0.002, 0.002, 0.498, 0.248], rugTeal: [0.502, 0.002, 0.998, 0.248], rugNavy: [0.002, 0.252, 0.498, 0.498], runner: [0.502, 0.252, 0.998, 0.373] } as const)[rug]), 0, 1, -Math.PI / 2); for (const s of [-1, 1]) for (let i = 0; i < 22; i++) b.box(s * (w / 2 + 0.05), -0.012, -1.03 + i * 0.098, 0.08, 0.01, 0.03, SHEET, 0); })); }
     const small: [number, number, () => void][] = [
       [0.24, 0.22, () => k.plant(0, 0, r)],
-      [0.27, 0.27, () => { b.cyl(0, 0, 0, 0.27, 0.27, 0.32, fabric('#c39a55'), 20, 0.07); b.ball(0, 0.325, 0, 0.03, 0.012, 0.03, BRASS, 8); }],
+      [0.27, 0.27, () => { const c = pick(r, ['#8d3c2d', '#2c6562', '#33506a']); for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.78; b.rod([Math.sin(a) * 0.17, 0.2, Math.cos(a) * 0.17], [Math.sin(a) * 0.2, 0.0, Math.cos(a) * 0.2], 0.02, WALNUTV, 0.016, 6); } b.cyl(0, 0.2, 0, 0.25, 0.26, 0.17, fabric(c), 20, 0.05); b.at(0, 0.27, 0, () => b.torus(0, 0, 0, 0.262, 0.011, fabric('#d8b27a'), 22, 4), 0, 1, Math.PI / 2); }],
       [0.22, 0.22, () => { b.cyl(0, 0, 0, 0.16, 0.16, 0.02, BRASS, 16); b.rod([0, 0.02, 0], [0, 0.5, 0], 0.018, BRASS); b.cyl(0, 0.5, 0, 0.22, 0.22, 0.03, WALNUT, 20, 0.01); b.lathe(0, 0.53, 0, [[0, 0], [0.05, 0], [0.075, 0.07], [0.035, 0.16], [0.045, 0.19], [0, 0.15]], TEAL, 12); for (let i = 0; i < 6; i++) { b.rod([0, 0.7, 0], [Math.sin(i * 1.1) * 0.1, 0.86 + (i % 2) * 0.05, Math.cos(i * 1.1) * 0.1], 0.007, LEAFA, 0.007, 4); b.ball(Math.sin(i * 1.1) * 0.1, 0.89 + (i % 2) * 0.05, Math.cos(i * 1.1) * 0.1, 0.045, 0.045, 0.045, fabric(i % 2 ? '#d9694a' : '#f0d6a2'), 7); } }],
       [0.16, 0.16, () => { b.lathe(0, 0, 0, [[0, 0.02], [0.12, 0.02], [0.12, 0], [0.16, 0.36], [0.145, 0.36], [0.11, 0.04], [0, 0.04]], BRASS, 16); b.ball(0.02, 0.32, 0, 0.09, 0.07, 0.08, SHEET, 6); }],
       [0.2, 0.2, () => { b.at(0, 0, 0, () => { for (let i = 0; i < 5; i++) b.at(0, i * 0.055, 0, () => b.box(0, 0, 0, 0.36, 0.05, 0.27, fabric(['#8d3c2d', '#2c6562', '#c39a55', '#27435c', '#ddcfae'][i]), 0.01), i * 0.37); }); }],
     ];
-    for (let i = 0; i < 26; i++) { const [hx, hz, fn] = small[(i + f) % small.length], x = IN_L + 0.4 + r() * (IN_R - IN_L - 0.8), z = -2.2 + r() * 2.8; if (boxes.length < mine.length + 13 && clear(x, z, hx + 0.1, hz + 0.08)) put(x, z, hx, hz, fn); }
+    const first = Math.floor(r() * small.length); let placed = 0; for (let i = 0; i < 40 && placed < 4; i++) { const [hx, hz, fn] = small[(placed + first) % small.length], x = IN_L + 0.4 + r() * (IN_R - IN_L - 0.8), z = -2.2 + r() * 2.8; if (clear(x, z, hx + 0.12, hz + 0.1)) { put(x, z, hx, hz, fn); placed++; } }
 
     // Hanging lamps go between the items, never over them.
     const m = mine.length, spots = Array.from({ length: Math.max(0, m - 1) }, (_, i) => (mine[i].x + mine[i].hx + mine[i + 1].x - mine[i + 1].hx) / 2), xs = [IN_L + 0.95, ...(spots.length > 2 ? [spots[0], spots[spots.length >> 1], spots[spots.length - 1]].filter((q, i, a) => a.indexOf(q) === i) : spots)];

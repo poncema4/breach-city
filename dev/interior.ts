@@ -15,6 +15,7 @@ import { createSky, HAZE } from '../src/city/sky';
 import { createWater } from '../src/city/water';
 import { HOSTS } from '../src/sim/world';
 import { createInterior } from '../src/city/interior';
+import { insideOf } from '../src/content';
 import type { Inside } from '../src/content/types';
 import type { HostStatus } from '../src/sim/types';
 
@@ -38,18 +39,20 @@ const SAMPLES: Record<string, Inside> = {
     { name: 'Strongroom', about: '', items: [I('vault', 'Secrets', true), I('vault', 'Certificates'), I('vault', 'Backups'), I('key', 'Admin keys', true), I('files', 'Logs')] },
   ] },
 };
+const three = (kinds: string[], host: string): Inside => ({ host, floors: kinds.map((k) => ({ name: k, about: '', items: [0, 1, 2].map(() => I(k as 'door', k)) })) });
+SAMPLES.zoo1 = three(['door', 'person', 'key', 'files'], 'zoo1'); SAMPLES.zoo2 = three(['program', 'screen', 'vault', 'mail'], 'zoo2'); SAMPLES.zoo3 = three(['robot', 'camera', 'pipe'], 'zoo3');
 const q = new URLSearchParams(location.search), canvas = document.getElementById('c') as HTMLCanvasElement, bare = q.has('bare');
 const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: true });
 renderer.toneMapping = NeutralToneMapping; renderer.toneMappingExposure = 1.32; renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap; renderer.setPixelRatio(1);
 const scene = new Scene(); scene.fog = new FogExp2(HAZE.clone().multiplyScalar(0.32), 0.0014); scene.background = new Color('#0b1620'); const camera = new PerspectiveCamera(32, 1, 2, 2200);
 scene.add(createSky()); { const env = new Scene(); env.add(createSky()); const g = new PMREMGenerator(renderer); scene.environment = g.fromScene(env, 0, 1, 1200).texture; scene.environmentIntensity = 0.9; g.dispose(); }
 scene.add(new HemisphereLight('#8fa6c2', '#2b2c30', 0.7)); const sun = new DirectionalLight('#ff9a6a', 0.9); sun.position.set(-150, 78, -165); scene.add(sun); const moon = new DirectionalLight('#b4c6de', 1.05); moon.position.set(120, 150, 95); scene.add(moon);
-const buildings = bare ? null : createBuildings(await loadModels()), hidden = new Map<number, Float32Array>();
-if (buildings) { const water = createWater(1024); water.tick(3); scene.add(createGround().group, buildings.mesh, water.mesh); buildings.update(HOSTS.map(() => ({ infected: 0, dark: 0, damaged: 0, isolated: 0 })) as never, -1, -1); }
-/** The host app fades the real building and whatever stands in front of it. Here they are simply squashed. */
+const buildings = bare ? null : createBuildings(await loadModels(() => {}));
+if (buildings) { const water = createWater(1024); water.tick(3); scene.add(createGround(9).group, buildings.mesh, water.mesh); }
+/** The host app fades the real building and lowers whatever stands in front of it. */
 const hide = (host: string) => {
-  if (!buildings) return; const pos = buildings.mesh.geometry.getAttribute('position'), id = buildings.mesh.geometry.getAttribute('aHost'), a = lotOf(host); for (const [, d] of hidden) (pos.array as Float32Array).set(d); hidden.clear(); hidden.set(0, (pos.array as Float32Array).slice());
-  const gone = new Set(HOSTS.map((h, i) => ({ i, l: lotOf(h.id) })).filter(({ l }) => l.cz >= a.cz - 1 && Math.abs(l.cx - a.cx) < 4 + (l.cz - a.cz) * 0.55).map(({ i }) => i)); for (let i = 0; i < pos.count; i++) if (gone.has(Math.round(id.getX(i)))) pos.setY(i, a.y - 30); pos.needsUpdate = true;
+  if (!buildings) return; const a = lotOf(host);
+  buildings.update(HOSTS.map((h) => { const l = lotOf(h.id); return { infected: 0, dark: 0, damaged: 0, isolated: 0, pulse: 0, shield: 0, fog: 0, suspicious: 0, cut: h.id === host ? 1 : l.y <= a.y + 1 && l.cz >= a.cz - 1 && Math.abs(l.cx - a.cx) < 4 + (l.cz - a.cz) * 0.55 ? 0.99 : 0 }; }) as never, -1, -1);
 };
 const composer = new EffectComposer(renderer, new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: 4 })), bloom = new UnrealBloomPass(new Vector2(4, 4), 0.34, 0.5, 0.95); composer.addPass(new RenderPass(scene, camera)); composer.addPass(bloom); composer.addPass(new OutputPass());
 const interior = createInterior({ quality: (q.get('quality') as 'high') ?? 'high', reduced: q.has('reduced') }); scene.add(interior.group);
@@ -58,13 +61,15 @@ const size = () => { const w = innerWidth, h = innerHeight; camera.aspect = w / 
 const aim = (s: { target: { x: number; y: number; z: number }; position: { x: number; y: number; z: number } }) => { camera.position.set(s.position.x, s.position.y, s.position.z); camera.lookAt(s.target.x, s.target.y, s.target.z); camera.updateMatrixWorld(true); };
 const api = {
   interior, renderer, scene, camera, samples: SAMPLES,
-  open(id: string, status: HostStatus = 'healthy') { sample = id; const l = lotOf(id); hide(id); interior.open({ inside: SAMPLES[id], x: l.cx, y: l.y, z: l.cz, width: l.size, depth: l.size, height: 20, status }); progress = 1; interior.update(1, time, 0); aim(interior.camera(camera.aspect)); },
+  open(id: string, status: HostStatus = 'healthy', at = id.startsWith('zoo') ? 'dc' : id) { sample = id; SAMPLES[id] ??= insideOf(id); const l = lotOf(at); hide(at); interior.open({ inside: SAMPLES[id], x: l.cx, y: l.y, z: l.cz, width: l.size, depth: l.size, height: 20, status }); progress = 1; interior.update(1, time, 0); aim(interior.camera(camera.aspect)); },
   set(p: number, t = time) { progress = p; time = t; interior.update(p, t, 0); },
   wide(k = 1) { const s = interior.camera(camera.aspect); s.position.lerp(s.target, 1 - k); aim(s); },
   floor(f: number) { const n = SAMPLES[sample].floors[f].items.length, a = interior.focus(f, 0, camera.aspect), b = interior.focus(f, n - 1, camera.aspect); a.target.lerp(b.target, 0.5); a.position.lerp(b.position, 0.5).sub(a.target).multiplyScalar(2.05).add(a.target); aim(a); },
   focus(f: number, i: number, hi = true) { aim(interior.focus(f, i, camera.aspect)); interior.highlight(hi ? { floor: f, item: i } : null); interior.update(progress, time, 0); },
   draw(dt = 0) { if (dt) { time += dt; interior.update(progress, time, dt); } renderer.info.autoReset = false; renderer.info.reset(); composer.render(dt); renderer.info.autoReset = true; return { ...renderer.info.render, ...renderer.info.memory, programs: renderer.info.programs?.length }; },
   cost() { const all = api.draw(); interior.group.visible = false; const off = api.draw(); interior.group.visible = true; base.calls = all.calls - off.calls; base.triangles = all.triangles - off.triangles; return { ...base, ...interior.stats() }; },
+  bench(n = 12) { const ms: number[] = []; for (let k = 0; k < n; k++) { api.open(['dc', 'fin-03', 'jump', 'erp-db'][k % 4]); ms.push(Math.round(interior.stats().buildMs)); } return ms; },
+  leak(n = 50) { const at = () => { api.draw(); return { ...renderer.info.memory, programs: renderer.info.programs!.length }; }; for (const h of ['dc', 'fin-03', 'jump']) { api.open(h); api.draw(1 / 60); } interior.close(); const a = at(); for (let k = 0; k < n; k++) { api.open(['dc', 'fin-03', 'jump'][k % 3]); api.draw(1 / 60); interior.close(); } return [a, at()]; },
   pickAll() { const r = new Raycaster(), out: string[] = []; SAMPLES[sample].floors.forEach((f, i) => f.items.forEach((_, k) => { const a = interior.anchor(i, k); r.set(camera.position, a.clone().sub(camera.position).normalize()); const h = interior.pick(r); if (!h || h.floor !== i || h.item !== k) out.push(`${i}.${k} -> ${h ? `${h.floor}.${h.item}` : 'none'}`); })); return out; },
 };
 size(); addEventListener('resize', () => { size(); api.wide(); }); await document.fonts.load("700 30px 'Overpass Variable'"); await interior.warm(renderer, camera);

@@ -7,6 +7,7 @@ import { buy, finishDefend } from './defend-run';
 import { finishGame } from './ending';
 import { hintFor } from './hints';
 import { attackHolds, goals, outage, uptime } from './rules';
+import { FOE, PACE } from './setup';
 import { addHeat, alive, createState, held, type Act, type Overrides, type State } from './state';
 import type { CreateGame, Game, GameEvent, GameView, Move } from './types';
 import type { DefenseId } from '../sim/types';
@@ -40,7 +41,7 @@ function computerAttacks(s: State): void {
   }
   if (s.minute < s.attackIdleUntil) return;
   const v = viewFor(s, 'attacker'), emergency = s.bridgeUp || s.cablesStopped || s.outsideBlocked;
-  if (!held(s).length && !s.outsideBlocked && s.entriesUsed >= s.tuning.entries) return finishGame(s, 'defender', 'gave-up');
+  if (!held(s).length && !s.outsideBlocked && s.entriesUsed >= FOE[s.scenario.id][s.difficulty].entries) return finishGame(s, 'defender', 'gave-up');
   const pick = best(attackMoves(s), (m) => { const x = attackScore(m, v); return x > 60 ? x + s.roll() * 70 : x; });
   const act = pick.move as Act;
   if (act.kind === 'wait' && pick.score < 60 && !emergency && ++s.waits > 2) {
@@ -59,7 +60,7 @@ function computerDefends(s: State): void {
     if (s.minute < job.doneAt) return;
     s.defendJob = undefined;
     finishDefend(s, job.act);
-    s.defendIdleUntil = s.minute + Math.round(s.tuning.respond * (0.6 + s.roll() * 0.8));
+    s.defendIdleUntil = s.minute + Math.round(s.tuning.respond * PACE[s.scenario.id] * (0.6 + s.roll() * 0.8));
     return;
   }
   // When suspicion is very high someone pulls the big lever, and lets go again when things calm down.
@@ -71,9 +72,11 @@ function computerDefends(s: State): void {
     return;
   }
   if (s.minute < s.defendIdleUntil) return;
+  const calm = !s.confirmed.size && !s.alerts.some((a) => a.state === 'new' || a.state === 'confirmed') && !Object.values(s.status).includes('isolated');
+  if (calm) return;
   const v = viewFor(s, 'defender');
-  const pick = best(defendMoves(s), (m) => (s.minute - (s.defendLast.get(m.id) ?? -999) < REPEAT(m.id) * 1.5 ? -1 : defendScore(m, v)));
-  if (pick.score < 100) { s.defendIdleUntil = s.minute + 4; return; }
+  const pick = best(defendMoves(s, true), (m) => (s.minute - (s.defendLast.get(m.id) ?? -999) < REPEAT(m.id) * 1.5 ? -1 : defendScore(m, v)));
+  if (pick.score < 100) { s.defendIdleUntil = s.minute + 5; return; }
   const act = pick.move as Act;
   s.defendLast.set(act.id, s.minute);
   s.defendJob = { act, doneAt: s.minute + act.minutes };
@@ -103,7 +106,7 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
 
   return {
     view(): GameView {
-      const v = viewFor(s, s.side), hint = hintFor(v, list().map(publicMove));
+      const v = viewFor(s, s.side), hint = s.difficulty === 'guided' ? hintFor(v, list().map(publicMove)) : undefined;
       return hint ? { ...v, hint } : v;
     },
     moves: () => list().map(publicMove),
@@ -139,7 +142,17 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
 
 const copy = (e: GameEvent): GameEvent => ({ ...e, ...(e.technique ? { technique: { ...e.technique } } : {}), effects: e.effects.map((f) => ({ ...f })) });
 /** Internal fields stay inside. */
-function publicMove(a: Act): Move { const { kind: _k, key: _y, ...m } = a; return m; }
+function publicMove(a: Act): Move {
+  const m: Move = { id: a.id, side: a.side, group: a.group, label: a.label, why: a.why, minutes: a.minutes };
+  if (a.lesson) m.lesson = a.lesson;
+  if (a.from) m.from = a.from;
+  if (a.to) m.to = a.to;
+  if (a.noise !== undefined) m.noise = a.noise;
+  if (a.disruption !== undefined) m.disruption = a.disruption;
+  if (a.cost !== undefined) m.cost = a.cost;
+  if (a.locked) m.locked = a.locked;
+  return m;
+}
 
 export const createGame: CreateGame = (options) => newGame(options);
 export { START };

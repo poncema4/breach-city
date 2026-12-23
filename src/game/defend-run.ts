@@ -2,6 +2,7 @@ import type { DefenseId, SegmentId } from '../sim/types';
 import { innocentReason } from './alerts';
 import { DEFENSE_BY_ID } from './defenses';
 import { importance } from './rules';
+import { HUNT } from './setup';
 import { addHeat, alive, cap, emit, host, KEYS, moment, name, the, type Act, type KeyId, type State, type TrueAlert } from './state';
 
 /** Carries out defender moves against the real city. */
@@ -22,10 +23,11 @@ function confirm(s: State, h: string): void {
 function story(s: State, h: string): string {
   if (s.wiped.has(h) && !s.defenses.has('logging')) return `Someone else controls ${the(h)}. The records were erased, so nobody can say what they took or where they went.`;
   const from = s.hops.filter((x) => x.to === h).at(-1), next = [...new Set(s.hops.filter((x) => x.from === h).map((x) => x.to))];
+  const trail = s.difficulty === 'guided' || s.defenses.has('logging');
   const took = s.done.has(`memory:${h}`) || s.done.has(`search:${h}`);
   const strong = took && [...s.keys].some((k) => k === 'helpdesk' || k === 'domain-admin' || k === 'local-admin'), program = took && [...s.keys].some((k) => k === 'service' || k === 'build-key' || k === 'cloud-key');
   return [`Someone else controls ${the(h)}.`, from ? `They came from ${the(from.from)}.` : 'This is where they first got in.',
-    next.length ? `From here they moved on to ${next.map(the).join(' and ')}.` : 'There is no sign that they moved on from here yet.',
+    next.length ? (trail ? `From here they moved on to ${next.map(the).join(' and ')}.` : 'They moved on to another machine, but the records here do not say which. Central logging would have told you.') : 'There is no sign that they moved on from here yet.',
     strong ? 'Administrator passwords were taken.' : program ? 'Keys that programs use were taken.' : ''].filter(Boolean).join(' ');
 }
 
@@ -64,7 +66,7 @@ export function finishDefend(s: State, a: Act): void {
       return say(`${name(to)} answers the phone`, `"${said}"`, mine);
     }
     case 'hunt': {
-      const zone = a.id.slice(5) as SegmentId, p = 0.55 + (s.defenses.has('logging') ? 0.2 : 0) + (s.defenses.has('edr') ? 0.15 : 0) - (s.difficulty === 'expert' ? 0.1 : 0);
+      const zone = a.id.slice(5) as SegmentId, p = HUNT[s.difficulty] + (s.defenses.has('logging') ? 0.2 : 0) + (s.defenses.has('edr') ? 0.15 : 0);
       const found = alive(s).filter((h) => host(h).segment === zone && !s.confirmed.has(h) && s.roll() < p);
       found.forEach((h) => { confirm(s, h); note(s, h, 'Intruder found', false); });
       if (found.includes('vpn') && s.scenario.id === 'forgotten-login') s.oldLoginFound = true;
@@ -142,14 +144,15 @@ function killKeys(s: State, keys: KeyId[], say: Say, title: string, detail: stri
 
 function verdict(s: State, alert: TrueAlert, say: Say): void {
   const h = alert.host, inside = s.infected.has(h) && s.status[h] === 'compromised', seen = visible(s, h);
-  if (!alert.real) {
+  if (!alert.real && inside) alert.finding = `This alert was nothing. But while you were there, you found something else. ${story(s, h)}`;
+  if (!alert.real && !inside) {
     alert.state = 'false-alarm';
     alert.finding = innocentReason(s, alert);
     note(s, h, 'Alert explained, nothing wrong', true);
     return say('A false alarm', alert.finding, s.side === 'defender');
   }
   if (inside) {
-    alert.finding = story(s, h);
+    alert.finding ??= story(s, h);
     alert.state = 'confirmed';
     confirm(s, h);
     note(s, h, 'Intruder found', false);

@@ -7,14 +7,15 @@ import { the, type Act, type State } from './state';
 
 /** Everything the defender can do right now. Uses only what their tools have told them. */
 
-type Init = Omit<Act, 'side'> & { lesson: LessonId };
+type Init = Omit<Act, 'side'> & { side?: 'defender'; lesson: LessonId };
 const ZONES: Record<SegmentId, string> = { office: 'the office island', core: 'the server island', edge: 'the harbor gate', cloud: 'the cloud platform' };
 export const START = 'open-doors';
 
-export function defendMoves(s: State): Act[] {
+/** `brief` leaves out machines that nothing has pointed at. The computer defender uses it to think faster. */
+export function defendMoves(s: State, brief = false): Act[] {
   const list: Act[] = [];
   const quick = s.defenses.has('incident-response') ? 0.7 : 1;
-  const add = (m: Init) => list.push({ side: 'defender', ...m, minutes: Math.round(m.minutes * quick) });
+  const add = (m: Init) => { m.side = 'defender'; m.minutes = Math.round(m.minutes * quick * (m.group === 'investigate' && s.side === 'defender' ? s.tuning.effort : 1)); list.push(m as Act); };
 
   if (s.phase === 'prepare') {
     for (const d of GAME_DEFENSES) if (!s.defenses.has(d.id)) add({
@@ -29,7 +30,9 @@ export function defendMoves(s: State): Act[] {
     id: `check:${a.id}`, kind: 'check', group: 'investigate', to: a.host, minutes: 10, disruption: 0, lesson: 'incident-response',
     label: `Check the alert: ${a.title}`, why: `${a.plain} Find out if it is real before you act.` });
 
+  const story = brief ? s.alerts.map((a) => `${a.host} ${a.finding ?? ''}`).join(' ') : '';
   for (const h of HOSTS) {
+    if (brief && s.status[h.id] !== 'isolated' && !s.confirmed.has(h.id) && !story.includes(h.id) && !story.includes(the(h.id))) continue;
     const st = s.status[h.id], sure = s.confirmed.has(h.id), cut = disruptionOf(h.id), t = the(h.id);
     if (st === 'encrypted' || st === 'damaged') {
       add({ id: `restore:${h.id}`, kind: 'restore', group: 'recover', to: h.id, minutes: 60, disruption: 0, lesson: 'immutable-backups', label: `Restore ${t} from backup`, why: 'Wipe it clean and bring back last night\'s copy.', ...(s.backupsDead ? { locked: 'There is no backup left to restore from.' } : {}) });

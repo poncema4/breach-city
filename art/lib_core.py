@@ -502,6 +502,27 @@ class Model:
             self.face([f.p(u - w / 2, a, .04), f.p(u + w / 2, a, .04), f.p(u + w / 2, a, .1), f.p(u - w / 2, a, .1)], mat)
         if lit: self.fbox(f, u - .22, u + .22, z + h + .34, z + h + .48, 0, .2, 'Light')
 
+    def text(self, f, u, v, h, s, d, mat, aspect=1.15):
+        """Block letters, three cells wide and five high, drawn as flat strips on a wall plane."""
+        G = {'A': ('010', '101', '111', '101', '101'), 'C': ('111', '100', '100', '100', '111'), 'D': ('110', '101', '101', '101', '110'),
+             'E': ('111', '100', '110', '100', '111'), 'I': ('111', '010', '010', '010', '111'), 'K': ('101', '101', '110', '101', '101'),
+             'L': ('100', '100', '100', '100', '111'), 'P': ('111', '101', '111', '100', '100'), 'T': ('111', '010', '010', '010', '010'),
+             'Y': ('101', '101', '010', '010', '010')}
+        c = h / 5; w = c * aspect
+        for ch in s:
+            if ch == ' ': u += w * 2; continue
+            for r, row in enumerate(G[ch]):
+                x = 0
+                while x < 3:
+                    if row[x] == '1':
+                        e = x
+                        while e < 3 and row[e] == '1': e += 1
+                        y = v + h - (r + 1) * c
+                        self.face([f.p(u + x * w, y, d), f.p(u + e * w, y, d), f.p(u + e * w, y + c, d), f.p(u + x * w, y + c, d)], mat)
+                        x = e
+                    else: x += 1
+            u += w * 4
+
     # ---- output
     def tris(self):
         return sum(len(f[0]) - 2 for f in self.faces)

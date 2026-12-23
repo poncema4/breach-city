@@ -6,24 +6,42 @@ export interface Tuning {
   /** Attacker play: how fast suspicion builds, and how long until the attack is certain to be found. */
   heat: number;
   attackDeadline: number;
-  /** How likely tools are to notice an attack step. */
-  detect: number;
+  /** How likely tools are to notice a step: when you attack, and when you defend. */
+  watch: number; detect: number;
+  /** Defender play: how long investigating takes. */
+  effort: number;
   /** False alarms per hour with ordinary tools. */
   noise: number;
   /** Computer defender: minutes it takes to get to the next job. */
   respond: number;
-  /** Computer attacker: minutes between steps, and how many ways in it will try. */
+  /** Computer attacker: minutes between steps. */
   think: number;
-  entries: number;
   defendDeadline: number;
   budget: number;
 }
 
 export const TUNING: Record<Difficulty, Tuning> = {
-  guided: { heat: 0.72, attackDeadline: 1080, detect: 1.1, noise: 0.7, respond: 34, think: 24, entries: 2, defendDeadline: 900, budget: 11 },
-  standard: { heat: 1, attackDeadline: 900, detect: 1, noise: 1.3, respond: 20, think: 14, entries: 3, defendDeadline: 840, budget: 9 },
-  expert: { heat: 1.15, attackDeadline: 780, detect: 0.9, noise: 2, respond: 12, think: 9, entries: 4, defendDeadline: 780, budget: 7 },
+  guided: { heat: 0.72, attackDeadline: 1080, watch: 1.1, detect: 0.6, effort: 1.2, noise: 1, respond: 34, think: 20, defendDeadline: 900, budget: 11 },
+  standard: { heat: 1, attackDeadline: 900, watch: 0.95, detect: 0.35, effort: 1.8, noise: 2.6, respond: 24, think: 9, defendDeadline: 900, budget: 9 },
+  expert: { heat: 1.05, attackDeadline: 840, watch: 0.85, detect: 0.3, effort: 2, noise: 3, respond: 16, think: 5, defendDeadline: 780, budget: 7 },
 };
+
+/** Long routes need a slower security team to be fair, short ones a quicker team. */
+export const PACE: Record<ScenarioId, number> = { invoice: 0.8, 'forgotten-login': 1.7, 'trusted-update': 1, 'helpful-assistant': 1.1 };
+
+/**
+ * The computer attacker in each story. `loud` scales how often tools notice it, `entries` is how many ways in it tries.
+ * A story whose first door is easy to shut needs a more stubborn attacker behind it.
+ */
+export const FOE: Record<ScenarioId, Record<Difficulty, { loud: number; entries: number }>> = {
+  invoice: { guided: { loud: 1, entries: 3 }, standard: { loud: 1, entries: 5 }, expert: { loud: 0.9, entries: 5 } },
+  'forgotten-login': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.6, entries: 7 }, expert: { loud: 0.5, entries: 7 } },
+  'trusted-update': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.65, entries: 6 }, expert: { loud: 1.2, entries: 4 } },
+  'helpful-assistant': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.55, entries: 7 }, expert: { loud: 0.6, entries: 6 } },
+};
+
+/** How often a hunt finds an intruder who is there. */
+export const HUNT: Record<Difficulty, number> = { guided: 0.6, standard: 0.4, expert: 0.3 };
 
 /** What the company has switched on when you attack it. One set is picked by the seed. Each leaves at least two ways through. */
 export const COMPANY_DEFENSES: Record<ScenarioId, Record<Difficulty, DefenseId[][]>> = {

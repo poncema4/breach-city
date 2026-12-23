@@ -16,6 +16,15 @@ const FACADES: [string, string][] = [
 ];
 const DEPT_FACADE: Record<string, number> = { Dispatch: 3, Sales: 4, Finance: 1, People: 0, Legal: 5, IT: 2, Leadership: 1 };
 
+/** Which building stands on each office lot: model, quarter turns, and sometimes a facade other than the department's. */
+const OFFICES: Record<string, [number, number, number?]> = {
+  'dsp-01': [6, 0], 'dsp-02': [1, 0], 'dsp-03': [3, 0, 2], 'dsp-04': [10, 1], 'dsp-05': [7, 0],
+  'sal-01': [2, 0], 'sal-02': [9, 0], 'sal-03': [5, 0], 'sal-04': [4, 0], 'sal-05': [1, 2],
+  'fin-01': [10, 0], 'fin-02': [1, 0], 'fin-03': [7, 0, 0], 'fin-04': [2, 3], 'fin-05': [8, 0],
+  'hrs-01': [9, 2], 'hrs-02': [7, 2], 'hrs-03': [2, 0], 'leg-01': [5, 0, 4], 'leg-02': [3, 2],
+  'itd-01': [6, 2], 'itd-02': [10, 0], 'itd-03': [1, 0], 'exe-01': [8, 2, 4], 'exe-02': [4, 1],
+};
+
 function rooftop(m: MeshBuilder, x: number, y: number, z: number, w: number, r: () => number) {
   const kind = r();
   if (kind < 0.36) { // water tank on legs
@@ -231,8 +240,9 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
   HOSTS.forEach((h, i) => {
     const lot = lotOf(h.id);
     m.begin(i, lot.cx, lot.y, lot.cz);
-    const model = models.get(h.id);
-    if (model) m.model(model); else MAKERS[h.kind](m, lot.size, rng(i * 7919 + 13), h);
+    const plan = OFFICES[h.id], model = models.get(plan ? `office-${plan[0]}` : h.id);
+    if (model && plan) { const [main, trim] = FACADES[plan[2] ?? DEPT_FACADE[h.dept]]; m.model(model, plan[1] * Math.PI / 2, { main, trim }); }
+    else if (model) m.model(model); else MAKERS[h.kind](m, lot.size, rng(i * 7919 + 13), h);
     m.end();
   });
 
@@ -241,29 +251,30 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
   tex.minFilter = tex.magFilter = NearestFilter;
   const time = { value: 0 };
 
-  const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.05 });
+  const material = new MeshStandardMaterial({ roughness: 0.78, metalness: 0.05 });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uState = { value: tex };
     shader.uniforms.uTime = time;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute float aHost; attribute vec3 aWin; attribute float aRise;
+        attribute vec2 aWin; attribute vec4 aMeta; attribute vec4 aCol;
         uniform sampler2D uState;
-        varying vec3 vWin; varying float vRise; varying float vHost; varying vec4 vS0; varying vec4 vS1; varying vec4 vS2;`)
+        varying vec3 vWin; varying vec3 vTone; varying float vRise; varying float vHost; varying vec4 vS0; varying vec4 vS1; varying vec4 vS2;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vWin = aWin; vRise = aRise; vHost = aHost;
+        vWin = vec3(aWin, aMeta.y); vRise = aMeta.z / 255.0; vHost = aMeta.x; vTone = aCol.rgb; float aHost = aMeta.x;
         vS0 = texelFetch(uState, ivec2(int(aHost + 0.5), 0), 0);
         vS1 = texelFetch(uState, ivec2(int(aHost + 0.5), 1), 0);
         vS2 = texelFetch(uState, ivec2(int(aHost + 0.5), 2), 0);`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform float uTime;
-        varying vec3 vWin; varying float vRise; varying float vHost; varying vec4 vS0; varying vec4 vS1; varying vec4 vS2;
+        varying vec3 vWin; varying vec3 vTone; varying float vRise; varying float vHost; varying vec4 vS0; varying vec4 vS1; varying vec4 vS2;
         float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         float edgeCut = 1.02 - vS2.z * 1.04;
         if (vRise > edgeCut) discard;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+        diffuseColor.rgb = vTone;
         float fogged = vS2.x, doubt = vS2.y;
         float infected = vS0.x, dark = vS0.y, damaged = vS0.z, isolated = vS0.w;
         vec2 cell = floor(vWin.xy), f = fract(vWin.xy), aa = fwidth(vWin.xy);

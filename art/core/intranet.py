@@ -4,7 +4,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from lib_core import *
 
 m = Model('intranet')
-CR, S, ST, SL, D, B, T, BR = 'Wall_Cream', 'Wall_Stone', 'Wall_Steel', 'Wall_Slate', 'Wall_Dark', 'Wall_Brass', 'Wall_Teal', 'Wall_Brick'
+CR, S, ST, SL, D, B, T, BR = 'Wall_Cream', 'Wall_Cream', 'Wall_Steel', 'Wall_Slate', 'Wall_Dark', 'Wall_Brass', 'Wall_Teal', 'Wall_Brick'
 m.loft(rounded(-7.9, 7.9, -7.9, 7.7, (2, 2, .0, .0)), [(0, 0), (0, .12), (-.06, .16)], S, S)
 # Low streamlined body: banded brick with rounded street corners
 body = rounded(-7.4, 7.4, -4.4, 1.8, (2.6, 2.6, 0, 0), 5)
@@ -38,7 +38,7 @@ for i in range(32):
         f = Frame(c + d * (R - .05), Z.cross(d))
         m.fbox(f, -.28, .28, .16, 5.2, 0, .45, CR, 'b')
         for z in (1.2, 2.6, 4.0): m.pane([f.p(-.17, z, .47), f.p(.17, z, .47), f.p(.17, z + .9, .47), f.p(-.17, z + .9, .47)])
-m.lathe(c, [(R - .12, 6.9), (R + .1, 6.95), (R + .1, 7.2), (R - .1, 7.26), (R - .9, 7.75), (R - .9, 7.9), (R - 1.2, 7.94), (2.4, 8.4), (2.4, 8.56), (2.1, 8.6), (0, 8.8)], 32, 'Wall_Copper')
+m.lathe(c, [(R - .12, 6.9), (R + .1, 6.95), (R + .1, 7.2), (R - .1, 7.26), (R - .9, 7.75), (R - .9, 7.9), (R - 1.2, 7.94), (2.4, 8.4), (2.4, 8.56), (2.1, 8.6), (0, 8.8)], 32, T)
 for i in range(16):
     a = i * math.pi / 8; d = V((math.cos(a), math.sin(a), 0))
     m.tube([c + d * r + Z * z for r, z in ((R - .1, 7.28), (R - .9, 7.77))], .05, ST, 3, False)
@@ -60,9 +60,6 @@ for i in range(5):  # stair windows
 for i in range(6):
     x = (i - 2.5) * .74
     m.fbox(f, x - .08, x + .08, 2.6, 7.55 - abs(i - 2.5) * .22, 0, .3, B if i in (2, 3) else CR)
-for s in (-1, 1):  # side slots
-    g = Frame((s * 2.3, -3.2 - s * 0, 0), (0, s, 0))
-    for k in range(1): m.pane([g.p(-1.2, 6.0, .03), g.p(-.6, 6.0, .03), g.p(-.6, 6.8, .03), g.p(-1.2, 6.8, .03)]) if 0 else None
 # Loudspeaker roundel: concentric broadcast rings
 q = Frame((0, -5.05, 0), (1, 0, 0))
 m.lathe(q.p(0, 7.85, .02), [(.62, 0), (.62, .12), (.5, .16), (.46, .1), (.34, .1), (.32, .18), (.22, .18), (.2, .1)], 20, B, q.n); m.disc(q.p(0, 7.85, .12), .2, 12, 'Light', q.n)
@@ -76,7 +73,7 @@ for x in (-2.5, 2.5): m.lathe((x, -6.6, .16), [(.13, 0), (.13, .12), (.08, .18),
 b0, b1, zb, zt = .62, .12, 9.7, 13.6
 y = -3.4
 cn = lambda k, z: V(((1, 1, -1, -1)[k] * (b0 + (b1 - b0) * (z - zb) / (zt - zb)), y + (1, -1, -1, 1)[k] * (b0 + (b1 - b0) * (z - zb) / (zt - zb)), z))
-for k in range(4): m.tube([cn(k, zb), cn(k, zt)], .06, BR if 0 else ST, 4, False)
+for k in range(4): m.tube([cn(k, zb), cn(k, zt)], .06, ST, 4, False)
 lv = [zb + (zt - zb) * (1 - (1 - i / 6) ** 1.25) for i in range(7)]
 for i in range(6):
     for k in range(4):

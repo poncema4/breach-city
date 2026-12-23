@@ -275,7 +275,7 @@ export function createApp(city: City, reduced: boolean) {
   city.onManual(() => { follow = false; });
 
   // ------------------------------------------------------------ every frame
-  function step(dt: number) {
+  function step(dt: number, draw = true) {
     if (screen === 'replay' && film) { if (filmOn) { filmTime = Math.min(film.length, filmTime + dt); if (filmTime >= film.length) filmOn = false; } shown = film.at(filmTime); if (city.mode === 'free' && filmOn && !follow) { /* the visitor is steering */ } }
     else {
       if (screen === 'play' && game && view && view.phase === 'live' && side === 'defender' && !paused && !document.querySelector('dialog[open]')) { owed += dt * speed; const n = Math.floor(owed); if (n >= 1) { owed -= n; receive(game.advance(n)); } }
@@ -286,7 +286,7 @@ export function createApp(city: City, reduced: boolean) {
         if (e.winner === side) sound.win(); go('debrief'); city.overview(2.4);
       }
     }
-    city.frame(shown, dt);
+    if (draw) city.frame(shown, dt);
     if (screen === 'play') drawPlay(); else if (screen === 'replay') drawReplay();
     else if (screen === 'explore') { const r = regions.get('moves')!; r.el.hidden = selected < 0; r.draw(JSON.stringify([selected, room?.host, item]), () => (selected >= 0 ? hostHead(selected) : [])); }
     const beat = screen === 'replay' ? film?.beats[shown.beat]?.event : world.busy ? story : undefined, ends = [beat?.to, beat?.from].map((id) => (id && id !== 'internet' ? hostIndex(id) : -1));
@@ -295,5 +295,5 @@ export function createApp(city: City, reduced: boolean) {
   }
 
   go('title');
-  return { step, go, choose, enter, leave, begin, act, set: (o: { side?: Side; scenario?: ScenarioId; level?: Difficulty }) => { side = o.side ?? side; scenario = o.scenario ?? scenario; level = o.level ?? level; }, state: () => ({ screen, view, moves, busy: world.busy, paused, room: room?.host, filmLength: film?.length }), showItem, resume: () => { paused = false; }, settle: () => { while (world.busy) step(1 / 30); } };
+  return { step, go, choose, enter, leave, begin, act, set: (o: { side?: Side; scenario?: ScenarioId; level?: Difficulty }) => { side = o.side ?? side; scenario = o.scenario ?? scenario; level = o.level ?? level; }, state: () => ({ screen, view, moves, busy: world.busy, paused, room: room?.host, filmLength: film?.length }), showItem, resume: () => { paused = false; }, settle: () => { while (world.busy) step(1 / 30, false); } };
 }

@@ -56,7 +56,7 @@ export const ART = {
   rugRed: inset(0, 0, 256, 128, A, A), rugTeal: inset(256, 0, 256, 128, A, A), rugNavy: inset(0, 128, 256, 128, A, A), runner: inset(256, 128, 256, 64, A, A),
   spines: inset(256, 192, 256, 64, A, A), harbor: inset(0, 256, 128, 96, A, A), plan: inset(128, 256, 128, 96, A, A), portrait: inset(256, 256, 72, 96, A, A), wave: inset(328, 256, 88, 96, A, A), leaf: inset(416, 256, 96, 96, A, A),
   world: inset(0, 352, 192, 96, A, A), clock: inset(192, 352, 96, 96, A, A), paper: inset(288, 352, 72, 96, A, A), envelope: inset(360, 352, 96, 64, A, A), gauge: inset(456, 352, 56, 56, A, A), card: inset(360, 416, 48, 32, A, A), keyhole: inset(408, 416, 48, 32, A, A),
-  dial: inset(0, 448, 64, 64, A, A), label: inset(64, 448, 96, 32, A, A), stripes: inset(160, 448, 96, 32, A, A), vent: inset(64, 480, 96, 32, A, A), poster: inset(256, 448, 64, 64, A, A), notes: inset(320, 448, 128, 64, A, A), cork: inset(448, 448, 64, 64, A, A),
+  dial: inset(0, 448, 64, 64, A, A), label: inset(64, 448, 96, 32, A, A), stripes: inset(160, 448, 96, 32, A, A), vent: inset(64, 480, 96, 32, A, A), poster: inset(256, 448, 64, 64, A, A), notes: inset(320, 448, 128, 64, A, A), passage: inset(448, 448, 64, 64, A, A),
 } as const;
 
 export function artSheet(): Texture {
@@ -92,7 +92,8 @@ export function artSheet(): Texture {
   at(64, 480, 96, 32, () => { R(0, 0, 96, 32, '#3b474d'); for (let k = 0; k < 6; k++) { R(6, 3 + k * 5, 84, 2.6, '#12181b'); } });
   at(256, 448, 64, 64, () => { R(0, 0, 64, 64, '#b4553a'); dot(32, 26, 15, '#f0d6a2'); R(14, 40, 36, 12, '#1d3345'); R(26, 32, 12, 9, '#1d3345'); });
   at(320, 448, 128, 64, () => { R(0, 0, 128, 64, '#b98f5e'); for (let k = 0; k < 320; k++) R(r() * 128, r() * 64, 1.4, 1.4, r() > 0.5 ? '#a37a4b' : '#cda574'); [['#f4ecd9', 8, 8, 26, 32], ['#f2c45f', 42, 6, 18, 18], ['#8fc3b4', 66, 10, 18, 18], ['#f4ecd9', 92, 8, 28, 22], ['#e58f62', 46, 34, 18, 18], ['#f4ecd9', 74, 36, 36, 22]].forEach(([c, x, y, w, h]) => { R(+x, +y, +w, +h, String(c)); for (let k = 0; k < +h / 7 - 1; k++) R(+x + 3, +y + 6 + k * 6, +w - 8, 1.6, '#5d6a6c'); dot(+x + +w / 2, +y + 2, 2, '#a83a24'); }); });
-  at(448, 448, 64, 64, () => { R(0, 0, 64, 64, '#5d6f52'); R(4, 4, 56, 56, '#6d8160'); });
+  at(448, 448, 64, 64, () => { R(0, 0, 64, 64, '#c98d4e'); const quad = (p: number[], c: string) => { g.fillStyle = c; g.beginPath(); for (let i = 0; i < 8; i += 2) g.lineTo(p[i], p[i + 1]); g.fill(); };
+    quad([0, 64, 64, 64, 42, 42, 22, 42], '#8a5630'); quad([0, 0, 22, 20, 22, 42, 0, 64], '#d9a05c'); quad([64, 0, 42, 20, 42, 42, 64, 64], '#b97b40'); quad([0, 0, 64, 0, 42, 20, 22, 20], '#f0c488'); R(22, 20, 20, 22, '#ffe2ad'); R(27, 25, 10, 17, '#fff4d6'); quad([14, 64, 50, 64, 38, 42, 26, 42], '#7c2f26'); for (const [x, y, w, h] of [[6, 16, 7, 26], [51, 16, 7, 26]]) R(x, y, w, h, '#a56a38'); for (const k of [6, 13]) R(28 - k, 4 + k * 0.4, 8 + k * 2, 2.4, '#fff1cc'); });
   return texture(cv);
 }
 

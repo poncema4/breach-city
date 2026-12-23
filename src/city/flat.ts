@@ -13,7 +13,7 @@ export function createFlatCity(canvas: HTMLCanvasElement, progress: (f: number) 
   const blocks = HOSTS.map((h, i) => ({ i, lot: lotOf(h.id), h: h.kind === 'workstation' ? 8 + r() * 9 : h.kind === 'domain-controller' ? 26 : h.kind === 'soc' ? 24 : h.kind === 'erp-app' ? 28 : 11 + r() * 6, wall: WALL[h.dept] ?? '#8796a5', seed: Math.floor(r() * 1e6) }))
     .sort((a, b) => a.lot.y - b.lot.y || a.lot.cx + a.lot.cz - (b.lot.cx + b.lot.cz));
   const view = { x: 4, z: 0, zoom: 3 }, to = { x: 4, z: 0, zoom: 3 }, pad = { l: 0, r: 0, t: 0, b: 0 };
-  let line: Timeline | undefined, hover = -1, selected = -1, at = -1, inside = false, mode: CameraMode = 'orbit', time = 0, W = 0, H = 0, ratio = 1, manual = () => {};
+  let line: Timeline | undefined, hover = -1, selected = -1, at = -1, inside = false, mode: CameraMode = 'orbit', time = 0, W = 0, H = 0, ratio = 1, manual = () => {}, frames = 0;
   const S = (x: number, y: number, z: number): [number, number] => { const a = x - view.x, b = z - view.z; return [W / 2 + (pad.l - pad.r) / 2 + (a - b) * 0.72 * view.zoom, H / 2 + (pad.t - pad.b) / 2 + ((a + b) * 0.4 - y * 0.86) * view.zoom]; };
   const poly = (p: [number, number][], fill: string) => { g.beginPath(); p.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fillStyle = fill; g.fill(); };
   const slab = (x0: number, z0: number, x1: number, z1: number, y: number, depth: number, top: string, side: string) => {
@@ -33,14 +33,15 @@ export function createFlatCity(canvas: HTMLCanvasElement, progress: (f: number) 
   const drawBlock = (b: (typeof blocks)[number], v: CityView) => {
     const s = v.hosts[b.i], { cx, cz, y, size } = b.lot, k = size * 0.42, x0 = cx - k, x1 = cx + k, z0 = cz - k, z1 = cz + k, top = y + b.h, dim = s.dark > 0.5 ? 0.35 : s.fog > 0.5 ? 0.45 : b.i === hover || b.i === selected ? 1.25 : 0.85;
     poly([S(x0, top, z1), S(x1, top, z1), S(x1, y, z1), S(x0, y, z1)], shade(b.wall, dim * 0.8)); poly([S(x1, top, z1), S(x1, top, z0), S(x1, y, z0), S(x1, y, z1)], shade(b.wall, dim * 0.58)); poly([S(x0, top, z0), S(x1, top, z0), S(x1, top, z1), S(x0, top, z1)], shade(b.wall, dim * 1.02));
-    const q = rng(b.seed), rows = Math.max(2, Math.floor(b.h / 2.6)), cols = 4;
+    const q = rng(b.seed), paint = new Map<string, Path2D>(), pane = (p: [number, number][], col: string) => { let path = paint.get(col); if (!path) paint.set(col, (path = new Path2D())); path.moveTo(...p[0]); for (let n = 1; n < 4; n++) path.lineTo(...p[n]); path.closePath(); }, rows = Math.max(2, Math.floor(b.h / 2.6)), cols = 4;
     for (let a = 0; a < rows; a++) for (let c = 0; c < cols * 2; c++) {
       const on = q() < 0.62, late = q(), low = y + 0.8 + (a / rows) * (b.h - 1.2), t0 = ((c % cols) + 0.22) / cols, t1 = ((c % cols) + 0.74) / cols, up = low + 1.25;
       let col = on ? '#ffbe68' : '#17222c';
       if (s.fog > 0.5) col = '#1c2a36'; else if (s.infected > late) col = '#ff4327'; else if (s.suspicious > 0.5 && on) col = Math.sin(time * 3) > -0.3 ? '#ffd24a' : '#7a5d16'; if (s.isolated > 0.5) col = on ? '#3e6c8d' : '#17222c'; if (s.damaged > late * 1.7 || s.dark > late) col = '#0d1115';
-      if (c < cols) poly([S(x0 + (x1 - x0) * t0, up, z1), S(x0 + (x1 - x0) * t1, up, z1), S(x0 + (x1 - x0) * t1, low, z1), S(x0 + (x1 - x0) * t0, low, z1)], col);
-      else poly([S(x1, up, z1 - (z1 - z0) * t0), S(x1, up, z1 - (z1 - z0) * t1), S(x1, low, z1 - (z1 - z0) * t1), S(x1, low, z1 - (z1 - z0) * t0)], col);
+      if (c < cols) pane([S(x0 + (x1 - x0) * t0, up, z1), S(x0 + (x1 - x0) * t1, up, z1), S(x0 + (x1 - x0) * t1, low, z1), S(x0 + (x1 - x0) * t0, low, z1)], col);
+      else pane([S(x1, up, z1 - (z1 - z0) * t0), S(x1, up, z1 - (z1 - z0) * t1), S(x1, low, z1 - (z1 - z0) * t1), S(x1, low, z1 - (z1 - z0) * t0)], col);
     }
+    for (const [col, path] of paint) { g.fillStyle = col; g.fill(path); }
     const mark = Math.max(s.pulse, s.shield); if (mark > 0.02) { g.strokeStyle = s.shield > s.pulse ? '#74e2bd' : '#ff6f4d'; g.globalAlpha = mark; g.lineWidth = 3; const [px, py] = S(cx, y, cz), w = size * view.zoom * (0.9 + ((time * 0.7) % 1) * 0.5); g.beginPath(); g.ellipse(px, py, w, w * 0.55, 0, 0, 7); g.stroke(); g.globalAlpha = 1; }
   };
   const visit = (i: number, zoom: number) => { const l = lotOf(HOSTS[i].id); to.x = l.cx - l.y * 0.9; to.z = l.cz - l.y * 0.9; to.zoom = zoom; at = i; };
@@ -68,7 +69,7 @@ export function createFlatCity(canvas: HTMLCanvasElement, progress: (f: number) 
     inset(l, q, t, b) { Object.assign(pad, { l, r: q, t, b }); if (at < 0) home(); }, onManual(cb) { manual = cb; }, quality: () => 'low',
     resize() { W = canvas.clientWidth; H = canvas.clientHeight; ratio = Math.min(devicePixelRatio, 2); canvas.width = W * ratio; canvas.height = H * ratio; if (at < 0) home(); },
     frame(v, dt) {
-      time += dt; const k = 1 - Math.exp(-dt * 4);
+      time += dt; if (++frames % 2) return; dt *= 2; const k = 1 - Math.exp(-dt * 4);
       const b = line?.beats[v.beat];
       if (mode === 'follow' && b?.path) { const q = along(b.path, v.trails.find((t) => t.beat === v.beat)?.head ?? b.reach); to.x = q.x - q.y * 0.9; to.z = q.z - q.y * 0.9; to.zoom = fit() * (b.event.effects.length > 8 ? 1 : 1.7); }
       view.x += (to.x - view.x) * k; view.z += (to.z - view.z) * k; view.zoom += (to.zoom - view.zoom) * k;

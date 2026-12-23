@@ -12,7 +12,7 @@ import { rng } from '../rng';
 
 type Make = (k: Kit, p: Part, s: Slot, r: () => number) => void;
 const PI = Math.PI;
-const STUFF = paint('#ffffff', K.Art);
+const STUFF = paint('#ffffff', K.Art), WAY = paint('#ffffff', K.Art, 1.05);
 
 /** The outline of a key: ring at the left, teeth at the right. Length is about 1. */
 function bigKey(k: Kit, x: number, y: number, z: number, size: number, metal = BRASS, spin = 0) {
@@ -33,7 +33,7 @@ const gear = (k: Kit, x: number, y: number, z: number, R: number, teeth: number,
 
 const frame = (k: Kit, p: Part, s: Slot, w: number, h: number, back: number, wood = CREAM) => {
   const b = k.b; // a lit passage behind the door, so an open door reads as a way in
-  b.box(0, 0, back + 0.02, w, h, 0.03, paint('#ffca86', K.Lamp, 0.62), 0); b.box(0, 0, back + 0.2, w + 0.1, 0.035, 0.36, WALNUT, 0.01);
+  b.card(0, h / 2, back + 0.03, w, h, WAY, ART.passage); b.box(0, 0, back + 0.2, w + 0.1, 0.035, 0.36, WALNUT, 0.01);
   for (const x of [-1, 1]) { b.box(x * (w / 2 + 0.075), 0, back + 0.2, 0.17, h, 0.4, wood, 0.025); b.box(x * (w / 2 + 0.075), 0, back + 0.22, 0.21, 0.2, 0.42, wood, 0.02); b.box(x * (w / 2 + 0.075), h * 0.36, back + 0.4, 0.07, h * 0.5, 0.02, wood, 0.01); }
   b.box(0, h, back + 0.2, w + 0.36, 0.17, 0.42, wood, 0.025); b.box(0, h + 0.17, back + 0.22, w + 0.44, 0.06, 0.5, wood, 0.02);
   k.pool(p, s.floor, 0, 0.012, back + 0.95, w * 1.5, 1.5, '#ffb765', 0.5, 3);
@@ -64,7 +64,7 @@ const door: Make[] = [
     plaque(k, p, s, -0.0, h + 0.1, z + 0.52); for (const x of [-0.82, 0.82]) { b.lathe(x, 0, s.hz - 0.34, [[0, 0], [0.09, 0], [0.1, 0.02], [0.03, 0.05], [0.022, 0.75], [0.045, 0.78], [0.04, 0.84], [0, 0.87]], BRASS, 12); }
   },
   (k, p, s) => { // a stone arch with a portcullis that stays up while the service is on
-    const b = k.b, w = 1.16, h = 1.55, z = -s.hz, st = paint('#b9a888'), dk = paint('#8c7c62'); b.plate(0, h / 2, z + 0.03, [[-w / 2, -h / 2], [w / 2, -h / 2], ...Array.from({ length: 11 }, (_, i) => [Math.cos((i / 10) * PI) * w * 0.5, h / 2 + Math.sin((i / 10) * PI) * w * 0.5] as [number, number])], 0.03, paint('#ffca86', K.Lamp, 0.62));
+    const b = k.b, w = 1.16, h = 1.55, z = -s.hz, st = paint('#b9a888'), dk = paint('#8c7c62'); b.plate(0, h / 2, z + 0.03, [[-w / 2, -h / 2], [w / 2, -h / 2], ...Array.from({ length: 11 }, (_, i) => [Math.cos((i / 10) * PI) * w * 0.5, h / 2 + Math.sin((i / 10) * PI) * w * 0.5] as [number, number])], 0.03, DARK); b.card(0, h / 2 + w * 0.22, z + 0.047, w * 0.98, h + w * 0.44, WAY, ART.passage);
     for (const x of [-1, 1]) for (let i = 0; i < 5; i++) b.box(x * (w / 2 + 0.13), i * 0.31, z + 0.24, i % 2 ? 0.26 : 0.31, 0.3, 0.46, i % 2 ? st : dk, 0.03);
     for (let i = 0; i < 9; i++) { const a = ((i + 0.5) / 9) * PI; b.at(Math.cos(a) * (w / 2 + 0.13), h + Math.sin(a) * (w / 2 + 0.13), z + 0.24, () => b.box(0, -0.15, 0, i === 4 ? 0.3 : 0.24, i === 4 ? 0.36 : 0.3, i === 4 ? 0.52 : 0.46, i % 2 ? st : dk, 0.03), 0, 1, 0, a - PI / 2); }
     const g = k.part(p, s.floor, 0, 0, z + 0.3, () => { for (let i = -3; i <= 3; i++) { const top = h + Math.sqrt(Math.max(0, (w / 2) ** 2 - (i * 0.15) ** 2)); b.rod([i * 0.15, 0.12, 0], [i * 0.15, top - 0.05, 0], 0.02, IRON, 0.02, 6); b.lathe(i * 0.15, 0, 0, [[0, 0], [0.03, 0.12], [0, 0.14]], BRASS, 6); } for (const y of [0.36, 0.8, 1.24, 1.66]) b.box(0, y, 0, y > 1.6 ? 0.9 : w - 0.06, 0.05, 0.035, IRON, 0.01); });
@@ -153,8 +153,8 @@ const program: Make[] = [
   (k, p, s) => { // flywheel engine feeding a paper tape
     const b = k.b, c = [TEAL, RED, NAVY][s.seed % 3]; b.box(0, 0, 0, 1.84, 0.12, 1.16, DARK, 0.03); b.box(-0.36, 0.12, -0.1, 0.96, 0.78, 0.72, c, 0.05); b.box(-0.36, 0.9, -0.1, 1.02, 0.06, 0.78, BRASS, 0.02); for (const x of [-0.72, -0.36, 0.0]) for (const y of [0.2, 0.82]) b.ball(x, y, 0.265, 0.018, 0.018, 0.012, BRASS, 6); b.box(-0.36, 0.3, 0.262, 0.62, 0.3, 0.03, BRASS, 0.01); b.card(-0.36, 0.45, 0.2785, 0.56, 0.24, STUFF, ART.vent);
     b.cyl(-0.56, 0.96, -0.1, 0.2, 0.2, 0.62, COPPER, 18, 0.03); b.ball(-0.56, 1.58, -0.1, 0.2, 0.12, 0.2, COPPER, 16, 0.5, 1); for (const y of [1.06, 1.42]) b.cyl(-0.56, y, -0.1, 0.215, 0.215, 0.05, BRASS, 18, 0.01); b.rod([-0.56, 1.68, -0.1], [-0.56, 1.9, -0.1], 0.035, BRASS, 0.05); gauge(k, p, s, -0.56, 1.25, 0.115, 0.1); gauge(k, p, s, -0.12, 1.12, 0.1, 0.12); b.box(-0.12, 0.96, 0.02, 0.1, 0.12, 0.08, BRASS, 0.02); b.tube([[-0.4, 1.5, -0.1], [-0.14, 1.5, -0.1], [-0.14, 0.95, -0.2]], 0.035, COPPER, 0.12);
-    const w = k.part(p, s.floor, 0.5, 0.9, 0.14, () => { b.torus(0, 0, 0, 0.56, 0.055, IRON, 30, 8); b.torus(0, 0, 0.03, 0.56, 0.032, BRASS, 30, 6); for (let i = 0; i < 6; i++) { const a = (i / 6) * PI * 2; b.rod([Math.cos(a) * 0.08, Math.sin(a) * 0.08, 0], [Math.cos(a) * 0.53, Math.sin(a) * 0.53, 0], 0.032, RED, 0.022, 7); } b.at(0, 0, -0.09, () => b.cyl(0, 0, 0, 0.11, 0.09, 0.2, BRASS, 14), 0, 1, PI / 2); }); k.anim((m) => { w.node.rotation.z = -m.mt * 1.6; });
-    b.box(0.5, 0.12, -0.12, 0.2, 0.86, 0.2, IRON, 0.03); const g = k.part(p, s.floor, 0.14, 0.52, 0.36, () => gear(k, 0, 0, 0, 0.17, 12)); k.anim((m) => { g.node.rotation.z = m.mt * 2.4; }); b.box(0.5, 0.12, 0.42, 0.44, 0.04, 0.2, IRON, 0.01); for (let i = 0; i < 3; i++) b.ball(-0.76 + i * 0.09, 0.72, 0.268, 0.022, 0.022, 0.014, i ? GREEN : AMBER, 8);
+    const w = k.part(p, s.floor, 0.4, 0.82, 0.14, () => { b.torus(0, 0, 0, 0.5, 0.05, IRON, 30, 8); b.torus(0, 0, 0.03, 0.5, 0.03, BRASS, 30, 6); for (let i = 0; i < 6; i++) { const a = (i / 6) * PI * 2; b.rod([Math.cos(a) * 0.08, Math.sin(a) * 0.08, 0], [Math.cos(a) * 0.47, Math.sin(a) * 0.47, 0], 0.032, RED, 0.022, 7); } b.at(0, 0, -0.09, () => b.cyl(0, 0, 0, 0.11, 0.09, 0.2, BRASS, 14), 0, 1, PI / 2); }); k.anim((m) => { w.node.rotation.z = -m.mt * 1.6; });
+    b.box(0.4, 0.12, -0.12, 0.2, 0.78, 0.2, IRON, 0.03); const g = k.part(p, s.floor, 0.14, 0.52, 0.36, () => gear(k, 0, 0, 0, 0.17, 12)); k.anim((m) => { g.node.rotation.z = m.mt * 2.4; }); b.box(0.5, 0.12, 0.42, 0.44, 0.04, 0.2, IRON, 0.01); for (let i = 0; i < 3; i++) b.ball(-0.76 + i * 0.09, 0.72, 0.268, 0.022, 0.022, 0.014, i ? GREEN : AMBER, 8);
   },
   (k, p, s) => { // a caged fan in a rounded cabinet
     const b = k.b, c = [CREAM, OCHRE, SAGE][s.seed % 3]; b.box(0, 0.1, -0.1, 1.5, 1.44, 0.86, c, 0.12); for (const x of [-0.56, 0.56]) b.box(x, 0, -0.1, 0.2, 0.12, 0.7, IRON, 0.02); b.box(0, 0.24, 0.33, 1.36, 0.04, 0.03, BRASS, 0.01);
@@ -165,7 +165,7 @@ const program: Make[] = [
   },
   (k, p, s) => { // reels and patch lamps, like an early mainframe
     const b = k.b, z = -s.hz + 0.36, c = [NAVY, TEAL, CREAM][s.seed % 3]; b.box(0, 0, z, 1.86, 0.1, 0.62, IRON, 0.015); for (const x of [-0.47, 0.47]) { b.box(x, 0.1, z, 0.91, 2.16, 0.66, c, 0.045); b.box(x, 2.26, z, 0.8, 0.05, 0.56, BRASS, 0.015); }
-    b.box(-0.47, 1.12, z + 0.33, 0.78, 1.04, 0.02, BLACK, 0.015); for (const [x, y] of [[-0.66, 1.84], [-0.28, 1.84]] as const) { const q = k.part(p, s.floor, x, y, z + 0.38, () => { b.at(0, 0, -0.03, () => b.cyl(0, 0, 0, 0.175, 0.175, 0.05, SILVER, 22, 0.012), 0, 1, PI / 2); b.at(0, 0, 0.018, () => b.cyl(0, 0, 0, 0.06, 0.05, 0.03, BRASS, 12), 0, 1, PI / 2); for (let i = 0; i < 3; i++) { const a = (i / 3) * PI * 2; b.at(Math.cos(a) * 0.112, Math.sin(a) * 0.112, 0.022, () => b.ball(0, 0, 0, 0.042, 0.042, 0.004, BLACK, 10)); } }); k.anim((m) => { q.node.rotation.z = -m.mt * (x < -0.4 ? 1.1 : 1.3) + Math.sin(m.mt * 0.7) * 0.8; }); }
+    b.box(-0.47, 1.12, z + 0.33, 0.78, 1.04, 0.02, BLACK, 0.015); for (const [x, y] of [[-0.66, 1.84], [-0.28, 1.84]] as const) { const q = k.part(p, s.floor, x, y, z + 0.38, () => { b.at(0, 0, -0.03, () => b.cyl(0, 0, 0, 0.175, 0.175, 0.05, SILVER, 22, 0.012), 0, 1, PI / 2); b.at(0, 0, 0.018, () => b.cyl(0, 0, 0, 0.06, 0.05, 0.03, BRASS, 12), 0, 1, PI / 2); for (let i = 0; i < 3; i++) { const a = (i / 3) * PI * 2; b.plate(0, 0, 0.022, [[-0.42, 0.075], [-0.42, 0.15], [-0.15, 0.158], [0.15, 0.158], [0.42, 0.15], [0.42, 0.075], [0, 0.072]].map(([t, q]) => [Math.cos(a - t) * q, Math.sin(a - t) * q] as [number, number]), 0.004, BLACK); } }); k.anim((m) => { q.node.rotation.z = -m.mt * (x < -0.4 ? 1.1 : 1.3) + Math.sin(m.mt * 0.7) * 0.8; }); }
     b.rod([-0.62, 1.67, z + 0.37], [-0.5, 1.4, z + 0.37], 0.008, COPPER, 0.008, 4); b.rod([-0.32, 1.67, z + 0.37], [-0.44, 1.4, z + 0.37], 0.008, COPPER, 0.008, 4); b.box(-0.47, 1.3, z + 0.36, 0.22, 0.13, 0.07, BRASS, 0.015); k.front(-0.47, 0.2, z + 0.33, 0.76, 0.76, c, 'none'); b.card(-0.47, 0.58, z + 0.3885, 0.5, 0.34, STUFF, ART.vent);
     k.screen(0.47, 1.6, z + 0.345, 0.62, 0.44, Scr.Log, BRASS, 0.04); b.box(0.47, 1.06, z + 0.34, 0.74, 0.4, 0.03, BLACK, 0.01); for (let j = 0; j < 3; j++) { k.part(p, s.floor, 0.47, 1.36 - j * 0.12, z + 0.362, () => { for (let i = 0; i < 6; i++) b.ball(-0.29 + i * 0.116, 0, 0, 0.022, 0.022, 0.012, (i * 7 + j * 3) % 5 ? (i + j) % 3 ? LEDTEAL : AMBER : IRON, 6); }); } k.front(0.47, 0.2, z + 0.33, 0.76, 0.76, c, 'bar'); b.box(0.47, 0.98, z + 0.4, 0.8, 0.04, 0.14, BRASS, 0.012);
   },
