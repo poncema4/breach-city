@@ -417,7 +417,7 @@ export function createApp(city: City, reduced: boolean) {
     });
 
     const right = regions.get('moves')!, place = `${selected}${room ? 'in' : ''}${item ? 'item' : ''}${busy ? '' : v.hint?.question ?? ''}${log.length}`; if (!busy && right.el.dataset.place !== place) { right.el.dataset.place = place; right.el.scrollTop = 0; }
-    right.draw(JSON.stringify([list, busy, selected, room, item, v.hint, tool?.id, tools.length, workNote, v.budget, v.hosts[HOSTS[selected]?.id], v.defenses, verdict, v.news, paused, story?.title, small, readTo]), () => {
+    right.draw(JSON.stringify([list, busy, selected, room, item, v.hint, tool?.id, prep ? 0 : tools.length, workNote, v.budget, v.hosts[HOSTS[selected]?.id], v.defenses, verdict, v.news, paused, story?.title, small, readTo]), () => {
       const id = HOSTS[selected]?.id, out: (Node | null)[] = [], hint = v.hint, best = hint?.move ? list.find((m) => m.id === hint.move && !m.locked) : undefined;
       /** Advice from a colleague, on the guided level. It points, it does not play. */
       const advice = (): Node | null => !hint ? null : h('div', { class: 'advice' }, h('p', {}, ...rich(hint.text)), best && !prep && h('div', { class: 'next' }, h('button', { class: 'primary', 'data-key': `do:${best.id}`, disabled: busy, onclick: () => work(best) }, toolOf(best) ? `Use the ${toolOf(best)!.name.toLowerCase()}` : 'Do it'), h('button', { class: 'link', 'data-key': 'show', onclick: () => { const t = toolOf(best), at = spotOf(best); if (room) leave(); selected = -1; if (at) choose(hostIndex(at)); else home(); tool = t; if (innerWidth < 900) tab = 'moves'; } }, 'Show me where')));
