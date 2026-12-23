@@ -1,7 +1,7 @@
 import { Raycaster, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Inside, ItemKind } from '../src/content/types';
-import { createInterior } from '../src/city/interior';
+import { createInterior, type LiveInside } from '../src/city/interior';
 import { Builder, K, paint } from '../src/city/interior/geo';
 import { BACK, fit, FRONT, IN_BACK, IN_L, IN_R, layout, LIFT, MAX_WIDER, OPEN_Z, SIZE, STOREY, stage } from '../src/city/interior/plan';
 
@@ -66,6 +66,28 @@ describe('interior anchors and picking', () => {
     i.dispose();
   });
   it('does not pick while closed', () => { const i = createInterior({ quality: 'low' }), ray = new Raycaster(new Vector3(20, 3, 40), new Vector3(0, 0, -1)); expect(i.pick(ray)).toBeNull(); i.open({ ...lot, inside: sample(3, 3) }); i.update(0.4, 0, 0); expect(i.pick(ray)).toBeNull(); i.dispose(); });
+});
+
+describe('interior states', () => {
+  const STATES = ['mystery', 'taken', 'empty', 'locked', 'on', 'off'] as const;
+  const live = (state?: (typeof STATES)[number], n = 3): LiveInside => { const base = sample(4, n, 2); return { host: 'states', floors: base.floors.map((f) => ({ ...f, items: f.items.map((x) => ({ ...x, ...(state ? { state } : {}) })) })) }; };
+  it('gives nothing away under the dust sheet', () => { // the same shape whatever is below
+    const i = createInterior({ quality: 'low' }), sizes = new Set<string>(); i.open({ ...lot, inside: live('mystery') }); i.update(1, 0, 0); for (const e of i.extents()) sizes.add(e.box.getSize(new Vector3()).toArray().map((v) => v.toFixed(1)).join()); expect(sizes.size).toBe(1); i.dispose();
+  });
+  it('keeps every thing in place, pickable and labelled in every state', () => {
+    for (const quality of ['low', 'high'] as const) { const i = createInterior({ quality }); i.open({ ...lot, inside: live() }); i.update(1, 2, 0); const at = live().floors.flatMap((f, a) => f.items.map((_, b) => i.anchor(a, b)));
+      for (const s of STATES) { i.change(live(s)); i.update(1, 3, 2); let n = 0; live().floors.forEach((f, a) => f.items.forEach((_, b) => { const p = i.anchor(a, b); expect(p.x).toBeCloseTo(at[n++].x, 5); expect(i.pick(new Raycaster(new Vector3(p.x, p.y, lot.z + 40), new Vector3(0, 0, -1)))).toEqual({ floor: a, item: b }); })); expect(i.stats().triangles).toBeLessThan(100000); } i.dispose(); }
+  });
+  it('does not move the furniture when a login turns into an empty hook', () => {
+    const i = createInterior({ quality: 'low' }), a = sample(3, 4, 1) as LiveInside; i.open({ ...lot, inside: a }); i.update(1, 1, 0); const before = i.extents().map((e) => e.slot.x + e.slot.z), next: LiveInside = { ...a, floors: a.floors.map((f, k) => ({ ...f, items: f.items.map((x, n) => (k === 1 && n === 1 ? { kind: 'key' as const, name: '', about: '', state: 'taken' as const } : x)) })) };
+    i.change(next); i.update(1, 1, 2); expect(i.extents().map((e) => e.slot.x + e.slot.z)).toEqual(before); i.dispose();
+  });
+  it('plays each change once, keeps the selection, and ends where a fresh room starts', () => {
+    const i = createInterior({ quality: 'low' }); i.open({ ...lot, inside: live('mystery') }); i.update(1, 0, 0); expect(i.change(live()).every((c) => c.effect === 'revealed')).toBe(true); for (let k = 0; k < 90; k++) i.update(1, 5, 1 / 60);
+    const played = JSON.stringify(i.extents().map((e) => e.box)); i.open({ ...lot, inside: live() }); i.update(1, 5, 0); expect(JSON.stringify(i.extents().map((e) => e.box))).toBe(played);
+    expect(i.change(live('taken')).length).toBe(12); expect(i.change(live('taken'))).toEqual([]); i.dispose();
+    const still = createInterior({ quality: 'low', reduced: true }); still.open({ ...lot, inside: live('mystery') }); still.update(1, 0, 0); expect(still.change(live())).toEqual([]); still.dispose();
+  });
 });
 
 describe('interior animation', () => {

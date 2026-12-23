@@ -30,7 +30,18 @@ export class Kit {
   part(parent: Part, floor: number, x: number, y: number, z: number, fn: (p: Part) => void): Part {
     const p = this.b.newPart(parent, x, y, z); this.b.on(p, floor, () => fn(p)); return p;
   }
-  anim(fn: Anim) { this.anims.push(fn); }
+  /** While set, new movements treat the thing as shut, or as standing still. */
+  shut = false; still = false;
+  anim(fn: Anim) { if (!this.shut && !this.still) { this.anims.push(fn); return; } const own: Moment = { t: 0, mt: 0, shut: 0, dead: 0, on: 1 }, { shut, still } = this; this.anims.push((m) => { own.t = still ? 3 : m.t; own.mt = still ? 3 : m.mt; own.shut = shut ? 1 : m.shut; own.dead = still ? 1 : m.dead; own.on = 1 - own.dead; fn(own); }); }
+
+  /** A paper tag on a string: something was here. */
+  tag(p: Part, floor: number, x: number, y: number, z: number, size = 1) {
+    const q = this.part(p, floor, x, y, z, () => { const b = this.b; b.rod([0, 0, 0], [0, -0.1 * size, 0.01], 0.007, fabric('#a8402c'), 0.007, 4); b.at(0, -0.21 * size, 0.012, () => { b.box(0, -0.115, 0, 0.185, 0.23, 0.01, SHEET, 0); b.card(0, 0, 0.0065, 0.18, 0.225, PICTURE, ART.tag); }, 0, size, 0, 0.09); }), o = x * 7 + z; this.anim((m) => { q.node.rotation.z = Math.sin(m.t * 1.3 + o) * 0.07; });
+  }
+  /** A small brass plate: this place is meant to be empty. */
+  plate(x: number, y: number, z: number, w = 0.34) { const b = this.b, face = paint('#e0b569'); b.box(x, y - 0.012, z - 0.004, w + 0.024, w * 0.34 + 0.024, 0.014, BRASS, 0); b.box(x, y, z, w, w * 0.34, 0.018, face, 0); b.box(x, y + w * 0.19, z + 0.01, w * 0.62, w * 0.05, 0.004, DARK, 0); b.box(x, y + w * 0.09, z + 0.01, w * 0.4, w * 0.04, 0.004, DARK, 0); for (const s of [-1, 1]) b.ball(x + s * w * 0.42, y + w * 0.16, z + 0.01, 0.01, 0.01, 0.006, DARK, 5); }
+  /** Either of those on a little stand, for things without a place of their own for it. */
+  note(p: Part, floor: number, x: number, y: number, z: number, taken: boolean) { const b = this.b; b.at(x, y, z, () => { b.lathe(0, 0, 0, [[0, 0], [0.11, 0], [0.12, 0.02], [0.03, 0.05], [0.018, 0.1], [0.018, 0.86], [0, 0.87]], BRASS, 12); if (taken) b.rod([0, 0.84, 0], [0.13, 0.84, 0.01], 0.012, BRASS, 0.012, 5); else this.plate(0, 0.8, 0.03, 0.36); }); if (taken) this.tag(p, floor, x + 0.12, y + 0.84, z + 0.02); }
 
   /** Light in the air. kind: 0 lamp halo, 1 dust, 2 light on the ground, 3 brass glow, 4 ring under the selected item. */
   halo(p: Part, floor: number, x: number, y: number, z: number, size: number, hex: string, strength: number, kind = 0) {

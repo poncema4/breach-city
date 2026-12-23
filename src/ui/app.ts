@@ -170,7 +170,7 @@ export function createApp(city: City, reduced: boolean) {
     }
     if (seen.some((e) => e.from !== e.to || e.effects.length) && !city.inside && side === 'attacker' && !reduced) { follow = true; city.mode = 'follow'; }
     if (view.phase === 'over' && !endAt) endAt = world.timeline.end + 1.2;
-    if (city.inside && selected >= 0) { const fresh = roomFor(selected); if (JSON.stringify(fresh) !== JSON.stringify(room)) { const i = selected; later(() => { if (city.inside && selected === i) { room = fresh; city.refresh(fresh); sound.open(); } }); } city.setInsideStatus(insideStatus(selected)); }
+    if (city.inside && selected >= 0) { const fresh = roomFor(selected); if (JSON.stringify(fresh) !== JSON.stringify(room)) { const i = selected; later(() => { if (city.inside && selected === i) { room = fresh; const did = city.refresh(fresh); if (did.includes('taken')) sound.taken(); else if (did.includes('locked')) sound.dark(); else if (did.length) sound.open(); } }); } city.setInsideStatus(insideStatus(selected)); }
   }
 
   /** Runs once whatever is on its way has arrived. */

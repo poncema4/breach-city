@@ -56,7 +56,7 @@ export const ART = {
   rugRed: inset(0, 0, 256, 128, A, A), rugTeal: inset(256, 0, 256, 128, A, A), rugNavy: inset(0, 128, 256, 128, A, A), runner: inset(256, 128, 256, 64, A, A),
   spines: inset(256, 192, 256, 64, A, A), harbor: inset(0, 256, 128, 96, A, A), plan: inset(128, 256, 128, 96, A, A), portrait: inset(256, 256, 72, 96, A, A), wave: inset(328, 256, 88, 96, A, A), leaf: inset(416, 256, 96, 96, A, A),
   world: inset(0, 352, 192, 96, A, A), clock: inset(192, 352, 96, 96, A, A), paper: inset(288, 352, 72, 96, A, A), envelope: inset(360, 352, 96, 64, A, A), gauge: inset(456, 352, 56, 56, A, A), card: inset(360, 416, 48, 32, A, A), keyhole: inset(408, 416, 48, 32, A, A),
-  dial: inset(0, 448, 64, 64, A, A), label: inset(64, 448, 96, 32, A, A), stripes: inset(160, 448, 96, 32, A, A), vent: inset(64, 480, 96, 32, A, A), poster: inset(256, 448, 64, 64, A, A), notes: inset(320, 448, 128, 64, A, A), passage: inset(448, 448, 64, 64, A, A),
+  dial: inset(0, 448, 64, 64, A, A), label: inset(64, 448, 96, 32, A, A), stripes: inset(160, 448, 96, 32, A, A), vent: inset(64, 480, 96, 32, A, A), tag: inset(456, 416, 26, 32, A, A), poster: inset(256, 448, 64, 64, A, A), notes: inset(320, 448, 128, 64, A, A), passage: inset(448, 448, 64, 64, A, A),
 } as const;
 
 export function artSheet(): Texture {
@@ -85,6 +85,7 @@ export function artSheet(): Texture {
   at(360, 352, 96, 64, () => { R(0, 0, 96, 64, '#efe3c8'); g.strokeStyle = '#b39f78'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, 0); g.lineTo(48, 36); g.lineTo(96, 0); g.stroke(); R(74, 44, 15, 13, '#a84a32'); R(10, 48, 34, 3, '#6b7a7c'); R(10, 54, 24, 3, '#6b7a7c'); });
   at(456, 352, 56, 56, () => { dot(28, 28, 28, '#f5ead0'); g.lineWidth = 5; g.strokeStyle = '#2f8a7c'; g.beginPath(); g.arc(28, 28, 20, 2.4, 5.3); g.stroke(); g.strokeStyle = '#c4502f'; g.beginPath(); g.arc(28, 28, 20, 5.4, 6.9); g.stroke(); });
   at(360, 416, 48, 32, () => { R(0, 0, 48, 32, '#f7f1e2'); R(4, 5, 14, 17, '#54718f'); dot(11, 12, 4, '#e0b08a'); R(22, 7, 20, 4, '#1c3a48'); R(22, 15, 15, 3, '#8d9696'); R(22, 21, 18, 3, '#8d9696'); });
+  at(456, 416, 26, 32, () => { R(0, 0, 26, 32, '#f4e8cc'); g.strokeStyle = '#a8402c'; g.lineWidth = 1.4; g.strokeRect(2, 2, 22, 28); dot(13, 6, 1.8, '#6b4a30'); g.lineWidth = 3; g.lineCap = 'round'; g.beginPath(); g.moveTo(8, 12.5); g.lineTo(18, 22.5); g.moveTo(18, 12.5); g.lineTo(8, 22.5); g.stroke(); R(6, 26, 14, 1.6, '#6b7a7c'); });
   at(408, 416, 48, 32, () => { R(0, 0, 48, 32, '#c9a566'); dot(24, 13, 5, '#1a1410'); R(21.5, 14, 5, 12, '#1a1410'); });
   at(0, 448, 64, 64, () => { dot(32, 32, 32, '#20272c'); for (let k = 0; k < 40; k++) { g.save(); g.translate(32, 32); g.rotate((k / 40) * Math.PI * 2); R(-0.7, -30, 1.4, k % 5 ? 4 : 8, '#e8dcc0'); g.restore(); } dot(32, 32, 14, '#c0a467'); R(30.5, 20, 3, 12, '#20272c'); });
   at(64, 448, 96, 32, () => { R(0, 0, 96, 32, '#efe3c8'); g.strokeStyle = '#8f7747'; g.lineWidth = 3; g.strokeRect(1.5, 1.5, 93, 29); R(14, 9, 68, 4, '#33484f'); R(24, 18, 46, 4, '#33484f'); });

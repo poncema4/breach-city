@@ -2,13 +2,13 @@ import {
   Box3, BufferGeometry, DataTexture, DepthTexture, FloatType, Group, HalfFloatType, LessEqualCompare, LinearFilter, Matrix4, Mesh, NearestFilter, OrthographicCamera, Ray, RGBAFormat, Scene, UnsignedIntType, Vector3, Vector4,
   WebGLRenderTarget, type Camera, type Raycaster, type Texture, type WebGLRenderer,
 } from 'three';
-import type { Inside, ItemKind } from '../../content/types';
+import type { ItemKind } from '../../content/types';
 import type { HostStatus } from '../../sim/types';
 import { artSheet, roomSheet, screenSheet } from './art';
 import { Builder, type Part } from './geo';
-import { makeItem } from './items';
-import { BASE, BACK, fit, floorY, FRONT, layout, OPEN_Z, ROOF, settle, STOREY, stage, topOf, W, type Fit, type Slot } from './plan';
+import { BASE, BACK, fit, floorY, FRONT, layout, OPEN_Z, ROOF, settle, STOREY, stage, topOf, W, type Fit, type LiveInside, type Memory, type Slot } from './plan';
 import { Kit, type Moment } from './props';
+import { effectOf, makeEffect, makeItem, type Effect, type Made } from './states';
 import { buildRoom, type Room } from './room';
 import { createUniforms, depthMaterial, glassMaterial, glowMaterial, solidMaterial } from './shader';
 
@@ -20,14 +20,21 @@ export interface InteriorOptions {
   fov?: number;
 }
 export interface OpenOptions {
-  inside: Inside; x: number; y: number; z: number; width: number; depth: number; height: number; status: HostStatus;
+  inside: LiveInside; x: number; y: number; z: number; width: number; depth: number; height: number; status: HostStatus;
   /** Color of the outside walls, to match the city building. Chosen from the host name when left out. */
   tint?: string;
 }
+export interface Change { floor: number; item: number; effect: Effect }
 export interface Shot { target: Vector3; position: Vector3 }
 export interface Interior {
   group: Group;
   open(o: OpenOptions): void;
+  /**
+   * The game changed something in the open room. Rebuilds it in place, at the same moment of the opening and with the same status and
+   * selection, and plays what happened: a stolen key lifts off, a dust sheet slides away, chains fall, a lamp comes on. The host only
+   * keeps calling update(). Returns what is being played.
+   */
+  change(inside: LiveInside): Change[];
   close(): void;
   setStatus(s: HostStatus): void;
   update(progress: number, time: number, dt: number): void;
@@ -49,8 +56,12 @@ export interface Interior {
 /** The key light comes from above the viewer's left shoulder, low enough to reach well into each room. */
 const KEY = new Vector3(-0.42, 0.5, 1).normalize();
 
+/** One second and a bit: long enough to notice, short enough not to wait for. */
+const PLAY = 1.15;
+interface Play extends Change { t: number; run: (t: number) => void }
+
 interface Live {
-  mesh: Mesh; glass: Mesh; glow: Mesh; depth: Mesh; depthScene: Scene; parts: Part[]; root: Part; room: Room; kit: Kit; slots: Slot[]; roots: { part: Part; from: number; to: number }[];
+  mesh: Mesh; glass: Mesh; glow: Mesh; depth: Mesh; depthScene: Scene; parts: Part[]; root: Part; room: Room; kit: Kit; slots: Slot[]; roots: { part: Part; from: number; to: number; made: Made }[]; plays: Play[];
   pose: Float32Array; poseTex: DataTexture; sheet: Texture; fit: Fit; floors: number; buildMs: number; triangles: number; hi: Float32Array;
 }
 
@@ -99,19 +110,21 @@ export function createInterior(options: InteriorOptions): Interior {
 
   const setStatus = (s: HostStatus) => { goal.threat = s === 'compromised' ? 1 : s === 'encrypted' || s === 'damaged' ? 0.35 : 0; goal.dark = s === 'encrypted' ? 1 : 0; goal.cold = s === 'isolated' ? 1 : 0; goal.damage = s === 'damaged' ? 1 : 0; };
 
-  const open = (o: OpenOptions) => {
-    close(); const t0 = performance.now(), floors = o.inside.floors.length, slots = layout(o.inside), size = fit(o.width, o.depth, floors), parts: Part[] = [];
+  const memory: Memory = new Map(); let opened: OpenOptions | null = null, clock = 0;
+  const open = (o: OpenOptions, playing: Omit<Play, 'run'>[] = []) => {
+    close(); const t0 = performance.now(), floors = o.inside.floors.length, slots = layout(o.inside, memory), size = fit(o.width, o.depth, floors), parts: Part[] = [];
     const b = new Builder(parts, 90000), g = new Builder(parts), h = new Builder(parts, 600); b.detail = g.detail = quality === 'high' ? 1 : quality === 'medium' ? 0.8 : 0.62; b.soft = quality === 'high' ? 0.19 : quality === 'medium' ? 0.32 : 0.6; const kit = new Kit(b, g, h), root = b.newPart(null);
     const room = buildRoom(kit, root, o.inside, slots, o.tint), roots: Live['roots'] = [], walls = b.ni;
     for (const s of slots) {
-      const from = parts.length, part = b.newPart(room.slabs[s.floor], s.x, 0, s.z); makeItem(kit, part, s);
+      const from = parts.length, part = b.newPart(room.slabs[s.floor], s.x, 0, s.z), made = makeItem(kit, part, s);
       kit.pool(part, s.floor, 0, 0.022, 0.02, s.hx * 2.5, s.hz * 2.5, '#ffb04a', 1, 4);
-      if (s.prize) { // worth stealing: a brass inlay in the floor and a soft glow behind
+      if (s.prize && s.state !== 'mystery' && s.state !== 'taken' && s.state !== 'empty') { // worth stealing: a brass inlay in the floor and a soft glow behind
         b.on(part, s.floor, () => { const p = { r: 0.68, g: 0.4, b: 0.1, k: 2, e: 0 }; for (const q of [-1, 1]) { b.box(0, 0.002, q * (s.hz + 0.02), s.hx * 2 + 0.02, 0.028, 0.035, p, 0.006); b.box(q * (s.hx - 0.01), 0.002, 0, 0.035, 0.028, s.hz * 2, p, 0.006); } });
         kit.halo(part, s.floor, 0, Math.min(1.35, s.h * 0.56), -s.hz * 0.2, Math.max(1.15, s.h * 0.62), '#ffb03c', 0.36, 3);
       }
-      roots.push({ part, from, to: parts.length });
+      roots.push({ part, from, to: parts.length, made });
     }
+    const plays: Play[] = playing.flatMap((q) => { const i = slots.findIndex((s) => s.floor === q.floor && s.item === q.item); return i < 0 ? [] : [{ ...q, run: makeEffect(kit, room.slabs[q.floor], slots[i], q.effect, roots[i].part, roots[i].made) }]; });
     if (quality !== 'low') for (let i = 0; i < 26; i++) { const f = i % floors; kit.halo(root, f, -4 + ((i * 2.618) % 9.6), floorY(f) + 0.5 + ((i * 0.77) % 2), -2.6 + ((i * 1.37) % 3.4), 0.016, '#ffd9a0', i / 26, 1); }
     b.drawFirst(walls);
     const pose = new Float32Array(parts.length * 16), poseTex = new DataTexture(pose, 4, parts.length, RGBAFormat, FloatType); poseTex.minFilter = poseTex.magFilter = NearestFilter;
@@ -123,13 +136,22 @@ export function createInterior(options: InteriorOptions): Interior {
     (u.uLamp.value as Vector4[]).forEach((q) => q.set(0, 0, 0, 0)); const count = [0, 0, 0, 0]; for (const l of room.lamps) if (count[l.floor] < 4) (u.uLamp.value as Vector4[])[l.floor * 4 + count[l.floor]++].set(l.x, l.y, l.z, l.power);
     group.position.set(o.x, o.y, o.z); group.scale.setScalar(size.scale); u.uPlace.value.set(o.x, o.y, o.z, 1 / size.scale); group.updateMatrixWorld(true); aimKey(floors);
     setStatus(o.status); Object.assign(mood, goal); lost = 0; lastProgress = -1; shadowDirty = true;
-    live = { mesh, glass, glow, depth, depthScene, parts, root, room, kit, slots, roots, pose, poseTex, sheet, fit: size, floors, buildMs: 0, triangles: (b.ni + g.ni + h.ni) / 3, hi: new Float32Array(slots.length) };
-    update(0, 0, 0); live.buildMs = performance.now() - t0;
+    live = { mesh, glass, glow, depth, depthScene, parts, root, room, kit, slots, roots, plays, pose, poseTex, sheet, fit: size, floors, buildMs: 0, triangles: (b.ni + g.ni + h.ni) / 3, hi: new Float32Array(slots.length) };
+    opened = o; update(0, 0, 0); live.buildMs = performance.now() - t0;
+  };
+
+  const change = (inside: LiveInside): Change[] => {
+    const L = live, was = opened; if (!L || !was) return []; const keep = { ...mood }, aim = { ...goal }, { hi } = L, sel = selected, p = shown, late = lost;
+    const playing: Omit<Play, 'run'>[] = L.plays.filter((q) => q.t < 1).map(({ floor, item, effect, t }) => ({ floor, item, effect, t }));
+    const fresh: Change[] = [];
+    if (!reduced && p > 0.9) inside.floors.forEach((fl, floor) => fl.items.forEach((it, item) => { const old = was.inside.floors[floor]?.items[item], effect = old ? effectOf(old.state, it.state) : null; if (!effect) return; const at = playing.findIndex((q) => q.floor === floor && q.item === item); if (at >= 0) playing.splice(at, 1); playing.push({ floor, item, effect, t: 0 }); fresh.push({ floor, item, effect }); }));
+    open({ ...was, inside }, playing); Object.assign(mood, keep); Object.assign(goal, aim); lost = late; selected = sel; if (live && live.hi.length === hi.length) live.hi.set(hi); const now: Live | null = live as Live | null, held = now && Float32Array.from(now.hi); update(p, clock, 0); if (now && held) now.hi.set(held);
+    return fresh;
   };
 
   const update = (progress: number, time: number, dt: number) => {
     const L = live; if (!L) return; const p = Math.max(0, Math.min(1, progress)), n = L.floors, { room } = L;
-    group.visible = p > 0.0005; shown = p;
+    group.visible = p > 0.0005; shown = p; clock = time;
     const k = 1 - Math.exp(-dt * 1.6); for (const q of Object.keys(mood) as (keyof typeof mood)[]) { mood[q] += (goal[q] - mood[q]) * k; if (Math.abs(goal[q] - mood[q]) < 0.002) mood[q] = goal[q]; }
     const t = reduced ? 4.2 : time; if (!reduced) lost += dt * Math.max(mood.dark, mood.cold * 0.75);
     const m: Moment = { t, mt: t - lost, shut: mood.cold, dead: mood.dark, on: 1 - mood.dark };
@@ -151,10 +173,11 @@ export function createInterior(options: InteriorOptions): Interior {
       const e = stage.item(p, s.floor * lane, s.item), d = settle(e, 1.3), r = L.roots[i], node = r.part.node; node.scale.setScalar(Math.max(0.001, d)); node.rotation.y = (1 - Math.min(1, e * 1.2)) * -0.5; node.position.y = (1 - e) * (1 - e) * 0.35 * (e > 0 ? 1 : 0);
       const want = i === selected ? 1 : 0; L.hi[i] += (want - L.hi[i]) * (1 - Math.exp(-dt * 9)); if (dt === 0) L.hi[i] = want; const glow = e * (s.kind === 'door' && !s.prize ? 1 - mood.cold : 1); for (let q = r.from; q < r.to; q++) { L.parts[q].hi = L.hi[i]; L.parts[q].glow = glow; }
     });
+    for (const q of L.plays) { q.t = Math.min(1, q.t + dt / PLAY); q.run(q.t); }
     u.uTime.value = t; u.uThreat.value = mood.threat; u.uDark.value = mood.dark; u.uCold.value = mood.cold; u.uDamage.value = mood.damage; u.uLeaf.value = leaf;
 
     L.root.node.updateMatrixWorld(true);
-    for (const q of L.parts) { const e = q.node.matrixWorld.elements, o = q.id * 16; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) L.pose[o + r * 4 + c] = e[c * 4 + r]; L.pose[o + 12] = q.glow; L.pose[o + 13] = q.hi; }
+    for (const q of L.parts) { const e = q.node.matrixWorld.elements, o = q.id * 16; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) L.pose[o + r * 4 + c] = e[c * 4 + r]; L.pose[o + 12] = q.glow; L.pose[o + 13] = q.hi; L.pose[o + 14] = q.fade; L.pose[o + 15] = q.dim; }
     L.poseTex.needsUpdate = true; if (p !== lastProgress || (!reduced && ++frame % (quality === 'high' ? 3 : 6) === 0)) shadowDirty = true; lastProgress = p;
   };
 
@@ -167,7 +190,7 @@ export function createInterior(options: InteriorOptions): Interior {
   };
 
   return {
-    group, open, close, setStatus, update,
+    group, open: (o) => open(o), change, close, setStatus, update,
     pick(raycaster) {
       if (!live || shown < 0.9) return null; const ray = new Ray().copy(raycaster.ray).applyMatrix4(inv.copy(group.matrixWorld).invert()), box = new Box3(); let best: { floor: number; item: number } | null = null, near = Infinity;
       for (const s of live.slots) { box.min.set(s.x - s.hx, s.y, s.z - s.hz); box.max.set(s.x + s.hx, s.y + s.h, s.z + s.hz); const hit = ray.intersectBox(box, v); if (hit) { const d = hit.distanceToSquared(ray.origin); if (d < near) { near = d; best = { floor: s.floor, item: s.item }; } } }
@@ -193,4 +216,4 @@ export function createInterior(options: InteriorOptions): Interior {
     dispose() { close(); for (const m of [solid, glassMat, glowMat, depthMat]) m.dispose(); for (const t of [screens, art, blank]) t.dispose(); group.removeFromParent(); },
   };
 }
-export { OPEN_Z, STOREY };
+export { OPEN_Z, STOREY }; export type { Effect, LiveInside };
