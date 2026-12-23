@@ -14,9 +14,10 @@ setTimeout(prepare, 1500);
 let ctx: AudioContext | undefined, master: GainNode | undefined, effects: GainNode | undefined, score: GainNode | undefined, on = store.get('sound') !== 'off', awake = false;
 const EFFECTS = 0.46, MUSIC = 0.8;
 
-function ready(): AudioContext | undefined {
-  if (!on || !awake) return;
-  if (!ctx) {
+/** Starting the sound system can take a third of a second, so it happens behind the loading screen. It stays silent until the first click. */
+function build() {
+  if (ctx) return;
+  {
     ctx = new AudioContext(); master = ctx.createGain(); effects = ctx.createGain(); score = ctx.createGain();
     effects.gain.value = prefs.effects * EFFECTS; score.gain.value = prefs.music * MUSIC; effects.connect(master); score.connect(master); master.connect(ctx.destination);
     make(wash.length); const loop = wash.slice(), blend = 2000; for (let i = 0; i < blend; i++) { const f = i / blend; loop[i] = loop[i] * f + loop[loop.length - blend + i] * (1 - f); }
@@ -24,7 +25,10 @@ function ready(): AudioContext | undefined {
     const src = ctx.createBufferSource(), low = ctx.createBiquadFilter(), g = ctx.createGain();
     src.buffer = buf; src.loop = true; low.type = 'lowpass'; low.frequency.value = 420; g.gain.value = 0.26; src.connect(low).connect(g).connect(effects); src.start();
   }
-  if (ctx.state === 'suspended' && !document.hidden) void ctx.resume();
+}
+function ready(): AudioContext | undefined {
+  if (!on || !awake) return; build();
+  if (ctx!.state === 'suspended' && !document.hidden) void ctx!.resume();
   return ctx;
 }
 
@@ -61,6 +65,7 @@ addEventListener('pointerup', wake, { passive: true }); addEventListener('keydow
 document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) void ctx.suspend(); else if (on) void ctx.resume(); });
 
 export const sound = {
+  prepare() { if (on) try { build(); } catch { /* no sound on this device */ } },
   get on() { return on; },
   toggle() {
     on = !on; store.set('sound', on ? 'on' : 'off'); if (on) { awake = true; ready(); follow(); }

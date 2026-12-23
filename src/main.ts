@@ -3,6 +3,7 @@ import '@fontsource-variable/overpass-mono';
 import './style.css';
 import { createLoader } from './ui/loader';
 import { prefs } from './ui/prefs';
+import { sound } from './ui/sound';
 
 const params = new URLSearchParams(location.search), capture = (import.meta.env.DEV || import.meta.env.VITE_TOOLS === '1') && params.has('capture'); // for our own test tools, never on the published site
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches || prefs.calm;
@@ -19,7 +20,7 @@ async function start() {
   if (capture) { app.step(0.001); await loader.done(); document.documentElement.dataset.ready = '1'; return; }
   let last = performance.now();
   const loop = (now: number) => { requestAnimationFrame(loop); const dt = Math.min(0.1, (now - last) / 1000); last = now; app.step(dt); }; // the next frame is booked first, so one mistake cannot freeze the city
-  requestAnimationFrame(loop); await loader.done();
+  sound.prepare(); requestAnimationFrame(loop); await loader.done();
 }
 
 start().catch((e: unknown) => {
