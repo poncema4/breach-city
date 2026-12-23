@@ -1,6 +1,6 @@
 import type { SimEvent, SimResult } from '../sim/types';
 import { HOSTS } from '../sim/world';
-import { BRIDGES, CABLES, route, type Route } from './layout';
+import { BRIDGES, CABLES, lotOf, route, type Route } from './layout';
 
 /** Turns events into film: what the city looks like at any second. */
 
@@ -36,7 +36,15 @@ export const LEAD_IN = 1.5;
 const TAIL = 3;
 const BLOCKING = new Set(['segmentation', 'network-isolation']);
 
-export function makeBeat(event: SimEvent, start: number, pace = 1): Beat {
+/** A wave rolls outward from where it was ordered, street by street. */
+export function rolling(event: SimEvent): SimEvent {
+  if (event.effects.length <= 8 || !event.from || event.from === 'internet') return event;
+  const c = lotOf(event.from), far = event.effects.map((e) => { const l = lotOf(e.host); return Math.hypot(l.cx - c.cx, l.cz - c.cz, l.y - c.y); }), most = Math.max(...far, 1);
+  return { ...event, effects: event.effects.map((e, i) => ({ ...e, order: far[i] / most })) };
+}
+
+export function makeBeat(given: SimEvent, start: number, pace = 1): Beat {
+  const event = rolling(given);
   const travels = !!event.from && !!event.to && event.to !== 'internet' && event.from !== event.to;
   const outward = event.to === 'internet' && !!event.from && event.from !== 'internet';
   let path = travels ? route(event.from!, event.to!) : undefined;
@@ -148,7 +156,7 @@ export class LiveCity {
       const beat = this.timeline.append(e, this.time, pace), hit = beat.start + beat.arrive;
       if (onBeat) this.queue.push({ at: beat.start, run: () => onBeat(e) });
       const spread = Math.max(0, beat.duration - beat.arrive - 1.4);
-      for (const f of e.effects) this.queue.push({ at: hit + (f.order ?? 0) * spread, run: () => { this.goals[hostIndex(f.host)] = { status: f.status, known: true }; } });
+      for (const f of beat.event.effects) this.queue.push({ at: hit + (f.order ?? 0) * spread, run: () => { this.goals[hostIndex(f.host)] = { status: f.status, known: true }; } });
     }
     const last = this.timeline.beats.at(-1), wave = events.some((e) => e.effects.length > 8);
     const settle = events.length && last ? last.start + (wave ? last.duration : last.arrive + 0.05) : this.time;

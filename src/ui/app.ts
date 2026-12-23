@@ -57,7 +57,7 @@ export function createApp(city: City, reduced: boolean) {
 
   function go(next: Screen) {
     if (city.inside) city.leave();
-    screen = next; selected = -1; root.removeAttribute('data-picked'); city.setSelected(-1); room = undefined; item = null; regions.clear(); root.dataset.screen = next; root.dataset.side = next === 'play' || next === 'cases' || next === 'debrief' ? side : '';
+    screen = next; delete root.dataset.phase; selected = -1; root.removeAttribute('data-picked'); city.setSelected(-1); room = undefined; item = null; regions.clear(); root.dataset.screen = next; root.dataset.side = next === 'play' || next === 'cases' || next === 'debrief' ? side : '';
     if (next === 'title' || next === 'explore') { game = undefined; view = undefined; world = new LiveCity(); film = undefined; }
     city.load(film && next === 'replay' ? film : world.timeline);
     city.mode = next === 'title' || next === 'cases' ? 'orbit' : next === 'replay' ? 'follow' : 'free';
@@ -209,7 +209,7 @@ export function createApp(city: City, reduced: boolean) {
 
   function drawPlay() {
     const v = view!, attack = side === 'attacker', busy = world.busy, prep = v.phase === 'prepare', small = innerWidth < 900;
-    root.dataset.tab = small ? tab : ''; root.dataset.busy = String(busy);
+    root.dataset.tab = small ? tab : ''; root.dataset.busy = String(busy); root.dataset.phase = v.phase;
     regions.get('top')!.draw(JSON.stringify([v.heat, Math.round(v.uptime), Math.round(v.minute), paused, speed, prep, v.goals, v.timeLeft]), () => [
       h('div', { class: 'mission' }, h('b', {}, v.scenario.title), h('span', {}, v.scenario.goal[side])),
       attack ? h('div', { class: 'meter', 'data-hot': v.heat >= 60 }, h('span', {}, heatWord(v.heat)), h('div', { class: 'track2', role: 'meter', 'aria-label': 'How close security is to catching you', 'aria-valuenow': Math.round(v.heat), 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: `transform:scaleX(${v.heat / 100})` })))

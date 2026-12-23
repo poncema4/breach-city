@@ -30,6 +30,9 @@ const SHOTS = {
   midattack: async (p) => { await play(p, 'invoice', 'attacker', 5); await run(p, 2.2); },
   bridge: async (p) => { await play(p, 'invoice', 'attacker', 7); await run(p, 2.4); },
   middefend: async (p) => { await play(p, 'invoice', 'defender', 7); await run(p, 3); },
+  dark: async (p) => { await play(p, 'invoice', 'attacker', 99); await run(p, 3.6); },
+  darkend: async (p) => { await play(p, 'invoice', 'attacker', 99); await run(p, 6.3); },
+  replay: async (p) => { await play(p, 'invoice', 'defender', 99); await run(p, 14); await p.click('text=See what really happened'); await run(p, 9); },
   debrief: async (p) => { await play(p, 'invoice', 'attacker', 99); await run(p, 14); },
   debriefd: async (p) => { await play(p, 'invoice', 'defender', 99); await run(p, 14); },
   // Pictures for the title screen, cropped from the game itself.

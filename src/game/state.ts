@@ -173,7 +173,7 @@ export const KEYS: Record<KeyId, { name: string; opens: string }> = {
   staff: { name: 'An office worker\'s login', opens: 'Shared folders and the AI assistant' },
   'local-admin': { name: 'The laptop admin password', opens: 'Any laptop that shares it' },
   helpdesk: { name: 'The help desk login', opens: 'Every laptop, and the admin jump server' },
-  'domain-admin': { name: 'The domain administrator login', opens: 'Every company machine' },
+  'domain-admin': { name: 'The domain administrator login', opens: 'Nearly every office machine and server' },
   contractor: { name: 'A contractor\'s forgotten login', opens: 'The VPN gateway and the warehouse system' },
   service: { name: 'A password programs use', opens: 'The warehouse system, the orders app and the orders database' },
   'build-key': { name: 'The build robot\'s key', opens: 'The build server' },
