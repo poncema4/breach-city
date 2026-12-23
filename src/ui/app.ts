@@ -200,8 +200,9 @@ export function createApp(city: City, reduced: boolean) {
   let saved: Saved | undefined; const SAVE = 'breach:game2';
   const keep = (what: string | number) => { if (!saved) return; const last = saved.did.at(-1); if (typeof what === 'number' && typeof last === 'number') saved.did[saved.did.length - 1] = last + what; else saved.did.push(what); try { sessionStorage.setItem(SAVE, JSON.stringify(saved)); } catch { /* private mode */ } };
   /** Only a game this version knows. A tab may stay open across an update, and storage can hold anything. */
-  const valid = (q: Saved | null): q is Saved => !!q && SCENARIOS.some((x) => x.id === q.scenario) && (q.side === 'attacker' || q.side === 'defender') && LEVELS.some(([id]) => id === q.level) && Number.isFinite(q.seed) && Array.isArray(q.did) && q.did.length > 0 && q.did.every((d) => (typeof d === 'number' ? Number.isFinite(d) && d >= 0 : typeof d === 'string'));
-  const unfinished = (): Saved | undefined => { try { const q = JSON.parse(sessionStorage.getItem(SAVE) ?? 'null') as Saved | null; return valid(q) ? q : undefined; } catch { return undefined; } };
+  const valid = (q: Saved | null): q is Saved => !!q && SCENARIOS.some((x) => x.id === q.scenario) && (q.side === 'attacker' || q.side === 'defender') && LEVELS.some(([id]) => id === q.level) && Number.isFinite(q.seed) && Array.isArray(q.did) && q.did.every((d) => (typeof d === 'number' ? Number.isFinite(d) && d >= 0 : typeof d === 'string'));
+  /** `fresh`: also a game without a single move yet, for carrying on after an update. */
+  const unfinished = (fresh = false): Saved | undefined => { try { const q = JSON.parse(sessionStorage.getItem(SAVE) ?? 'null') as Saved | null; return valid(q) && (fresh || q.did.length) ? q : undefined; } catch { return undefined; } };
   const forget = () => { saved = undefined; try { sessionStorage.removeItem(SAVE); } catch { /* storage is blocked, so there is nothing to forget */ } };
   function resume(q: Saved) {
     const before = { scenario, side, level };
@@ -213,7 +214,7 @@ export function createApp(city: City, reduced: boolean) {
   function begin(given?: unknown) {
     const seed = typeof given === 'number' ? given : Number(new URLSearchParams(location.search).get('seed')) || Math.floor(Math.random() * 1e9);
     const fresh = createGame({ scenario, side, difficulty: level, seed }); game = fresh; view = fresh.view(); moves = fresh.moves(); world = new LiveCity(); world.reset(statusOf);
-    story = undefined; stale = undefined; verdict = undefined; skipping = false; log = []; owed = 0; paused = true; speed = 1; endAt = 0; tab = 'moves'; go('play'); city.overview(1.6); syncLinks(); saved = { scenario, side, level, seed, did: [] }; workNote = ''; tools = []; const mine = side; loadTools(mine).then((t) => { if (side === mine && game === fresh) tools = t; }).catch((e: unknown) => { console.error(e); }); if (history.state !== 'play') history.pushState('play', ''); if (typeof given !== 'number') tour(side === 'attacker' ? 'attacker' : 'prepare');
+    story = undefined; stale = undefined; verdict = undefined; skipping = false; log = []; owed = 0; paused = true; speed = 1; endAt = 0; tab = 'moves'; go('play'); city.overview(1.6); syncLinks(); saved = { scenario, side, level, seed, did: [] }; try { sessionStorage.setItem(SAVE, JSON.stringify(saved)); } catch { /* storage is blocked */ } workNote = ''; tools = []; const mine = side; loadTools(mine).then((t) => { if (side === mine && game === fresh) tools = t; }).catch((e: unknown) => { console.error(e); }); if (history.state !== 'play') history.pushState('play', ''); if (typeof given !== 'number') tour(side === 'attacker' ? 'attacker' : 'prepare');
   }
 
   function syncLinks() {
@@ -512,5 +513,5 @@ export function createApp(city: City, reduced: boolean) {
   }
 
   go('title');
-  return { step, go, choose, enter, leave, begin, act, work, pickTool, setMap, set: (o: { side?: Side; scenario?: ScenarioId; level?: Difficulty }) => { side = o.side ?? side; scenario = o.scenario ?? scenario; level = o.level ?? level; }, state: () => ({ screen, view, moves, busy: world.busy, paused, room: room?.host, filmLength: film?.length }), showItem, resume: () => { paused = false; }, settle: () => { while (world.busy) step(1 / 30, false); } };
+  return { step, go, choose, enter, leave, begin, act, work, pickTool, setMap, carryOn: () => { const q = unfinished(true); if (q) { resume(q); say('The game was updated. You are right where you left off.'); } }, set: (o: { side?: Side; scenario?: ScenarioId; level?: Difficulty }) => { side = o.side ?? side; scenario = o.scenario ?? scenario; level = o.level ?? level; }, state: () => ({ screen, view, moves, busy: world.busy, paused, room: room?.host, filmLength: film?.length }), showItem, resume: () => { paused = false; }, settle: () => { while (world.busy) step(1 / 30, false); } };
 }
