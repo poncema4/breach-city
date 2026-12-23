@@ -31,6 +31,6 @@ export const handsMatter = (side: Side, ids: ScenarioId[]) => describe('your han
     }
     // The lower step is the smaller one, and fifty games are noisy, so both levels count together.
     expect((steps[0] + steps[1]) / 2, `${s.id} ${side}: from clumsy to ordinary`).toBeGreaterThan(0);
-  }, 100_000);
+  });
 });
 

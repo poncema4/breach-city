@@ -12,7 +12,7 @@ describe('grades', () => {
       expect(clean.top, `${s.id} ${side}`).toBeGreaterThan(0); expect(clumsy.grade, `${s.id} ${side}`).toBeLessThan(clean.grade);
       expect(clumsy.wins, `${s.id} ${side}: guided stays safe`).toBeGreaterThanOrEqual(85);
     }
-  }, 100_000);
+  });
 });
 
 describe('what the work leaves behind', () => {

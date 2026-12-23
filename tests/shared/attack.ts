@@ -63,7 +63,7 @@ describe(`playing the attacker`, () => {
       if (!short || difficulty !== 'guided') expect(bad, `${s.id} ${difficulty} reckless`).toBeLessThanOrEqual(short ? 25 : 15);
     }
     if (table.length === SCENARIOS.length * 3) console.log(`ATTACKER WIN RATES\n${table.join('\n')}`);
-  }, 90_000);
+  });
 
   const ROUTES: Record<ScenarioId, Record<string, string[]>> = {
     invoice: { 'through the jump server': ['go:local-admin:itd-02'], 'without the jump server': ['go:helpdesk:jump', 'go:domain-admin:jump'] },

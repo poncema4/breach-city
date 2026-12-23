@@ -63,6 +63,6 @@ describe(`playing the defender`, () => {
       expect(pc(shopper), `${s.id} ${difficulty} shopper`).toBeLessThanOrEqual(50);
     }
     if (table.length === SCENARIOS.length * 3) console.log(`DEFENDER WIN RATES\n${table.join('\n')}`);
-  }, 90_000);
+  });
 });
 }
