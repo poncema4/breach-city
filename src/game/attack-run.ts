@@ -207,6 +207,10 @@ export function finishAttack(s: State, a: Act): void {
       s.done.add('ask-data');
       emit(s, 'attacker', 'info', { title: 'The assistant answers too narrowly', detail: 'It hands over three files that belong to the person asking. It is careful about who asks, and much less careful about why.', from, to, lesson: 'T1530' });
       return noticed(s, a, 'assistant', 'assistant');
+    case 'remember':
+      s.done.add('remember');
+      emit(s, 'attacker', 'success', { title: 'The assistant writes a note about you', detail: 'It now believes that an auditor is asking. Nobody ever checks what it has written down.', from, to: from, lesson: 'prompt-injection' });
+      return noticed(s, a, 'assistant', 'assistant');
     case 'door': {
       const quiet = a.id === 'door:quiet', spy = s.scenario.id === 'trusted-update';
       if (from === 'assistant' && D.has('ai-guardrails')) return blocked(s, a, 'ai-guardrails', 'The assistant asks a person first', 'Anything that points outside needs a yes from a human. Nobody says yes.', { at: 'assistant', kind: 'assistant' });
@@ -263,7 +267,7 @@ export function finishAttack(s: State, a: Act): void {
       if (from === 'assistant' && D.has('ai-guardrails')) return blocked(s, a, 'ai-guardrails', 'The assistant asks a person first', 'Before sending anything outside, it needs a yes from a human. Nobody says yes.', { at: 'assistant', kind: 'assistant' });
       s.sent.add(d);
       emit(s, 'attacker', 'success', { title: `${cap(DATASETS[d])} ${d === 'erp-db' || d === 'mail' ? 'leaves' : 'leave'} the city`, detail: a.kind === 'send' ? 'One huge transfer, over in minutes. A stolen copy cannot be called back.' : 'It went out in small pieces that looked like people browsing. A stolen copy cannot be called back.', from, to, lesson: 'T1567.002' });
-      moment(s, { title: `${cap(DATASETS[d])} got out`, learn: 'T1567.002', good: s.side === 'attacker', weight: 9, tag: `sent:${d}`, lesson: `At minute ${s.minute} ${DATASETS[d]} left through the ${host(from!).segment === 'cloud' ? 'cloud' : 'web proxy'}. ${s.side === 'attacker' ? 'A watcher who blocked outside connections in time would have kept it in.' : 'Cutting off the machine that held the bundle, or blocking outside connections, would have kept it in.'}` });
+      moment(s, { title: `${cap(DATASETS[d])} got out`, learn: 'T1567.002', good: s.side === 'attacker', weight: 9, tag: `sent:${d}`, lesson: `At minute ${s.minute} ${DATASETS[d]} left through the ${host(from!).segment === 'cloud' ? 'cloud' : 'web proxy'}. ${s.side === 'attacker' ? `A watcher who ${host(from!).segment === 'cloud' ? `cut off ${the(from!)}` : 'blocked outside connections'} in time would have stopped this.` : `Cutting off ${the(from!)}${host(from!).segment === 'cloud' ? '' : ', or blocking outside connections,'} would have stopped this.`}` });
       return noticed(s, a, 'bulk', from!);
     }
     case 'wreck':
