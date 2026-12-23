@@ -1,7 +1,8 @@
-import { DataTexture, FloatType, Mesh, MeshStandardMaterial, NearestFilter, RGBAFormat, type IUniform, type Object3D } from 'three';
+import { BufferGeometry, DataTexture, FloatType, Group, Mesh, MeshStandardMaterial, NearestFilter, RGBAFormat, ShaderMaterial, type IUniform, type Object3D, Vector4 } from 'three';
 import type { Host } from '../sim/types';
 import { HOSTS } from '../sim/world';
 import { lotOf } from './layout';
+import { measure, type Outline, type Section } from './outline';
 import { MeshBuilder, Surface } from './mesh-builder';
 import type { HostLook } from './playback';
 import { rng } from './rng';
@@ -231,9 +232,45 @@ const MAKERS: Record<Host['kind'], Make> = {
   'hr-app': plainServer('#7d6466', '#b19c97', 17), 'warehouse-app': warehouse, 'mail-archive': plainServer('#7f8890', '#a9b0b5', 10),
   'cloud-app': plainServer('#8fa4b0', '#d9e0e4', 9), 'object-storage': plainServer('#8c9aa4', '#c9d3da', 8), 'key-vault': plainServer('#7a817d', '#b8a06a', 7), 'data-warehouse': plainServer('#6c7f86', '#b7c4ca', 9), 'ai-assistant': plainServer('#a5a9b4', '#e2e5ea', 11), 'build-server': plainServer('#97775c', '#d2b58c', 8),
   'mail-gateway': mail, vpn, proxy, website, 'partner-api': partner,
+  // Stand-ins for the reflection, and for a model that did not arrive.
+  'terminal-system': plainServer('#7f8890', '#c9d3da', 13), 'control-room': soc, historian: erpDb, 'crane-controller': partner, 'gate-system': plainServer('#a09078', '#d2c3a8', 7), 'cold-store': plainServer('#a9b5bd', '#e2e5ea', 9), 'engineering-station': fileServer, 'safety-system': plainServer('#9a4a38', '#d2c1a3', 13),
 };
 
-export interface Buildings { mesh: Mesh; /** The same city in plain blocks, for the reflection in the water. */ twin: Mesh; heights: number[]; time: IUniform<number>; update(hosts: HostLook[], hover: number, selected: number): void }
+export interface Buildings { mesh: Mesh; /** The same city in plain blocks, for the reflection in the water. */ twin: Mesh; /** Buildings that step aside for the one you visit stay visible as glass. */ glass: Group; heights: number[]; /** Which part of the index each building uses. */ slices: { start: number; count: number }[]; time: IUniform<number>;
+  /** The measured shape of a building. Kept once it is known. */
+  outline(i: number): Outline;
+  /** Marks where one building is cut open, or none. */
+  slice(i: number, s: Section | null): void;
+  /** How far its front is drawn up: 0 closed, 1 open. */ curtain: IUniform<number>;
+  update(hosts: HostLook[], hover: number, selected: number, targets?: ReadonlySet<number>, clearView?: boolean): void }
+
+/** One see-through copy per building. They share the corners of the big mesh and only differ in which part they draw. */
+function createGlass(geo: BufferGeometry, slices: { start: number; count: number }[], state: DataTexture): Group {
+  const group = new Group(), material = new ShaderMaterial({
+    transparent: true, uniforms: { uState: { value: state } },
+    vertexShader: `attribute vec2 aWin; attribute vec4 aMeta; attribute vec4 aCol; uniform sampler2D uState;
+      varying vec3 vN, vV, vTone, vWin; varying float vCut, vRise, vRed, vHost;
+      void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -p.xyz; vTone = aCol.rgb; vWin = vec3(aWin, aMeta.y); vRise = aMeta.z / 255.0; vHost = aMeta.x;
+        int id = int(aMeta.x + 0.5); vCut = texelFetch(uState, ivec2(id, 2), 0).z; vRed = texelFetch(uState, ivec2(id, 0), 0).x; gl_Position = projectionMatrix * p; }`,
+    fragmentShader: `varying vec3 vN, vV, vTone, vWin; varying float vCut, vRise, vRed, vHost;
+      float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      void main() {
+        if (vRise < 1.0 - vCut * 1.04) discard; // the solid part is still standing here
+        float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0), window = step(0.5, vWin.z) * step(vWin.z, 1.5), lit = window * step(h21(floor(vWin.xy) + vHost * 3.17), 0.5);
+        vec2 f = abs(fract(vWin.xy) - 0.5); float pane = lit * step(max(f.x, f.y), 0.3);
+        vec3 c = mix(vTone * 0.35 + vec3(0.09, 0.15, 0.2), mix(vec3(1.0, 0.6, 0.26), vec3(1.6, 0.16, 0.06), vRed), pane * 0.8);
+        gl_FragColor = vec4(c + vec3(0.18, 0.3, 0.38) * rim, 0.15 + rim * 0.24 + pane * 0.2);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+      }`,
+  });
+  for (const { start, count } of slices) {
+    const g = new BufferGeometry(); for (const [name, a] of Object.entries(geo.attributes)) g.setAttribute(name, a);
+    g.setIndex(geo.index); g.setDrawRange(start, count);
+    const mesh = new Mesh(g, material); mesh.renderOrder = 50; mesh.frustumCulled = false; mesh.visible = false; group.add(mesh);
+  }
+  return group;
+}
 
 export function createBuildings(models: ReadonlyMap<string, Object3D>): Buildings {
   const m = new MeshBuilder(), plain = new MeshBuilder();
@@ -251,30 +288,45 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
   const n = HOSTS.length, data = new Float32Array(n * 3 * 4);
   const tex = new DataTexture(data, n, 3, RGBAFormat, FloatType);
   tex.minFilter = tex.magFilter = NearestFilter;
-  const time = { value: 0 };
+  const time = { value: 0 }, curtain = { value: 0 };
+  // The section of the one open building: per level the cutting plane, the back of the rooms and up to three stretches of rooms.
+  const LEVELS = 128, cutData = new Float32Array(LEVELS * 4 * 4), cutTex = new DataTexture(cutData, 4, LEVELS, RGBAFormat, FloatType); cutTex.minFilter = cutTex.magFilter = NearestFilter; cutTex.needsUpdate = true;
+  const which = { value: -1 }, spot = { value: new Vector4(0, 0, 0, 1) }, tall = { value: 1 }, outlines = new Map<number, Outline>();
 
   const material = new MeshStandardMaterial({ roughness: 0.78, metalness: 0.05 });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uState = { value: tex };
-    shader.uniforms.uTime = time;
+    Object.assign(shader.uniforms, { uTime: time, uCurtain: curtain, uCutHost: which, uSpot: spot, uTall: tall, uSection: { value: cutTex } });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec2 aWin; attribute vec4 aMeta; attribute vec4 aCol;
         uniform sampler2D uState;
-        varying vec3 vWin; varying vec3 vTone; varying float vRise; varying float vHost; varying vec4 vS0; varying vec4 vS1; varying vec4 vS2;`)
+        varying vec3 vWin, vPlace; varying vec3 vTone; varying float vRise; varying float vHost; varying vec4 vS0; varying vec4 vS1; varying vec4 vS2;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vPlace = position;
         vWin = vec3(aWin, aMeta.y); vRise = aMeta.z / 255.0; vHost = aMeta.x; vTone = aCol.rgb; float aHost = aMeta.x;
         vS0 = texelFetch(uState, ivec2(int(aHost + 0.5), 0), 0);
         vS1 = texelFetch(uState, ivec2(int(aHost + 0.5), 1), 0);
         vS2 = texelFetch(uState, ivec2(int(aHost + 0.5), 2), 0);`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform float uTime;
-        varying vec3 vWin; varying vec3 vTone; varying float vRise; varying float vHost; varying vec4 vS0; varying vec4 vS1; varying vec4 vS2;
+        uniform float uTime, uCurtain, uCutHost, uTall; uniform vec4 uSpot; uniform highp sampler2D uSection;
+        varying vec3 vWin, vPlace; varying vec3 vTone; varying float vRise; varying float vHost; varying vec4 vS0; varying vec4 vS1; varying vec4 vS2;
         float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         float edgeCut = 1.02 - vS2.z * 1.04;
-        if (vRise > edgeCut) discard;`)
+        if (vRise > edgeCut) discard;
+        float lip = 0.0; // the open building: its front is gone below the curtain, and nothing of the shell is left inside the rooms
+        if (abs(vHost - uCutHost) < 0.5) {
+          vec3 q = vPlace - uSpot.xyz; int level = int(floor(q.y / uSpot.w)); vec4 cut = texelFetch(uSection, ivec2(0, clamp(level, 0, 127)), 0); float up = uCurtain * (uTall + 1.0) - q.y;
+          if (cut.z > 0.5 && q.y > 0.0) {
+            if (up > 0.0) {
+              if (q.z > cut.x) discard;
+              if (q.z > cut.y) for (int i = 1; i < 4; i++) { vec4 r = texelFetch(uSection, ivec2(i, clamp(level, 0, 127)), 0); if (r.z > 0.5 && q.x > r.x && q.x < r.y) discard; }
+              lip = smoothstep(cut.x - 0.14, cut.x - 0.05, q.z);
+            } else if (q.z > cut.x) lip = smoothstep(-0.32, -0.05, up) * 1.6 * step(uCurtain, 0.995);
+          }
+        }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         diffuseColor.rgb = vTone;
         float fogged = vS2.x, doubt = vS2.y;
@@ -320,19 +372,30 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
         totalEmissiveRadiance += hit * band * max(vS1.x, vS1.y) * 0.55;
         totalEmissiveRadiance += vec3(0.95, 0.12, 0.04) * infected * (1.0 - gone) * exp(-vRise * 5.0) * 0.32;
         totalEmissiveRadiance += vec3(0.85, 0.9, 1.0) * vS1.z * 0.035;
+        // The tool in hand can be used here.
+        float brim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.0);
+        totalEmissiveRadiance += vec3(1.0, 0.66, 0.2) * vS2.w * (0.05 + brim * 0.55) * (0.75 + 0.25 * sin(uTime * 3.0));
+        totalEmissiveRadiance += vec3(1.25, 0.78, 0.4) * lip * 0.55;
         totalEmissiveRadiance += vec3(1.5, 0.85, 0.3) * smoothstep(0.035, 0.0, edgeCut - vRise) * step(0.02, vS2.z) * step(vS2.z, 0.93);`);
   };
 
   const mesh = new Mesh(m.geometry(), material);
+  const glass = createGlass(mesh.geometry, m.slices, tex);
   mesh.castShadow = mesh.receiveShadow = true;
   const twin = new Mesh(plain.geometry(), material); twin.visible = false;
   return {
-    mesh, twin, heights: m.heights, time,
-    update(hosts, hover, selected) {
+    mesh, twin, glass, heights: m.heights, slices: m.slices, time,
+    curtain,
+    outline(i) { let o = outlines.get(i); if (!o) { const l = lotOf(HOSTS[i].id), s = m.slices[i]; outlines.set(i, o = measure(mesh.geometry.getAttribute('position').array, mesh.geometry.index!.array, s.start, s.count, l.cx, l.y, l.cz)); } return o; },
+    slice(i, s) {
+      which.value = i; cutData.fill(0); if (s) { const l = lotOf(HOSTS[i].id); spot.value.set(l.cx, l.y, l.cz, s.outline.step); tall.value = s.outline.top; s.cut.forEach((c, k) => { if (!c || k >= LEVELS) return; cutData.set([c.zf, c.zb, 1, 0], k * 16); c.runs.slice(0, 3).forEach(([a, b], j) => cutData.set([a, b, 1, 0], k * 16 + 4 + j * 4)); }); } cutTex.needsUpdate = true;
+    },
+    update(hosts, hover, selected, targets, clearView = false) {
+      glass.children.forEach((g, i) => { g.visible = !clearView && hosts[i].cut > 0.03 && hosts[i].fog < 0.5 && i !== selected; });
       hosts.forEach((h, i) => {
         data.set([h.infected, h.dark, h.damaged, h.isolated], i * 4);
         data.set([h.pulse, h.shield, i === selected ? 1 : i === hover ? 0.6 : 0, 0], (n + i) * 4);
-        data.set([h.fog, h.suspicious, h.cut, 0], (n * 2 + i) * 4);
+        data.set([h.fog, h.suspicious, h.cut, targets?.has(i) ? 1 : 0], (n * 2 + i) * 4);
       });
       tex.needsUpdate = true;
     },

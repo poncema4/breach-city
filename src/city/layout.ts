@@ -21,6 +21,7 @@ export const ISLANDS: Island[] = [
   { id: 'core', label: 'Server island', cx: 67.5, cz: -14, cols: 4, rows: 3, pitch: 24, y: 0 },
   { id: 'edge', label: 'Harbor gate', cx: -6.5, cz: 62, cols: 5, rows: 1, pitch: 20, y: 0 },
   { id: 'cloud', label: 'Cloud platform', cx: 0, cz: -98, cols: 3, rows: 2, pitch: 18, y: 30 },
+  { id: 'port', label: 'Container port', cx: 113.5, cz: 88, cols: 4, rows: 2, pitch: 22, y: 0 },
 ];
 export const ISLAND_BY_ID = Object.fromEntries(ISLANDS.map((i) => [i.id, i])) as Record<SegmentId, Island>;
 
@@ -41,13 +42,14 @@ export function lotOf(hostId: string): Lot {
 
 export interface Bridge { id: string; ax: number; az: number; bx: number; bz: number; a: SegmentId; b: SegmentId }
 
-const office = ISLAND_BY_ID.office, core = ISLAND_BY_ID.core, edge = ISLAND_BY_ID.edge, cloud = ISLAND_BY_ID.cloud;
+const office = ISLAND_BY_ID.office, core = ISLAND_BY_ID.core, edge = ISLAND_BY_ID.edge, cloud = ISLAND_BY_ID.cloud, port = ISLAND_BY_ID.port;
 
 /** Bridges run between road lines that line up exactly on both islands. */
 export const BRIDGES: Bridge[] = [
   { id: 'office-core', ax: xLine(office, 5), az: zLine(office, 3), bx: xLine(core, 0), bz: zLine(core, 2), a: 'office', b: 'core' },
   { id: 'office-edge', ax: xLine(office, 4), az: zLine(office, 5), bx: xLine(edge, 1), bz: zLine(edge, 0), a: 'office', b: 'edge' },
   { id: 'core-edge', ax: xLine(core, 1), az: zLine(core, 3), bx: xLine(edge, 5), bz: zLine(edge, 0), a: 'core', b: 'edge' },
+  { id: 'core-port', ax: xLine(core, 3), az: zLine(core, 3), bx: xLine(port, 1), bz: zLine(port, 0), a: 'core', b: 'port' },
 ];
 
 export interface Cable { id: string; a: Vec3; /** Over the rim of the platform. */ rim: Vec3; b: Vec3; from: SegmentId }
@@ -93,20 +95,30 @@ for (const i of ISLANDS) {
 link(cross(office, 5, 3), cross(core, 0, 2), 'office-core');
 link(cross(office, 4, 5), cross(edge, 1, 0), 'office-edge');
 link(cross(core, 1, 3), cross(edge, 5, 0), 'core-edge');
+link(cross(core, 3, 3), cross(port, 1, 0), 'core-port');
 for (const [c, low, high] of [[CABLES[0], cross(office, 5, 0), cross(cloud, 0, 2)], [CABLES[1], cross(core, 0, 0), cross(cloud, 3, 2)]] as const) {
   addNode(`rim:${c.id}`, c.rim.x, c.rim.z, c.rim.y); link(low, `rim:${c.id}`, c.id); link(`rim:${c.id}`, high);
 }
 
 const mailDoor = nodes.get('mail')!;
 export const DOCK: Vec3 = { x: mailDoor.x, y: 0, z: zLine(edge, 1) + ROAD / 2 + QUAY };
-/** Email arrives by sea: from the open water to the harbor gate's dock. */
+/** Where every attack from the internet starts: an unmarked ship outside the harbor. */
+export const OUTSIDER: Vec3 = { x: -82, y: WATER_Y, z: 98 };
+export const OUTSIDER_TURN = 0.9;
+/** The tip of its radio mast. */
+export const MAST: Vec3 = { x: OUTSIDER.x + Math.sin(OUTSIDER_TURN) * 3.4, y: WATER_Y + 20, z: OUTSIDER.z + Math.cos(OUTSIDER_TURN) * 3.4 };
+/** Email and visitors arrive by sea: from that ship to the harbor gate's dock. */
 export const SEA_LANE: Vec3[] = [
-  { x: 60, y: WATER_Y + 0.5, z: 176 }, { x: 18, y: WATER_Y + 0.5, z: 128 }, { x: -14, y: WATER_Y + 0.5, z: 102 },
+  { x: OUTSIDER.x + 5, y: WATER_Y + 0.5, z: OUTSIDER.z + 8 }, { x: -66, y: WATER_Y + 0.5, z: 115 }, { x: -46, y: WATER_Y + 0.5, z: 116 }, { x: -34, y: WATER_Y + 0.5, z: 106 },
   { x: DOCK.x, y: WATER_Y + 0.5, z: DOCK.z + 7 },
 ];
+/** How far a boat sails before the rest of the way is over land. */
+export const SEA_LENGTH = SEA_LANE.slice(1).reduce((sum, p, k) => sum + Math.hypot(p.x - SEA_LANE[k].x, p.z - SEA_LANE[k].z), 0);
 
-/** The cloud is on the public internet, so it can be reached from outside without crossing the harbor. */
-export const SKY_LANE: Vec3[] = [{ x: 96, y: 78, z: 150 }, { x: 60, y: 70, z: 40 }, { x: 34, y: 52, z: -40 }];
+/** The cloud is on the public internet, so it can be reached without crossing the harbor: a radio beam from the mast to a door on the platform. */
+export function beam(to: Vec3): Vec3[] {
+  return Array.from({ length: 17 }, (_, k) => { const f = k / 16; return { x: MAST.x + (to.x - MAST.x) * f, y: MAST.y + (to.y - MAST.y) * f + Math.sin(f * Math.PI) * 26, z: MAST.z + (to.z - MAST.z) * f }; });
+}
 
 export interface Route { points: Vec3[]; length: number; bridges: { id: string; start: number; end: number }[] }
 
@@ -114,8 +126,8 @@ const dist = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 export function route(from: string, to: string): Route {
   if (from === 'internet') {
-    const sky = HOST_BY_ID.get(to)?.segment === 'cloud', land = sky ? route('cloud-app', to) : route('mail', to);
-    const points = sky ? [...SKY_LANE, ...land.points] : [...SEA_LANE, DOCK, ...land.points];
+    const sky = HOST_BY_ID.get(to)?.segment === 'cloud', land = route(sky ? to : 'mail', to);
+    const points = sky ? [...beam(land.points[0]), ...land.points.slice(1)] : [...SEA_LANE, DOCK, ...land.points];
     let length = 0;
     for (let k = 1; k < points.length; k++) length += dist(points[k - 1], points[k]);
     return { points, length, bridges: [] };

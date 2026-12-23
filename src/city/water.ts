@@ -23,11 +23,12 @@ export function createWater(size: number, swap: (mirror: boolean) => void): { me
           vec3 nrm = normalize(vec3((w0 - wx) * 0.42 * calm, e, (w0 - wz) * 0.42 * calm));
           vec3 view = normalize(cameraPosition - vPos);
           float fres = 0.06 + 0.94 * pow(1.0 - max(dot(view, nrm), 0.0), 4.0);
-          vec2 uv = vUv.xy / vUv.w + nrm.xz * vec2(0.035, 0.075);
+          float close = smoothstep(260.0, 60.0, dist); // near water smears light into long soft streaks instead of breaking it into bits
+          vec2 uv = vUv.xy / vUv.w + nrm.xz * mix(vec2(0.035, 0.075), vec2(0.012, 0.05), close);
           vec3 dir = reflect(-view, nrm); float west = pow(max(dot(normalize(dir.xz + 1e-5), normalize(vec2(-0.62, -0.78))) * 0.5 + 0.5, 0.0), 7.0);
           vec3 r = mix(mix(vec3(0.075, 0.13, 0.185), vec3(0.46, 0.21, 0.19), west), vec3(0.028, 0.075, 0.13), smoothstep(0.02, 0.42, dir.y)); float sum = 0.0;
           if (uMirror > 0.5) { r = vec3(0.0);
-          for (int k = 0; k < 6; k++) { float o = float(k); float wt = 1.0 - o * 0.13; r += min(texture2D(tDiffuse, uv + vec2(nrm.x * 0.02 * o, (0.004 + abs(nrm.z) * 0.02) * o)).rgb, vec3(3.0)) * wt; sum += wt; }
+          for (int k = 0; k < 6; k++) { float o = float(k); float wt = 1.0 - o * 0.13; r += min(texture2D(tDiffuse, uv + vec2(nrm.x * 0.02 * o, (0.004 + abs(nrm.z) * 0.02 + close * 0.009) * o)).rgb, vec3(3.0)) * wt; sum += wt; }
           r /= sum; }
           vec3 c = mix(uDeep, r, clamp(fres * 1.2 + 0.24, 0.0, 0.92));
           c += vec3(0.32, 0.17, 0.1) * pow(max(dot(reflect(-view, nrm), normalize(vec3(-0.62, 0.16, -0.78))), 0.0), 40.0) * 0.6;

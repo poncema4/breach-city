@@ -1,5 +1,5 @@
 import { AdditiveBlending, BufferGeometry, Color, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, PointLight, RingGeometry, ShaderMaterial, SphereGeometry } from 'three';
-import { along, lotOf } from './layout';
+import { along, lotOf, SEA_LENGTH } from './layout';
 import { hostIndex, type CityView, type Timeline } from './playback';
 import { HOSTS } from '../sim/world';
 
@@ -58,7 +58,7 @@ export function createTrails(): { group: Group; load(p: Timeline): void; update(
       const b = p.beats[v.beat], live = b?.path ? v.trails.find((t) => t.beat === v.beat) : undefined;
       if (b?.path && live) {
         const q = along(b.path, live.head), color = b.event.outcome === 'defender' ? DEFEND : ATTACK, stopped = b.event.outcome === 'blocked' && live.head > b.reach - 0.5;
-        head.visible = b.event.from !== 'internet' || live.head > 100;
+        head.visible = b.event.from !== 'internet' || b.path.points[0].y > 0 || live.head > SEA_LENGTH;
         head.position.set(q.x, q.y + 0.8, q.z); head.scale.setScalar(live.glow * (stopped ? 0.8 + 0.35 * Math.sin(time * 14) : 1)); headMat.color.copy(color);
         glow.position.set(q.x, q.y + 5, q.z); glow.intensity = 150 * live.glow; glow.color.set(b.event.outcome === 'defender' ? '#56ffc4' : '#ff4a22');
       } else { head.visible = false; glow.intensity = 0; }

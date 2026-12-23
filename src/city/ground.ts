@@ -81,7 +81,7 @@ export function createGround(px: number, models: ReadonlyMap<string, Object3D>):
   const group = new Group(), lampMats: MeshStandardMaterial[] = [];
   const stone = new MeshStandardMaterial({ color: '#57534c', roughness: 0.95 });
   const coping = new MeshStandardMaterial({ color: '#8f897c', roughness: 0.9 });
-  const allLamps: Spot[] = [], trees: (Spot & { s: number })[] = [], bollards: Spot[] = [], r = rng(77);
+  const allLamps: Spot[] = [], trees: (Spot & { s: number })[] = [], cargo: (Spot & { turn: number })[] = [], bollards: Spot[] = [], r = rng(77);
 
   for (const i of ISLANDS) {
     const { hx, hz } = islandHalf(i), lamps = lampsFor(i); allLamps.push(...lamps.map((s) => ({ ...s, y: i.y })));
@@ -112,15 +112,17 @@ export function createGround(px: number, models: ReadonlyMap<string, Object3D>):
 
     for (let x = i.cx - hx + 3; x < i.cx + hx - 2; x += 5.2) for (const z of [i.cz - hz + 2, i.cz + hz - 2]) {
       const clear = Math.abs(x - DOCK.x) > 5 && BRIDGES.every((b) => Math.min(Math.abs(b.ax - x), Math.abs(b.bx - x)) > 5 || b.az === b.bz);
+      if (i.id === 'port') { if (clear && Math.round((x - i.cx) / 5.2) % 2 === 0) cargo.push({ x, z, turn: Math.PI / 2 }); continue; }
       if (clear && r() < 0.8) trees.push({ x: x + r() * 0.8, z, s: 0.8 + r() * 0.6 }); else if (clear) bollards.push({ x, z });
     }
     for (let z = i.cz - hz + 6; z < i.cz + hz - 5; z += 5.2) for (const x of [i.cx - hx + 2, i.cx + hx - 2]) {
       const clear = BRIDGES.every((b) => Math.min(Math.abs(b.az - z), Math.abs(b.bz - z)) > 5 || b.ax === b.bx);
+      if (i.id === 'port') { if (clear && Math.round((z - i.cz) / 5.2) % 2 === 0) cargo.push({ x, z, turn: 0 }); continue; }
       if (clear && r() < 0.8) trees.push({ x, z: z + r() * 0.8, s: 0.8 + r() * 0.6 });
     }
     for (const host of HOSTS.filter((q) => q.segment === i.id)) {
       const lot = lotOf(host.id), e = lot.size / 2 + SIDEWALK * 0.45;
-      for (const [dx, dz] of [[-e, -e], [e, -e], [e, e], [-e, e]]) if (r() < 0.55) trees.push({ x: lot.cx + dx, z: lot.cz + dz, s: 0.55 + r() * 0.35 });
+      for (const [dx, dz] of [[-e, -e], [e, -e], [e, e], [-e, e]]) if (r() < (i.id === 'port' ? 0.12 : 0.55)) trees.push({ x: lot.cx + dx, z: lot.cz + dz, s: 0.55 + r() * 0.35 });
     }
   }
 
@@ -142,6 +144,9 @@ export function createGround(px: number, models: ReadonlyMap<string, Object3D>):
     trees.forEach((t, k) => { crown.setMatrixAt(k, m.makeScale(t.s * 1.25, t.s * 1.5, t.s * 1.25).setPosition(t.x, 1.1 + t.s * 1.35, t.z)); crown.setColorAt(k, greens[Math.floor(r() * 4)]); });
     crown.castShadow = true; detail.add(crown);
   }
+  const boxes = models.get('container-stack'), lift = models.get('forklift');
+  if (boxes && cargo.length) { const mesh = createProp(boxes, cargo.length, {}); cargo.forEach((p, k) => mesh.setMatrixAt(k, m.makeRotationY(p.turn + (k % 3 === 0 ? Math.PI : 0)).setPosition(p.x, 0, p.z))); mesh.castShadow = mesh.receiveShadow = true; detail.add(mesh); }
+  if (lift && cargo.length) { const at = cargo.filter((_, k) => k % 3 === 1), mesh = createProp(lift, at.length, {}); at.forEach((p, k) => mesh.setMatrixAt(k, m.makeRotationY(p.turn + k).multiply(turn.makeScale(1.5, 1.5, 1.5)).setPosition(p.x + (p.turn ? 4 : 0), 0, p.z + (p.turn ? 0 : 4)))); mesh.castShadow = true; detail.add(mesh); }
   const lamp = models.get('lamp'); let lampMesh: InstancedMesh | undefined;
   if (lamp) { const mesh = lampMesh = createProp(lamp, allLamps.length, { glow: { Light: [2.6, 1.25, 0.42] } }, power); allLamps.forEach((p, k) => mesh.setMatrixAt(k, m.makeTranslation(p.x, p.y ?? 0, p.z))); detail.add(mesh); }
 

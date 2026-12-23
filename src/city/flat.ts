@@ -13,6 +13,7 @@ export function createFlatCity(canvas: HTMLCanvasElement, progress: (f: number) 
   const blocks = HOSTS.map((h, i) => ({ i, lot: lotOf(h.id), h: h.kind === 'workstation' ? 8 + r() * 9 : h.kind === 'domain-controller' ? 26 : h.kind === 'soc' ? 24 : h.kind === 'erp-app' ? 28 : 11 + r() * 6, wall: WALL[h.dept] ?? '#8796a5', seed: Math.floor(r() * 1e6) }))
     .sort((a, b) => a.lot.y - b.lot.y || a.lot.cx + a.lot.cz - (b.lot.cx + b.lot.cz));
   const view = { x: 4, z: 0, zoom: 3 }, to = { x: 4, z: 0, zoom: 3 }, pad = { l: 0, r: 0, t: 0, b: 0 };
+  let targets: ReadonlySet<number> = new Set();
   let line: Timeline | undefined, hover = -1, selected = -1, at = -1, inside = false, mode: CameraMode = 'orbit', time = 0, W = 0, H = 0, ratio = 1, manual = () => {}, frames = 0;
   const S = (x: number, y: number, z: number): [number, number] => { const a = x - view.x, b = z - view.z; return [W / 2 + (pad.l - pad.r) / 2 + (a - b) * 0.72 * view.zoom, H / 2 + (pad.t - pad.b) / 2 + ((a + b) * 0.4 - y * 0.86) * view.zoom]; };
   const poly = (p: [number, number][], fill: string) => { g.beginPath(); p.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fillStyle = fill; g.fill(); };
@@ -31,7 +32,7 @@ export function createFlatCity(canvas: HTMLCanvasElement, progress: (f: number) 
     g.stroke();
   };
   const drawBlock = (b: (typeof blocks)[number], v: CityView) => {
-    const s = v.hosts[b.i], { cx, cz, y, size } = b.lot, k = size * 0.42, x0 = cx - k, x1 = cx + k, z0 = cz - k, z1 = cz + k, top = y + b.h, dim = s.dark > 0.5 ? 0.35 : s.fog > 0.5 ? 0.45 : b.i === hover || b.i === selected ? 1.25 : 0.85;
+    const s = v.hosts[b.i], { cx, cz, y, size } = b.lot, k = size * 0.42, x0 = cx - k, x1 = cx + k, z0 = cz - k, z1 = cz + k, top = y + b.h, dim = s.dark > 0.5 ? 0.35 : s.fog > 0.5 ? 0.45 : b.i === hover || b.i === selected ? 1.25 : targets.has(b.i) ? 1.15 + 0.12 * Math.sin(time * 3) : targets.size ? 0.6 : 0.85;
     poly([S(x0, top, z1), S(x1, top, z1), S(x1, y, z1), S(x0, y, z1)], shade(b.wall, dim * 0.8)); poly([S(x1, top, z1), S(x1, top, z0), S(x1, y, z0), S(x1, y, z1)], shade(b.wall, dim * 0.58)); poly([S(x0, top, z0), S(x1, top, z0), S(x1, top, z1), S(x0, top, z1)], shade(b.wall, dim * 1.02));
     const q = rng(b.seed), paint = new Map<string, Path2D>(), pane = (p: [number, number][], col: string) => { let path = paint.get(col); if (!path) paint.set(col, (path = new Path2D())); path.moveTo(...p[0]); for (let n = 1; n < 4; n++) path.lineTo(...p[n]); path.closePath(); }, rows = Math.max(2, Math.floor(b.h / 2.6)), cols = 4;
     for (let a = 0; a < rows; a++) for (let c = 0; c < cols * 2; c++) {
@@ -61,10 +62,10 @@ export function createFlatCity(canvas: HTMLCanvasElement, progress: (f: number) 
 
   const city: City = {
     canvas, get mode() { return mode; }, set mode(m) { mode = m; if (m === 'orbit') { at = -1; home(); } }, get at() { return at; }, get inside() { return inside; },
-    load(t) { line = t; }, setHover(i) { hover = i; }, setSelected(i) { selected = i; },
+    load(t) { line = t; }, setHover(i) { hover = i; }, setSelected(i) { selected = i; }, setTargets(list) { targets = new Set(list); },
     pick(x, y) { for (const b of [...blocks].reverse()) { const s = b.lot.size * 0.42, [cx, top] = S(b.lot.cx, b.lot.y + b.h, b.lot.cz), [, low] = S(b.lot.cx + s, b.lot.y, b.lot.cz + s); if (Math.abs(x - cx) < s * 1.3 * view.zoom && y > top - s * 0.6 * view.zoom && y < low) return b.i; } return -1; },
     project(i) { const b = blocks.find((q) => q.i === i)!, [x, y] = S(b.lot.cx, b.lot.y + b.h + 1, b.lot.cz); return { x, y }; },
-    overview() { inside = false; at = -1; mode = 'free'; home(); }, visit(i) { inside = false; mode = 'free'; visit(i, Math.max(6, fit() * 2.6)); },
+    pickCar() { return null; }, gather() { home(); mode = 'free'; }, overview() { inside = false; at = -1; mode = 'free'; home(); }, visit(i) { inside = false; mode = 'free'; visit(i, Math.max(6, fit() * 2.6)); },
     enter(i) { inside = true; mode = 'free'; visit(i, 11); }, refresh: () => [], leave() { inside = false; if (at >= 0) visit(at, Math.max(6, fit() * 2.6)); },
     pickItem: (): Item | null => null, showItem() {}, projectItem: () => null, setInsideStatus() {},
     inset(l, q, t, b) { Object.assign(pad, { l, r: q, t, b }); if (at < 0) home(); }, onManual(cb) { manual = cb; }, quality: () => 'low', celebrate() {},
@@ -76,7 +77,7 @@ export function createFlatCity(canvas: HTMLCanvasElement, progress: (f: number) 
       view.x += (to.x - view.x) * k; view.z += (to.z - view.z) * k; view.zoom += (to.zoom - view.zoom) * k;
       g.setTransform(ratio, 0, 0, ratio, 0, 0); const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#3a3547'); sky.addColorStop(0.4, '#16303f'); sky.addColorStop(1, '#0a1b28'); g.fillStyle = sky; g.fillRect(0, 0, W, H);
       const trail = (cloud: boolean) => { for (const t of v.trails) { const q = line?.beats[t.beat]; if (!q?.path) continue; const pts = q.path.points; if (cloud !== pts.some((p) => p.y > 5)) continue; g.strokeStyle = q.event.outcome === 'defender' ? '#74e2bd' : '#ff5a36'; g.globalAlpha = t.glow; g.lineWidth = Math.max(2, view.zoom * 0.7); g.beginPath(); let left = t.head; g.moveTo(...S(pts[0].x, pts[0].y, pts[0].z)); for (let n = 1; n < pts.length && left > 0; n++) { const a = pts[n - 1], c = pts[n], len = Math.hypot(c.x - a.x, c.y - a.y, c.z - a.z), f = Math.min(1, left / (len || 1)); g.lineTo(...S(a.x + (c.x - a.x) * f, a.y + (c.y - a.y) * f, a.z + (c.z - a.z) * f)); left -= len; } g.stroke(); g.globalAlpha = 1; } };
-      for (const id of ['office', 'core', 'edge']) drawIsland(id);
+      for (const id of ['office', 'core', 'edge', 'port']) drawIsland(id);
       for (const q of BRIDGES) { const s = bridgeSpan(q), up = v.lift[q.id] ?? 0; g.strokeStyle = up > 0.1 ? '#74e2bd' : '#4a4f55'; g.lineWidth = ROAD * view.zoom * 0.7; const mx = (s.ax + s.bx) / 2, mz = (s.az + s.bz) / 2, f = 1 - up * 0.55; g.beginPath(); g.moveTo(...S(s.ax, 0, s.az)); g.lineTo(...S(s.ax + (mx - s.ax) * f, up * 7, s.az + (mz - s.az) * f)); g.moveTo(...S(s.bx, 0, s.bz)); g.lineTo(...S(s.bx + (mx - s.bx) * f, up * 7, s.bz + (mz - s.bz) * f)); g.stroke(); }
       trail(false); for (const q of blocks) if (q.lot.y === 0) drawBlock(q, v);
       for (const c of CABLES) { g.strokeStyle = (v.lift[c.id] ?? 0) > 0.1 ? '#74e2bd' : '#0c1319'; g.lineWidth = 2; g.beginPath(); g.moveTo(...S(c.a.x, 6, c.a.z)); g.lineTo(...S(c.b.x, c.b.y, c.b.z)); g.stroke(); }

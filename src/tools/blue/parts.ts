@@ -1,0 +1,60 @@
+import type { Move } from '../../game/types';
+import { brief, loop } from '../kit';
+import type { ToolJob, ToolResult } from '../types';
+import { h } from '../../ui/dom';
+import './blue.css';
+
+/** What every defender tool shares: one place that ends the job once and cleans up behind it. */
+
+export const clamp = (v: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
+export const LEVELS = { guided: 0, standard: 1, expert: 2 } as const;
+export const pick = <T,>(xs: readonly T[], r: () => number): T => xs[Math.floor(r() * xs.length)];
+export const between = (r: () => number, lo: number, hi: number) => lo + r() * (hi - lo);
+/** Fits by family. The id is only asked while a move has no family yet. */
+export const covers = (families: string[], ids: RegExp) => (m: Move) => m.side === 'defender' && (m.family ? families.includes(m.family) : ids.test(m.id));
+
+export interface Bench {
+  root: HTMLElement; say(text: string): void; readonly over: boolean;
+  on(target: EventTarget, type: string, fn: (e: never) => void): void;
+  after(ms: number, fn: () => void): void;
+  /** Calls `tick` every frame until the job ends. The result stops it earlier. */
+  frames(tick: (dt: number) => void): () => void;
+  /** Ends the job. The finished work stays in view for a moment first. */
+  end(skill: number, note: string, wait?: number): void;
+  stop(): void;
+}
+export function bench(job: ToolJob, stage: HTMLElement, done: (r: ToolResult) => void, name: string, first: string): Bench {
+  const line = brief(first), root = h('div', { class: `b b-${name}`, 'data-calm': job.calm }, line.el), offs = new Set<() => void>(); let over = false, dead = false;
+  const clean = () => { offs.forEach((f) => f()); offs.clear(); };
+  const after = (ms: number, fn: () => void) => { const id = setTimeout(() => { offs.delete(off); if (!dead) fn(); }, ms), off = () => clearTimeout(id); offs.add(off); };
+  stage.append(root);
+  return {
+    root, say: line.say, get over() { return over || dead; }, after,
+    on(target, type, fn) { target.addEventListener(type, fn as EventListener); offs.add(() => target.removeEventListener(type, fn as EventListener)); },
+    frames(tick) { const off = loop(tick), end = () => { off(); offs.delete(end); }; offs.add(end); return end; },
+    end(skill, note, wait = 800) {
+      if (over || dead) return; over = true; root.setAttribute('inert', ''); if (skill >= 0.45) job.sound.good(); else job.sound.bad();
+      after(job.calm ? Math.min(wait, 500) : wait, () => { clean(); dead = true; done({ skill: clamp(Number.isFinite(skill) ? skill : 0.5), note }); });
+    },
+    stop() { dead = true; clean(); },
+  };
+}
+
+export interface Pull { x: number; y: number; dx: number; dy: number; moved: boolean }
+/** Follows one finger or the mouse from press to release. A press that hardly moves counts as a tap. */
+export function drag(b: Bench, el: HTMLElement, on: { down?(p: Pull): void; move?(p: Pull): void; up?(p: Pull): void }) {
+  let id = -1, x0 = 0, y0 = 0, moved = false; el.classList.add('b-drag');
+  const at = (e: PointerEvent): Pull => { const dx = e.clientX - x0, dy = e.clientY - y0; moved ||= Math.hypot(dx, dy) > 7; return { x: e.clientX, y: e.clientY, dx, dy, moved }; };
+  b.on(el, 'pointerdown', (e: PointerEvent) => { if (id >= 0 || b.over || e.button > 0) return; id = e.pointerId; x0 = e.clientX; y0 = e.clientY; moved = false; try { el.setPointerCapture(id); } catch { /* a finger that already left */ } on.down?.(at(e)); });
+  b.on(el, 'pointermove', (e: PointerEvent) => { if (e.pointerId === id && !b.over) on.move?.(at(e)); });
+  const up = (e: PointerEvent) => { if (e.pointerId !== id) return; const p = at(e); id = -1; if (!b.over) on.up?.(p); };
+  b.on(el, 'pointerup', up); b.on(el, 'pointercancel', up);
+}
+
+/** Makes a drawing. Only fixed text from these files goes in, never words from the game. */
+export function draw(box: string, inner: string, cls = ''): SVGSVGElement { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', box); s.setAttribute('aria-hidden', 'true'); if (cls) s.setAttribute('class', cls); s.innerHTML = inner; return s; }
+export const paint = (el: SVGElement, tag: string, attrs: Record<string, string | number>) => { const x = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) x.setAttribute(k, String(v)); el.append(x); return x as SVGElement; };
+/** A short shake for "that is not it". Restarts when it is already running. */
+export function shake(b: Bench, el: Element) { el.classList.remove('b-no'); void (el as HTMLElement).offsetWidth; el.classList.add('b-no'); b.after(450, () => el.classList.remove('b-no')); }
+export const firstName = (job: ToolJob) => job.toName.split(',')[0];
+export const PEOPLE = ['Lena', 'Omar', 'Priya', 'Tomas', 'Ines', 'Karl', 'Ada', 'Jonas', 'Mira', 'Pablo', 'Rosa', 'Sven'];

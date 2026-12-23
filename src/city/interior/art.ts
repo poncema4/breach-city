@@ -1,6 +1,6 @@
 import { CanvasTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, SRGBColorSpace, NoColorSpace, type Texture } from 'three';
 import { rng } from '../rng';
-import { IN_BACK, IN_L, IN_R, OPEN_Z, type Slot } from './plan';
+import type { Room, Slot } from './plan';
 
 /** Every picture in the cutaway is drawn here in code. Nothing is downloaded. */
 
@@ -100,18 +100,16 @@ export function artSheet(): Texture {
 
 // ---------------------------------------------------------------- made fresh for each building: contact shadows and nameplates
 
-export const CONTACT_ROW = 96 / 512;
-export const plateUV = (f: number): Rect => inset((f % 2) * 256, 384 + Math.floor(f / 2) * 64, 256, 64, 512, 512);
+export const plateUV = (f: number): Rect => inset((f % 2) * 256, 384 + Math.floor(f / 2) * 64, 256, 64, 512, 576), signUV: Rect = inset(0, 512, 512, 64, 512, 576);
 /** Soft shadows where furniture meets the floor (one band per floor) and an engraved name for each floor. */
-export function roomSheet(floors: string[], slots: Slot[], extra: { floor: number; x: number; z: number; hx: number; hz: number }[]): Texture {
-  const cv = canvas(512, 512); if (!cv) return texture(null, false);
+export function roomSheet(floors: string[], rooms: Room[], slots: Slot[], extra: { floor: number; x: number; z: number; hx: number; hz: number }[], sign = ''): Texture {
+  const cv = canvas(512, 576); if (!cv) return texture(null, false);
   const g = cv.g; g.fillStyle = '#fff'; g.fillRect(0, 0, 512, 384);
-  const sx = 512 / (IN_R - IN_L), sz = 96 / (OPEN_Z - IN_BACK);
   floors.forEach((_, f) => {
-    g.save(); g.beginPath(); g.rect(0, f * 96, 512, 96); g.clip(); g.shadowOffsetX = 2000;
+    const { x0, x1, zb, zf } = rooms[f], sx = 512 / (x1 - x0), sz = 96 / (zf - zb); g.save(); g.beginPath(); g.rect(0, f * 96, 512, 96); g.clip(); g.shadowOffsetX = 2000;
     const drop = (x: number, z: number, hx: number, hz: number, a: number, blur: number) => {
       g.shadowColor = `rgba(0,0,0,${a})`; g.shadowBlur = blur; g.fillStyle = '#000';
-      g.beginPath(); g.roundRect((x - hx - IN_L) * sx - 2000, (z - hz - IN_BACK) * sz + f * 96, hx * 2 * sx, hz * 2 * sz, 8); g.fill();
+      g.beginPath(); g.roundRect((x - hx - x0) * sx - 2000, (z - hz - zb) * sz + f * 96, hx * 2 * sx, hz * 2 * sz, 8); g.fill();
     };
     for (const s of slots) if (s.floor === f) { drop(s.x, s.z, s.hx * 0.86, s.hz * 0.8, 0.42, 16); drop(s.x, s.z, s.hx * 0.7, s.hz * 0.6, 0.4, 6); }
     for (const s of extra) if (s.floor === f) { drop(s.x, s.z, s.hx, s.hz, 0.42, 12); drop(s.x, s.z, s.hx * 0.8, s.hz * 0.8, 0.35, 5); }
@@ -123,5 +121,6 @@ export function roomSheet(floors: string[], slots: Slot[], extra: { floor: numbe
     while (g.measureText(name).width > 232 && px > 14) g.font = `700 ${--px}px ${FONT}`;
     g.fillText(name, 128, 35); g.restore();
   });
+  g.save(); g.translate(0, 512); g.fillStyle = '#000'; g.fillRect(0, 0, 512, 64); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; let px = 58; g.font = `800 ${px}px ${FONT}`; while (g.measureText(sign).width > 480 && px > 20) g.font = `800 ${--px}px ${FONT}`; g.fillText(sign, 256, 36); g.restore();
   return texture(cv, false);
 }

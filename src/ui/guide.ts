@@ -1,7 +1,24 @@
 import { CASES, caseById, LESSONS, lessonById } from '../content';
+import type { Question } from '../content/quiz';
 import { currentId, plainName } from '../content/names';
 import type { Lesson, RealCase, Source } from '../content/types';
 import { h, icon } from './dom';
+import { store } from './prefs';
+
+/** Recent breaches and questions are only loaded when someone opens the guide. */
+export type Recent = RealCase & { when: string; sector: string; place: string; matters: string; lessons: string[] };
+const MORE = import.meta.glob<{ RECENT_CASES: Recent[] }>('../content/cases-recent.ts');
+let recent: Recent[] = [], waiting: Promise<Recent[]> | undefined;
+export const loadRecent = () => (waiting ??= (async () => { const run = MORE['../content/cases-recent.ts']; if (run) recent = [...(await run()).RECENT_CASES].sort((a, b) => b.when.localeCompare(a.when)); return recent; })().catch(() => { waiting = undefined; return []; }));
+let quiz: Promise<ReadonlyMap<string, Question>> | undefined;
+const loadQuiz = () => (quiz ??= import('../content/quiz').then((m) => m.questionFor).catch((e: unknown) => { quiz = undefined; throw e; }));
+
+/** One situation to think through, under a lesson. */
+function check(q: Question): HTMLElement {
+  const say = h('p', { class: 'because', 'aria-live': 'polite' }), list = h('div', { class: 'options' });
+  list.append(...q.options.map((o) => h('button', { onclick: (e: Event) => { const b = e.currentTarget as HTMLElement; b.dataset.tried = o.right ? 'right' : 'wrong'; say.textContent = o.because; if (o.right) { store.add('quiz', q.id); list.querySelectorAll('button').forEach((x) => { if (x !== b) x.setAttribute('disabled', ''); }); } } }, o.text)));
+  return h('section', { class: 'check-yourself' }, h('h3', {}, 'What would you do?'), h('p', {}, q.ask), list, say);
+}
 
 const sources = (list: Source[]) => h('div', { class: 'sources' }, h('h4', {}, 'Where this comes from'), h('ul', {}, ...list.map((s) => h('li', {}, h('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer' }, s.title), ` ${s.publisher}`))));
 
@@ -26,6 +43,8 @@ export function lessonBody(l: Lesson): HTMLElement {
 export function caseBody(c: RealCase, compact = false): HTMLElement {
   return h('article', { class: 'lesson case' },
     h('h2', {}, c.name), h('p', { class: 'ref' }, `${c.who.replace(/\.$/, '')}, ${c.year}`),
+    'place' in c && h('p', { class: 'ref' }, (c as Recent).place),
+    'matters' in c && h('p', { class: 'simple' }, (c as Recent).matters),
     h('ol', { class: 'story' }, ...c.story.map((s) => h('li', {}, h('b', {}, s.when), h('span', {}, s.what)))),
     h('h3', {}, 'The damage'), h('p', {}, c.damage), h('h3', {}, 'What it teaches'), h('p', {}, c.lesson), !compact && sources(c.sources), compact && sources(c.sources));
 }
@@ -48,15 +67,19 @@ export function openGuide(id?: string) {
   const groups: [string, { id: string; name: string }[]][] = [
     ['Start here', [{ id: 'read', name: 'How to read the city' }]],
     ['How attackers work', LESSONS.filter((l) => l.kind === 'technique').map((l) => ({ id: l.id, name: plainName(l.id) }))], ['What stops them', LESSONS.filter((l) => l.kind === 'defense')],
-    ['Ideas worth knowing', LESSONS.filter((l) => l.kind === 'concept')], ['Real breaches', CASES.map((c) => ({ id: c.id, name: `${c.name}, ${c.year}` }))],
+    ['Ideas worth knowing', LESSONS.filter((l) => l.kind === 'concept')], ['Breaches behind the stories', [...CASES].sort((a, b) => b.year - a.year).map((c) => ({ id: c.id, name: `${c.name}, ${c.year}` }))],
   ];
   const page = h('div', { class: 'page', tabindex: '-1' });
+  let at = '';
   const show = (key: string, move = true) => {
-    const l = lessonById.get(key), c = caseById.get(key); if (!l && !c && key !== 'read') return;
+    const l = lessonById.get(key), c = caseById.get(key) ?? recent.find((x) => x.id === key); if (!l && !c && key !== 'read') return; at = key;
+    if (l || c) { store.add('read', key); nav.querySelector(`[data-id="${CSS.escape(key)}"]`)?.setAttribute('data-read', ''); void loadQuiz().then((m) => { const q = m.get(key); if (q && at === key && page.isConnected) page.querySelector('.sources')?.before(check(q)); }).catch(() => {}); }
     page.replaceChildren(l ? lessonBody(l) : c ? caseBody(c) : readCity()); page.scrollTop = 0; dialog.classList.add('reading'); if (move) page.focus({ preventScroll: true });
     nav.querySelectorAll('button').forEach((b) => b.toggleAttribute('aria-current', b.dataset.id === key));
   };
-  const nav = h('nav', { 'aria-label': 'Field guide' }, ...groups.flatMap(([title, list]) => [h('h3', {}, title), h('ul', {}, ...list.map((x) => h('li', {}, h('button', { 'data-id': x.id, onclick: () => show(x.id) }, x.name))))]));
+  const seen = new Set(store.list('read')), part = ([title, list]: [string, { id: string; name: string }[]]) => [h('h3', {}, title), h('ul', {}, ...list.map((x) => h('li', {}, h('button', { 'data-id': x.id, 'data-read': seen.has(x.id), onclick: () => show(x.id) }, x.name))))];
+  const nav = h('nav', { 'aria-label': 'Field guide' }, ...groups.flatMap(part));
+  void loadRecent().then((list) => { if (!list.length || !nav.isConnected) return; nav.querySelectorAll('ul')[0].after(...part(['Breaches in the news', list.map((c) => ({ id: c.id, name: `${c.name}, ${c.year}` }))])); if (id && list.some((c) => c.id === id)) show(id); });
   const close = () => dialog.close();
   const dialog = h('dialog', { id: 'guide', 'aria-label': 'Field guide' },
     h('header', {}, h('button', { class: 'plain index', onclick: () => dialog.classList.remove('reading') }, icon('back'), 'All topics'), h('h2', {}, 'Field guide'), h('button', { class: 'plain', onclick: close, 'aria-label': 'Close the field guide' }, icon('close'))),

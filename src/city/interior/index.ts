@@ -1,16 +1,18 @@
 import {
-  Box3, BufferGeometry, DataTexture, DepthTexture, FloatType, Group, HalfFloatType, LessEqualCompare, LinearFilter, Matrix4, Mesh, NearestFilter, OrthographicCamera, Ray, RGBAFormat, Scene, UnsignedIntType, Vector3, Vector4,
+  Box3, BufferGeometry, DataTexture, DepthTexture, FloatType, Group, HalfFloatType, LessEqualCompare, LinearFilter, Matrix4, Mesh, NearestFilter, OrthographicCamera, Ray, RGBAFormat, Scene, UnsignedIntType, Vector3,
   WebGLRenderTarget, type Camera, type Raycaster, type Texture, type WebGLRenderer,
 } from 'three';
 import type { ItemKind } from '../../content/types';
 import type { HostStatus } from '../../sim/types';
 import { artSheet, roomSheet, screenSheet } from './art';
 import { Builder, type Part } from './geo';
-import { BASE, BACK, fit, floorY, FRONT, layout, OPEN_Z, ROOF, settle, STOREY, stage, topOf, W, type Fit, type LiveInside, type Memory, type Slot } from './plan';
+import { blockOutline, section, type Outline, type Section } from '../outline';
+import { layout, planOf, settle, stage, widthFor, type LiveInside, type Memory, type Plan, type Slot } from './plan';
+import { lookOf } from './looks';
 import { Kit, type Moment } from './props';
 import { effectOf, makeEffect, makeItem, type Effect, type Made } from './states';
-import { buildRoom, type Room } from './room';
-import { createUniforms, depthMaterial, glassMaterial, glowMaterial, solidMaterial } from './shader';
+import { buildRooms, type Rooms } from './room';
+import { createUniforms, ROOM_ROW, depthMaterial, glassMaterial, glowMaterial, solidMaterial } from './shader';
 
 export interface InteriorOptions {
   quality: 'high' | 'medium' | 'low';
@@ -20,15 +22,16 @@ export interface InteriorOptions {
   fov?: number;
 }
 export interface OpenOptions {
-  inside: LiveInside; x: number; y: number; z: number; width: number; depth: number; height: number; status: HostStatus;
-  /** Color of the outside walls, to match the city building. Chosen from the host name when left out. */
-  tint?: string;
+  inside: LiveInside; /** Middle of the building's lot, on the ground. */ x: number; y: number; z: number; status: HostStatus;
+  /** The measured shape of the building the rooms go into. */
+  outline: Outline;
 }
 export interface Change { floor: number; item: number; effect: Effect }
 export interface Shot { target: Vector3; position: Vector3 }
 export interface Interior {
   group: Group;
-  open(o: OpenOptions): void;
+  /** Builds the rooms into the building. Returns where the building has to be cut open to see them. */
+  open(o: OpenOptions): Section;
   /**
    * The game changed something in the open room. Rebuilds it in place, at the same moment of the opening and with the same status and
    * selection, and plays what happened: a stolen key lifts off, a dust sheet slides away, chains fall, a lamp comes on. The host only
@@ -46,7 +49,7 @@ export interface Interior {
   dispose(): void;
   /** Builds the shaders ahead of time, so the first opening has no hitch. Call once while the city loads. */
   warm(renderer: WebGLRenderer, camera: Camera): Promise<void>;
-  /** World size of the open cutaway. */
+  /** World size of the building. */
   bounds(): Box3;
   /** Exact size of every item right now, in dollhouse units. Slow; for tests. */
   extents(): { slot: Slot; box: Box3 }[];
@@ -61,8 +64,8 @@ const PLAY = 1.15;
 interface Play extends Change { t: number; run: (t: number) => void }
 
 interface Live {
-  mesh: Mesh; glass: Mesh; glow: Mesh; depth: Mesh; depthScene: Scene; parts: Part[]; root: Part; room: Room; kit: Kit; slots: Slot[]; roots: { part: Part; from: number; to: number; made: Made }[]; plays: Play[];
-  pose: Float32Array; poseTex: DataTexture; sheet: Texture; fit: Fit; floors: number; buildMs: number; triangles: number; hi: Float32Array;
+  mesh: Mesh; glass: Mesh; glow: Mesh; depth: Mesh; depthScene: Scene; parts: Part[]; root: Part; room: Rooms; plan: Plan; sec: Section; roomData: Float32Array; roomTex: DataTexture; kit: Kit; slots: Slot[]; roots: { part: Part; from: number; to: number; made: Made }[]; plays: Play[];
+  pose: Float32Array; poseTex: DataTexture; sheet: Texture; floors: number; buildMs: number; triangles: number; hi: Float32Array;
 }
 
 export function createInterior(options: InteriorOptions): Interior {
@@ -83,9 +86,9 @@ export function createInterior(options: InteriorOptions): Interior {
     return shadow;
   };
 
-  const aimKey = (floors: number) => { // fits the light's view around the model
-    const c = new Vector3(0, topOf(floors) / 2, 0), H = topOf(floors) + 3.4; keyCam.position.copy(c).addScaledVector(KEY, 30); keyCam.up.set(0, 1, 0); keyCam.lookAt(c); keyCam.updateMatrixWorld(true);
-    const box = new Box3(), m = keyCam.matrixWorld.clone().invert(); for (const x of [-W / 2 - 0.3, W / 2 + 0.3]) for (const y of [0, H]) for (const z of [BACK, FRONT]) box.expandByPoint(v.set(x, y, z).applyMatrix4(m));
+  const aimKey = (plan: Plan) => { // fits the light's view around the rooms
+    const all = new Box3(); for (const q of plan.rooms) { all.expandByPoint(v.set(q.x0 - 0.3, q.y, q.zb - 0.2)); all.expandByPoint(v.set(q.x1 + 0.3, q.y + q.h, q.zf + 0.3)); } const c = all.getCenter(new Vector3()); keyCam.position.copy(c).addScaledVector(KEY, 60); keyCam.up.set(0, 1, 0); keyCam.lookAt(c); keyCam.updateMatrixWorld(true);
+    const box = new Box3(), m = keyCam.matrixWorld.clone().invert(); for (const x of [all.min.x, all.max.x]) for (const y of [all.min.y, all.max.y]) for (const z of [all.min.z, all.max.z]) box.expandByPoint(v.set(x, y, z).applyMatrix4(m));
     Object.assign(keyCam, { left: box.min.x, right: box.max.x, bottom: box.min.y, top: box.max.y, near: -box.max.z - 0.5, far: -box.min.z + 0.5 }); keyCam.updateProjectionMatrix();
     u.uKeyMat.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(keyCam.projectionMatrix).multiply(keyCam.matrixWorldInverse);
   };
@@ -104,17 +107,19 @@ export function createInterior(options: InteriorOptions): Interior {
   const close = () => {
     if (!live) return;
     for (const m of [live.mesh, live.glass, live.glow]) { group.remove(m); m.geometry.dispose(); }
-    live.depthScene.clear(); live.poseTex.dispose(); live.sheet.dispose(); u.uPose.value = null; u.uRoom.value = blank;
+    live.depthScene.clear(); live.poseTex.dispose(); live.roomTex.dispose(); u.uRooms.value = null; live.sheet.dispose(); u.uPose.value = null; u.uRoom.value = blank;
     shadow?.dispose(); shadow = null; u.uShadow.value = null; u.uShadowOn.value = 0; live = null; group.visible = false; selected = -1;
   };
 
   const setStatus = (s: HostStatus) => { goal.threat = s === 'compromised' ? 1 : s === 'encrypted' || s === 'damaged' ? 0.35 : 0; goal.dark = s === 'encrypted' ? 1 : 0; goal.cold = s === 'isolated' ? 1 : 0; goal.damage = s === 'damaged' ? 1 : 0; };
 
+  /** The same building gives the same rooms, and fitting them takes a moment, so remember the last few. */
+  const fitted = new WeakMap<Outline, Map<string, Section>>(), again = (o: Outline, need: number, floors: number) => { let m = fitted.get(o); if (!m) fitted.set(o, m = new Map()); const key = `${need}/${floors}`; let x = m.get(key); if (!x) m.set(key, x = section(o, need, floors)); return x; };
   const memory: Memory = new Map(); let opened: OpenOptions | null = null, clock = 0;
-  const open = (o: OpenOptions, playing: Omit<Play, 'run'>[] = []) => {
-    close(); const t0 = performance.now(), floors = o.inside.floors.length, slots = layout(o.inside, memory), size = fit(o.width, o.depth, floors), parts: Part[] = [];
+  const open = (o: OpenOptions, playing: Omit<Play, 'run'>[] = []): Section => {
+    close(); const t0 = performance.now(), floors = o.inside.floors.length, need = widthFor(Math.max(...o.inside.floors.map((f) => f.items.length))), sec = again(o.outline, need, floors), plan = planOf(sec, floors, need), slots = layout(o.inside, plan, memory), parts: Part[] = [];
     const b = new Builder(parts, 90000), g = new Builder(parts), h = new Builder(parts, 600); b.detail = g.detail = quality === 'high' ? 1 : quality === 'medium' ? 0.8 : 0.62; b.soft = quality === 'high' ? 0.19 : quality === 'medium' ? 0.32 : 0.6; const kit = new Kit(b, g, h), root = b.newPart(null);
-    const room = buildRoom(kit, root, o.inside, slots, o.tint), roots: Live['roots'] = [], walls = b.ni;
+    const room = buildRooms(kit, root, o.inside, slots, plan, sec), roots: Live['roots'] = [], walls = b.ni;
     for (const s of slots) {
       const from = parts.length, part = b.newPart(room.slabs[s.floor], s.x, 0, s.z), made = makeItem(kit, part, s);
       kit.pool(part, s.floor, 0, 0.022, 0.02, s.hx * 2.5, s.hz * 2.5, '#ffb04a', 1, 4);
@@ -125,19 +130,20 @@ export function createInterior(options: InteriorOptions): Interior {
       roots.push({ part, from, to: parts.length, made });
     }
     const plays: Play[] = playing.flatMap((q) => { const i = slots.findIndex((s) => s.floor === q.floor && s.item === q.item); return i < 0 ? [] : [{ ...q, run: makeEffect(kit, room.slabs[q.floor], slots[i], q.effect, roots[i].part, roots[i].made) }]; });
-    if (quality !== 'low') for (let i = 0; i < 26; i++) { const f = i % floors; kit.halo(root, f, -4 + ((i * 2.618) % 9.6), floorY(f) + 0.5 + ((i * 0.77) % 2), -2.6 + ((i * 1.37) % 3.4), 0.016, '#ffd9a0', i / 26, 1); }
+    if (quality !== 'low') for (let i = 0; i < 26; i++) { const f = i % floors, q = plan.rooms[f]; kit.halo(root, f, q.x0 + 0.4 + ((i * 2.618) % 1) * (q.x1 - q.x0 - 0.8), q.y + 0.5 + ((i * 0.77) % 2), q.zb + 1 + ((i * 1.37) % 1) * (q.zf - q.zb - 1.3), 0.016, '#ffd9a0', i / 26, 1); }
     b.drawFirst(walls);
     const pose = new Float32Array(parts.length * 16), poseTex = new DataTexture(pose, 4, parts.length, RGBAFormat, FloatType); poseTex.minFilter = poseTex.magFilter = NearestFilter;
     const make = (geo: BufferGeometry, mat: Mesh['material'], order: number) => { const m = new Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = order; m.raycast = () => {}; m.castShadow = m.receiveShadow = false; group.add(m); return m; };
     const mesh = make(b.geometry(), solid, -10), glass = make(g.geometry(), glassMat, 20), glow = make(h.geometry(), glowMat, 21); mesh.onBeforeRender = before as unknown as Mesh['onBeforeRender']; for (const m of [glass, glow]) m.onBeforeRender = (_r, _s, camera) => { skipMirror(m, camera); };
     const depthScene = new Scene(), depth = new Mesh(mesh.geometry, depthMat); depth.frustumCulled = false; depthScene.add(depth);
-    const sheet = roomSheet(o.inside.floors.map((f) => f.name), slots, room.extras);
-    Object.assign(u.uPose, { value: poseTex }); u.uRoom.value = sheet; u.uTop.value = topOf(floors);
-    (u.uLamp.value as Vector4[]).forEach((q) => q.set(0, 0, 0, 0)); const count = [0, 0, 0, 0]; for (const l of room.lamps) if (count[l.floor] < 4) (u.uLamp.value as Vector4[])[l.floor * 4 + count[l.floor]++].set(l.x, l.y, l.z, l.power);
-    group.position.set(o.x, o.y, o.z); group.scale.setScalar(size.scale); u.uPlace.value.set(o.x, o.y, o.z, 1 / size.scale); group.updateMatrixWorld(true); aimKey(floors);
+    const sheet = roomSheet(o.inside.floors.map((f) => f.name), plan.rooms, slots, room.extras);
+    Object.assign(u.uPose, { value: poseTex }); u.uRoom.value = sheet; 
+    const roomData = new Float32Array(plan.rooms.length * ROOM_ROW * 4), roomTex = new DataTexture(roomData, ROOM_ROW, plan.rooms.length, RGBAFormat, FloatType), count = plan.rooms.map(() => 0); roomTex.minFilter = roomTex.magFilter = NearestFilter; u.uRooms.value = roomTex; u.uLampColor.value.set(lookOf(o.inside.host).light);
+    plan.rooms.forEach((q, i) => { const at = i * ROOM_ROW * 4; roomData.set([q.x0, q.x1, q.zb, q.zf, q.y, q.h - 0.3, 0, 0], at); roomData.set([q.up, i < floors ? i : -1, 0, 0], at + 24); }); for (const l of room.lamps) if (count[l.floor] < 4) roomData.set([l.x, l.y, l.z, l.power], (l.floor * ROOM_ROW + 2 + count[l.floor]++) * 4);
+    group.position.set(o.x, o.y, o.z); group.scale.setScalar(plan.scale); u.uPlace.value.set(o.x, o.y, o.z, 1 / plan.scale); group.updateMatrixWorld(true); aimKey(plan);
     setStatus(o.status); Object.assign(mood, goal); lost = 0; lastProgress = -1; shadowDirty = true;
-    live = { mesh, glass, glow, depth, depthScene, parts, root, room, kit, slots, roots, plays, pose, poseTex, sheet, fit: size, floors, buildMs: 0, triangles: (b.ni + g.ni + h.ni) / 3, hi: new Float32Array(slots.length) };
-    opened = o; update(0, 0, 0); live.buildMs = performance.now() - t0;
+    live = { mesh, glass, glow, depth, depthScene, parts, root, room, kit, slots, roots, plays, pose, poseTex, sheet, plan, sec, roomData, roomTex, floors, buildMs: 0, triangles: (b.ni + g.ni + h.ni) / 3, hi: new Float32Array(slots.length) };
+    opened = o; update(0, 0, 0); live.buildMs = performance.now() - t0; return sec;
   };
 
   const change = (inside: LiveInside): Change[] => {
@@ -157,24 +163,22 @@ export function createInterior(options: InteriorOptions): Interior {
     const m: Moment = { t, mt: t - lost, shut: mood.cold, dead: mood.dark, on: 1 - mood.dark };
     for (const a of L.kit.anims) a(m);
 
-    // --- the opening
-    const rise = stage.shell(p), y = Math.max(0.001, rise), leaf = stage.leaf(p), H = topOf(n) - BASE, level = u.uLevel.value as Vector4;
-    room.shell.node.scale.y = y; room.facade.node.scale.y = y; room.roof.node.position.y = BASE + H * rise; room.roof.node.scale.setScalar(Math.max(0.001, Math.min(1, rise * 5)));
-    for (const l of room.leaves) { l.a.node.rotation.y = (l.side * leaf * Math.PI) / 2; l.b.node.rotation.y = -l.side * leaf * Math.PI; }
-    const lane = 3 / Math.max(1, n - 1); // three floors take as long as four
-    for (let f = 0; f < n; f++) { // floors leave the ground in order, top one last, each settling with a small overshoot
-      const s = stage.slab(p, f * lane), e = settle(s, 0.55); room.slabs[f].node.position.y = floorY(f) * e - (1 - e) * 0.02; room.slabs[f].node.visible = s > 0;
-      const on = stage.lamp(p, f * lane); level.setComponent(f, on * on * (3 - 2 * on) * (1 - mood.dark) * (1 - mood.damage * (f === n - 1 ? 1 : 0)) * (1 - mood.cold * 0.35));
-      room.dress[f].forEach((q, i) => { const d = settle(stage.dress(p, f * lane, i), 0.8); q.node.scale.set(0.6 + d * 0.4, Math.max(0.001, d), 0.6 + d * 0.4); if (d <= 0) q.node.scale.setScalar(0.001); });
-    }
-    for (const h of room.hung) h.part.node.scale.setScalar(Math.max(0.001, settle(Math.min(1, Math.max(0, stage.slab(p, h.floor * lane) * 2.5 - 1.5)), 0.8))); // lamps drop in once their ceiling is there
-    room.lift.node.scale.y = Math.max(0.001, stage.lift(p));
+    // --- the opening: the front is drawn up like a curtain and each room comes to life as it passes
+    const D = L.roomData; let mean = 0;
+    L.plan.rooms.forEach((q, f) => {
+      const on = stage.lamp(p, q.up), dead = mood.damage * (f === n - 1 ? 1 : 0), lit = on * on * (3 - 2 * on) * (q.story ? 1 : 0.62) * (1 - mood.dark) * (1 - dead) * (1 - mood.cold * 0.35), at = f * ROOM_ROW * 4; D[at + 6] = lit; D[at + 7] = dead; if (q.story) mean += lit / n;
+      room.dress[f].forEach((e, i) => { const d = settle(stage.dress(p, q.up, i % 3), 0.8); e.node.scale.set(0.6 + d * 0.4, Math.max(0.001, d), 0.6 + d * 0.4); if (d <= 0) e.node.scale.setScalar(0.001); });
+      room.tape[f].node.scale.set(Math.max(0.001, mood.cold), mood.cold > 0.01 ? 1 : 0.001, 1);
+    });
+    L.roomTex.needsUpdate = true; u.uMean.value = mean; u.uOpen.value = stage.curtain(p);
+    for (const h of room.hung) h.part.node.scale.setScalar(Math.max(0.001, settle(stage.dress(p, L.plan.rooms[h.floor].up, 0), 0.8)));
+    const bad = Math.max(0, Math.min(1, (mood.threat - 0.45) * 2.4)); room.thief.forEach((q, i) => { const e = settle(Math.max(0, Math.min(1, bad * 1.5 - i * 0.16)) * stage.dress(p, L.plan.rooms[i].up, 2), 0.9); q.node.scale.set(0.5 + e * 0.5, Math.max(0.001, e), 0.5 + e * 0.5); if (e <= 0) q.node.scale.setScalar(0.001); });
     L.slots.forEach((s, i) => {
-      const e = stage.item(p, s.floor * lane, s.item), d = settle(e, 1.3), r = L.roots[i], node = r.part.node; node.scale.setScalar(Math.max(0.001, d)); node.rotation.y = (1 - Math.min(1, e * 1.2)) * -0.5; node.position.y = (1 - e) * (1 - e) * 0.35 * (e > 0 ? 1 : 0);
+      const e = stage.item(p, L.plan.rooms[s.floor].up, s.item), d = settle(e, 1.3), r = L.roots[i], node = r.part.node; node.scale.setScalar(Math.max(0.001, d)); node.rotation.y = (1 - Math.min(1, e * 1.2)) * -0.5; node.position.y = (1 - e) * (1 - e) * 0.35 * (e > 0 ? 1 : 0);
       const want = i === selected ? 1 : 0; L.hi[i] += (want - L.hi[i]) * (1 - Math.exp(-dt * 9)); if (dt === 0) L.hi[i] = want; const glow = e * (s.kind === 'door' && !s.prize ? 1 - mood.cold : 1); for (let q = r.from; q < r.to; q++) { L.parts[q].hi = L.hi[i]; L.parts[q].glow = glow; }
     });
     for (const q of L.plays) { q.t = Math.min(1, q.t + dt / PLAY); q.run(q.t); }
-    u.uTime.value = t; u.uThreat.value = mood.threat; u.uDark.value = mood.dark; u.uCold.value = mood.cold; u.uDamage.value = mood.damage; u.uLeaf.value = leaf;
+    u.uTime.value = t; u.uThreat.value = mood.threat; u.uDark.value = mood.dark; u.uCold.value = mood.cold; u.uDamage.value = mood.damage;
 
     L.root.node.updateMatrixWorld(true);
     for (const q of L.parts) { const e = q.node.matrixWorld.elements, o = q.id * 16; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) L.pose[o + r * 4 + c] = e[c * 4 + r]; L.pose[o + 12] = q.glow; L.pose[o + 13] = q.hi; L.pose[o + 14] = q.fade; L.pose[o + 15] = q.dim; }
@@ -198,13 +202,15 @@ export function createInterior(options: InteriorOptions): Interior {
     },
     highlight(i) { selected = i && live ? live.slots.findIndex((s) => s.floor === i.floor && s.item === i.item) : -1; },
     anchor(floor, item) { const s = slotOf(floor, item); return world(s.x, s.y + s.h * 0.86, s.z + s.hz * 0.5); },
-    camera(aspect) { const n = live?.floors ?? 4, top = topOf(n) + ROOF, tall = aspect < 0.8; return shot(0.15, top / 2 - 0.25, tall ? 1.2 : 0.4, W + (tall ? 1.3 : 3), top + 3.4, tall ? 0.14 : 0.2, tall ? 0.15 : 0.17, aspect); },
-    focus(floor, item, aspect) { const s = slotOf(floor, item), side = -(s.x - 0.6) / 6; return shot(s.x, s.y + 1.32, s.z + s.hz * 0.4, aspect < 0.8 ? 3.1 : 5, 3.75, side * 0.42, 0.13, aspect); },
-    bounds() { const n = live?.floors ?? 4; return new Box3(world(-W / 2 - 0.3, 0, BACK), world(W / 2 + 0.3, topOf(n) + 3.2, FRONT)); },
+    camera(aspect) { // the whole building, so a tower is seen as a tower
+      if (!live) return shot(0, 5, 0, 14, 14, 0.2, 0.17, aspect); const rooms = live.plan.rooms, w = Math.max(...rooms.map((q) => q.x1)) - Math.min(...rooms.map((q) => q.x0)), top = live.plan.top, tall = aspect < 0.8; return shot(0, top * 0.5, 0, w + (tall ? 2 : 4), top * 1.12 + 1.5, tall ? 0.14 : 0.24, top > 34 ? 0.1 : 0.16, aspect);
+    },
+    focus(floor, item, aspect) { const s = slotOf(floor, item), q = live!.plan.rooms[floor], side = -(s.x - (q.x0 + q.x1) / 2) / 6; return shot(s.x, s.y + 1.32, s.z + s.hz * 0.4, aspect < 0.8 ? 3.1 : 5, 3.75, side * 0.42, 0.13, aspect); },
+    bounds() { const o = live?.sec.outline; return new Box3(v.set(-1, 0, -1).add(group.position).clone(), v.set(1, o?.top ?? 10, 1).add(group.position).clone()); },
     async warm(renderer, camera) { // opens a rehearsal building off screen: compiles the shaders and gets the browser to optimize the builder
       const kinds: ItemKind[] = ['door', 'person', 'key', 'files', 'program', 'screen', 'vault', 'mail', 'robot', 'camera', 'pipe'], stand = group.parent, room = new Scene(), t = new WebGLRenderTarget(4, 4, { type: HalfFloatType }), old = renderer.getRenderTarget();
-      room.add(group);
-      for (let k = 0; k < 3; k++) { open({ inside: { host: `rehearsal-${k}`, floors: [0, 1, 2, 3].map((f) => ({ name: '', about: '', items: [0, 1, 2, 3].map((i) => ({ kind: kinds[(f * 4 + i + k * 5) % 11], name: '', about: '' })) })) }, x: 0, y: 0, z: 0, width: 9, depth: 9, height: 12, status: 'healthy' }); update(1, 0, 0); await new Promise((r) => setTimeout(r)); }
+      room.add(group); const practice = blockOutline(9, 14, 9);
+      for (let k = 0; k < 3; k++) { open({ inside: { host: `rehearsal-${k}`, floors: [0, 1, 2, 3].map((f) => ({ name: '', about: '', items: [0, 1, 2, 3].map((i) => ({ kind: kinds[(f * 4 + i + k * 5) % 11], name: '', about: '' })) })) }, x: 0, y: 0, z: 0, outline: practice, status: 'healthy' }); update(1, 0, 0); await new Promise((r) => setTimeout(r)); }
       renderer.setRenderTarget(t); const ready = renderer.compileAsync(room, camera); renderer.setRenderTarget(old); await ready;
       if (live) { renderer.setRenderTarget(t); renderer.render(room, camera); renderer.setRenderTarget(old); } close(); t.dispose(); stand?.add(group);
     },
@@ -216,4 +222,4 @@ export function createInterior(options: InteriorOptions): Interior {
     dispose() { close(); for (const m of [solid, glassMat, glowMat, depthMat]) m.dispose(); for (const t of [screens, art, blank]) t.dispose(); group.removeFromParent(); },
   };
 }
-export { OPEN_Z, STOREY }; export type { Effect, LiveInside };
+export type { Effect, LiveInside };

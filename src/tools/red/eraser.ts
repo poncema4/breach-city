@@ -1,0 +1,44 @@
+import { h } from '../../ui/dom';
+import { dice, shuffle } from '../kit';
+import { redTool } from './match';
+import { bench, clamp, drag, pick, rank, stopper, type Open, type Spot, type Tool } from './shared';
+
+/** Rub your own lines out of the logbook. Rub too hard and the paper tears, rub the wrong line and somebody misses it. */
+
+export interface Entry { time: string; text: string; mine: boolean; ink: number[] }
+export interface Book { pages: Entry[][]; tell: string; name: string; limit: number }
+export const CELLS = 12, GONE = 0.35, TORN = -0.75;
+const DAILY = ['printed a delivery slip', 'opened the calendar', 'read the news page', 'saved a truck route', 'signed in', 'signed out', 'opened a price list', 'changed a photo'], MINE = ['read saved passwords', 'opened a locked folder', 'started a strange program', 'looked at every machine', 'copied the staff list', 'turned off a warning'], STAFF = ['Maya', 'Jonas', 'Ines', 'Karl', 'Priya', 'Leo'];
+
+export function makeBook(seed: number, level: 0 | 1 | 2): Book {
+  const r = dice(seed), pages = [2, 2, 3][level], name = pick(STAFF, r), others = STAFF.filter((n) => n !== name), hour = 1 + Math.floor(r() * 3), from = 60 * hour + 10 * Math.floor(r() * 3), to = from + 40, clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`, odd = shuffle(MINE, r), day = shuffle(DAILY, r);
+  // Each page has one or two lines of yours. The rest looks close: the same name at another time, or somebody else at your time.
+  const out = Array.from({ length: pages }, (_, p): Entry[] => { const own = p === 0 || r() < 0.5 ? 2 : 1, a = from + Math.floor((40 / pages) * p) + 1, b = from + Math.floor((40 / pages) * (p + 1)) - 1; const list: [number, string, boolean][] = Array.from({ length: own }, (_, i) => [a + Math.floor(r() * Math.max(1, b - a)), `${name} ${level === 2 && i ? day.pop() ?? 'signed in' : odd.pop() ?? 'signed in'}`, true]);
+    while (list.length < 4) { const same = level > 0 && list.length === 3; list.push(same ? [p === 0 ? from - 5 - Math.floor(r() * 40) : to + 5 + Math.floor(r() * 40), `${name} ${day.pop() ?? 'signed out'}`, false] : [p === 0 ? from - 10 + Math.floor(r() * 30) : p === pages - 1 ? to - 15 + Math.floor(r() * 40) : a + Math.floor(r() * 12), `${pick(others, r)} ${day.pop() ?? pick(DAILY, r)}`, false]); }
+    return list.sort((x, y) => x[0] - y[0]).map(([m, text, mine]) => ({ time: clock(m), text, mine, ink: new Array<number>(CELLS).fill(1) })); });
+  return { pages: out, name, tell: `You used ${name}'s login from ${clock(from)} to ${clock(to)}.`, limit: [44, 38, 40][level] };
+}
+export function rub(e: Entry, x: number, amount: number): boolean { let torn = false; for (let i = 0; i < CELLS; i++) { const d = Math.abs((i + 0.5) / CELLS - x); if (d < 0.11) { e.ink[i] = Math.max(-1, e.ink[i] - amount * (1 - d * 5)); if (e.ink[i] < TORN) torn = true; } } return torn; }
+export const inkLeft = (e: Entry) => e.ink.filter((v) => v > GONE).length / CELLS;
+export const erased = (e: Entry) => inkLeft(e) < 0.2;
+export const torn = (e: Entry) => e.ink.some((v) => v < TORN);
+export function bookSkill(b: Book): number { const all = b.pages.flat(), mine = all.filter((e) => e.mine), clean = mine.filter(erased).length / mine.length, harm = all.filter((e) => !e.mine && inkLeft(e) < 0.75).length, holes = all.filter(torn).length; return clamp(clean - harm * 0.2 - holes * 0.12, 0.03); }
+
+const open: Open = (job, stage, done) => {
+  const book = makeBook(job.seed, rank(job.level)), b = bench('eraser', job, stage, done, `${book.tell} Rub out only those lines.`), { life } = b; let page = 0, time = 0, row = -1, last: Spot | undefined, lastTear = false; const paper = h('div', { class: 'r-book' }), copy = h('div', { class: 'r-crew' }, h('span', {}, job.calm ? 'No hurry' : 'Copy to security'), h('i')), next = h('button', { class: 'k-key', type: 'button', onclick: () => turn() }), rubber = h('div', { class: 'r-rubber', 'aria-hidden': 'true' });
+  b.root.append(h('div', { class: 'r-work' }, paper), h('div', { class: 'r-foot' }, copy, next)); let lines: { el: HTMLElement; cells: HTMLElement[]; e: Entry }[] = [];
+  const paint = (l: (typeof lines)[number]) => { l.cells.forEach((c, i) => { const v = l.e.ink[i]; c.style.opacity = String(v >= 0 ? clamp(1 - v) : 1); c.toggleAttribute('data-torn', v < TORN); c.toggleAttribute('data-thin', v < -0.25 && v >= TORN); }); l.el.setAttribute('aria-valuetext', `${Math.round(inkLeft(l.e) * 100)}% still readable`); l.el.setAttribute('aria-valuenow', String(Math.round(inkLeft(l.e) * 100))); };
+  const show = () => {
+    lines = book.pages[page].map((e, i) => { const cells = e.ink.map(() => h('i')), el = h('div', { class: 'r-entry', role: 'slider', tabindex: 0, 'aria-label': `${e.time} ${e.text}. Press Space to rub.`, 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('time', {}, e.time), h('span', {}, e.text), h('div', {}, ...cells)); let sweep = 0;
+      el.addEventListener('keydown', (k) => { if (k.key === ' ' || k.key === 'Enter') { k.preventDefault(); k.stopPropagation(); for (let q = 0; q < 3; q++) { work(i, (sweep % 13) / 12, 0.34); sweep++; } } else if (k.key === 'ArrowDown' || k.key === 'ArrowUp') { k.preventDefault(); k.stopPropagation(); lines[clamp(i + (k.key === 'ArrowDown' ? 1 : -1), 0, lines.length - 1)].el.focus(); } }); const l = { el, cells, e }; paint(l); return l; });
+    paper.replaceChildren(...lines.map((l) => l.el), rubber); next.textContent = page < book.pages.length - 1 ? 'Next page' : 'Close the book'; paper.setAttribute('aria-label', `Logbook page ${page + 1} of ${book.pages.length}`);
+  };
+  function work(i: number, x: number, amount: number) { if (life.over) return; const l = lines[i], before = erased(l.e), t = rub(l.e, x, amount); paint(l); if (t && !lastTear) { lastTear = true; job.sound.bad(); b.say('You tore the paper. A hole is a clue too.'); life.later(900, () => { lastTear = false; }); } else if (!before && erased(l.e)) { job.sound.tap(); if (!l.e.mine) b.say('That line was not yours. Somebody may miss it.'); } }
+  drag(life, paper, { start(p) { row = lines.findIndex((l) => p.y >= l.el.offsetTop && p.y < l.el.offsetTop + l.el.offsetHeight); last = p; put(p); rubber.setAttribute('data-on', ''); }, move(p) { if (row < 0 || !last) return; const d = Math.hypot(p.x - last.x, p.y - last.y), w = paper.clientWidth, n = Math.max(1, Math.ceil(d / (w * 0.05))); for (let k = 1; k <= n; k++) work(row, (last.x + ((p.x - last.x) * k) / n) / w, (d / n / w) * 5.2); last = p; put(p); }, end() { row = -1; last = undefined; rubber.removeAttribute('data-on'); } });
+  const put = (p: Spot) => { rubber.style.transform = `translate(${p.x - 20}px, ${p.y - 12}px)`; };
+  const end = (late = false) => { const s = bookSkill(book), all = book.pages.flat(), missed = all.filter((e) => e.mine && !erased(e)).length; b.end(s, late && missed ? 'A copy left before you were done, and logs that are copied elsewhere at once are the reason tracks can be found.' : missed ? `You left ${missed === 1 ? 'one line' : `${missed} lines`} behind, and a single line with the wrong time is often how a break-in is discovered.` : all.some(torn) ? 'Your lines are gone but the paper is torn, and a gap in a logbook makes a good investigator ask why.' : s < 0.9 ? 'You also rubbed out somebody else\'s work, and missing records make people look closer.' : 'Only your lines are gone and the page looks whole, so without a second copy nobody could tell what happened.'); };
+  function turn() { if (life.over) return; if (page < book.pages.length - 1) { page++; show(); b.say(`${book.tell} Page ${page + 1} of ${book.pages.length}.`); lines[0].el.focus({ preventScroll: true }); job.sound.tap(); } else end(); }
+  life.tick((dt) => { if (life.over || job.calm) return; time += dt; (copy.lastElementChild as HTMLElement).style.setProperty('--p', String(clamp(time / book.limit))); if (time >= book.limit) end(true); }); show(); lines[0].el.focus({ preventScroll: true });
+  return stopper(b);
+};
+export const eraser: Tool = { id: 'eraser', name: 'Eraser', what: 'Rubs your own lines out of the logbook.', side: 'attacker', icon: 'M4 12.5 11.5 5l4 4L9 15.5H6.5zM8 8.5l4 4M5 17h11', fits: (m) => redTool(m) === 'eraser', open };

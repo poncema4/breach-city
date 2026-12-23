@@ -12,7 +12,7 @@ views = views or [f'dusk:38:30:{top * 0.47}:{max(top * 1.12, 19)}', f'day:30:16:
 for eng in ('BLENDER_EEVEE_NEXT', 'BLENDER_EEVEE'):
     try: sc.render.engine = eng; break
     except TypeError: pass
-sc.eevee.taa_render_samples = 24
+sc.eevee.taa_render_samples = int(os.environ.get("ART_SAMPLES", 24))
 sc.view_settings.view_transform = 'AgX'
 sc.render.resolution_x = sc.render.resolution_y = 900
 world = bpy.data.worlds.new('w'); sc.world = world; world.use_nodes = True
@@ -26,7 +26,7 @@ for m in bpy.data.materials:
     if m.name.split('.')[0] not in ('Window', 'Light'): continue
     nt = m.node_tree; b = nt.nodes['Principled BSDF']
     if m.name.startswith('Light'):
-        b.inputs['Emission Color'].default_value = (1, .72, .36, 1); glow.append((b, 5.0, 1.2)); continue
+        b.inputs['Emission Color'].default_value = (.8, .06, .03, 1) if 'Red' in m.name else (1, .72, .36, 1); glow.append((b, 5.0, 1.2)); continue
     b.inputs['Roughness'].default_value = 0.15
     N = nt.nodes.new; uv = N('ShaderNodeUVMap'); fl = N('ShaderNodeVectorMath'); fl.operation = 'FLOOR'
     wn = N('ShaderNodeTexWhiteNoise'); wn.noise_dimensions = '2D'

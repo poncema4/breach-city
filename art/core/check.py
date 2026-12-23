@@ -5,7 +5,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 # name: (lot width, triangle limit)
 SPEC = {**{n: (16, 14000) for n in ('dc', 'erp-db', 'erp-app', 'backup', 'soc')}, 'platform': (0, 26000),
         **{n: (10, 8000) for n in ('cloud-app', 'storage', 'data', 'vault', 'assistant', 'build')},
-        **{n: (16, 9000) for n in ('wms', 'hr-app', 'intranet', 'patch', 'print')}, **{n: (12, 9000) for n in ('website', 'partner')}}
+        **{n: (16, 9000) for n in ('wms', 'hr-app', 'intranet', 'patch', 'print')}, **{n: (12, 9000) for n in ('website', 'partner')},
+        **{n: (14.4, 15000) for n in ('tos', 'scada', 'historian', 'crane', 'gate', 'reefer', 'eng', 'safety')},
+        'container-ship': (60.5, 15000), 'outsider': (26.5, 8000), 'container-stack': (4, 1500), 'forklift': (2.4, 1500)}
+PROPS = ('container-stack', 'forklift', 'outsider')  # no windows for the shader to light, no front door
+FLOATS = ('container-ship', 'outsider')  # waterline at zero, hull below it
 NAMES = list(SPEC)
 OUT = os.environ.get('ART_OUT') or os.path.join(ROOT, 'art', 'export')
 only = (sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []) or NAMES
@@ -57,7 +61,7 @@ for name in only:
         if not ok: fails.append(f'{name}: {what}'); print('FAIL', name, what)
     path = os.path.join(OUT, name + '.glb')
     lot, limit = SPEC[name]
-    sky = name == 'platform'  # hangs in the air, so it has its own rules
+    prop, sky = name in PROPS, name == 'platform'  # hangs in the air, so it has its own rules
     raw = open(path, 'rb').read()
     js = json.loads(raw[20:20 + struct.unpack('<I', raw[12:16])[0]])
     need(len(raw) <= (1.8e6 if sky else 1.2e6), f'file size {len(raw)}')
@@ -65,7 +69,7 @@ for name in only:
     need(len(js['meshes']) == 1 and len(js['nodes']) == 1, 'more than one mesh or node')
     need(not {'translation', 'rotation', 'scale', 'matrix'} & set(js['nodes'][0]), 'node transform not applied')
     names = [m['name'] for m in js['materials']]
-    need(len(names) <= 10 and 'Window' in names and all(n in ('Window', 'Light') or n.startswith('Wall_') for n in names), f'materials {names}')
+    need(len(names) <= 10 and (prop or 'Window' in names) and all(n == 'Window' or n.split('_')[0] == 'Light' or n.startswith('Wall_') for n in names), f'materials {names}')
     need(all('baseColorFactor' in m['pbrMetallicRoughness'] for m in js['materials']), 'material without a base color')
     # Pane uv read straight from the file, before Blender flips v.
     bin0 = 28 + struct.unpack('<I', raw[12:16])[0]
@@ -89,7 +93,7 @@ for name in only:
         need(any(abs(v.z + .06) < 1e-3 for v in vs), 'no deck surface at -0.06')
     else:
         need(min(lo[0], lo[1]) >= -lot / 2 and max(hi[0], hi[1]) <= lot / 2, f'bounds {lo} {hi}')
-        need(abs(lo[2]) < 1e-3, f'base at {lo[2]}')
+        need(abs(lo[2]) < 1e-3 or name in FLOATS and -2 < lo[2] < -.3, f'base at {lo[2]}')
     me.calc_loop_triangles()
     need(len(me.loop_triangles) <= limit, f'{len(me.loop_triangles)} triangles')
     uv, cells, sizes = me.uv_layers[0].data, defaultdict(list), []
@@ -113,7 +117,8 @@ for name in only:
     need(min(t.area for t in me.loop_triangles) > 1e-7, 'degenerate triangle')
     # Front: the low entrance lights must sit on the Blender -y side (glTF +z).
     marks = [vs[v].y for t in me.loop_triangles if me.materials[t.material_index].name.split('.')[0] == 'Light' and vs[t.vertices[0]].z < 7 for v in t.vertices]
-    need(sky or marks and sum(marks) / len(marks) < -1.5, f'low entrance lights are not on the front ({len(marks)})')
+    need(sky or prop or name in FLOATS or marks and sum(marks) / len(marks) < -1.5, f'low entrance lights are not on the front ({len(marks)})')
+    n, sizes = n or 1, sizes or [(0, 0)]
     w = sorted(s[0] for s in sizes); h = sorted(s[1] for s in sizes)
     print(f'CHECK {name}: size {hi[0] - lo[0]:.2f} x {hi[1] - lo[1]:.2f} x {hi[2]:.2f}, {len(me.loop_triangles)} tris, {n} panes (median {w[n // 2]:.2f} x {h[n // 2]:.2f}), {len(raw) / 1e6:.2f} MB, {names}')
 print(f'ALL GOOD, {len(only)} models' if not fails else f'{len(fails)} FAILURES')

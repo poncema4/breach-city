@@ -16,7 +16,8 @@ import { createBuildings } from './buildings';
 import { createCloud } from './clouds';
 import { createGround } from './ground';
 import { createInterior } from './interior';
-import { along, lotOf } from './layout';
+import { stage } from './interior/plan';
+import { along, ISLAND_BY_ID, islandHalf, lotOf, MAST, SEA_LENGTH } from './layout';
 import { loadModels } from './models';
 import { simulate } from '../sim/engine';
 import { blankLook, hostIndex, Playback, Timeline, type CityView } from './playback';
@@ -40,9 +41,15 @@ export interface City {
   load(t: Timeline): void;
   frame(view: CityView, dt: number): void;
   setHover(i: number): void; setSelected(i: number): void;
+  /** Buildings the tool in hand can be used on. */
+  setTargets(list: readonly number[]): void;
   pick(x: number, y: number): number;
   project(i: number): { x: number; y: number } | null;
+  /** The car under the pointer: which machine is talking to which. */
+  pickCar(x: number, y: number): { from: string; to: string } | null;
   overview(seconds?: number): void;
+  /** Flies to where all of these buildings can be seen. */
+  gather(list: readonly number[]): void;
   visit(i: number): void;
   enter(i: number, inside: Inside, status: HostStatus): void;
   leave(): void;
@@ -60,7 +67,7 @@ export interface City {
   quality(): Quality;
 }
 
-const HOME: Readonly<Pose> = Object.freeze({ target: Object.freeze(new Vector3(16, 6, -2)), dist: 236, yaw: 0.26, pitch: 0.46 }); // frozen: moving it by accident throws
+const HOME: Readonly<Pose> = Object.freeze({ target: Object.freeze(new Vector3(34, 4, 10)), dist: 268, yaw: 0.2, pitch: 0.5 }); // frozen: moving it by accident throws
 
 export async function createCity(canvas: HTMLCanvasElement, progress: (f: number) => void, reduced: boolean): Promise<City> {
   const probe = document.createElement('canvas').getContext('webgl2'); if (!probe) throw new Error('WebGL 2 is not available');
@@ -88,9 +95,9 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   const bridges = createBridges(), cloud = createCloud(models), traffic = createTraffic(start.cars, models), boats = createBoats(models), trails = createTrails();
   const interior = createInterior({ quality, reduced });
   const beacons = createBeacons(buildings.heights), fireworks = createFireworks();
-  const water = createWater(start.mirror, (on) => { buildings.twin.visible = on; for (const o of [buildings.mesh, ground.detail, traffic.group, interior.group, beacons.group]) o.visible = !on; });
+  const water = createWater(start.mirror, (on) => { buildings.twin.visible = on; for (const o of [buildings.mesh, buildings.glass, ground.detail, traffic.group, interior.group, beacons.group]) o.visible = !on; });
   water.every = start.mirrorEvery;
-  scene.add(ground.group, buildings.mesh, buildings.twin, bridges.group, cloud.group, traffic.group, boats.group, trails.group, water.mesh, interior.group, beacons.group, fireworks.points);
+  scene.add(ground.group, buildings.mesh, buildings.twin, buildings.glass, bridges.group, cloud.group, traffic.group, boats.group, trails.group, water.mesh, interior.group, beacons.group, fireworks.points);
 
   const beam = (host: string, x: number, y: number, len: number, color: string, speed: number) => {
     const lot = lotOf(host), geo = new ConeGeometry(len * 0.075, len, 28, 1, true).translate(0, -len / 2, 0).rotateX(-Math.PI / 2 + 0.05);
@@ -109,19 +116,23 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   composer.addPass(new RenderPass(scene, camera)); composer.addPass(bloom); composer.addPass(new OutputPass());
 
   const controls = new OrbitControls(camera, canvas);
-  Object.assign(controls, { enableDamping: true, dampingFactor: 0.07, minDistance: 16, maxDistance: 470, minPolarAngle: 0.2, maxPolarAngle: 1.42, screenSpacePanning: false, zoomSpeed: 0.8, zoomToCursor: true });
+  Object.assign(controls, { enableDamping: true, dampingFactor: 0.07, minDistance: 16, maxDistance: 660, minPolarAngle: 0.2, maxPolarAngle: 1.42, screenSpacePanning: false, zoomSpeed: 0.8, zoomToCursor: true });
   const rig = new Rig(camera, HOME), ray = new Raycaster(), ndc = new Vector2(), tmp = new Vector3();
   const cuts = new Float32Array(HOSTS.length), pad = { l: 0, r: 0, t: 0, b: 0 }, padTo = { l: 0, r: 0, t: 0, b: 0 };
   const boxes = HOSTS.map((h, i) => { const l = lotOf(h.id), k = l.size * 0.46; return new Box3(new Vector3(l.cx - k, l.y, l.cz - k), new Vector3(l.cx + k, l.y + buildings.heights[i] * 0.94, l.cz + k)); });
+  let targets: ReadonlySet<number> = new Set();
+  const spot = new Vector3(), sky = ISLAND_BY_ID.cloud, half = islandHalf(sky);
+  /** The platform, and the airships that carry it. */
+  const platforms = [new Box3(new Vector3(sky.cx - half.hx, sky.y - 8, sky.cz - half.hz), new Vector3(sky.cx + half.hx, sky.y + 6, sky.cz + half.hz)), new Box3(new Vector3(sky.cx - half.hx - 14, sky.y + 14, sky.cz - half.hz * 0.9), new Vector3(sky.cx + half.hx + 14, sky.y + 27, sky.cz + half.hz * 0.9))];
   let manual = () => {}, timeline: Timeline | undefined, loaded = -1, time = 0, hover = -1, selected = -1, shadowed = false, at = -1, mode: CameraMode = 'orbit';
-  let dusk = 1, open = false, opening = 0, squeeze = 1, room: HostStatus = 'healthy';
+  let lastOpen = -1, dusk = 1, open = false, opening = 0, squeeze = 1, room: HostStatus = 'healthy';
 
   const wide = () => Math.max(1, 1.5 / (free().w / free().h));
   const free = () => ({ w: Math.max(200, canvas.clientWidth - padTo.l - padTo.r), h: Math.max(200, canvas.clientHeight - padTo.t - padTo.b) });
   /** Panels above or below leave a shorter window, so everything has to be seen from further back. */
   const tall = () => canvas.clientHeight / free().h;
   const back = (c: { position: Vector3; target: Vector3 }): Pose => { const p = poseFrom(c.position, c.target); p.dist *= tall(); return p; };
-  const homePose = (): Pose => ({ ...HOME, target: HOME.target.clone(), dist: Math.min(465, HOME.dist * Math.min(2.05, wide()) * Math.min(1.35, tall())) });
+  const homePose = (): Pose => ({ ...HOME, target: HOME.target.clone(), dist: Math.min(640, HOME.dist * Math.min(2.4, wide()) * Math.min(1.35, tall())) });
   const hostPose = (i: number): Pose => {
     const lot = lotOf(HOSTS[i].id), h = Math.min(buildings.heights[i], 38);
     return { target: new Vector3(lot.cx, lot.y + h * 0.42, lot.cz), dist: (34 + Math.max(lot.size * 1.5, h * 1.55)) * Math.min(1.5, wide()) * Math.min(1.5, tall()), yaw: 0.36, pitch: 0.42 };
@@ -132,14 +143,14 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
     const k = 1 - Math.exp(-dt * 5), target = at >= 0 ? lotOf(HOSTS[at].id) : undefined;
     const cam = camera.position;
     HOSTS.forEach((h, i) => {
-      let want = i === at && opening > 0 ? Math.min(1, opening * 1.6) : 0;
+      let want = 0; // the building being visited is opened by its section, never lowered
       if (target && i !== at) {
         const lot = lotOf(h.id), dx = target.cx - cam.x, dz = target.cz - cam.z, len2 = dx * dx + dz * dz || 1;
         const f = ((lot.cx - cam.x) * dx + (lot.cz - cam.z) * dz) / len2, side = Math.abs((lot.cx - cam.x) * dz - (lot.cz - cam.z) * dx) / Math.sqrt(len2);
         const sight = cam.y + (target.y + 2 - cam.y) * f;
         if (f > -0.1 && f < 0.98 && side < lot.size * 0.62 + target.size * 0.62 && lot.y + buildings.heights[i] > sight - 2 && lot.y <= target.y + 1) want = 0.99;
       }
-      if (i === at && opening > 0) cuts[i] = want; else cuts[i] += (want - cuts[i]) * k;
+      cuts[i] += (want - cuts[i]) * k;
     });
   };
 
@@ -149,7 +160,8 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
     if (b && b.event.effects.length <= 8) {
       if (b.path && b.path.points.length > 1) {
         const live = v.trails.find((t) => t.beat === v.beat), q = along(b.path, live?.head ?? 0), end = along(b.path, b.reach), box = Math.hypot(end.x - b.path.points[0].x, end.z - b.path.points[0].z);
-        want.target.set(q.x * 0.45 + end.x * 0.55, Math.max(6, (q.y + end.y) / 2 + 4), q.z * 0.45 + end.z * 0.55); want.dist = Math.min(180, 88 + box * 0.45) * w;
+        want.target.set(q.x * 0.45 + end.x * 0.55, Math.max(6, (q.y + end.y) / 2 + 4), q.z * 0.45 + end.z * 0.55); want.dist = Math.min(230, 88 + box * 0.45) * w;
+        if (b.event.from === 'internet' && b.path.points[0].y > 0) { want.target.set((q.x + end.x + MAST.x) / 3, 14, (q.z + end.z + MAST.z) / 3 + 10); want.dist = 262 * w; }
       } else { const lot = lotOf(b.event.to && b.event.to !== 'internet' ? b.event.to : 'dc'); want.target.set(lot.cx, lot.y + 8, lot.cz); want.dist = 84 * w; }
       const office = want.target.x < -14 && want.target.z < 36 && want.target.y < 20;
       want.yaw = 0.42 + Math.sin(v.beat * 1.7) * 0.3; want.pitch = (office ? 0.86 : 0.6) + Math.cos(v.beat * 2.3) * 0.05;
@@ -171,7 +183,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   };
   const governor = new Governor(quality, (q, s) => { quality = q; squeeze = s; applyQuality(); });
 
-  const build = (i: number, inside: Inside) => { const lot = lotOf(HOSTS[i].id), size = lot.size * 0.98; interior.open({ inside, x: lot.cx, y: lot.y + 0.05, z: lot.cz, width: size, depth: size * 0.8, height: MathUtils.clamp(buildings.heights[i], 11, 19), status: room }); };
+  const build = (i: number, inside: Inside) => { const lot = lotOf(HOSTS[i].id); if (opening > 0 && lastOpen !== i) opening = 0; lastOpen = i; buildings.slice(i, interior.open({ inside, x: lot.cx, y: lot.y, z: lot.cz, outline: buildings.outline(i), status: room })); };
 
   const city: City = {
     canvas,
@@ -179,16 +191,34 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
     set mode(m) { if (m === mode) return; mode = m; if (m === 'free') settle(); else { at = -1; if (m === 'orbit') rig.fly(homePose()); } },
     get at() { return at; }, get inside() { return open || opening > 0.02; },
     load(t) { timeline = t; loaded = -1; },
-    setHover(i) { hover = i; }, setSelected(i) { selected = i; },
+    setHover(i) { hover = i; }, setSelected(i) { selected = i; }, setTargets(list) { targets = new Set(list); },
     onManual(cb) { manual = cb; },
     pick(x, y) {
-      aim(x, y); let best = -1, near = Infinity; // simple boxes: testing a million corners on every mouse move would stutter
-      boxes.forEach((b, i) => { if (cuts[i] > 0.5 || !ray.ray.intersectBox(b, tmp)) return; const d = tmp.distanceTo(camera.position); if (d < near) { near = d; best = i; } });
+      aim(x, y); let best = -1, near = Infinity, ghost = -1, close = Infinity; // simple boxes: testing a million corners on every mouse move would stutter
+      boxes.forEach((b, i) => { if (i === at && opening > 0.3) return; if (!ray.ray.intersectBox(b, tmp)) return; const d = tmp.distanceTo(camera.position); if (cuts[i] > 0.5) { if (d < close && i !== at) { close = d; ghost = i; } } else if (d < near) { near = d; best = i; } });
+      return best >= 0 ? best : ghost; // a glass building can be clicked too, but never gets in the way of a solid one
+    },
+    project(i) {
+      const lot = lotOf(HOSTS[i].id); if (cuts[i] > 0.5 || (i === lastOpen && opening > 0.3)) return null; tmp.set(lot.cx, lot.y + buildings.heights[i] * 0.85, lot.cz);
+      // A name plate only makes sense while its building can be seen, so look for something standing in between.
+      const far = tmp.distanceTo(camera.position), sight = ray.ray; sight.origin.copy(camera.position); sight.direction.copy(tmp).sub(camera.position).normalize();
+      const blocks = (b: Box3) => !!sight.intersectBox(b, spot) && spot.distanceTo(camera.position) < far - lot.size;
+      if ((lot.y < 5 && platforms.some(blocks)) || boxes.some((b, k) => k !== i && cuts[k] < 0.5 && blocks(b))) return null;
+      return screen(tmp.set(lot.cx, lot.y + buildings.heights[i] + 1.5, lot.cz));
+    },
+    pickCar(x, y) {
+      if (open) return null; const r = canvas.getBoundingClientRect(); let best: { from: string; to: string } | null = null, near = 20;
+      traffic.each((cx, cy, cz, from, to) => { const p = screen(tmp.set(cx, cy + 0.6, cz)); if (!p) return; const d = Math.hypot(p.x - (x - r.left), p.y - (y - r.top)); if (d < near) { near = d; best = { from, to }; } });
       return best;
     },
-    project(i) { const lot = lotOf(HOSTS[i].id); return cuts[i] > 0.5 ? null : screen(tmp.set(lot.cx, lot.y + buildings.heights[i] + 1.5, lot.cz)); },
+    gather(list) {
+      if (!list.length) { city.overview(); return; } if (list.length === 1) { city.visit(list[0]); return; }
+      const all = new Box3(); for (const i of list) { const l = lotOf(HOSTS[i].id); all.expandByPoint(tmp.set(l.cx - l.size, l.y, l.cz - l.size)); all.expandByPoint(tmp.set(l.cx + l.size, l.y + Math.min(30, buildings.heights[i]), l.cz + l.size)); }
+      const c = all.getCenter(new Vector3()), s = all.getSize(new Vector3()), home = homePose(), f = free(), tan = Math.tan((camera.fov * Math.PI) / 360);
+      open = false; at = -1; mode = 'free'; rig.fly({ target: c, yaw: home.yaw, pitch: 0.62, dist: Math.min(home.dist, Math.max(70, ((s.x + s.z * 0.3) / 2 / (tan * (f.w / f.h)) + s.z * 0.3) * tall(), ((s.z * 0.62 + s.y) / 2 / tan) * tall())) }, 1.5);
+    },
     overview(seconds) { open = false; at = -1; mode = 'free'; rig.fly(homePose(), seconds); },
-    visit(i) { open = false; at = i; mode = 'free'; rig.fly(hostPose(i)); },
+    visit(i) { open = false; at = i; mode = 'free'; rig.fly(hostPose(i)); setTimeout(() => buildings.outline(i), 350); }, // measured on the way there, so opening it is instant
     enter(i, inside, status) {
       const lot = lotOf(HOSTS[i].id); at = i; mode = 'free'; open = true; room = status; build(i, inside);
       ground.clearFront({ x: lot.cx, z: lot.cz, size: lot.size }); bridges.clearFront({ x: lot.cx, z: lot.cz });
@@ -212,6 +242,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
       const k = 1 - Math.exp(-dt * 5); for (const s of ['l', 'r', 't', 'b'] as const) pad[s] += (padTo[s] - pad[s]) * k;
       const W = canvas.clientWidth, H = canvas.clientHeight; camera.setViewOffset(W, H, (pad.r - pad.l) / 2, (pad.b - pad.t) / 2, W, H);
 
+      controls.minDistance = open ? 2.5 : 16; // rooms are small, so the camera may come close
       controls.enabled = !rig.flying && mode === 'free' || mode !== 'free';
       if (rig.flying) { if (rig.update(dt)) settle(); }
       else if (mode === 'follow') direct(v, dt);
@@ -220,12 +251,12 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
 
       const before = opening; opening = MathUtils.clamp(opening + (open ? dt / 1.9 : -dt / 1.1), 0, 1);
       if (open && opening < 0.02 && rig.flying) opening = Math.min(opening, 0.02);
-      if (opening > 0) interior.update(opening, time, dt); else if (before > 0) { interior.close(); ground.clearFront(null); bridges.clearFront(null); }
+      if (opening > 0) interior.update(opening, time, dt); else if (before > 0) { interior.close(); buildings.slice(-1, null); lastOpen = -1; ground.clearFront(null); bridges.clearFront(null); }
       clear(dt); v.hosts.forEach((h, i) => { h.cut = cuts[i]; });
 
-      buildings.time.value = time; buildings.update(v.hosts, hover, selected);
+      buildings.time.value = time; buildings.update(v.hosts, hover, open || opening > 0.4 ? -1 : selected, targets, opening > 0.05); buildings.curtain.value = stage.curtain(opening);
       bridges.update(v.lift, time); cloud.update(v.lift, time, dt); traffic.tick(dt, v.hosts, v.lift); water.tick(time);
-      const b = timeline?.beats[v.beat], sailing = b?.path && b.event.from === 'internet' && b.path.points[0].y < 0, sea = sailing ? along(b.path!, Math.min(v.trails.find((t) => t.beat === v.beat)?.head ?? 0, 112)) : null;
+      const b = timeline?.beats[v.beat], sailing = b?.path && b.event.from === 'internet' && b.path.points[0].y < 0, sea = sailing ? along(b.path!, Math.min(v.trails.find((t) => t.beat === v.beat)?.head ?? 0, SEA_LENGTH)) : null;
       boats.tick(time, sea, sea ? 1 : 0);
       if (timeline) { if (loaded !== timeline.version) { trails.load(timeline); loaded = timeline.version; } trails.update(v, timeline, time); }
       for (const o of trails.group.children) if (opening > 0.4 && !(o as { isLight?: boolean }).isLight) o.visible = false; // never the light: a changed light count rebuilds every material
@@ -247,7 +278,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   renderer.setRenderTarget(composer.renderTarget1); // programs differ by where they draw, so prepare them for the real target
   await interior.warm(renderer, camera); await pause();
   city.load(first); trails.load(first); trails.update(first.at(3), first, 0);
-  buildings.twin.visible = fireworks.points.visible = true; await renderer.compileAsync(scene, camera); buildings.twin.visible = fireworks.points.visible = false; renderer.setRenderTarget(null); progress(0.94); await pause();
+  buildings.twin.visible = fireworks.points.visible = true; buildings.glass.children[0].visible = true; await renderer.compileAsync(scene, camera); buildings.twin.visible = fireworks.points.visible = false; renderer.setRenderTarget(null); progress(0.94); await pause();
   city.frame(first.at(4), 0.016); progress(0.98); await pause();
   city.load(new Timeline()); city.frame(calm, 0.016); time = 0; last = 0; progress(1);
   return city;

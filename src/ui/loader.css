@@ -1,0 +1,21 @@
+/* The loading screen. The name sits exactly where the title screen puts it, so it stays while the picture gives way to the city. */
+#loader { position: absolute; inset: 0; z-index: 20; overflow: hidden; background: #0a1826; }
+#loader .view { position: absolute; inset: 0; transform-origin: 50% 62%; background: var(--dusk) 50% 42% / cover no-repeat, linear-gradient(#0f3350, #3c3d5c 38%, #70434f 62%, #2a2433 70%, #141722); animation: closer 26s cubic-bezier(.2, .5, .5, 1) both; }
+#loader .view > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 42%; }
+#loader .asleep { animation: develop .6s both; }
+#loader .words { position: absolute; left: 44px; top: 38px; right: 20px; text-shadow: 0 1px 24px rgba(6, 16, 28, .5); }
+#loader h1 { font-size: clamp(54px, 6vw, 92px); font-weight: 850; letter-spacing: -.045em; line-height: .9; }
+#loader p { margin-top: 18px; font-size: 19px; line-height: 1.4; color: #e9dcc8; } #loader .fail { max-width: 40ch; }
+@keyframes closer { from { transform: scale(1.001); } to { transform: scale(1.055); } }
+@keyframes develop { from { opacity: 0; } }
+
+/* Handing over: the camera seems to rise from the water, and the living city is underneath. */
+#loader.gone { pointer-events: none; background: none; } #loader.gone .view { animation: rise 1.2s cubic-bezier(.45, 0, .35, 1) both; } #loader.gone .words { opacity: 0; transition: opacity .35s .55s; }
+@keyframes rise { to { opacity: 0; transform: translateY(9%) scale(1.16); } }
+#loader.failed .view { filter: brightness(.55) saturate(.6); }
+
+@media (max-width: 899px) { #loader .words { left: 20px; top: 66px; } #loader h1 { font-size: clamp(42px, 14.5vw, 92px); } #loader p { font-size: 17px; margin-top: 12px; } }
+@media (max-width: 899px) and (max-height: 700px) { #loader .words { top: 58px; } #loader h1 { font-size: 40px; } #loader p { font-size: 15px; margin-top: 8px; } }
+@media (max-width: 960px) and (max-height: 500px) and (orientation: landscape) { #loader .words { top: 14px; } }
+
+/* A few hundred bytes of the same picture, blurred by the browser, until the real one is here. */
