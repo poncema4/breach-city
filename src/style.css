@@ -6,7 +6,11 @@
 }
 [data-side=attacker] { --side: var(--attack); --side-deep: var(--attack-deep); } [data-side=defender] { --side: var(--safe); --side-deep: var(--safe-deep); }
 * { box-sizing: border-box; margin: 0; } [hidden] { display: none !important; }
-html, body, #app { height: 100%; overflow: hidden; overscroll-behavior: none; }
+html, body, #app { height: 100%; overflow: hidden; overscroll-behavior: none; } body { position: fixed; inset: 0; } #app { overflow: clip; }
+/* Boxes stay where they are: they scroll up and down, never sideways, and dragging across them selects nothing. */
+#app { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } #app input, #guide .page, .answers { -webkit-user-select: text; user-select: text; } #app img { -webkit-user-drag: none; }
+.left, .right, .cases, .debrief, .modal > .body, .modal .page, #guide nav, #guide .page, .found, #bench .stage { overflow-x: hidden !important; overscroll-behavior: contain; touch-action: pan-y; }
+.belt, #howto .pages { overscroll-behavior: contain; touch-action: pan-x; }
 #app { position: relative; }
 #city { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; outline: none; }
 #city:active { cursor: grabbing; } #city.pointing { cursor: pointer; }
@@ -174,7 +178,7 @@ details { margin-top: 16px; } summary { cursor: pointer; font-size: 14.5px; font
   .cases, .debrief { left: 0; right: 0; top: 64px; bottom: 0; width: auto; border-radius: 14px 14px 0 0; padding: 10px 18px 26px; } .panel.cases h2 { font-size: 27px; margin-bottom: 14px; } .levels { grid-template-columns: 1fr; gap: 6px; } .levels button { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; } .debrief { padding-top: 20px; } .panel .verdict h2 { font-size: 28px; } .grade { width: 66px; height: 66px; font-size: 44px; } .facts { grid-template-columns: 1fr 1fr; } .turns li { grid-template-columns: 1fr; gap: 3px; }
   .top { left: 10px; right: 10px; top: 60px; height: auto; grid-template-columns: 1fr auto; gap: 8px 12px; padding: 9px 14px 10px; } .mission { display: none; } .top .when { font-size: 17px; } .speeds { grid-column: 1 / -1; } .speeds button { flex: 1; height: 44px; background: var(--raise); } .speeds [aria-pressed=true] { background: var(--side-deep); }
   .left, .right, .right.explore { left: 0; right: 0; width: auto; top: auto; bottom: 0; max-height: 46dvh; border-radius: 14px 14px 0 0; padding: 14px 18px 20px; animation: arrive .4s both; } [data-screen=play] .left, [data-screen=play] .right { bottom: 52px; border-radius: 14px 14px 0 0; } [data-tab=story] .right, [data-tab=moves] .left { display: none; } .panel h2 { font-size: 20px; }
-  .tabs { display: grid; grid-template-columns: 1fr 1fr; left: 0; right: 0; bottom: 0; height: 52px; border-radius: 0; border-top: 1px solid var(--line); } .tabs button { text-align: center; font-weight: 700; } .tabs [aria-pressed=true] { background: var(--side-deep); color: #fff; } .stick { bottom: -20px; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; left: 0; right: 0; bottom: 0; height: 52px; border-radius: 0; border-top: 1px solid var(--line); } .tabs button { text-align: center; font-weight: 700; } .tabs [aria-pressed=true] { background: var(--side-deep); color: #fff; } .stick { bottom: -20px; margin-inline: -18px; padding-inline: 18px; }
   .transport { left: 0; right: 0; bottom: 0; border-radius: 0; height: auto; grid-template-columns: 48px 40px 40px 60px 1fr; gap: 6px 8px; padding: 10px 14px 12px; } .transport .second { grid-column: 1 / -1; } .caption { left: 10px; right: 10px; width: auto; bottom: 138px; padding: 15px 18px; }
   #guide { width: 100vw; max-width: none; height: 100dvh; max-height: none; border-radius: 0; } #guide header { padding-left: 14px; } .split { grid-template-columns: 1fr; } #guide nav { border: 0; } #guide.reading nav { display: none; } #guide:not(.reading) .page { display: none; } #guide.reading .index { display: inline-flex; } #guide nav button { min-height: 44px; } .page { padding: 20px 20px 40px; } .lesson h2 { font-size: 28px; } .lesson .simple { font-size: 18px; } .story li { grid-template-columns: 1fr; gap: 2px; }
 }
