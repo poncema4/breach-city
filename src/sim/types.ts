@@ -1,9 +1,10 @@
-export type SegmentId = 'edge' | 'office' | 'core';
+export type SegmentId = 'edge' | 'office' | 'core' | 'cloud';
 
 export type HostKind =
   | 'workstation' | 'domain-controller' | 'file-server' | 'erp-app' | 'erp-db' | 'backup' | 'jump'
   | 'soc' | 'print' | 'patch' | 'intranet' | 'hr-app' | 'warehouse-app' | 'mail-archive'
-  | 'mail-gateway' | 'vpn' | 'proxy' | 'website' | 'partner-api';
+  | 'mail-gateway' | 'vpn' | 'proxy' | 'website' | 'partner-api'
+  | 'cloud-app' | 'object-storage' | 'key-vault' | 'data-warehouse' | 'ai-assistant' | 'build-server';
 
 /** Something that proves who you are. Whoever holds it can act as that account. */
 export type CredentialId = 'finance-user' | 'local-admin' | 'helpdesk' | 'domain-admin';

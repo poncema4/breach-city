@@ -305,7 +305,7 @@ class B:
                 t = x.y + x.h
                 kw = x.sur * 0.8
                 self.extrude(fr, [(x.x - kw * 0.7, t - 0.03), (x.x + kw * 0.7, t - 0.03), (x.x + kw, t + x.sur * 1.5), (x.x - kw, t + x.sur * 1.5)], base, front + 0.05, smat)
-        for i in range(n):
+        for i in range(1 if x.kind == 'void' else 0, n if depth > 0.005 else 0):  # a passage keeps the road as its floor
             a, b = out[i], out[(i + 1) % n]
             mt = smat if (x.sur and smat) else wall
             self.face([P(*a, front), P(*b, front), P(*b, base - depth), P(*a, base - depth)], mt)
@@ -401,7 +401,7 @@ class B:
                 xs, ys = sorted((x - sx * out, x + sx * lx)), sorted((y - sy * out, y + sy * ly))
                 self.box(*xs, *ys, z0 + i * h + 0.02, z0 + (i + 1) * h - 0.02, mat)
 
-    def railing(self, pts, h, mat, step=0.7, rails=2, t=0.05, closed=False, post=None):
+    def railing(self, pts, h, mat, step=0.7, rails=2, t=0.05, closed=False, post=None, caps=True):
         pts = [Vector(p) for p in pts]
         segs = list(zip(pts, pts[1:] + pts[:1])) if closed else list(zip(pts, pts[1:]))
         for a, b in segs:
@@ -411,7 +411,7 @@ class B:
                 self.beam(q, q + Z * h, post or t, mat)
             for r in range(rails):
                 zz = Z * (h * (r + 1) / rails)
-                self.beam(a + zz, b + zz, t, mat, caps=True)
+                self.beam(a + zz, b + zz, t, mat, caps=caps)
 
     def balustrade(self, p0, p1, z, mat, h=0.62, step=0.26, post=True):
         """Stone balustrade between two ground points."""
@@ -509,7 +509,7 @@ class B:
     def dormer(self, fr, x, z0, w, h, depth, rise, wall, roof, smat, fmat, arch=''):
         """A gabled dormer whose front lies in the wall plane fr and runs back into the roof."""
         P, l, r, t = fr.p, x - w / 2, x + w / 2, z0 + h
-        hole = H(x, z0 + 0.22, w - 0.34, h - 0.28, arch, sur=0.08, sill=True, seg=6)
+        hole = H(x, z0 + 0.28, w - 0.34, h - 0.34, arch, sur=0.08, sill=True, seg=6)
         self.facade(fr, 0, 0, [hole], wall, outline=[(l, z0), (r, z0), (r, t), (x, t + rise), (l, t)], depth=0.1, smat=smat, fmat=fmat)
         self.face([P(l, z0, -depth), P(l, z0, 0), P(l, t, 0), P(l, t, -depth)], wall)
         self.face([P(r, z0, 0), P(r, z0, -depth), P(r, t, -depth), P(r, t, 0)], wall)

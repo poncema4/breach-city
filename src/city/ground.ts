@@ -3,12 +3,12 @@ import {
   MeshStandardMaterial, PlaneGeometry, SRGBColorSpace,
 } from 'three';
 import { HOSTS } from '../sim/world';
-import { BRIDGES, DOCK, ISLANDS, islandHalf, lotOf, QUAY, ROAD, SIDEWALK, WATER_Y, xLine, zLine, type Island } from './layout';
+import { BRIDGES, DOCK, ISLANDS, islandHalf, lotOf, QUAY, ROAD, SIDEWALK, xLine, zLine, type Island } from './layout';
 import { rng } from './rng';
 
-const PX = 14;
+let PX = 14;
 
-interface Spot { x: number; z: number }
+interface Spot { x: number; z: number; y?: number }
 
 function lampsFor(i: Island): Spot[] {
   const out: Spot[] = [], off = ROAD / 2 + 0.55;
@@ -75,19 +75,21 @@ function paint(i: Island, lamps: Spot[]): { map: CanvasTexture; light: CanvasTex
   return { map, light };
 }
 
-export function createGround(): { group: Group; lampLight: { set(v: number): void } } {
+export function createGround(px: number): { group: Group; lampLight: { set(v: number): void } } {
+  PX = px;
   const group = new Group(), lampMats: MeshStandardMaterial[] = [];
   const stone = new MeshStandardMaterial({ color: '#57534c', roughness: 0.95 });
   const coping = new MeshStandardMaterial({ color: '#8f897c', roughness: 0.9 });
   const allLamps: Spot[] = [], trees: (Spot & { s: number })[] = [], bollards: Spot[] = [], r = rng(77);
 
   for (const i of ISLANDS) {
-    const { hx, hz } = islandHalf(i), lamps = lampsFor(i); allLamps.push(...lamps);
+    const { hx, hz } = islandHalf(i), lamps = lampsFor(i); allLamps.push(...lamps.map((s) => ({ ...s, y: i.y })));
     const { map, light } = paint(i, lamps);
     const mat = new MeshStandardMaterial({ map, roughness: 0.92, emissiveMap: light, emissive: new Color('#ffffff'), emissiveIntensity: 0.85 });
     lampMats.push(mat);
     const top = new Mesh(new PlaneGeometry(hx * 2, hz * 2).rotateX(-Math.PI / 2), mat);
-    top.position.set(i.cx, 0, i.cz); top.receiveShadow = true; group.add(top);
+    top.position.set(i.cx, i.y, i.cz); top.receiveShadow = true; group.add(top);
+    if (i.id === 'cloud') continue; // the platform under it is a Blender model
     const base = new Mesh(new BoxGeometry(hx * 2, 6, hz * 2), stone); base.position.set(i.cx, -3.02, i.cz); group.add(base);
 
     // Low harbor wall, left open where a bridge lands.
@@ -138,11 +140,10 @@ export function createGround(): { group: Group; lampLight: { set(v: number): voi
 
   const pole = new InstancedMesh(new CylinderGeometry(0.05, 0.08, 3.4, 5), new MeshStandardMaterial({ color: '#2c3238', roughness: 0.7 }), allLamps.length);
   const bulb = new InstancedMesh(new IcosahedronGeometry(0.22, 1), new MeshBasicMaterial({ color: new Color(3.4, 1.9, 0.85) }), allLamps.length);
-  allLamps.forEach((p, k) => { pole.setMatrixAt(k, m.makeTranslation(p.x, 1.7, p.z)); bulb.setMatrixAt(k, m.makeTranslation(p.x, 3.5, p.z)); });
+  allLamps.forEach((p, k) => { pole.setMatrixAt(k, m.makeTranslation(p.x, (p.y ?? 0) + 1.7, p.z)); bulb.setMatrixAt(k, m.makeTranslation(p.x, (p.y ?? 0) + 3.5, p.z)); });
   group.add(pole, bulb);
 
   const post = new InstancedMesh(new CylinderGeometry(0.2, 0.26, 0.8, 7), coping, bollards.length);
   bollards.forEach((p, k) => post.setMatrixAt(k, m.makeTranslation(p.x, 0.4, p.z))); group.add(post);
-  void WATER_Y;
   return { group, lampLight: { set: (v) => { for (const q of lampMats) q.emissiveIntensity = 0.55 * v; (bulb.material as MeshBasicMaterial).color.setRGB(2.6 * v, 1.25 * v, 0.42 * v); } } };
 }

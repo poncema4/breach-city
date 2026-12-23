@@ -322,7 +322,7 @@ class Model:
         d = lambda t: e1 * math.cos(t) + e2 * math.sin(t)
         self.tube([c + d(2 * math.pi * i / seg) * r for i in range(seg)], t, mat, tseg, closed=True)
         for i in range(spokes):
-            self.tube([c, c + d(2 * math.pi * (i + 0.25) / spokes) * r], t * 0.75, mat, 4, False)
+            self.tube([c + d(2 * math.pi * (i + 0.25) / spokes) * t * 2, c + d(2 * math.pi * (i + 0.25) / spokes) * r], t * 0.75, mat, 4, False)
         self.lathe(c - ax * t * 2, [(t * 3, 0), (t * 3, t * 4), (t * 1.6, t * 6), (0, t * 6)], 8, mat, ax)
 
     # ---- output

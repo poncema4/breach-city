@@ -3,7 +3,7 @@ import type { Host } from '../sim/types';
 import { HOSTS } from '../sim/world';
 import { lotOf } from './layout';
 import { MeshBuilder, Surface } from './mesh-builder';
-import type { HostView } from './playback';
+import type { HostLook } from './playback';
 import { rng } from './rng';
 
 const W = Surface.Windows, L = Surface.Light;
@@ -220,23 +220,24 @@ const MAKERS: Record<Host['kind'], Make> = {
   workstation, 'domain-controller': domainController, 'file-server': fileServer, 'erp-app': erpApp, 'erp-db': erpDb, backup, jump, soc,
   print: plainServer('#8a6a55', '#bda68c', 11), patch: plainServer('#68788a', '#9dabb8', 15), intranet: plainServer('#a5917a', '#d2c3a8', 13),
   'hr-app': plainServer('#7d6466', '#b19c97', 17), 'warehouse-app': warehouse, 'mail-archive': plainServer('#7f8890', '#a9b0b5', 10),
+  'cloud-app': plainServer('#8fa4b0', '#d9e0e4', 9), 'object-storage': plainServer('#8c9aa4', '#c9d3da', 8), 'key-vault': plainServer('#7a817d', '#b8a06a', 7), 'data-warehouse': plainServer('#6c7f86', '#b7c4ca', 9), 'ai-assistant': plainServer('#a5a9b4', '#e2e5ea', 11), 'build-server': plainServer('#97775c', '#d2b58c', 8),
   'mail-gateway': mail, vpn, proxy, website, 'partner-api': partner,
 };
 
-export interface Buildings { mesh: Mesh; heights: number[]; time: IUniform<number>; update(hosts: HostView[], hover: number, selected: number): void }
+export interface Buildings { mesh: Mesh; heights: number[]; time: IUniform<number>; update(hosts: HostLook[], hover: number, selected: number): void }
 
 export function createBuildings(models: ReadonlyMap<string, Object3D>): Buildings {
   const m = new MeshBuilder();
   HOSTS.forEach((h, i) => {
     const lot = lotOf(h.id);
-    m.begin(i, lot.cx, lot.cz);
+    m.begin(i, lot.cx, lot.y, lot.cz);
     const model = models.get(h.id);
     if (model) m.model(model); else MAKERS[h.kind](m, lot.size, rng(i * 7919 + 13), h);
     m.end();
   });
 
-  const n = HOSTS.length, data = new Float32Array(n * 2 * 4);
-  const tex = new DataTexture(data, n, 2, RGBAFormat, FloatType);
+  const n = HOSTS.length, data = new Float32Array(n * 3 * 4);
+  const tex = new DataTexture(data, n, 3, RGBAFormat, FloatType);
   tex.minFilter = tex.magFilter = NearestFilter;
   const time = { value: 0 };
 
@@ -248,17 +249,22 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
       .replace('#include <common>', `#include <common>
         attribute float aHost; attribute vec3 aWin; attribute float aRise;
         uniform sampler2D uState;
-        varying vec3 vWin; varying float vRise; varying float vHost; varying vec4 vS0; varying vec4 vS1;`)
+        varying vec3 vWin; varying float vRise; varying float vHost; varying vec4 vS0; varying vec4 vS1; varying vec4 vS2;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vWin = aWin; vRise = aRise; vHost = aHost;
         vS0 = texelFetch(uState, ivec2(int(aHost + 0.5), 0), 0);
-        vS1 = texelFetch(uState, ivec2(int(aHost + 0.5), 1), 0);`);
+        vS1 = texelFetch(uState, ivec2(int(aHost + 0.5), 1), 0);
+        vS2 = texelFetch(uState, ivec2(int(aHost + 0.5), 2), 0);`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform float uTime;
-        varying vec3 vWin; varying float vRise; varying float vHost; varying vec4 vS0; varying vec4 vS1;
+        varying vec3 vWin; varying float vRise; varying float vHost; varying vec4 vS0; varying vec4 vS1; varying vec4 vS2;
         float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        float edgeCut = 1.02 - vS2.z * 1.04;
+        if (vRise > edgeCut) discard;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+        float fogged = vS2.x, doubt = vS2.y;
         float infected = vS0.x, dark = vS0.y, damaged = vS0.z, isolated = vS0.w;
         vec2 cell = floor(vWin.xy), f = fract(vWin.xy), aa = fwidth(vWin.xy);
         float isWin = step(0.5, vWin.z) * step(vWin.z, 1.5), isLight = step(1.5, vWin.z);
@@ -275,6 +281,7 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
         float sweep = 1.0 - vRise * 0.8 - r3 * 0.2;
         float gone = smoothstep(sweep - 0.06, sweep + 0.02, dark * 1.08);
         diffuseColor.rgb *= mix(1.0, 0.36, gone);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.5, 0.2))) * vec3(0.42, 0.52, 0.66), fogged * 0.85);
         float hurt = max(gone, step(r3, damaged * 0.55));`)
       .replace('#include <opaque_fragment>', 'outgoingLight = min(outgoingLight, vec3(2.6));\n#include <opaque_fragment>')
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
@@ -288,16 +295,19 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
         vec3 glow = mix(warm * lit, red * step(r1, 0.8), climb);
         glow = mix(glow, vec3(0.2, 0.42, 0.62) * step(r1, 0.35) * 0.55, isolated);
         glow *= 1.0 - hurt;
+        glow = mix(glow, vec3(0.10, 0.17, 0.26) * step(r1, 0.3), fogged);
+        glow = mix(glow, vec3(1.7, 0.95, 0.08) * step(r1, 0.75) * (0.55 + 0.45 * sin(uTime * 3.4)), doubt * 0.85);
         glow += vec3(0.75, 0.035, 0.012) * gone * step(0.93, r1) * (0.5 + 0.5 * sin(uTime * 1.3 + r2 * 20.0));
         totalEmissiveRadiance += glow * pane * (1.0 - mullion * 0.75) * 0.8;
         vec3 lamp = mix(diffuseColor.rgb * 1.7, vec3(2.4, 0.14, 0.05), infected);
-        totalEmissiveRadiance += lamp * isLight * (1.0 - gone) * (1.0 - isolated * 0.8);
+        totalEmissiveRadiance += lamp * isLight * (1.0 - gone) * (1.0 - isolated * 0.8) * (1.0 - fogged * 0.85);
         // A band of light climbs the walls when something reaches this building.
         float band = exp(-pow((vRise - fract(uTime * 0.75)) * 9.0, 2.0));
         vec3 hit = mix(vec3(1.0, 0.16, 0.05), vec3(0.35, 1.0, 0.75), step(vS1.x, vS1.y));
         totalEmissiveRadiance += hit * band * max(vS1.x, vS1.y) * 0.55;
         totalEmissiveRadiance += vec3(0.95, 0.12, 0.04) * infected * (1.0 - gone) * exp(-vRise * 5.0) * 0.32;
-        totalEmissiveRadiance += vec3(0.85, 0.9, 1.0) * vS1.z * 0.1;`);
+        totalEmissiveRadiance += vec3(0.85, 0.9, 1.0) * vS1.z * 0.1;
+        totalEmissiveRadiance += vec3(1.5, 0.85, 0.3) * smoothstep(0.035, 0.0, edgeCut - vRise) * step(0.02, vS2.z) * step(vS2.z, 0.93);`);
   };
 
   const mesh = new Mesh(m.geometry(), material);
@@ -308,6 +318,7 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
       hosts.forEach((h, i) => {
         data.set([h.infected, h.dark, h.damaged, h.isolated], i * 4);
         data.set([h.pulse, h.shield, i === selected ? 1 : i === hover ? 0.6 : 0, 0], (n + i) * 4);
+        data.set([h.fog, h.suspicious, h.cut, 0], (n * 2 + i) * 4);
       });
       tex.needsUpdate = true;
     },

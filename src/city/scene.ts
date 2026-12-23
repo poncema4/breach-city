@@ -1,5 +1,5 @@
 import {
-  NeutralToneMapping, AdditiveBlending, Color, ConeGeometry, DirectionalLight, DoubleSide, FogExp2, HalfFloatType, HemisphereLight, Mesh, PCFShadowMap,
+  AdditiveBlending, Color, ConeGeometry, DirectionalLight, DoubleSide, FogExp2, HalfFloatType, HemisphereLight, MathUtils, Mesh, NeutralToneMapping, PCFShadowMap,
   PerspectiveCamera, PMREMGenerator, Raycaster, Scene, ShaderMaterial, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -7,140 +7,222 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import type { Inside } from '../content/types';
+import type { HostStatus } from '../sim/types';
 import { HOSTS } from '../sim/world';
 import { createBridges } from './bridges';
 import { createBuildings } from './buildings';
+import { createCloud } from './clouds';
 import { createGround } from './ground';
+import { createInterior } from './interior';
 import { along, lotOf } from './layout';
-import { hostIndex, type CityView, type Playback } from './playback';
-import { createSky, HAZE } from './sky';
 import { loadModels } from './models';
+import { hostIndex, type CityView, type Timeline } from './playback';
+import { Governor, guessQuality, SETTINGS, type Quality } from './quality';
+import { poseFrom, Rig, type Pose } from './rig';
+import { createSky, HAZE } from './sky';
 import { createBoats, createTraffic } from './traffic';
 import { createTrails } from './trails';
 import { createWater } from './water';
 
+/** free: the visitor moves the camera. follow: it tracks the attack. orbit: a slow turn around the harbor for the menus. */
+export type CameraMode = 'free' | 'follow' | 'orbit';
+export interface Item { floor: number; item: number }
+
 export interface City {
-  camera: PerspectiveCamera;
-  canvas: HTMLCanvasElement;
-  load(p: Playback): void;
-  /** Draws one moment. dt is real seconds since the last frame. */
+  readonly canvas: HTMLCanvasElement;
+  mode: CameraMode;
+  /** The building the camera is at, or -1. */
+  readonly at: number;
+  readonly inside: boolean;
+  load(t: Timeline): void;
   frame(view: CityView, dt: number): void;
   setHover(i: number): void; setSelected(i: number): void;
   pick(x: number, y: number): number;
-  /** Screen position of the top of a building, or null when it is behind the camera. */
   project(i: number): { x: number; y: number } | null;
-  follow: boolean;
+  overview(seconds?: number): void;
+  visit(i: number): void;
+  enter(i: number, inside: Inside, status: HostStatus): void;
+  leave(): void;
+  pickItem(x: number, y: number): Item | null;
+  showItem(i: Item | null, close?: boolean): void;
+  projectItem(i: Item): { x: number; y: number } | null;
+  setInsideStatus(s: HostStatus): void;
+  /** Screen space covered by panels, so the subject sits in the middle of what is left. */
+  inset(left: number, right: number, top: number, bottom: number): void;
   onManual(cb: () => void): void;
   resize(): void;
+  quality(): Quality;
 }
 
-const HOME = { target: new Vector3(16, 4, 10), dist: 214, yaw: 0.26, pitch: 0.47 };
+const HOME: Pose = { target: new Vector3(16, 6, -2), dist: 236, yaw: 0.26, pitch: 0.46 };
 
-export async function createCity(canvas: HTMLCanvasElement): Promise<City> {
-  const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+export async function createCity(canvas: HTMLCanvasElement, progress: (f: number) => void, reduced: boolean): Promise<City> {
+  let quality = guessQuality(); const start = SETTINGS[quality];
+  const renderer = new WebGLRenderer({ canvas, antialias: start.samples === 0, powerPreference: 'high-performance' });
   renderer.toneMapping = NeutralToneMapping; renderer.toneMappingExposure = 1.32;
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap;
+  renderer.shadowMap.enabled = start.shadows > 0; renderer.shadowMap.type = PCFShadowMap;
   const scene = new Scene(); scene.fog = new FogExp2(HAZE.clone().multiplyScalar(0.32), 0.0014);
-  const camera = new PerspectiveCamera(32, 1, 2, 2200);
+  const camera = new PerspectiveCamera(32, 1, 1.5, 2200);
+  const pause = () => new Promise<void>((r) => setTimeout(r)); // let the loading screen draw
 
-  const sky = createSky(); scene.add(sky);
+  const models = await loadModels((f) => progress(f * 0.6)); await pause();
+  scene.add(createSky());
   { const env = new Scene(); env.add(createSky()); const g = new PMREMGenerator(renderer); scene.environment = g.fromScene(env, 0, 1, 1200).texture; scene.environmentIntensity = 0.9; g.dispose(); }
   scene.add(new HemisphereLight('#8fa6c2', '#2b2c30', 0.7));
   const sun = new DirectionalLight('#ff9a6a', 0.9); sun.position.set(-150, 78, -165); scene.add(sun, sun.target);
   const moon = new DirectionalLight('#b4c6de', 1.05); moon.position.set(120, 150, 95); scene.add(moon, moon.target);
-  moon.castShadow = true; moon.shadow.mapSize.set(2048, 2048); moon.shadow.bias = -0.0006; moon.shadow.normalBias = 0.12;
-  Object.assign(moon.shadow.camera, { left: -150, right: 150, top: 110, bottom: -110, near: 20, far: 420 }); moon.shadow.camera.updateProjectionMatrix();
+  moon.castShadow = start.shadows > 0; moon.shadow.mapSize.setScalar(start.shadows || 512); moon.shadow.bias = -0.0006; moon.shadow.normalBias = 0.12;
+  Object.assign(moon.shadow.camera, { left: -160, right: 160, top: 130, bottom: -110, near: 10, far: 460 }); moon.shadow.camera.updateProjectionMatrix();
+  progress(0.66); await pause();
+  const buildings = createBuildings(models); progress(0.74); await pause();
+  const ground = createGround(start.ground); progress(0.82); await pause();
+  const bridges = createBridges(), cloud = createCloud(models), traffic = createTraffic(start.cars), boats = createBoats(models), trails = createTrails(), water = createWater(start.mirror);
+  water.every = start.mirrorEvery;
+  const interior = createInterior({ quality, reduced });
+  scene.add(ground.group, buildings.mesh, bridges.group, cloud.group, traffic.group, boats.group, trails.group, water.mesh, interior.group);
 
-  const buildings = createBuildings(await loadModels()), ground = createGround(), bridges = createBridges(), traffic = createTraffic(58), boats = createBoats(), trails = createTrails(), water = createWater(1024);
-  scene.add(ground.group, buildings.mesh, bridges.group, traffic.group, boats.group, trails.group, water.mesh);
-
-  // Searchlights on the watchtower and the lighthouse.
   const beam = (host: string, x: number, y: number, len: number, color: string, speed: number) => {
-    const lot = lotOf(host), geo = new ConeGeometry(len * 0.075, len, 28, 1, true).translate(0, -len / 2, 0).rotateX(-Math.PI / 2 + 0.07);
+    const lot = lotOf(host), geo = new ConeGeometry(len * 0.075, len, 28, 1, true).translate(0, -len / 2, 0).rotateX(-Math.PI / 2 + 0.05);
     const mat = new ShaderMaterial({
       transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending, uniforms: { uColor: { value: new Color(color) }, uPower: { value: 1 }, uLen: { value: len } },
       vertexShader: 'varying vec3 vP; varying vec3 vN; varying vec3 vV; void main(){ vP = position; vN = normalize(normalMatrix * normal); vec4 v = modelViewMatrix * vec4(position, 1.0); vV = normalize(-v.xyz); gl_Position = projectionMatrix * v; }',
-      fragmentShader: 'uniform vec3 uColor; uniform float uPower, uLen; varying vec3 vP; varying vec3 vN; varying vec3 vV; void main(){ float d = length(vP) / uLen; float a = pow(1.0 - clamp(d, 0.0, 1.0), 1.9) * pow(abs(dot(normalize(vN), normalize(vV))), 1.6); gl_FragColor = vec4(uColor * a * 0.42 * uPower, 1.0); }',
+      fragmentShader: 'uniform vec3 uColor; uniform float uPower, uLen; varying vec3 vP; varying vec3 vN; varying vec3 vV; void main(){ float d = length(vP) / uLen; float a = pow(1.0 - clamp(d, 0.0, 1.0), 1.9) * pow(abs(dot(normalize(vN), normalize(vV))), 1.6); gl_FragColor = vec4(uColor * a * 0.26 * uPower, 1.0); }',
     });
     const mesh = new Mesh(geo, mat); mesh.position.set(lot.cx + x, y, lot.cz); scene.add(mesh);
     return { host: hostIndex(host), mesh, mat, speed };
   };
-  const beams = [beam('soc', 0, 30.9, 95, '#b8ffe6', 0.42), beam('vpn', 1.4, 20, 85, '#ffe2ad', -0.6)];
+  const beams = [beam('soc', 0, buildings.heights[hostIndex('soc')] - 0.6, 90, '#b8ffe6', 0.36), beam('vpn', 1.4, 20.6, 80, '#ffe2ad', -0.5)];
 
-  const target = new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: 4 });
-  const composer = new EffectComposer(renderer, target);
+  const composer = new EffectComposer(renderer, new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: start.samples }));
   const bloom = new UnrealBloomPass(new Vector2(4, 4), 0.34, 0.5, 0.95);
   composer.addPass(new RenderPass(scene, camera)); composer.addPass(bloom); composer.addPass(new OutputPass());
 
   const controls = new OrbitControls(camera, canvas);
-  Object.assign(controls, { enableDamping: true, dampingFactor: 0.07, minDistance: 34, maxDistance: 330, minPolarAngle: 0.25, maxPolarAngle: 1.38, screenSpacePanning: false, zoomSpeed: 0.7 });
-  let manual = () => {};
-  const shot = { target: HOME.target.clone(), dist: HOME.dist, yaw: HOME.yaw, pitch: HOME.pitch };
-  const place = () => {
-    const c = Math.cos(shot.pitch);
-    camera.position.set(shot.target.x + Math.sin(shot.yaw) * c * shot.dist, shot.target.y + Math.sin(shot.pitch) * shot.dist, shot.target.z + Math.cos(shot.yaw) * c * shot.dist);
-    controls.target.copy(shot.target); camera.lookAt(shot.target);
+  Object.assign(controls, { enableDamping: true, dampingFactor: 0.07, minDistance: 16, maxDistance: 340, minPolarAngle: 0.2, maxPolarAngle: 1.42, screenSpacePanning: false, zoomSpeed: 0.8, zoomToCursor: true });
+  const rig = new Rig(camera, HOME), ray = new Raycaster(), ndc = new Vector2(), tmp = new Vector3();
+  const cuts = new Float32Array(HOSTS.length), pad = { l: 0, r: 0, t: 0, b: 0 }, padTo = { l: 0, r: 0, t: 0, b: 0 };
+  let manual = () => {}, timeline: Timeline | undefined, loaded = -1, time = 0, hover = -1, selected = -1, shadowed = false, at = -1, mode: CameraMode = 'orbit';
+  let open = false, opening = 0, squeeze = 1, room: HostStatus = 'healthy';
+
+  const wide = () => Math.max(1, 1.45 / (free().w / free().h));
+  const free = () => ({ w: Math.max(200, canvas.clientWidth - padTo.l - padTo.r), h: Math.max(200, canvas.clientHeight - padTo.t - padTo.b) });
+  const homePose = (): Pose => ({ ...HOME, dist: HOME.dist * Math.min(1.9, wide()) });
+  const hostPose = (i: number): Pose => {
+    const lot = lotOf(HOSTS[i].id), h = Math.min(buildings.heights[i], 38);
+    return { target: new Vector3(lot.cx, lot.y + h * 0.42, lot.cz), dist: (34 + Math.max(lot.size * 1.5, h * 1.55)) * Math.min(1.5, wide()), yaw: 0.36, pitch: 0.42 };
   };
-  place();
 
-  let play: Playback | undefined, time = 0, hover = -1, selected = -1, shadowed = false;
-  const ray = new Raycaster(), want = { target: new Vector3(), dist: 0, yaw: 0, pitch: 0 }, mid = new Vector3();
+  /** Lowers whatever stands between the camera and the building being visited. */
+  const clear = (dt: number) => {
+    const k = 1 - Math.exp(-dt * 5), target = at >= 0 ? lotOf(HOSTS[at].id) : undefined;
+    const cam = camera.position;
+    HOSTS.forEach((h, i) => {
+      let want = i === at && opening > 0 ? Math.min(1, opening * 1.6) : 0;
+      if (target && i !== at) {
+        const lot = lotOf(h.id), dx = target.cx - cam.x, dz = target.cz - cam.z, len2 = dx * dx + dz * dz || 1;
+        const f = ((lot.cx - cam.x) * dx + (lot.cz - cam.z) * dz) / len2, side = Math.abs((lot.cx - cam.x) * dz - (lot.cz - cam.z) * dx) / Math.sqrt(len2);
+        const sight = cam.y + (target.y + 2 - cam.y) * f;
+        if (f > -0.1 && f < 0.98 && side < lot.size * 0.62 + target.size * 0.62 && lot.y + buildings.heights[i] > sight - 2 && lot.y <= target.y + 1) want = 0.94;
+      }
+      if (i === at && opening > 0) cuts[i] = want; else cuts[i] += (want - cuts[i]) * k;
+    });
+  };
 
-  /** Chooses the camera shot for this moment of the attack. */
   const direct = (v: CityView, dt: number) => {
-    const wide = Math.max(1, 1.45 / camera.aspect);
-    want.target.copy(HOME.target); want.dist = HOME.dist * wide; want.yaw = HOME.yaw + Math.sin(time * 0.05) * 0.12; want.pitch = HOME.pitch;
-    const b = play?.beats[v.beat];
+    const b = timeline?.beats[v.beat], w = Math.min(1.7, wide()), want = homePose();
+    want.yaw += Math.sin(time * 0.05) * 0.1;
     if (b && b.event.effects.length <= 8) {
-      if (b.path) {
-        const live = v.trails.find((t) => t.beat === v.beat), q = along(b.path, live?.head ?? 0), end = along(b.path, b.reach);
-        const box = Math.hypot(end.x - b.path.points[0].x, end.z - b.path.points[0].z);
-        want.target.set(q.x * 0.45 + end.x * 0.55, 6, q.z * 0.45 + end.z * 0.55); want.dist = Math.min(165, 88 + box * 0.45) * wide;
-      } else { const lot = lotOf(b.event.to ?? 'dc'); want.target.set(lot.cx, 8, lot.cz); want.dist = 84 * wide; }
-      const office = want.target.x < -14 && want.target.z < 36;
+      if (b.path && b.path.points.length > 1) {
+        const live = v.trails.find((t) => t.beat === v.beat), q = along(b.path, live?.head ?? 0), end = along(b.path, b.reach), box = Math.hypot(end.x - b.path.points[0].x, end.z - b.path.points[0].z);
+        want.target.set(q.x * 0.45 + end.x * 0.55, Math.max(6, (q.y + end.y) / 2 + 4), q.z * 0.45 + end.z * 0.55); want.dist = Math.min(180, 88 + box * 0.45) * w;
+      } else { const lot = lotOf(b.event.to && b.event.to !== 'internet' ? b.event.to : 'dc'); want.target.set(lot.cx, lot.y + 8, lot.cz); want.dist = 84 * w; }
+      const office = want.target.x < -14 && want.target.z < 36 && want.target.y < 20;
       want.yaw = 0.42 + Math.sin(v.beat * 1.7) * 0.3; want.pitch = (office ? 0.86 : 0.6) + Math.cos(v.beat * 2.3) * 0.05;
-    } else if (b) { want.target.set(2, 2, 0); want.dist = 190 * wide; want.yaw = 0.3; want.pitch = 0.62; }
-    const k = 1 - Math.exp(-dt * 2);
-    shot.target.lerp(want.target, k); shot.dist += (want.dist - shot.dist) * k; shot.yaw += (want.yaw - shot.yaw) * k; shot.pitch += (want.pitch - shot.pitch) * k;
-    place();
+    } else if (b) { want.target.set(2, 2, 0); want.dist = 205 * w; want.yaw = 0.3; want.pitch = 0.6; }
+    rig.chase(want, dt);
   };
+
+  const aim = (x: number, y: number) => {
+    const r = canvas.getBoundingClientRect(); ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera);
+  };
+  const screen = (p: Vector3) => { p.project(camera); return p.z > 1 ? null : { x: (p.x * 0.5 + 0.5) * canvas.clientWidth, y: (-p.y * 0.5 + 0.5) * canvas.clientHeight }; };
+  const settle = () => { controls.target.copy(rig.pose.target); controls.update(); };
+
+  const applyQuality = () => {
+    const s = SETTINGS[quality], w = canvas.clientWidth, h = canvas.clientHeight;
+    const ratio = Math.min(devicePixelRatio, s.ratio, Math.sqrt(2.6e6 / (w * h))) * squeeze;
+    renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); composer.setPixelRatio(ratio); composer.setSize(w, h); bloom.resolution.set(w / 2, h / 2);
+    bloom.enabled = s.bloom; water.every = s.mirrorEvery;
+  };
+  const governor = new Governor(quality, (q, s) => { quality = q; squeeze = s; applyQuality(); });
 
   const city: City = {
-    camera, canvas, follow: true,
-    load(p) { play = p; trails.load(p); },
+    canvas,
+    get mode() { return mode; },
+    set mode(m) { if (m === mode) return; mode = m; if (m === 'free') settle(); else { at = -1; if (m === 'orbit') rig.fly(homePose()); } },
+    get at() { return at; }, get inside() { return open || opening > 0.02; },
+    load(t) { timeline = t; loaded = -1; },
     setHover(i) { hover = i; }, setSelected(i) { selected = i; },
     onManual(cb) { manual = cb; },
     pick(x, y) {
-      const r = canvas.getBoundingClientRect();
-      ray.setFromCamera(new Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1), camera);
-      const hit = ray.intersectObject(buildings.mesh, false)[0];
-      return hit?.face ? Math.round(buildings.mesh.geometry.getAttribute('aHost').getX(hit.face.a)) : -1;
+      aim(x, y); const hits = ray.intersectObject(buildings.mesh, false), host = buildings.mesh.geometry.getAttribute('aHost');
+      for (const h of hits) { const i = Math.round(host.getX(h.face!.a)); if (cuts[i] < 0.5) return i; }
+      return -1;
     },
-    project(i) {
-      const lot = lotOf(HOSTS[i].id); mid.set(lot.cx, buildings.heights[i] + 1.5, lot.cz).project(camera);
-      if (mid.z > 1) return null;
-      return { x: (mid.x * 0.5 + 0.5) * canvas.clientWidth, y: (-mid.y * 0.5 + 0.5) * canvas.clientHeight };
+    project(i) { const lot = lotOf(HOSTS[i].id); return cuts[i] > 0.5 ? null : screen(tmp.set(lot.cx, lot.y + buildings.heights[i] + 1.5, lot.cz)); },
+    overview(seconds) { open = false; at = -1; mode = 'free'; rig.fly(homePose(), seconds); },
+    visit(i) { open = false; at = i; mode = 'free'; rig.fly(hostPose(i)); },
+    enter(i, inside, status) {
+      const lot = lotOf(HOSTS[i].id), size = lot.size * 0.98; at = i; mode = 'free'; open = true; room = status;
+      interior.open({ inside, x: lot.cx, y: lot.y + 0.05, z: lot.cz, width: size, depth: size * 0.8, height: MathUtils.clamp(buildings.heights[i], 11, 19), status });
+      const c = interior.camera(free().w / free().h); rig.fly(poseFrom(c.position, c.target), 2);
     },
-    resize() {
-      const w = canvas.clientWidth, h = canvas.clientHeight, ratio = Math.min(devicePixelRatio, w * h > 1.6e6 ? 1 : 1.5);
-      camera.aspect = w / h; camera.updateProjectionMatrix();
-      renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); composer.setPixelRatio(ratio); composer.setSize(w, h); bloom.resolution.set(w / 2, h / 2);
+    leave() { if (!open) return; open = false; interior.highlight(null); if (at >= 0) rig.fly(hostPose(at), 1.6); },
+    pickItem(x, y) { if (!open || opening < 0.9) return null; aim(x, y); return interior.pick(ray); },
+    showItem(i, close) {
+      if (!open) return; interior.highlight(i);
+      if (!close) return;
+      const a = free().w / free().h, c = i ? interior.focus(i.floor, i.item, a) : interior.camera(a); rig.fly(poseFrom(c.position, c.target), 1.1);
     },
+    projectItem(i) { return open && opening > 0.9 ? screen(tmp.copy(interior.anchor(i.floor, i.item))) : null; },
+    setInsideStatus(s) { if (s !== room) { room = s; interior.setStatus(s); } },
+    inset(l, r, t, b) { Object.assign(padTo, { l, r, t, b }); },
+    quality: () => quality,
+    resize() { camera.aspect = canvas.clientWidth / canvas.clientHeight; camera.updateProjectionMatrix(); applyQuality(); },
     frame(v, dt) {
-      time += dt; const wrap = time;
-      if (city.follow) direct(v, dt); else { controls.update(); shot.target.copy(controls.target); shot.dist = camera.position.distanceTo(controls.target); shot.yaw = Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z); shot.pitch = Math.asin((camera.position.y - controls.target.y) / shot.dist); }
-      buildings.time.value = wrap; buildings.update(v.hosts, hover, selected);
-      bridges.update(v.lift, wrap); traffic.tick(dt, v.hosts, v.lift); water.tick(wrap);
-      const first = play?.beats[0], sail = first?.path && v.beat <= 0 ? along(first.path, Math.min(v.trails[0]?.head ?? 0, first.path.length)) : null;
-      boats.tick(wrap, sail && v.beat === 0 && sail.y < -0.5 ? sail : v.beat >= 0 ? { ...along(play!.beats[0].path!, 113), dx: 0, dz: -1 } : null, v.beat >= 0 ? 1 : 0);
-      if (play) trails.update(v, play, wrap);
+      const began = performance.now(); time += dt;
+      const k = 1 - Math.exp(-dt * 5); for (const s of ['l', 'r', 't', 'b'] as const) pad[s] += (padTo[s] - pad[s]) * k;
+      const W = canvas.clientWidth, H = canvas.clientHeight; camera.setViewOffset(W, H, (pad.r - pad.l) / 2, (pad.b - pad.t) / 2, W, H);
+
+      controls.enabled = !rig.flying && mode === 'free' || mode !== 'free';
+      if (rig.flying) { if (rig.update(dt)) settle(); }
+      else if (mode === 'follow') direct(v, dt);
+      else if (mode === 'orbit') { const p = homePose(); p.yaw += Math.sin(time * 0.045) * 0.5; p.pitch -= 0.05; rig.chase(p, dt, 0.8); }
+      else { controls.update(dt); Object.assign(rig.pose, poseFrom(camera.position, controls.target)); }
+
+      const before = opening; opening = MathUtils.clamp(opening + (open ? dt / 1.9 : -dt / 1.1), 0, 1);
+      if (open && opening < 0.02 && rig.flying) opening = Math.min(opening, 0.02);
+      if (opening > 0) interior.update(opening, time, dt); else if (before > 0) interior.close();
+      clear(dt); v.hosts.forEach((h, i) => { h.cut = cuts[i]; });
+
+      buildings.time.value = time; buildings.update(v.hosts, hover, selected);
+      bridges.update(v.lift, time); cloud.update(v.lift, time, dt); traffic.tick(dt, v.hosts, v.lift); water.tick(time);
+      const b = timeline?.beats[v.beat], sailing = b?.path && b.event.from === 'internet' && b.path.points[0].y < 0, sea = sailing ? along(b.path!, Math.min(v.trails.find((t) => t.beat === v.beat)?.head ?? 0, 112)) : null;
+      boats.tick(time, sea, sea ? 1 : 0);
+      if (timeline) { if (loaded !== timeline.version) { trails.load(timeline); loaded = timeline.version; } trails.update(v, timeline, time); }
       const alive = 1 - v.hosts.reduce((s, h) => s + h.dark, 0) / v.hosts.length; ground.lampLight.set(0.45 + alive * 0.55);
-      for (const b of beams) { b.mesh.rotation.y = wrap * b.speed; const h = v.hosts[b.host]; b.mat.uniforms.uPower.value = (1 - h.dark) * (1 - h.isolated); b.mesh.visible = b.mat.uniforms.uPower.value > 0.01; }
+      for (const q of beams) { q.mesh.rotation.y = time * q.speed; const h = v.hosts[q.host]; q.mat.uniforms.uPower.value = (1 - h.dark) * (1 - h.isolated) * (1 - h.fog) * (1 - h.cut) * (open ? 1 - opening : 1); q.mesh.visible = q.mat.uniforms.uPower.value > 0.01; }
       if (!shadowed) { renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true; shadowed = true; }
-      composer.render(dt);
+      if (SETTINGS[quality].bloom) composer.render(dt); else renderer.render(scene, camera);
+      void began;
     },
   };
-  controls.addEventListener('start', () => { if (city.follow) { city.follow = false; manual(); } });
-  city.resize();
+  let last = 0;
+  const tick = city.frame; city.frame = (v, dt) => { const now = performance.now(); if (last && !document.hidden) governor.frame(now - last); last = now; tick(v, dt); };
+  controls.addEventListener('start', () => { if (mode !== 'free') { mode = 'free'; settle(); manual(); } });
+  canvas.addEventListener('wheel', () => { if (rig.flying) rig.stop(); }, { passive: true });
+  city.resize(); progress(0.9); await pause();
+  await renderer.compileAsync(scene, camera); progress(1);
   return city;
 }

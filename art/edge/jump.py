@@ -15,9 +15,9 @@ g = 0.3
 # --- rock shelf and the road that runs through the arch
 shelf = [(-7.2, -5.6), (-2.1, -5.6), (-2.1, -7.8), (2.1, -7.8), (2.1, -5.6), (7.2, -5.6), (7.8, -4.8), (7.8, 5.9), (7.2, 6.6), (2.1, 6.6), (2.1, 7.8), (-2.1, 7.8), (-2.1, 6.6), (-7.2, 6.6), (-7.8, 5.9), (-7.8, -4.8)]
 b.sweep(shelf, [(0.0, 0), (0, g - 0.05), (-0.05, g)], Q); b.fill([offset(shelf, -0.05)], g, Q)
-for i in range(12):  # paving bands
-    y = -7.5 + i * 0.42
-    b.box(-1.35, 1.35, y, y + 0.3, g, g + 0.03, S, skip='blr')
+for i in range(17):  # paving bands, through the arch
+    y = -7.5 + i * 0.9
+    b.box(-1.1, 1.1, y, y + 0.62, g, g + 0.03, S, skip='blr')
 for s in (-1, 1):  # low walls beside the approach
     x = s * 1.85
     b.box(x - 0.2, x + 0.2, -7.7, -4.3, g, g + 0.75, S); b.box(x - 0.27, x + 0.27, -7.7, -4.3, g + 0.75, g + 0.88, T, skip='')

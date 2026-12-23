@@ -20,8 +20,8 @@ b.fill([offset(plan, 0.12)], 0.92, S)
 b.steps(Fr((0, PY + 0.02, 0.15), (0, -1, 0)), 6.6, 4, 0.19, 0.28, T)
 for s in (-1, 1):
     x = s * 3.62
-    b.prism(rect(x - 0.3, x + 0.3, -5.86, PY), 0.15, 0.8, S); b.prism(offset(rect(x - 0.3, x + 0.3, -5.86, PY), 0.05), 0.8, 0.92, T, bottom=True)
-    b.lathe(x, -5.5, [(0.13, 0.92), (0.13, 1.1), (0.05, 1.22), (0.05, 2.1)], 8, D); b.lantern(x, -5.5, 2.1, s=0.34, h=0.42)
+    b.prism(rect(x - 0.3, x + 0.3, -5.86, PY), 0.15, 0.8, S); b.prism(offset(rect(x - 0.3, x + 0.3, -5.86, PY), 0.05), 0.8, 0.95, T, bottom=True)
+    b.lathe(x, -5.5, [(0.13, 0.95), (0.13, 1.1), (0.05, 1.22), (0.05, 2.1)], 8, D); b.lantern(x, -5.5, 2.1, s=0.34, h=0.42)
 
 # --- body: rusticated ground floor, tall piano nobile
 z0, zf, z1 = 0.92, 3.05, 5.2

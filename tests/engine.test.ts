@@ -13,7 +13,7 @@ describe('attack engine', () => {
     expect(count(r.final, 'encrypted')).toBe(HOSTS.filter((h) => h.domainJoined).length);
     expect(r.recoverable).toBe(false);
     expect(r.dataStolen).toBe(true);
-    for (const h of HOSTS.filter((x) => x.segment === 'edge')) expect(r.final[h.id]).toBe('healthy');
+    for (const h of HOSTS.filter((x) => x.segment === 'edge' || x.segment === 'cloud')) expect(r.final[h.id]).toBe('healthy');
   });
 
   it('least privilege holds it to one laptop and one shared folder', () => {

@@ -17,17 +17,17 @@ export interface Paint {
 export class MeshBuilder {
   private pos: number[] = []; private nor: number[] = []; private col: number[] = [];
   private host: number[] = []; private win: number[] = []; private rise: number[] = [];
-  private start = 0; private ox = 0; private oz = 0; private id = -1;
+  private start = 0; private ox = 0; private oy = 0; private oz = 0; private id = -1;
   readonly heights: number[] = [];
   private c = new Color();
 
-  begin(hostIndex: number, x: number, z: number) { this.start = this.pos.length / 3; this.ox = x; this.oz = z; this.id = hostIndex; }
+  begin(hostIndex: number, x: number, y: number, z: number) { this.start = this.pos.length / 3; this.ox = x; this.oy = y; this.oz = z; this.id = hostIndex; }
 
   /** Finishes a building: records how high each vertex sits relative to the top. */
   end() {
     let top = 1;
-    for (let i = this.start; i < this.pos.length / 3; i++) top = Math.max(top, this.pos[i * 3 + 1]);
-    for (let i = this.start; i < this.pos.length / 3; i++) this.rise[i] = this.pos[i * 3 + 1] / top;
+    for (let i = this.start; i < this.pos.length / 3; i++) top = Math.max(top, this.pos[i * 3 + 1] - this.oy);
+    for (let i = this.start; i < this.pos.length / 3; i++) this.rise[i] = (this.pos[i * 3 + 1] - this.oy) / top;
     this.heights[this.id] = top;
   }
 
@@ -38,7 +38,7 @@ export class MeshBuilder {
     this.c.set(paint.color);
     const s = paint.surface ?? Surface.Solid;
     const put = (p: number[], u: number, v: number) => {
-      this.pos.push(p[0] + this.ox, p[1], p[2] + this.oz); this.nor.push(nx, ny, nz);
+      this.pos.push(p[0] + this.ox, p[1] + this.oy, p[2] + this.oz); this.nor.push(nx, ny, nz);
       this.col.push(this.c.r, this.c.g, this.c.b); this.host.push(this.id); this.win.push(u, v, s); this.rise.push(0);
     };
     put(a, 0, 0); put(b, uv[0], 0); put(c, uv[0], uv[1]); put(a, 0, 0); put(c, uv[0], uv[1]); put(d, 0, uv[1]);
@@ -104,7 +104,7 @@ export class MeshBuilder {
       const s = mat.name.startsWith('Window') ? Surface.Windows : mat.name.startsWith('Light') ? Surface.Light : Surface.Solid;
       const p = g.getAttribute('position'), n = g.getAttribute('normal'), uv = g.getAttribute('uv');
       for (let i = 0; i < p.count; i++) {
-        this.pos.push(p.getX(i) + this.ox, p.getY(i), p.getZ(i) + this.oz); this.nor.push(n.getX(i), n.getY(i), n.getZ(i));
+        this.pos.push(p.getX(i) + this.ox, p.getY(i) + this.oy, p.getZ(i) + this.oz); this.nor.push(n.getX(i), n.getY(i), n.getZ(i));
         this.col.push(mat.color.r, mat.color.g, mat.color.b); this.host.push(this.id); this.rise.push(0);
         this.win.push(uv ? uv.getX(i) : 0.35, uv ? 1000 - uv.getY(i) : 0.5, s);
       }

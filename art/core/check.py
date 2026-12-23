@@ -3,7 +3,7 @@ import bpy, os, sys, json, struct, math
 from collections import defaultdict
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 NAMES = ['dc', 'erp-db', 'erp-app', 'backup', 'soc']
-only = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else NAMES
+only = (sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []) or NAMES
 fails = []
 
 
@@ -60,7 +60,7 @@ for name in only:
     names = [m['name'] for m in js['materials']]
     need(len(names) <= 10 and 'Window' in names and all(n in ('Window', 'Light') or n.startswith('Wall_') for n in names), f'materials {names}')
     need(all('baseColorFactor' in m['pbrMetallicRoughness'] for m in js['materials']), 'material without a base color')
-    # Orientation straight from the file: the front (entrance side) must be +z in glTF.
+    # Pane uv read straight from the file, before Blender flips v.
     bin0 = 28 + struct.unpack('<I', raw[12:16])[0]
     wuv = set()
     for prim in js['meshes'][0]['primitives']:
@@ -91,15 +91,16 @@ for name in only:
     for c in cells.values():
         ps = [me.vertices[v].co for t in c for v in t.vertices]
         z = [p.z for p in ps]; sizes.append((max((a.xy - b.xy).length for a in ps for b in ps), max(z) - min(z)))
-    # Front: the entrance side reaches further out than the back, and is what the script calls the front.
+    # Same-facing triangles on one plane would flicker.
     bad = coplanar([([vs[v] for v in t.vertices], t.normal.copy(), me.materials[t.material_index].name) for t in me.loop_triangles])
     dup = len(me.loop_triangles) - len({tuple(sorted(tuple(round(c, 3) for c in vs[v]) for v in t.vertices)) for t in me.loop_triangles})
     need(not bad, f'{len(bad)} coplanar overlaps, e.g. {sorted(bad, reverse=True)[:6]}')
     need(not dup, f'{dup} duplicate triangles')
     need(min(t.area for t in me.loop_triangles) > 1e-7, 'degenerate triangle')
+    # Front: the low entrance lights must sit on the Blender -y side (glTF +z).
     marks = [vs[v].y for t in me.loop_triangles if me.materials[t.material_index].name.split('.')[0] == 'Light' and vs[t.vertices[0]].z < 7 for v in t.vertices]
     need(marks and sum(marks) / len(marks) < -2, f'low entrance lights are not on the front ({len(marks)})')
     w = sorted(s[0] for s in sizes); h = sorted(s[1] for s in sizes)
     print(f'CHECK {name}: size {hi[0] - lo[0]:.2f} x {hi[1] - lo[1]:.2f} x {hi[2]:.2f}, {len(me.loop_triangles)} tris, {n} panes (median {w[n // 2]:.2f} x {h[n // 2]:.2f}), {len(raw) / 1e6:.2f} MB, {names}')
-print('ALL GOOD' if not fails else f'{len(fails)} FAILURES')
+print(f'ALL GOOD, {len(only)} models' if not fails else f'{len(fails)} FAILURES')
 if fails: raise SystemExit(1)
