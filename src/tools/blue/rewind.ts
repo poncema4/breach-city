@@ -26,7 +26,7 @@ export const rewind: Tool = {
   fits: covers(['rebuild'], /^restore:/),
   open(job, stage, done) {
     const p = reel(job.seed, LEVELS[job.level]), b = bench(job, stage, done, 'rewind', 'Slide back through the nightly copies. Stop on the last one before a change without a flag.');
-    const items = p.looks.map((x, i) => { const el = h('div', { class: 'e-item', 'data-tone': x % 3 }, draw('0 0 56 52', `${BODY[(x >> 2) % 4]}<path class="band" d="M20 27h16v10H20z"/><path class="tick" d="m23 32 3 3 7-6"/>`)); el.style.setProperty('--i', String(i)); return el; });
+    const items = p.looks.map((x, i) => { const el = h('div', { class: 'e-item', 'data-tone': x % 3 }, draw('0 0 56 52', `${BODY[(x >> 2) % 4]}<path class="band" d="M20 27h16v10H20z"/><path class="tk" d="m23 32 3 3 7-6"/>`)); el.style.setProperty('--i', String(i)); return el; });
     const day = h('b', {}), what = h('span', {}), range = h('input', { type: 'range', min: 0, max: p.nights - 1, step: 1, value: p.nights - 1, 'aria-label': 'Night' }), go = h('button', { class: 'k-key b-main', onclick: () => finish() }, 'Restore this copy');
     const ticks = h('div', { class: 'e-ticks', 'aria-hidden': 'true' }, ...Array.from({ length: p.nights }, (_, n) => h('i', { style: `left:${(n / (p.nights - 1)) * 100}%`, 'data-flag': !!p.planned[n] })));
     b.root.append(h('div', { class: 'e-glass k-screen' }, h('div', { class: 'e-shelf', 'aria-hidden': 'true' }, ...items), h('p', { class: 'e-day' }, day, what)), h('div', { class: 'e-strip' }, ticks, range), h('div', { class: 'k-row b-foot' }, h('p', { class: 'e-note' }, 'A flag marks planned work.'), go));

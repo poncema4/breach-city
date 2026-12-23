@@ -21,7 +21,9 @@ export function plan(seed: number, level: 0 | 1 | 2): Plan {
     const open = Array.from({ length: cols }, () => [0, 1, 2, 3]), tight = 1 + Math.floor(r() * (cols - 2)); const a = Math.floor(r() * 3); open[tight] = level === 0 ? [a, a + 1] : r() < 0.5 ? [a, a + 1] : [0, 1, 2, 3].filter((x) => x !== a);
     const walks: number[][] = [];
     for (let tries = 0; walks.length < n && tries < 400; tries++) { const w = [Math.floor(r() * ROWS)]; while (w.length < cols) { const from = w.at(-1)!, next = open[w.length].filter((x) => Math.abs(x - from) <= 1); if (!next.length) break; w.push(next[Math.floor(r() * next.length)]); } if (w.length === cols) walks.push(w); }
-    const p = { cols, walks, posts, best: 0 }; p.best = bestPosts(p).count; if (walks.length === n && p.best >= n * 0.7 && new Set(walks.map((w) => w[0])).size > 1) return p;
+    const p = { cols, walks, posts, best: 0 }; p.best = bestPosts(p).count;
+    // Past the first level, watching one whole column must never be the answer.
+    const column = Math.max(...Array.from({ length: cols - 2 }, (_, i) => { const load = [0, 1, 2, 3].map((x) => walks.filter((w) => w[i + 1] === x).length).sort((x, y) => y - x); return load.slice(0, posts).reduce((x, y) => x + y, 0); })); if (walks.length === n && p.best >= n * 0.7 && (level === 0 || column < p.best) && new Set(walks.map((w) => w[0])).size > 1) return p;
   }
 }
 export const netSkill = (p: Plan, got: number) => clamp((got / p.best) ** 1.6, 0.05);

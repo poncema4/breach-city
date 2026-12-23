@@ -1,5 +1,5 @@
 import type { Inside, ItemKind } from '../../content/types';
-import type { Section } from '../outline';
+import { axisOf, nearest, type Section } from '../outline';
 import { rng } from '../rng';
 
 /**
@@ -12,18 +12,25 @@ export const SLAB = 0.3;
 /** Width one clickable thing needs. */
 export const PITCH = 2.05;
 /** Width of a room that holds n things. */
-export const widthFor = (n: number) => Math.max(n, 3) * PITCH + 0.4;
+export const widthFor = (n: number) => Math.min(4, Math.max(n, 3)) * PITCH + 0.4;
+/** What a building has to make room for, from what stands in it before the game changes anything. */
+export const needOf = (inside: { floors: { items: unknown[] }[] }) => widthFor(Math.max(...inside.floors.map((f) => f.items.length)));
 
 /** One room, in dollhouse units: left, right, floor, height with its ceiling slab, back wall, and the plane it is cut open at. */
 export interface Room { x0: number; x1: number; y: number; h: number; zb: number; zf: number; /** Tells part of the story, and holds clickable things. */ story: boolean; /** 0 at the bottom of the building, 1 at the top. */ up: number }
 /** All rooms of a building. The first ones are the story's floors, bottom to top; quieter rooms follow. */
 export interface Plan { rooms: Room[]; story: number; scale: number; top: number }
 
-/** Chooses which rooms the story happens in: one at street level, one at the top, the rest spread between. */
+/** At most two quiet floors lie between two floors of the story. */
+const REACH = 3;
+/** Chooses which rooms the story happens in: from street level up through the main part of the building, close enough to read as one group. */
 export function planOf(sec: Section, floors: number, need: number): Plan {
-  const s = sec.scale, top = sec.outline.top, all = sec.cells.map((c) => ({ x0: c.x0 / s, x1: c.x1 / s, y: c.y / s, h: c.h / s, zb: c.zb / s, zf: c.zf / s, story: false, up: c.y / top })), deepest = Math.max(...all.map((r) => r.zf - r.zb));
-  const good = all.filter((r) => r.x1 - r.x0 >= need - 0.01 && r.zf - r.zb > Math.min(3.3, deepest * 0.9)), pool = (good.length >= floors ? good : [...all].sort((p, q) => (q.x1 - q.x0) * (q.zf - q.zb) - (p.x1 - p.x0) * (p.zf - p.zb)).slice(0, floors)).sort((p, q) => p.y - q.y || Math.abs(p.x0 + p.x1) - Math.abs(q.x0 + q.x1)), story: Room[] = [];
-  for (let f = 0; f < floors; f++) { const i = floors < 2 ? 0 : Math.round((f * (pool.length - 1)) / (floors - 1)), r = pool[i]; if (!r) break; r.story = true; story.push(r); }
+  const s = sec.scale, top = sec.top, axis = axisOf(sec.cells) / s, all: Room[] = sec.cells.map((c) => ({ x0: c.x0 / s, x1: c.x1 / s, y: c.y / s, h: c.h / s, zb: c.zb / s, zf: c.zf / s, story: false, up: c.y / top })), roomy = (r: Room) => r.x1 - r.x0 >= need - 0.01 && r.zf - r.zb >= 3.29;
+  const levels = [...new Set(all.map((r) => r.y))].sort((p, q) => p - q), good = levels.map((y) => { const here = all.filter((r) => r.y === y && roomy(r)), own = here.filter((r) => r.x0 - 0.5 < axis && r.x1 + 0.5 > axis); return own.length ? nearest(own, axis) : null; });
+  let story: Room[] = [];
+  for (let reach = REACH; reach > 0 && story.length < floors; reach--) { story = []; let at = good.findIndex((r) => r); while (at >= 0 && story.length < floors) { story.push(good[at]!); let next = -1; for (let d = reach; d > 0 && next < 0; d--) if (good[at + d]) next = at + d; if (next < 0) for (let d = reach + 1; at + d < good.length && next < 0; d++) if (good[at + d]) next = at + d; at = next; } }
+  if (story.length < floors) { const pool = all.filter(roomy); if (pool.length < floors) pool.push(...all.filter((r) => !roomy(r)).sort((p, q) => (q.x1 - q.x0) * (q.zf - q.zb) - (p.x1 - p.x0) * (p.zf - p.zb)).slice(0, floors - pool.length)); pool.sort((p, q) => p.y - q.y || Math.abs((p.x0 + p.x1) / 2 - axis) - Math.abs((q.x0 + q.x1) / 2 - axis)); story = pool.slice(0, floors); }
+  for (const r of story) r.story = true;
   return { rooms: [...story, ...all.filter((r) => !r.story)], story: story.length, scale: s, top: top / s };
 }
 /** Plain rooms on top of each other, for tests. */
@@ -40,6 +47,8 @@ export interface Slot {
   /** True when it stands against the back wall. */
   wall: boolean;
   seed: number;
+  /** Below 1 when the floor is crowded and everything stands a little smaller. */
+  fit: number;
   state?: ItemState;
   /** What stood here first. The furniture around it follows this, so a room never rearranges itself when something is taken. */
   home: ItemKind;
@@ -76,11 +85,11 @@ export function layout(inside: LiveInside, plan: Plan, memory?: Memory): Slot[] 
     const at = plan.rooms[f], left = at.x0 + 0.12, right = at.x1 - 0.1, n = fl.items.length, step = (right - left) / Math.max(1, n), r = rng(start + f * 101);
     fl.items.forEach((it, i) => {
       const home = homes[f][i], count = seen[home] ?? start % 3; seen[home] = count + 1;
-      const variant = count % 3, s = SIZE[home][variant], hx = Math.min(s.w / 2, step / 2 - 0.03), hz = s.d / 2;
+      const variant = count % 3, s = SIZE[home][variant], fit = Math.min(1, (step / 2 - 0.02) / (s.w / 2)), hx = (s.w / 2) * fit, hz = (s.d / 2) * fit;
       const free = step / 2 - hx, x = left + step * (i + 0.5) + (r() - 0.5) * Math.min(free, 0.5);
       const z = s.wall ? at.zb + 0.12 + hz : Math.min(at.zf - 0.4 - hz, at.zb + 2.85 + ((i + f) % 2) * 0.4 + (r() - 0.5) * 0.2);
       const own = home === it.kind ? variant : s.wall ? 0 : 1;
-      out.push({ floor: f, item: i, kind: it.kind, variant: own, home, state: it.state, prize: !!it.prize, x, y: at.y, z, hx, hz, h: it.state === 'mystery' ? 1.7 : SIZE[it.kind][own].h, wall: s.wall, seed: (start + f * 977 + i * 131) >>> 0 });
+      out.push({ floor: f, item: i, kind: it.kind, variant: own, home, state: it.state, prize: !!it.prize, fit, x, y: at.y, z, hx, hz, h: (it.state === 'mystery' ? 1.7 : SIZE[it.kind][own].h) * fit, wall: s.wall, seed: (start + f * 977 + i * 131) >>> 0 });
     });
   });
   return out;

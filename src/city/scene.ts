@@ -16,7 +16,10 @@ import { createBuildings } from './buildings';
 import { createCloud } from './clouds';
 import { createGround } from './ground';
 import { createInterior } from './interior';
-import { stage } from './interior/plan';
+import { insideOf } from '../content';
+import { needOf, stage } from './interior/plan';
+import { section, type Section } from './outline';
+import type { Result, Task } from './outline-worker';
 import { along, ISLAND_BY_ID, islandHalf, lotOf, MAST, SEA_LENGTH } from './layout';
 import { loadModels } from './models';
 import { simulate } from '../sim/engine';
@@ -60,6 +63,8 @@ export interface City {
   projectItem(i: Item): { x: number; y: number } | null;
   setInsideStatus(s: HostStatus): void;
   /** Screen space covered by panels, so the subject sits in the middle of what is left. */
+  /** 0 closed, 1 open: how far the front of the visited building is drawn up. */
+  openness?(): number;
   inset(left: number, right: number, top: number, bottom: number): void;
   celebrate(seconds: number): void;
   onManual(cb: () => void): void;
@@ -125,7 +130,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   /** The platform, and the airships that carry it. */
   const platforms = [new Box3(new Vector3(sky.cx - half.hx, sky.y - 8, sky.cz - half.hz), new Vector3(sky.cx + half.hx, sky.y + 6, sky.cz + half.hz)), new Box3(new Vector3(sky.cx - half.hx - 14, sky.y + 14, sky.cz - half.hz * 0.9), new Vector3(sky.cx + half.hx + 14, sky.y + 27, sky.cz + half.hz * 0.9))];
   let manual = () => {}, timeline: Timeline | undefined, loaded = -1, time = 0, hover = -1, selected = -1, shadowed = false, at = -1, mode: CameraMode = 'orbit';
-  let lastOpen = -1, dusk = 1, open = false, opening = 0, squeeze = 1, room: HostStatus = 'healthy';
+  let lastOpen = -1, resting = false, touched = false, dusk = 1, open = false, opening = 0, squeeze = 1, room: HostStatus = 'healthy';
 
   const wide = () => Math.max(1, 1.5 / (free().w / free().h));
   const free = () => ({ w: Math.max(200, canvas.clientWidth - padTo.l - padTo.r), h: Math.max(200, canvas.clientHeight - padTo.t - padTo.b) });
@@ -183,7 +188,15 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   };
   const governor = new Governor(quality, (q, s) => { quality = q; squeeze = s; applyQuality(); });
 
-  const build = (i: number, inside: Inside) => { const lot = lotOf(HOSTS[i].id); if (opening > 0 && lastOpen !== i) opening = 0; lastOpen = i; buildings.slice(i, interior.open({ inside, x: lot.cx, y: lot.y, z: lot.cz, outline: buildings.outline(i), status: room })); };
+  /** Which rooms fit into each building. Worked out beside the city once it runs, or on the spot if somebody is quicker. */
+  const plans = new Map<number, { section: Section; need: number }>(), wants = HOSTS.map((h) => { const inside = insideOf(h.id); return { need: needOf(inside), rooms: inside.floors.length }; });
+  const planFor = (i: number) => { let p = plans.get(i); if (!p) plans.set(i, p = { section: section(buildings.shape(i), wants[i].need, wants[i].rooms), need: wants[i].need }); return p; };
+  const survey = () => {
+    let worker: Worker; try { worker = new Worker(new URL('./outline-worker.ts', import.meta.url), { type: 'module' }); } catch { return; }
+    const next = () => { const id = HOSTS.findIndex((_, k) => !plans.has(k)); if (id < 0) { worker.terminate(); return; } const { pos, index, start, count, cx, cy, cz } = buildings.shape(id), out = new Float32Array(count * 3); for (let k = 0; k < count; k++) { const v = index[start + k] * 3; out[k * 3] = pos[v] - cx; out[k * 3 + 1] = pos[v + 1] - cy; out[k * 3 + 2] = pos[v + 2] - cz; } worker.postMessage({ id, pos: out, ...wants[id] } satisfies Task, [out.buffer]); };
+    worker.onmessage = (e: MessageEvent<Result>) => { if (!plans.has(e.data.id)) plans.set(e.data.id, { section: e.data.section, need: wants[e.data.id].need }); setTimeout(next, 30); }; worker.onerror = () => worker.terminate(); next();
+  };
+  const build = (i: number, inside: Inside) => { const lot = lotOf(HOSTS[i].id), p = planFor(i); if (lastOpen !== i) opening = 0; lastOpen = i; interior.open({ inside, x: lot.cx, y: lot.y, z: lot.cz, status: room, stuff: buildings.stuff(i), ...p }); buildings.slice(i, p.section); };
 
   const city: City = {
     canvas,
@@ -218,9 +231,9 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
       open = false; at = -1; mode = 'free'; rig.fly({ target: c, yaw: home.yaw, pitch: 0.62, dist: Math.min(home.dist, Math.max(70, ((s.x + s.z * 0.3) / 2 / (tan * (f.w / f.h)) + s.z * 0.3) * tall(), ((s.z * 0.62 + s.y) / 2 / tan) * tall())) }, 1.5);
     },
     overview(seconds) { open = false; at = -1; mode = 'free'; rig.fly(homePose(), seconds); },
-    visit(i) { open = false; at = i; mode = 'free'; rig.fly(hostPose(i)); setTimeout(() => buildings.outline(i), 350); }, // measured on the way there, so opening it is instant
+    visit(i) { open = false; at = i; mode = 'free'; rig.fly(hostPose(i)); },
     enter(i, inside, status) {
-      const lot = lotOf(HOSTS[i].id); at = i; mode = 'free'; open = true; room = status; build(i, inside);
+      const lot = lotOf(HOSTS[i].id); at = i; mode = 'free'; open = true; resting = touched = false; room = status; build(i, inside);
       ground.clearFront({ x: lot.cx, z: lot.cz, size: lot.size }); bridges.clearFront({ x: lot.cx, z: lot.cz });
       const c = interior.camera(free().w / free().h); rig.fly(back(c), 2);
     },
@@ -230,10 +243,11 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
     showItem(i, close) {
       if (!open) return; interior.highlight(i);
       if (!close) return;
-      const a = free().w / free().h, c = i ? interior.focus(i.floor, i.item, a) : interior.camera(a); rig.fly(back(c), 1.1);
+      const a = free().w / free().h, c = i ? interior.focus(i.floor, i.item, a) : interior.rest(a); touched = true; rig.fly(back(c), 1.1);
     },
     projectItem(i) { return open && opening > 0.9 ? screen(tmp.copy(interior.anchor(i.floor, i.item))) : null; },
     setInsideStatus(s) { if (s !== room) { room = s; interior.setStatus(s); } },
+    openness: () => opening,
     inset(l, r, t, b) { Object.assign(padTo, { l, r, t, b }); },
     celebrate(seconds) { fireworks.celebrate(seconds); }, quality: () => quality,
     resize() { camera.aspect = canvas.clientWidth / canvas.clientHeight; camera.updateProjectionMatrix(); applyQuality(); },
@@ -249,9 +263,10 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
       else if (mode === 'orbit') { const p = homePose(); p.yaw += Math.sin(time * 0.045) * 0.5; p.pitch -= 0.05; rig.chase(p, dt, 0.8); }
       else { controls.update(dt); Object.assign(rig.pose, poseFrom(camera.position, controls.target)); }
 
-      const before = opening; opening = MathUtils.clamp(opening + (open ? dt / 1.9 : -dt / 1.1), 0, 1);
+      const before = opening; opening = MathUtils.clamp(opening + (open ? (interior.ready ? dt / 2.3 : 0) : -dt / 1.2), 0, 1);
       if (open && opening < 0.02 && rig.flying) opening = Math.min(opening, 0.02);
-      if (opening > 0) interior.update(opening, time, dt); else if (before > 0) { interior.close(); buildings.slice(-1, null); lastOpen = -1; ground.clearFront(null); bridges.clearFront(null); }
+      if (opening >= 1 && open && !resting && !rig.flying) { resting = true; if (!touched) rig.fly(back(interior.rest(free().w / free().h)), 2.8); } // seen whole first, then near enough to touch
+      if (opening > 0 || open) interior.update(opening, time, dt); else if (before > 0) { interior.close(); buildings.slice(-1, null); lastOpen = -1; ground.clearFront(null); bridges.clearFront(null); }
       clear(dt); v.hosts.forEach((h, i) => { h.cut = cuts[i]; });
 
       buildings.time.value = time; buildings.update(v.hosts, hover, open || opening > 0.4 ? -1 : selected, targets, opening > 0.05); buildings.curtain.value = stage.curtain(opening);
@@ -270,16 +285,16 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   };
   let last = 0;
   const tick = city.frame; city.frame = (v, dt) => { const now = performance.now(); if (last && !document.hidden) governor.frame(now - last); last = now; tick(v, dt); };
-  controls.addEventListener('start', () => { if (mode !== 'free') { mode = 'free'; settle(); manual(); } });
-  canvas.addEventListener('wheel', () => { if (rig.flying) rig.stop(); }, { passive: true });
+  controls.addEventListener('start', () => { touched = true; if (mode !== 'free') { mode = 'free'; settle(); manual(); } });
+  canvas.addEventListener('wheel', () => { touched = true; if (rig.flying) rig.stop(); }, { passive: true });
   city.resize(); progress(0.86); await pause();
   // Prepare everything that will be needed later, so nothing freezes the first time it appears.
   const calm: CityView = { hosts: HOSTS.map(blankLook), trails: [], lift: {}, beat: -1, minutes: 0 }, first = new Playback({ events: simulate([]).events.slice(0, 2) });
   renderer.setRenderTarget(composer.renderTarget1); // programs differ by where they draw, so prepare them for the real target
   await interior.warm(renderer, camera); await pause();
-  city.load(first); trails.load(first); trails.update(first.at(3), first, 0);
+  buildings.stuff(0); planFor(hostIndex('fin-03')); city.load(first); trails.load(first); trails.update(first.at(3), first, 0);
   buildings.twin.visible = fireworks.points.visible = true; buildings.glass.children[0].visible = true; await renderer.compileAsync(scene, camera); buildings.twin.visible = fireworks.points.visible = false; renderer.setRenderTarget(null); progress(0.94); await pause();
   city.frame(first.at(4), 0.016); progress(0.98); await pause();
-  city.load(new Timeline()); city.frame(calm, 0.016); time = 0; last = 0; progress(1);
+  city.load(new Timeline()); city.frame(calm, 0.016); time = 0; last = 0; progress(1); survey();
   return city;
 }

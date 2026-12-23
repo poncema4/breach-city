@@ -41,11 +41,12 @@ export const breaker: Tool = {
     const rejoin = (k: typeof units[number]) => { if (b.over) return; k.x = 0; show(k); k.el.classList.add('hit'); rushed = !tested; b.end(rejoinSkill(rushed), rushed ? 'You pushed it straight back in without a test. If anything is still hiding there, it is on your network again.' : 'You let it run on the test line first. A machine that comes back should prove itself before the others can reach it.', 700); };
     if (back) b.frames((dt) => { const k = units[0], near = Math.abs(k.x - 0.5) < 0.13; if (b.over || tested) return; testing = near ? testing + dt : 0; lamp!.textContent = near ? `Testing on a separate line. ${'.'.repeat(1 + Math.floor(testing * 3) % 3)}` : 'Test lamp is off'; k.el.classList.toggle('testing', near); if (testing > 1.3) { tested = true; k.el.classList.add('tested'); lamp!.textContent = 'Test done. Push it all the way up.'; job.sound.tap(); } });
     units.forEach((k) => {
-      let base = 0;
-      drag(b, k.lever, { down() { base = k.x; k.lever.classList.add('held'); }, move(q) {
+      let base = 0, spent = false;
+      drag(b, k.lever, { down() { base = k.x; spent = false; k.lever.classList.add('held'); }, move(q) {
+        if (spent) return; // one press, one pull
         let x = clamp(base + q.dy / travel()); if (back && !tested && testing < 1.3 && x < 0.5 && base >= 0.5 && q.dy > -travel() * 0.88) x = 0.5; // the notch holds a gentle hand
-        k.x = x; show(k); if (!back && x > 0.94) { k.lever.classList.remove('held'); cut(k); } else if (back && x < 0.05) rejoin(k);
-      }, up(q) { k.lever.classList.remove('held'); if (b.over) return; if (back) { k.x = Math.abs(k.x - 0.5) < 0.2 ? 0.5 : k.x < 0.3 ? 0 : 1; show(k); if (k.x === 0) rejoin(k); return; } if (k.x > 0.12 && q.moved) { slips++; b.say('It sprang back. Pull it all the way down in one go.'); } k.x = 0; show(k); } });
+        k.x = x; show(k); if (!back && x > 0.94) { k.lever.classList.remove('held'); spent = true; cut(k); } else if (back && x < 0.05) rejoin(k);
+      }, up(q) { k.lever.classList.remove('held'); if (b.over || spent) return; if (back) { k.x = Math.abs(k.x - 0.5) < 0.2 ? 0.5 : k.x < 0.3 ? 0 : 1; show(k); if (k.x === 0) rejoin(k); return; } if (k.x > 0.12 && q.moved) { slips++; b.say('It sprang back. Pull it all the way down in one go.'); } k.x = 0; show(k); } });
       b.on(k.lever, 'keydown', (e: KeyboardEvent) => {
         const side = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (side) { e.preventDefault(); units[(units.indexOf(k) + side + units.length) % units.length].lever.focus(); return; }
         if (e.key === (back ? 'ArrowUp' : 'ArrowDown') || ((e.key === 'Enter' || e.key === ' ') && !e.repeat)) { e.preventDefault(); if (b.over) return; const step = back ? 0.5 : 0.34; if (back && e.repeat) return; k.x = back ? k.x - step : k.x + step; if (back && k.x > 0.1 || !back && k.x < 0.99) { show(k); job.sound.tap(); } else if (back) rejoin(k); else cut(k); }

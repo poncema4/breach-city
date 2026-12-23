@@ -1,7 +1,7 @@
 import { h } from '../../ui/dom';
 import { dice, gauge, shuffle } from '../kit';
 import { family, redTool } from './match';
-import { bench, clamp, drag, rank, stopper, svg, type Open, type Tool } from './shared';
+import { bench, clamp, drag, rank, stopper, svg, type Open, type Spot, type Tool } from './shared';
 
 /** Walk through a small network plan. Every step you take, the guards take one too. Busy roads hide you, quiet ones give you away. */
 
@@ -46,25 +46,26 @@ export const begin = (p: Plan): Walk => ({ at: p.start, t: 0, steps: 0, quiet: 0
 export function step(p: Plan, w: Walk, to: number): boolean {
   if (to !== w.at && !p.edges.get(w.at)!.has(to)) return false; const busy = to === w.at || p.edges.get(w.at)!.get(to)!; if (!busy) w.quiet++; if (met(p, w.at, to, w.t)) w.seen++; w.at = to; w.t++; w.steps++; w.trail.push(to); return true;
 }
-export const walkSkill = (p: Plan, w: Walk) => clamp((w.at === p.goal ? 1 : 0.25) - Math.max(0, w.quiet - p.best.quiet) * 0.11 - w.seen * 0.22 - Math.max(0, w.steps - p.best.steps - 2) * 0.03, 0.05);
+export const walkSkill = (p: Plan, w: Walk) => clamp((w.at === p.goal ? 1 : 0.25) - Math.max(0, w.quiet - p.best.quiet) * 0.11 - w.seen * 0.27 - Math.max(0, w.steps - p.best.steps - 2) * 0.03, 0.05);
 export const LIMIT = 26;
 
 const open: Open = (job, stage, done) => {
   const f = family(job.move), money = f === 'move-money', p = makePlan(job.seed, rank(job.level)), w = begin(p), b = bench('routes', job, stage, done, money ? 'Pass the money on, account by account. Thick roads look normal.' : 'Reach the green door. On thick, busy roads nobody notices you.'), { life } = b;
   const X = (i: number) => ((i % p.cols) + 0.5) / p.cols, Y = (i: number) => (Math.floor(i / p.cols) + 0.5) / p.rows, roads = svg('svg', { class: 'r-roads', viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' }), trail = svg('polyline', { class: 'trail', points: '' });
   for (const [a, m] of p.edges) for (const [to, busy] of m) if (a < to) roads.append(svg('line', { x1: X(a) * 100, y1: Y(a) * 100, x2: X(to) * 100, y2: Y(to) * 100, class: busy ? 'busy' : 'quiet' })); roads.append(trail);
-  const spots = Array.from({ length: p.cols * p.rows }, (_, i) => h('button', { class: `r-spot${i === p.goal ? ' goal' : ''}`, type: 'button', style: `left:${X(i) * 100}%;top:${Y(i) * 100}%`, onclick: () => go(i) }, h('i')));
+  const spots = Array.from({ length: p.cols * p.rows }, (_, i) => h('button', { class: `r-spot${i === p.goal ? ' goal' : ''}`, type: 'button', style: `left:${X(i) * 100}%;top:${Y(i) * 100}%`, onclick: (e: MouseEvent) => { if (!e.detail) go(i); } }, h('i')));
   const me = h('div', { class: 'r-me', 'aria-hidden': 'true' }), patrol = p.guards.map(() => h('div', { class: 'r-guard', 'aria-hidden': 'true' }, h('i'))), map = h('div', { class: 'r-map', role: 'group', 'aria-label': 'Network plan. Arrow keys move, Space waits.' }, roads as unknown as Node, ...spots, ...patrol, me), noise = gauge('Noise', 0.5), wait = h('button', { class: 'k-key', type: 'button', onclick: () => go(w.at) }, 'Wait a step');
   b.root.append(h('div', { class: 'r-work' }, map), h('div', { class: 'r-foot' }, noise.el, wait)); let lock = 0, told = 0;
   const show = () => {
     const put = (el: HTMLElement, i: number) => { el.style.left = `${X(i) * 100}%`; el.style.top = `${Y(i) * 100}%`; }; put(me, w.at); patrol.forEach((g, k) => { const a = guardAt(p.guards[k], w.t), n = guardAt(p.guards[k], w.t + 1); put(g, a); g.style.setProperty('--a', `${n === a + 1 ? 0 : n === a - 1 ? 180 : n > a ? 90 : 270}deg`); });
-    trail.setAttribute('points', w.trail.map((i) => `${X(i) * 100},${Y(i) * 100}`).join(' ')); noise.set(w.quiet * 0.11 + w.seen * 0.25);
+    trail.setAttribute('points', w.trail.map((i) => `${X(i) * 100},${Y(i) * 100}`).join(' ')); noise.set(w.quiet * 0.11 + w.seen * 0.27);
     spots.forEach((s, i) => { const near = p.edges.get(w.at)!.get(i), g = p.guards.some((q) => guardAt(q, w.t) === i), row = String.fromCharCode(65 + Math.floor(i / p.cols)); s.toggleAttribute('data-near', near !== undefined); s.toggleAttribute('data-me', i === w.at); s.tabIndex = i === w.at ? 0 : -1; s.setAttribute('aria-label', `${row}${(i % p.cols) + 1}${i === p.goal ? ', the goal' : ''}${i === w.at ? ', you are here' : ''}${near === undefined ? '' : near ? ', busy road' : ', quiet road'}${g ? ', guard' : ''}`); });
   }; show(); spots[w.at].focus({ preventScroll: true });
   const end = () => { const k = walkSkill(p, w), over = w.quiet - p.best.quiet; b.end(k, w.at !== p.goal ? 'You wandered too long, and every extra step inside a network is one more chance to be noticed.' : money ? (w.seen ? 'A bank check crossed the money on its way, and a fast call to the bank is often what brings it back.' : 'The money hopped through ordinary looking accounts, and after a few hops it is very hard to call back.') : w.seen ? 'A guard crossed your path, and checkpoints inside a network are what stop one lost laptop from becoming a lost company.' : over > 0 ? 'You got there on quiet roads, and two laptops that never talk to each other suddenly talking is a strong alarm.' : 'You stayed on roads that people use all day, and an intruder in normal traffic is very hard to tell from staff.'); };
   function go(i: number) { if (life.over || performance.now() < lock) return; const q = w.quiet, s = w.seen; if (!step(p, w, i)) return; lock = performance.now() + (job.calm ? 90 : 170); show(); spots[w.at].focus({ preventScroll: true }); if (w.seen > s) { job.sound.bad(); map.classList.remove('hit'); void map.offsetWidth; map.classList.add('hit'); b.say(money ? 'The bank looked at that one. Keep moving.' : 'A guard saw you. Keep moving.'); } else { job.sound.tap(); if (w.quiet > q && told < 1) { told++; b.say('A quiet road. That stands out a little.'); } } if (w.at === p.goal || w.steps >= LIMIT) end(); }
   // Drawing the way with one finger is the same as walking it.
-  drag(life, map, { move(q) { const k = spots.findIndex((_, i) => Math.hypot(q.x - X(i) * map.clientWidth, q.y - Y(i) * map.clientHeight) < 20); if (k >= 0 && k !== w.at) go(k); } });
+  let down: Spot | undefined, walked = false; const at = (q: Spot, far: number) => { const d = spots.map((_, i) => Math.hypot(q.x - 6 - X(i) * map.clientWidth, q.y - 6 - Y(i) * map.clientHeight)), k = d.indexOf(Math.min(...d)); return d[k] < far ? k : -1; };
+  drag(life, map, { start(q) { down = q; walked = false; }, move(q) { const k = at(q, 20); if (k >= 0 && k !== w.at && Math.hypot(q.x - down!.x, q.y - down!.y) > 8) { walked = true; go(k); } }, end() { if (!walked && down) { const k = at(down, 26); if (k >= 0) go(k); } down = undefined; } });
   life.on<KeyboardEvent>(map, 'keydown', (e) => { const d = { ArrowLeft: w.at % p.cols ? -1 : 0, ArrowRight: (w.at + 1) % p.cols ? 1 : 0, ArrowUp: -p.cols, ArrowDown: p.cols, ' ': 0 }[e.key]; if (d === undefined) return; e.preventDefault(); e.stopPropagation(); if (d || e.key === ' ') go(w.at + d); });
   return stopper(b);
 };

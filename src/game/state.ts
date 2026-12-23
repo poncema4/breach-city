@@ -4,12 +4,12 @@ import { HOSTS, HOST_BY_ID } from '../sim/world';
 import { personAt } from '../content/inside';
 import { technique, type LessonId } from './lessons';
 import { SCENARIO_BY_ID } from './scenarios';
-import { COMPANY_DEFENSES, TUNING, type Tuning } from './setup';
-import type { Alert, Difficulty, Ending, GameEvent, Move, Scenario, ScenarioId, Side } from './types';
+import { COMPANY_DEFENSES, TUNING, WINDOW, type Tuning } from './setup';
+import type { Alert, Difficulty, Ending, GameEvent, Move, Scenario, ScenarioId, Show, Side } from './types';
 
 /** The truth about one game. Players never see this object, only what view.ts makes of it. */
 
-export type KeyId = 'staff' | 'local-admin' | 'helpdesk' | 'domain-admin' | 'contractor' | 'service' | 'build-key' | 'cloud-key' | 'token' | 'spare';
+export type KeyId = 'staff' | 'local-admin' | 'helpdesk' | 'domain-admin' | 'contractor' | 'service' | 'build-key' | 'cloud-key' | 'token' | 'spare' | 'port-login';
 export type Dataset = 'files' | 'erp-db' | 'storage' | 'data' | 'mail';
 
 export interface Act extends Move { kind: string; key?: KeyId }
@@ -31,6 +31,8 @@ export interface Job { act: Act; doneAt: number }
 export interface State {
   scenario: Scenario; side: Side; difficulty: Difficulty; tuning: Tuning; roll: () => number;
   seed: number;
+  /** How well the player's current move is being done. The computer always works at 0.5. */
+  skill: number;
   phase: 'prepare' | 'live' | 'over';
   minute: number; fraction: number; deadline: number;
   defenses: Set<DefenseId>; bought: Set<DefenseId>; budget: number;
@@ -80,6 +82,12 @@ export interface State {
   closed: Set<KeyId>;
   oldLoginFound: boolean;
   bridgeUp: boolean; cablesStopped: boolean; outsideBlocked: boolean; updatesOff: boolean;
+  /** The bridge to the port is raised, the port works from paper, payments wait, new sign-in phones are refused. */
+  portUp: boolean; onPaper: boolean; paymentsHeld: boolean; phonesFrozen: boolean;
+  /** Things that are true in stories that run on steps, and how often each step was tried. */
+  facts: Set<string>; tries: Map<string, number>;
+  /** Moments that come by themselves in some stories. */
+  noticeAt: number; fixAt: number; coldMinutes: number;
   backupsLocked: boolean; backupsChecked: boolean;
   lostWork: number;
   /** Moves that never change, kept so lists are quick to build. */
@@ -95,6 +103,7 @@ export interface State {
 
 export interface Overrides { defenses?: DefenseId[]; budget?: number }
 
+/** Stories that begin with something nobody knows yet: the minute it becomes public, and the minute a fix exists. */
 const REPAIRED = ['sal-04', 'fin-02', 'dsp-03', 'leg-01'];
 
 export function createState(o: { scenario: ScenarioId; side: Side; difficulty: Difficulty; seed: number }, over: Overrides = {}): State {
@@ -104,7 +113,7 @@ export function createState(o: { scenario: ScenarioId; side: Side; difficulty: D
   const sets = COMPANY_DEFENSES[o.scenario][o.difficulty];
   const picked = sets[Math.floor(roll() * sets.length)];
   return {
-    scenario: SCENARIO_BY_ID[o.scenario], side: o.side, difficulty: o.difficulty, seed: o.seed, tuning, roll,
+    scenario: SCENARIO_BY_ID[o.scenario], side: o.side, difficulty: o.difficulty, seed: o.seed, skill: 0.5, tuning, roll,
     phase: attacking ? 'live' : 'prepare', minute: 0, fraction: 0, deadline: attacking ? tuning.attackDeadline : tuning.defendDeadline,
     defenses: new Set(over.defenses ?? (attacking ? picked : [])), bought: new Set(), budget: attacking ? 0 : over.budget ?? tuning.budget,
     status: Object.fromEntries(HOSTS.map((h) => [h.id, 'healthy'])),
@@ -113,7 +122,7 @@ export function createState(o: { scenario: ScenarioId; side: Side; difficulty: D
     heat: 0, peakHeat: 0, repaired: REPAIRED[Math.floor(roll() * REPAIRED.length)],
     deskFooled: false, updatePoisoned: false, backupsDead: false, entriesUsed: 0, waits: 0, hops: [], wiped: new Set(), stolen: new Map(), proven: new Map(), excuses: new Set(), everInfected: new Set(),
     alerts: [], arriving: [], confirmed: new Set(), knewAt: new Map(), cutAt: new Map(), suspected: new Set(), accountsChecked: false, checked: new Map(), staffSaid: new Map(), closed: new Set(), oldLoginFound: false,
-    bridgeUp: false, cablesStopped: false, outsideBlocked: false, updatesOff: false, backupsLocked: false, backupsChecked: false, lostWork: 0, usual: new Map(),
+    bridgeUp: false, cablesStopped: false, outsideBlocked: false, updatesOff: false, portUp: false, onPaper: false, paymentsHeld: false, phonesFrozen: false, coldMinutes: 0, facts: new Set(), tries: new Map(), noticeAt: Math.round(WINDOW[o.difficulty].notice * (0.8 + (o.seed * 37 % 40) / 100)), fixAt: Math.round(WINDOW[o.difficulty].fix * (0.85 + (o.seed * 53 % 30) / 100)), backupsLocked: false, backupsChecked: false, lostWork: 0, usual: new Map(),
     attackIdleUntil: 2 + Math.floor(roll() * 10), defendIdleUntil: Math.floor(tuning.respond / 2), defendLast: new Map(),
     events: [], moments: [],
   };
@@ -187,12 +196,16 @@ export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n ==
 /** Machines the intruder can use right now. */
 export const held = (s: State): string[] => [...s.infected.keys()].filter((id) => s.status[id] === 'compromised' && commandable(s, id));
 /** Blocking the outside cuts the strings to everything except the cloud, which has its own door to the internet. */
-export const commandable = (s: State, id: string) => !s.outsideBlocked || host(id).segment === 'cloud';
+export const commandable = (s: State, id: string) => !(id === 'partner' && s.facts.has('shielded')) && (!s.outsideBlocked || host(id).segment === 'cloud');
+/** One call can explain several alarms at once. This closes the ones it explains. */
+export function explain(s: State, kinds: string[], innocent: string, stopped: string): void {
+  for (const a of s.alerts) if (a.state === 'new' && kinds.includes(a.kind)) { a.state = a.real ? 'closed' : 'false-alarm'; a.handled = s.minute; a.finding = a.real ? stopped : innocent; }
+}
 /** Machines with the intruder still inside and connected, reachable or not. */
 export const alive = (s: State): string[] => [...s.infected.keys()].filter((id) => s.status[id] === 'compromised');
 
 export interface EventInit {
-  title: string; detail: string; lesson?: LessonId; from?: string; to?: string; by?: DefenseId; effects?: Effect[]; seen?: boolean;
+  title: string; detail: string; lesson?: LessonId; from?: string; to?: string; by?: DefenseId; effects?: Effect[]; seen?: boolean; show?: Show;
 }
 
 export function emit(s: State, side: Side, outcome: Outcome, e: EventInit): void {
@@ -206,7 +219,7 @@ export function emit(s: State, side: Side, outcome: Outcome, e: EventInit): void
   const t = side === 'attacker' && e.lesson ? technique(e.lesson) : undefined;
   s.events.push({
     index: s.events.length, at: s.minute, title: e.title, detail: e.detail, outcome,
-    ...(t ? { technique: t } : {}), ...(e.from ? { from: e.from } : {}), ...(e.to ? { to: e.to } : {}), ...(e.by ? { by: e.by } : {}),
+    ...(t ? { technique: t } : {}), ...(e.from ? { from: e.from } : {}), ...(e.to ? { to: e.to } : {}), ...(e.by ? { by: e.by } : {}), ...(e.show ? { show: e.show } : {}),
     effects, side, seen,
   });
 }
@@ -233,5 +246,6 @@ export const KEYS: Record<KeyId, { name: string; opens: string }> = {
   'build-key': { name: 'The build robot\'s key', opens: 'The build server' },
   'cloud-key': { name: 'The master cloud key', opens: 'Cloud storage, the data warehouse and the key vault' },
   token: { name: 'A forged staff pass', opens: 'Company mail and cloud storage' },
+  'port-login': { name: 'A port operator\'s login', opens: 'The terminal system and the readings archive' },
   spare: { name: 'An account you made yourself', opens: 'The VPN gateway' },
 };

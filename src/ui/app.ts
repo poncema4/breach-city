@@ -344,6 +344,7 @@ export function createApp(city: City, reduced: boolean) {
       it?.prize && !(it as RoomItem).state ? h('p', { class: 'prize' }, side === 'attacker' && view ? 'This is worth taking.' : 'An attacker would want this.') : null, !it && h('p', { class: 'state', 'data-s': s.status }, tag(mine ? 'held' : `status:${s.status}`, mine ? 'You hold this machine' : STATUS[s.status])),
       !it && !room && facts.length > 0 && h('dl', { class: 'hostfacts' }, ...facts.map((f) => h('div', { class: f.good === undefined ? '' : f.good ? 'yes' : 'no' }, h('dt', {}, f.label), h('dd', {}, f.value)))),
       !it && !room && x.segment !== 'office' && h('p', {}, tag(`host:${x.id}`, 'What is this in a real company?')),
+      !it && x.id === 'assistant' && screen === 'explore' && LAB && h('button', { class: 'primary wide', 'data-key': 'lab', onclick: () => void openLab() }, icon('ask'), 'Talk to the assistant'),
       !room && h('button', { class: 'second wide', 'data-key': 'enter', onclick: () => enter(i) }, icon('door'), 'Step inside'),
     ].filter((n) => !!n) as Node[];
   }

@@ -1,5 +1,6 @@
 import { alive, cap, clock, moment, plural, span, the, type Moment, type State } from './state';
 import { DEFENSE_BY_ID } from './defenses';
+import { storyOf } from './stories';
 import { goals, uptime } from './rules';
 import type { Ending, Side } from './types';
 
@@ -12,8 +13,8 @@ export function finishGame(s: State, winner: Side, reason: Reason): void {
   const stillIn = alive(s).length, stolen = s.sent.size > 0, work = uptime(s);
   const lost = encrypted + stillIn;
   const e: Ending = {
-    winner, ...words(s, winner, reason), grade: grade(s, winner, encrypted, work),
-    machinesLost: lost, dataStolen: stolen, recoverable: !s.backupsDead, uptime: work, turningPoints: [],
+    winner, ...(storyOf(s)?.ending?.(s, winner === s.side, reason) ?? words(s, winner, reason)), grade: grade(s, winner, encrypted, work),
+    machinesLost: lost, dataStolen: stolen || s.facts.has('out'), recoverable: !s.backupsDead, uptime: work, turningPoints: [],
   };
   if (s.side === 'defender') defenderMoments(s, winner, work, reason); else attackerMoments(s, winner, reason);
   e.turningPoints = choose(s.moments, winner === s.side).map(({ minute, title, lesson, learn, good }) => ({ minute, title, lesson: untimed(lesson), learn, good }));
@@ -29,8 +30,8 @@ function grade(s: State, winner: Side, encrypted: number, work: number): Ending[
     const x = 100 - s.peakHeat * 0.5 - (s.minute / s.deadline) * 12 - cut * 2 - walls * 2;
     return x >= 86 ? 'S' : x >= 54 ? 'A' : x >= 42 ? 'B' : 'C';
   }
-  if (!won) return !s.backupsDead && s.sent.size === 0 && work > 60 ? 'C' : 'D';
-  const x = 100 - s.everInfected.size * 2.5 - encrypted * 2 - s.sent.size * 20 - (100 - work) * 0.9;
+  if (!won) return !s.backupsDead && s.sent.size === 0 && !s.facts.has('gone') && !s.facts.has('out') && work > 60 ? 'C' : 'D';
+  const x = 100 - s.everInfected.size * 2.5 - encrypted * 2 - s.sent.size * 20 - (storyOf(s)?.harm?.(s) ?? 0) - (100 - work) * 0.9;
   return x >= 96 ? 'S' : x >= 80 ? 'A' : x >= 65 ? 'B' : x >= 48 ? 'C' : 'D';
 }
 

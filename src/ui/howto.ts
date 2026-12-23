@@ -21,11 +21,12 @@ const PAGES: Page[] = [
     h('p', { class: 'lead' }, 'You are the red team. Reach the goal before the security team finds you.'),
     steps([
       ['Read what just happened', 'The panel on the left tells the story and shows what is left to do.'],
-      ['Choose your next move', 'The panel on the right asks a question and gives you a few answers. Each one shows how long it takes and how easily it is noticed.'],
+      ['Pick up a tool', 'The belt at the bottom holds your tools: a scanner, a letterbox, a key ring and more. The buildings where a tool works start to glow.'],
+      ['Do the job by hand', 'Click a glowing building and get to work. Clean work is quiet and quick. Clumsy work gets noticed.'],
       ['Watch the meter', 'Loud moves fill the bar at the top. When it is full, they have caught you.'],
       ['Go deeper', 'One computer is never enough. Take its passwords, find the next door, and move on.'],
     ]),
-    h('p', {}, 'After each move you see if it was a strong or a weak choice, and why. A wrong turn costs time, but it is also how you learn.'),
+    h('p', {}, 'After each job you see how it went and why. A wrong turn costs time, but it is also how you learn. In a hurry? The quick way gives an ordinary result.'),
   ] },
   { id: 'defender', name: 'Hold the city', make: () => [
     pic('defend', 'A building with a green shield around it'),
@@ -33,7 +34,7 @@ const PAGES: Page[] = [
     steps([
       ['Spend your points', 'Before anything happens you buy a few defenses. You cannot afford them all, so think about where this attack would go.'],
       ['Let time run', 'Use the buttons at the top to run, speed up or pause. The game stops by itself when something important happens.'],
-      ['Check the alerts', 'Some are real and some are false alarms. Check first when you can. Cut a machine off at once when it is urgent.'],
+      ['Work the alerts', 'Some are real and some are false alarms. Read the records, search with the torch, or call the person. Cut a machine off at once when it is urgent.'],
       ['Clean up', 'Rebuild what was taken, change the stolen passwords, and make sure nobody is left inside.'],
     ]),
     h('p', {}, 'Cutting off machines stops the intruder and also stops the people who work there. A good defender does no more than is needed.'),

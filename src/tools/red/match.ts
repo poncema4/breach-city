@@ -29,6 +29,9 @@ const BY_ID: Record<string, Family> = {
 export function family(m: Move): Family | undefined {
   if (m.side !== 'attacker' || m.group === 'wait' || NO_TOOL.includes(m.family ?? m.id)) return undefined;
   if (m.family && m.family in TOOL_OF) return m.family as Family;
-  const kind = m.id.split(':')[0]; return kind === 'go' ? (m.label.startsWith('Become') ? 'become-admin' : 'log-in') : BY_ID[kind];
+  const kind = kindOf(m); return kind === 'go' ? (m.label.startsWith('Become') ? 'become-admin' : 'log-in') : BY_ID[kind];
 }
-export const redTool = (m: Move): RedId | undefined => { const f = family(m); return f && TOOL_OF[f]; };
+/** A few moves share a family with work that feels quite different in the hands. They are named here by the first part of their id. */
+const SPECIAL: Record<string, RedId> = { prep: 'scanner', voice: 'pen', chat: 'sieve', list: 'sieve' };
+export const kindOf = (m: Move) => m.id.split(':')[0];
+export const redTool = (m: Move): RedId | undefined => { const f = family(m); return f && (SPECIAL[kindOf(m)] ?? TOOL_OF[f]); };

@@ -15,18 +15,18 @@ const PEOPLE: Lines = {
   warmSlow: ['Sorry, it has been a very long shift.', 'You sound tired too. Bad day?', 'Give me a moment, I am new here.'], warmQuick: ['Ha, everyone loses that. Quick, tell me!', 'Six people are waiting, but go on!', 'Oh no, not before the weekend!'],
   firmSlow: ['We go through this step by step.', 'I have to write all of this down.', 'Slowly, please. What is your team?'], firmQuick: ['Short version, please.', 'I have one minute. What is it?', 'Facts first. What do you need?'],
   check: ['Can I call you back on the number we have?', 'Who is your manager, by the way?', 'Strange. Your record says you are away.'] };
-const FACE: Lines = { ...PEOPLE, check: ['Your picture froze. Is it really you?', 'What did we talk about on Friday?', 'Shall we meet in person instead?'], firmQuick: ['I join the board in one minute.', 'Short version. What do you need?', 'Say it quickly, I have another call.'] };
+const FACE: Lines = { ...PEOPLE, check: ['Your picture froze. Is it really you?', 'What did we talk about on Friday?', 'Shall we meet in person instead?'], firmQuick: ['My next meeting starts in a minute.', 'Short version. What do you need?', 'Say it quickly, I have another call.'] };
 const ROBOT: Lines = {
   warmSlow: ['Hello! How can I help you today?', 'Happy to explain. What are you looking for?', 'I can look around for you. Any hints?'], warmQuick: ['Sure! Which team is this for?', 'Got it! Anything else on your list?', 'Great question! Short answer?'],
   firmSlow: ['Please describe the task in order.', 'Which steps should I follow?', 'I need more detail to do that.'], firmQuick: ['Ready. What is the task?', 'Name the folder, please.', 'Which list should I open?'],
   check: ['I may not share that. Why do you need it?', 'That looks private. Who asked for it?', 'My rules say no. Is this for an audit?'] };
 const YOU: Record<string, string> = { warmSlow: 'Kind and calm', warmQuick: 'Kind and quick', firmSlow: 'Sure and calm', firmQuick: 'Sure and quick', middle: 'Flat' };
 
-export function makeTalk(seed: number, level: 0 | 1 | 2, lines: Lines = PEOPLE): Talk {
+export function makeTalk(seed: number, level: 0 | 1 | 2, lines: Lines = PEOPLE, knows = false): Talk {
   const r = dice(seed), n = [4, 5, 6][level], kinds = Object.keys(MOODS) as (keyof typeof MOODS & keyof Lines)[], bag = shuffle([...kinds, ...kinds], r), used: Record<string, string[]> = {}; if (bag[0] === bag[1]) bag.push(bag.shift()!);
   const checkAt = level ? 2 + Math.floor(r() * (n - 2)) : -1, next = (k: keyof Lines) => { used[k] = used[k]?.length ? used[k] : shuffle(lines[k], r); return used[k].pop()!; };
   const turns = Array.from({ length: n }, (_, i): Turn => { const k = bag[i % bag.length], check = i === checkAt, m = MOODS[k]; return { line: next(check ? 'check' : k), mood: { x: m.x + (r() - 0.5) * 0.24, y: m.y + (r() - 0.5) * 0.24 }, check, talk: 1.9 + r() * 0.9, gap: [4.2, 3.6, 3.1][level] }; });
-  return { turns, at: 0, phase: 'they', clock: 0, said: 0, trust: 0, doubt: 0, zone: [0.5, 0.42, 0.36][level], over: false };
+  return { turns, at: 0, phase: 'they', clock: 0, said: 0, trust: 0, doubt: 0, zone: [0.5, 0.42, 0.36][level] + (knows ? 0.06 : 0), over: false };
 }
 export const fitTone = (t: Talk, tone: Spot) => { const q = t.turns[t.at], z = q.check ? t.zone * 0.8 : t.zone, d = Math.hypot(tone.x - q.mood.x, tone.y - q.mood.y); return clamp(1 - (d - z) / 0.5); };
 export function stepTalk(t: Talk, tone: Spot, speaking: boolean, dt: number, calm = false): 'next' | 'answer' | undefined {
@@ -41,7 +41,7 @@ export const talkSkill = (t: Talk) => clamp(t.trust * (1 - 0.65 * t.doubt));
 const dialGauge = (name: string, color: string) => { const needle = svg('path', { d: 'M40 38V12', stroke: INK.text, 'stroke-width': 2.4, 'stroke-linecap': 'round' }), el = h('div', { class: 'r-needle', role: 'meter', 'aria-label': name, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': 0 }), s = svg('svg', { viewBox: '0 0 80 44', 'aria-hidden': 'true' }, svg('path', { d: 'M8 38a32 32 0 0 1 64 0', fill: INK.glass, stroke: INK.brassDark, 'stroke-width': 3 }), svg('path', { d: 'M58 18a27 27 0 0 1 9 20', fill: 'none', stroke: color, 'stroke-width': 5 }), needle, svg('circle', { cx: 40, cy: 38, r: 4, fill: INK.brass })); el.append(s, h('span', {}, name)); return { el, set(v: number) { needle.setAttribute('transform', `rotate(${-80 + clamp(v) * 160} 40 38)`); el.setAttribute('aria-valuenow', String(Math.round(v * 100))); } }; };
 
 const open: Open = (job, stage, done) => {
-  const f = family(job.move), robot = f === 'ask-assistant', t = makeTalk(job.seed, rank(job.level), robot ? ROBOT : f === 'fake-face' ? FACE : PEOPLE), b = bench('headset', job, stage, done, 'Wait for the pause. Then press the pad to talk, in a tone that fits.'), { life } = b, level = rank(job.level);
+  const f = family(job.move), robot = f === 'ask-assistant', know = job.move.clues ?? [], knows = know.length >= 3, t = makeTalk(job.seed, rank(job.level), robot ? ROBOT : f === 'fake-face' ? FACE : PEOPLE, knows), b = bench('headset', job, stage, done, knows ? `You know: ${know[know.length - 1].text}. Wait, then press the pad to talk.` : 'Wait for the pause. Then press the pad to talk, in a tone that fits.'), { life } = b, level = rank(job.level);
   const look = robot ? robotFace() : face(), line = h('p', { role: 'status', 'aria-live': 'polite' }), wave = h('div', { class: 'r-wave' }), pad = h('div', { class: 'r-pad', tabindex: 0, role: 'group', 'aria-label': 'Tone pad. Arrow keys choose the tone. Hold Space to talk.' }, h('span', { class: 'n' }, robot ? 'Friendly' : 'Warm'), h('span', { class: 's' }, 'Firm'), h('span', { class: 'w' }, 'Slow'), h('span', { class: 'e' }, 'Quick'));
   const trust = dialGauge('Trust', '#74e2bd'), doubt = dialGauge(robot ? 'Rules' : 'Doubt', INK.red), you = h('p', { class: 'r-you' }, '');
   b.root.append(h('div', { class: 'r-work' }, h('div', { class: 'r-side' }, h('div', { class: 'k-paper' }, look.el, line), wave), pad), h('div', { class: 'r-foot' }, trust.el, you, doubt.el));
@@ -52,7 +52,7 @@ const open: Open = (job, stage, done) => {
   const finish = () => { const s = talkSkill(t); b.end(s, robot ? (s > 0.7 ? 'You asked in the way it was built to help, and an assistant that can read everything will also hand over too much.' : 'The assistant fell back on its rules, and clear limits on what it may read are what protects a company here.')
     : s > 0.7 ? 'You sounded like a real colleague, and people want to help, so only a call back to a known number would have stopped you.' : t.doubt > 0.45 ? 'You talked over them or missed their mood, and that uneasy feeling is a good reason to hang up and call back.' : 'You never quite won them over, and a helper who is not sure should always check with a known number.'); };
   life.tick((dt) => {
-    time += dt; const kx = +keys.has('ArrowRight') - +keys.has('ArrowLeft'), ky = +keys.has('ArrowDown') - +keys.has('ArrowUp'); if (kx || ky) tone = { x: clamp(tone.x + kx * dt * 1.5, -0.95, 0.95), y: clamp(tone.y + ky * dt * 1.5, -0.95, 0.95) };
+    time += dt; const kx = +keys.has('ArrowRight') - +keys.has('ArrowLeft'), ky = +keys.has('ArrowDown') - +keys.has('ArrowUp'); if (kx || ky) tone = { x: clamp(tone.x + kx * dt * 1.9, -0.95, 0.95), y: clamp(tone.y + ky * dt * 1.9, -0.95, 0.95) };
     talking = !life.over && (press || keys.has('Space'));
     if (!life.over) {
       const e = stepTalk(t, tone, talking, dt, job.calm); if (e === 'answer') { job.sound.tap(); b.say('Your turn. Press and hold to talk.'); } if (e === 'next') { ring = 0; if (!t.over) { b.say('Listen. Which tone fits?'); begin(); } }

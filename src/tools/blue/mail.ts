@@ -39,7 +39,7 @@ export const mail: Tool = {
     const look = (x: number, y: number) => { sheet.style.setProperty('--x', `${x}px`); sheet.style.setProperty('--y', `${y}px`); };
     const finish = () => {
       if (b.over) return; const missed = l.parts.filter((x, i) => !x.fits && !pins[i]), extra = l.parts.filter((x, i) => x.fits && pins[i]), s = mailSkill(l, pins);
-      l.parts.forEach((x, i) => { if (!x.fits) rows[i].classList.add('hit'); else if (pins[i]) rows[i].classList.add('fine'); }); sheet.classList.add('open');
+      l.parts.forEach((x, i) => { if (!x.fits) rows[i].classList.add('hit'); else if (pins[i]) rows[i].classList.add('fine'); rows[i].querySelector('b')!.textContent = x.under; }); // now everything lies open sheet.classList.add('open');
       const good = warn ? 'You pinned exactly what gives it away. People who have seen the trick once tend to spot it the next time.' : 'You pinned every part that does not match. A clumsy but honest sender can look like this too, so the next step is to find out who it was.';
       b.end(s, !missed.length && !extra.length ? good : missed.length ? `You missed the ${missed[0].name === 'From' ? 'sender' : missed[0].name === 'Call us' ? 'phone number' : missed[0].name.toLowerCase()}. What a letter shows and where it leads are two different things.` : 'You pinned a part that matches the card. Too many false marks, and people stop listening to warnings.', 1500);
     };

@@ -12,10 +12,18 @@ const BACKUPS: Source = { title: 'Principles for ransomware-resistant cloud back
 const CISA_MFA: Source = { title: 'Require Multifactor Authentication', publisher: 'CISA', url: 'https://www.cisa.gov/audiences/small-and-medium-businesses/secure-your-business/require-multifactor-authentication' };
 const LAPS: Source = { title: 'Windows LAPS Overview: Manage Admin Passwords', publisher: 'Microsoft', url: 'https://learn.microsoft.com/en-us/windows-server/identity/laps/laps-overview' };
 const PROMPT_NCSC: Source = { title: 'Prompt injection is not SQL injection (it may be worse)', publisher: 'UK National Cyber Security Centre', url: 'https://www.ncsc.gov.uk/blog-post/prompt-injection-is-not-sql-injection' };
-const PROMPT_OWASP: Source = { title: 'LLM01: Prompt Injection', publisher: 'OWASP', url: 'https://genai.owasp.org/llmrisk/llm01-prompt-injection/' };
-const AGENCY_OWASP: Source = { title: 'LLM06: Excessive Agency', publisher: 'OWASP', url: 'https://genai.owasp.org/llmrisk/llm062025-excessive-agency/' };
+const PROMPT_OWASP: Source = { title: 'LLM01:2026 Prompt Injection', publisher: 'OWASP', url: 'https://genai.owasp.org/llm2026/llm012026-prompt-injection/' };
+const AGENCY_OWASP: Source = { title: 'LLM03:2026 Excessive Agency', publisher: 'OWASP', url: 'https://genai.owasp.org/llm2026/llm032026-excessive-agency/' };
 const HUNT: Source = { title: 'Areas for Cyber Hygiene Improvement After a Proactive Threat Hunt (AA25-212A)', publisher: 'CISA and U.S. Coast Guard', url: 'https://www.cisa.gov/news-events/cybersecurity-advisories/aa25-212a' };
 const EDR: Source = { title: 'Overview of endpoint detection and response capabilities', publisher: 'Microsoft', url: 'https://learn.microsoft.com/en-us/defender-endpoint/overview-endpoint-detection-response' };
+const SCATTERED: Source = { title: 'Scattered Spider (AA23-320A)', publisher: 'CISA, FBI and partners', url: 'https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-320a' };
+const CLOP: Source = { title: 'CL0P Ransomware Gang Exploits CVE-2023-34362 MOVEit Vulnerability (AA23-158A)', publisher: 'CISA and FBI', url: 'https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-158a' };
+const OT_GUIDE: Source = { title: 'Primary Mitigations to Reduce Cyber Threats to Operational Technology', publisher: 'CISA, FBI, EPA and DOE', url: 'https://www.cisa.gov/resources-tools/resources/primary-mitigations-reduce-cyber-threats-operational-technology' };
+const OT_NIST: Source = { title: 'Guide to Operational Technology (OT) Security (SP 800-82 Rev. 3)', publisher: 'NIST', url: 'https://csrc.nist.gov/pubs/sp/800/82/r3/final' };
+const BEC: Source = { title: 'Business Email Compromise: The $55 Billion Scam', publisher: 'FBI Internet Crime Complaint Center', url: 'https://www.ic3.gov/PSA/2024/PSA240911' };
+const AI_FRAUD: Source = { title: 'Criminals Use Generative Artificial Intelligence to Facilitate Financial Fraud', publisher: 'FBI Internet Crime Complaint Center', url: 'https://www.ic3.gov/PSA/2024/PSA241203' };
+const STRONG_MFA: Source = { title: 'Implementing Phishing-Resistant MFA', publisher: 'CISA', url: 'https://www.cisa.gov/sites/default/files/publications/fact-sheet-implementing-phishing-resistant-mfa-508c.pdf' };
+const UPDATES: Source = { title: 'Vulnerability management: put in place a policy to update by default', publisher: 'UK National Cyber Security Centre', url: 'https://www.ncsc.gov.uk/collection/vulnerability-management/guidance/policy-update-by-default' };
 
 const TECHNIQUES: Lesson[] = [
   {
@@ -250,6 +258,102 @@ const TECHNIQUES: Lesson[] = [
     stops: ['Allow only the web services the company has chosen', 'Turn off public links unless there is a clear reason', 'Stop programs and assistants from loading things from unknown addresses', 'Alert on unusual uploads and new sharing links'],
     sources: [attack('T1567', 'Exfiltration Over Web Service')],
   },
+  {
+    id: 'T1656', kind: 'technique', name: 'Impersonation',
+    simple: 'A stranger puts on the uniform of someone you trust, and you hold the door open.',
+    how: 'Impersonation means pretending to be a real person or company so that somebody does you a favor. It can happen in an email, on the phone or in a chat. The attacker picks someone with power, like a boss, or someone who often needs help, like a colleague who lost a phone. Small true details make the story believable, and those are often public. It works because helping is part of most jobs. MITRE lists it today as T1684.001. Older reports use its earlier number, T1656.',
+    signs: 'A request in a known name through a new number or address, often with a reason why you should not check.',
+    stops: ['Check the person through a number or address you already had', 'A rule that nobody is in trouble for checking, whoever is asking', 'Never let one call or message change a login or a bank account'],
+    sources: [attack('T1684/001', 'Social Engineering: Impersonation'), SCATTERED],
+  },
+  {
+    id: 'T1621', kind: 'technique', name: 'Multi-Factor Authentication Request Generation',
+    simple: 'Someone rings your doorbell all night until you open the door just to make it stop.',
+    how: 'Many companies ask for a second proof when you sign in. Often it is a question on your phone, and you press yes. An attacker who has your password can make that question appear again and again. They may do it late at night, or call and claim to be from the IT team. One tired yes lets them in. This is called push bombing or push fatigue. The phone did its job each time. The weak spot is a question that is easy to answer without thinking.',
+    signs: 'Many sign-in requests for one person in a short time, most of them refused, and then one accepted from a new place.',
+    stops: ['Sign-in keys that check the real site, so there is no question to answer', 'Requests that ask you to type a number shown on the login screen', 'A limit on how many requests can be sent', 'An easy way to report requests you did not start'],
+    sources: [attack('T1621', 'Multi-Factor Authentication Request Generation'), STRONG_MFA],
+  },
+  {
+    id: 'T1190', kind: 'technique', name: 'Exploit Public-Facing Application',
+    simple: 'One building stands on the public square, and its back window does not close.',
+    how: 'Some systems have to be reachable from the whole internet. Websites, remote access gateways and file transfer services are examples. If the software has a mistake in it, an attacker can sometimes use that mistake to get inside without any password. Nobody has to click on anything. Attackers scan the internet for machines with a known hole, and they often start within days of it becoming public. Owners forget old systems, and those are the first to fall. Knowing what you have facing the street is half of the work.',
+    signs: 'Strange requests in the records of a public server, or that server starting programs and connections it never needed before.',
+    stops: ['Install fixes on public systems first, within days', 'Know every system you have on the internet, and switch off what nobody needs', 'Keep public systems in a zone of their own', 'Watch what those systems do after they answer a visitor'],
+    sources: [attack('T1190', 'Exploit Public-Facing Application'), UPDATES],
+  },
+  {
+    id: 'T1657', kind: 'technique', name: 'Financial Theft',
+    simple: 'The thief does not break into the bank, because someone in the office can be talked into sending the money.',
+    how: 'In the end, many attacks are about money. A common way is to trick a company into paying the wrong person. A message from a boss asks for a secret transfer, or a supplier announces a new bank account. The payment is real, and the person who makes it means well. The money then moves on quickly through other accounts. If someone notices early, the bank may be able to call the payment back. The FBI advises victims to contact their bank right away, because the chance shrinks with time.',
+    signs: 'A new bank account for a known supplier, a payment that must stay secret, or several payments just below a limit.',
+    stops: ['Call the person back on a known number before you pay a new account', 'Two people for large payments', 'Tell the bank at once when a payment looks wrong', 'Let people take their time, even when the message says hurry'],
+    sources: [attack('T1657', 'Financial Theft'), BEC],
+  },
+  {
+    id: 'T1591', kind: 'technique', name: 'Gather Victim Org Information',
+    simple: 'Before the visit, the stranger walks around the city and reads every sign.',
+    how: 'Attackers do their homework. Before they send a message or make a call, they learn who works at a company and who decides what. They find out which suppliers it uses and when people are away. Much of this is public. Job ads name the software in use. Press photos show new machines and who built them. Profiles list titles and colleagues. Nothing here is a break-in, so no alarm rings. It pays off later, when a stranger on the phone knows the right names.',
+    signs: 'Almost nothing can be seen at this stage. A caller who knows a lot of small internal details may be the first sign.',
+    stops: ['Think before you publish names, software and travel plans', 'Do not treat inside knowledge as proof of who someone is', 'Teach people which details help a liar'],
+    sources: [attack('T1591', 'Gather Victim Org Information')],
+  },
+  {
+    id: 'T1098.005', kind: 'technique', name: 'Account Manipulation: Device Registration',
+    simple: 'The thief borrows your key once and uses the visit to have a second one cut.',
+    how: 'A stolen login may stop working at any moment, for example when the password changes. So attackers often add a phone or computer of their own to the account. From then on, the second proof goes to them. The company sees a normal device on a normal account. This is why a new password alone may not throw an intruder out. The defender also has to look at the list of devices, remove the ones nobody knows and end every open session.',
+    signs: 'A new phone or computer added to an account, soon after a password reset or a sign-in from a new place.',
+    stops: ['Remove unknown devices and end all sessions after a break-in', 'Ask for strong proof before a new device can be added', 'Send people a message when a device joins their account'],
+    sources: [attack('T1098/005', 'Account Manipulation: Device Registration'), SCATTERED],
+  },
+  {
+    id: 'T1505.003', kind: 'technique', name: 'Server Software Component: Web Shell',
+    simple: 'The burglar leaves by the window but unlocks a small door behind the bushes for next time.',
+    how: 'A web shell is a hidden page that an attacker leaves on a web server. It looks like one file among thousands. Whoever knows its address can use it to give the server orders from far away. Attackers often plant one right after they get in through a hole. That matters, because fixing the hole does not remove the page. A company can install every update and still have a guest. After a break-in, somebody has to look for what was left behind.',
+    signs: 'A new or changed page on a server that nobody published, or a web server that suddenly starts other programs.',
+    stops: ['Search the server after a break-in, even when the hole is fixed', 'Compare the pages on the server with a known clean list', 'Rebuild the server if you are not sure', 'Keep public servers away from the important ones'],
+    sources: [attack('T1505/003', 'Server Software Component: Web Shell'), CLOP],
+  },
+  {
+    id: 'T1588.007', kind: 'technique', name: 'Obtain Capabilities: Artificial Intelligence',
+    simple: 'Someone borrows a clever machine and asks it to help with the con.',
+    how: 'Criminals use artificial intelligence, or AI, for the same reason as everyone else. It saves time. It can write a clean message in any language, answer in the style of a real person or copy a voice from a short recording. The FBI warns that criminals already use such tools for fraud. The tricks themselves are old. AI makes them cheaper, faster and harder to spot by looking for mistakes. So it helps less to ask if something looks real. Ask for proof through another way.',
+    signs: 'Nothing you can see directly, because it happens on the attacker\'s side. You only meet the result, such as a perfect message.',
+    stops: ['Check who is asking and not how good it looks', 'Agree in advance how unusual requests are confirmed', 'Tell staff what these tools can do today'],
+    sources: [attack('T1588/007', 'Obtain Capabilities: Artificial Intelligence'), AI_FRAUD],
+  },
+  {
+    id: 'T0822', kind: 'technique', name: 'External Remote Services',
+    simple: 'The repair firm has a private entrance to the harbor, and somebody found the key under the mat.',
+    how: 'Factories and ports run machines that are built and repaired by other companies. Those companies often sign in from far away, because sending a technician is slow and expensive. That connection is useful, and it leads close to the machines. If its password is old, shared or stolen, an attacker can use it as well. The list of industrial techniques at MITRE has its own entry for this. The advice is simple. Open the connection only when a visit is planned, ask for a second proof, and close it afterward.',
+    signs: 'A supplier signing in at a strange hour, without a repair on the calendar, or from a new place.',
+    stops: ['Second proof for every supplier', 'Access only for a booked visit', 'No direct path from the internet to the machines', 'A list of who may connect, checked often'],
+    sources: [attack('T0822', 'External Remote Services'), OT_GUIDE],
+  },
+  {
+    id: 'T0846', kind: 'technique', name: 'Remote System Discovery',
+    simple: 'The intruder reaches the harbor at night and quietly reads the sign on every shed.',
+    how: 'A port or a factory has many kinds of computers. One plans the work, one shows it on screens, and small ones steer the machines. An attacker who gets in does not know which is which. So they look around and ask each address what it is. Old industrial computers tend to answer politely. Networks like this are quiet and regular, because the same machines say the same things all day. That gives defenders a real chance. A stranger asking questions stands out more here than in an office.',
+    signs: 'One computer contacting many others that it never talked to before, on a network where nothing usually changes.',
+    stops: ['A guarded wall between the office and the machines', 'A record of what normal traffic looks like', 'An up-to-date list of every device'],
+    sources: [attack('T0846', 'Remote System Discovery'), OT_NIST],
+  },
+  {
+    id: 'T0826', kind: 'technique', name: 'Loss of Availability',
+    simple: 'The cranes are fine, but nobody can tell them what to do, so the whole harbor stands still.',
+    how: 'An attack can stop a port without touching a crane. It is enough to lock the computers that plan the work, or the screens that people rely on. The machines still function. Nobody dares to use them, because no one knows what goes where, or if it is safe. Stopping is the right choice then. The damage is measured in hours. Trucks wait, ships leave half empty and cold goods get warm. Good preparation shortens the hours. A clean copy and a practiced plan on paper help most.',
+    signs: 'Planning screens that freeze or show errors in several places at once, while the machines themselves report no fault.',
+    stops: ['A spare copy that nobody can delete', 'A practiced way to work by hand', 'A wall between office computers and the systems that run machines'],
+    sources: [attack('T0826', 'Loss of Availability'), OT_GUIDE],
+  },
+  {
+    id: 'T0855', kind: 'technique', name: 'Unauthorized Command Message',
+    simple: 'A stranger picks up the harbor radio and gives an order, and the machine cannot tell that it is a stranger.',
+    how: 'Many industrial machines were designed when only trusted people could reach them. They follow an order without asking who sent it. An attacker who gets onto the same network could therefore speak to them. This is why the network around the machines matters so much, and why safety systems are built separately. They watch for danger and stop a machine whatever it was told. MITRE lists this today as T1692.001, Unauthorized Message: Command Message. Older reports use its earlier number, T0855.',
+    signs: 'An order that comes from an unusual computer, at an unusual time, or that does not fit what the machine is doing.',
+    stops: ['A guarded wall around the machines', 'A separate safety system that takes no outside orders', 'Orders accepted from a few known computers only', 'People who may stop everything without asking first'],
+    sources: [attack('T1692/001', 'Unauthorized Message: Command Message'), OT_NIST],
+  },
 ];
 
 const DEFENSES: Lesson[] = [
@@ -381,6 +485,70 @@ const DEFENSES: Lesson[] = [
     stops: ['One leaked key exposing every file', 'Storage left open to the public by accident', 'A tricked program handing over other people\'s data'],
     sources: [attack('T1530', 'Data from Cloud Storage'), { title: 'Blocking public access to your Amazon S3 storage', publisher: 'Amazon Web Services', url: 'https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html' }],
   },
+  {
+    id: 'ot-segmentation', kind: 'defense', name: 'Guarded port bridge',
+    simple: 'The harbor gets one bridge with a guard on it, so trouble in the city cannot stroll down to the cranes.',
+    how: 'Computers that steer real machines are called operational technology, or OT. Many are old, cannot be updated often and trust whoever speaks to them. So they need a wall around them. A guarded crossing sits between the office and the machines. Only a few kinds of traffic may pass, and visits are booked. If the office is hit, the machines can keep working behind the wall. U.S. agencies name this separation among the main steps for anyone who runs OT. It takes planning, because the office really does need some of the data.',
+    signs: 'Attempts to cross from an office computer that has no business there. On a good crossing, every one of them is recorded.',
+    stops: ['Ransomware spreading from the office to the machines', 'Stolen supplier logins reaching the control room', 'Strangers looking around in the machine network'],
+    sources: [OT_GUIDE, OT_NIST],
+  },
+  {
+    id: 'emergency-patching', kind: 'defense', name: 'Emergency patching',
+    simple: 'When word gets out that a certain lock can be picked, you change it tonight and not next month.',
+    how: 'A normal update can wait a few days for a test. A hole that criminals are already using cannot. Emergency patching is a plan for that second case. Somebody watches for warnings, knows which systems are affected and may act at once, even on a Sunday. If no fix exists, the team shields the system instead. They limit who can reach it, or switch it off for a while. The UK\'s National Cyber Security Centre says that normal deadlines are too long once a hole is being used. It also says to look for intruders before you relax.',
+    signs: 'A public warning about software you use. The time between that warning and your first action is what counts.',
+    stops: ['Attackers who rush to use a newly known hole', 'Long arguments about who may switch a system off', 'A public system staying open over a weekend'],
+    sources: [UPDATES, { title: 'Known Exploited Vulnerabilities Catalog', publisher: 'CISA', url: 'https://www.cisa.gov/known-exploited-vulnerabilities-catalog' }],
+  },
+  {
+    id: 'data-cleanup', kind: 'defense', name: 'Short storage',
+    simple: 'A thief who climbs through the window finds an empty shelf, because you cleared it last week.',
+    how: 'Companies collect files and rarely throw them away. Copies stay on a transfer server long after everyone has picked them up. Each one is something a thief could take. The fix is to decide how long each kind of file is needed and to delete it automatically after that. This does not keep anyone out. It makes a break-in hurt less. The U.S. Federal Trade Commission puts it plainly. If you have no real business need for sensitive personal information, do not keep it.',
+    signs: 'Old files on a system that is only meant to pass things on. If the oldest one is from years ago, nobody is cleaning up.',
+    stops: ['Years of old files leaving in one theft', 'Letters of apology to people who were customers long ago', 'Paying to store things nobody uses'],
+    sources: [{ title: 'Protecting Personal Information: A Guide for Business', publisher: 'Federal Trade Commission', url: 'https://www.ftc.gov/business-guidance/resources/protecting-personal-information-guide-business' }, CLOP],
+  },
+  {
+    id: 'desk-checks', kind: 'defense', name: 'Help desk identity checks',
+    simple: 'The locksmith asks for proof that it is your house before he makes you a new key.',
+    how: 'The help desk can reset passwords and add new phones. That makes it as powerful as a master key. Attackers know this, so they call and pretend to be a colleague in trouble. A check stops them. The help desk calls back on the number in its own records, asks the person\'s manager, or wants to see a badge. Questions about a birthday or a staff number are weak, because those details leak. Stronger accounts deserve stronger checks. The rule must hold for everyone, including the boss who has no time.',
+    signs: 'Reset requests that come with pressure, a new phone number, or a reason why the usual check is impossible today.',
+    stops: ['Callers who pretend to be a colleague', 'A stranger\'s phone being added to a real account', 'Blame falling on one helpful person at the help desk'],
+    sources: [{ title: 'Incidents impacting retailers: recommendations from the NCSC', publisher: 'UK National Cyber Security Centre', url: 'https://www.ncsc.gov.uk/blog-post/incidents-impacting-retailers' }, SCATTERED],
+  },
+  {
+    id: 'phishing-resistant', kind: 'defense', name: 'Phishing-resistant sign-in',
+    simple: 'This key looks at the door as well, and it refuses to turn in a fake one.',
+    how: 'Codes and yes buttons are far better than a password alone. Yet a person can still be tricked into typing the code on a fake page or pressing yes for a stranger. A phishing-resistant key works differently. It may be a small device or a passkey stored in your phone. It checks the address of the site for you and stays silent if it is wrong. There is nothing to read out and nothing to approve by mistake. CISA calls this the gold standard and asks for it first on the most important accounts.',
+    signs: 'Fake sign-in pages that collect nothing useful, and people reporting that their key did not work on a strange page.',
+    stops: ['Copies of your sign-in page', 'Endless sign-in requests in the middle of the night', 'Codes read out to a friendly caller'],
+    sources: [STRONG_MFA],
+  },
+  {
+    id: 'call-back', kind: 'defense', name: 'Call-back rule',
+    simple: 'Before the money leaves, you ring the boss on the number in your own book.',
+    how: 'The rule fits on a card. Nobody pays a new account because of a message or a call. First they contact the person who asked, using a number they already had. It costs five minutes. It works against fake emails, copied voices and fake video, because the liar controls the message and does not control your phone book. The number in the message does not count. The rule also protects the person who pays. They can say that everyone gets a call back, and nobody has to feel rude about it.',
+    signs: 'A request that comes with a reason why you should not call. That is the best moment to call.',
+    stops: ['Payments to a fake supplier account', 'Orders from a copied voice or face', 'Rushed decisions made alone'],
+    sources: [BEC, AI_FRAUD],
+  },
+  {
+    id: 'two-approvers', kind: 'defense', name: 'Second approver',
+    simple: 'The big safe has two keyholes, and they are too far apart for one person.',
+    how: 'For large payments, one person prepares and another one approves. The second person has to look at the reason and not only at the amount. That is the hard part. If the second person always clicks yes, the rule exists only on paper. A trickster now has to fool two people, and the second one has not spent an hour on a call with them. Attackers respond by asking for many small payments instead. So watch the total as well, and lower the limit when something new is going on.',
+    signs: 'Several payments just below the limit, or a request to skip the second person because of a hurry.',
+    stops: ['One fooled person sending a large sum', 'Payments that must stay secret', 'Honest mistakes with an extra zero'],
+    sources: [{ title: 'Separation of Duty (SOD)', publisher: 'NIST Computer Security Resource Center', url: 'https://csrc.nist.gov/glossary/term/separation_of_duty' }, BEC],
+  },
+  {
+    id: 'paper-plan', kind: 'defense', name: 'Paper plan for the port',
+    simple: 'When the lights go out, everyone knows where the candles are, because they tried it last month.',
+    how: 'A plan for working by hand keeps the most important jobs alive while computers are down. It says who decides, what continues and which forms to use. In a port that means clipboards, radios and a printed list of ships. It is slow. It also changes the choices you have. A team that can work on paper can switch a sick system off early, because the city does not stop with it. U.S. agencies call the ability to go back to manual work vital for operators of machines. It only works if people have practiced.',
+    signs: 'In practice runs, look for the step where everyone reaches for a screen. That step still needs a paper version.',
+    stops: ['A stopped system turning into a stopped company', 'Fear of switching a sick system off', 'Spoiled goods and unsafe shortcuts under pressure'],
+    sources: [OT_GUIDE],
+  },
 ];
 
 const CONCEPTS: Lesson[] = [
@@ -431,6 +599,22 @@ const CONCEPTS: Lesson[] = [
     signs: 'Pressure to act now, a request that breaks the usual routine, or an address that is almost right.',
     stops: ['Mail filtering before it reaches people', 'Second proof, so a stolen password is not enough', 'A quick, blame-free way to report', 'Checking unusual requests by phone'],
     sources: [PHISHING, { title: 'Recognize and Report Phishing', publisher: 'CISA', url: 'https://www.cisa.gov/audiences/individuals-and-families/recognize-and-report-phishing' }],
+  },
+  {
+    id: 'deepfakes', kind: 'concept', name: 'Deepfakes',
+    simple: 'The face on the screen belongs to your boss, and your boss is asleep on a plane.',
+    how: 'A deepfake is a fake picture, voice or video of a real person, made with artificial intelligence. A few public recordings can be enough to build one. Some can even answer in a live call. In 2024, police in Hong Kong described a video meeting in which every person except the victim was fake. Looking for blinking eyes or odd lips is a weak defense, since the fakes keep getting better. A habit works better. Leave the call, and contact the person in a way you already know.',
+    signs: 'A familiar face with an unusual request, usually about money or secrets, and a reason to keep others out of it.',
+    stops: ['Call back on a known number before you act', 'Two people for large payments', 'A question or code word agreed in advance', 'Permission to say no to a voice that sounds like the boss'],
+    sources: [AI_FRAUD, { title: 'Multinational loses HK$200 million to deepfake video conference scam, Hong Kong police say', publisher: 'Hong Kong Free Press', url: 'https://hongkongfp.com/2024/02/05/multinational-loses-hk200-million-to-deepfake-video-conference-scam-hong-kong-police-say/' }],
+  },
+  {
+    id: 'zero-day', kind: 'concept', name: 'Zero-day',
+    simple: 'There is a crack in the wall that nobody in the city has noticed yet, except the one person who uses it.',
+    how: 'A zero-day is a hole in software that attackers know about before the maker does. The maker has had zero days to fix it. So there is no update to install, however careful you are. That sounds hopeless, and it is not. The attacker gets through one wall. What happens next depends on the other walls. How much data stands behind it? Would anybody notice? When the news breaks, a second race begins. The maker works on a fix, and until it is ready you can limit who reaches the system or switch it off.',
+    signs: 'You will rarely see the first use. Watch for what follows, such as a server that behaves in a new way or large downloads.',
+    stops: ['Keep little data on systems that face the internet', 'Put walls behind every public system', 'Good records, so you can find out later what was touched', 'A plan for switching a system off within the hour'],
+    sources: [{ title: 'Zero-day attack', publisher: 'NIST Computer Security Resource Center', url: 'https://csrc.nist.gov/glossary/term/zero_day_attack' }, CLOP],
   },
 ];
 

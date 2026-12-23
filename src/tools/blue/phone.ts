@@ -59,7 +59,7 @@ export const phone: Tool = {
         if (f === undefined) { wrong++; shake(b, x.el); job.sound.bad(); x.el.classList.add('fine'); x.el.disabled = true; b.say(pick(['"Sorry, what?" That was only small talk. Let it pass.', '"Hm? Where was I?" That was small talk.'], Math.random)); return; }
         got.add(f); blanks[f].querySelector('strong')!.textContent = x.said.text; blanks[f].classList.add('on'); job.sound.tap(); drop(x); if (got.size === 3) finish();
       };
-      const add = (s: Said) => { const x: Slip = { y: -50, said: s, el: h('button', { class: 'p-slip', onclick: () => hear(x) }, s.text) }; if (slips.length && !slips.at(-1)!.el.classList.contains('right')) x.el.classList.add('right'); slips.push(x); air.append(x.el); if (!air.contains(document.activeElement)) x.el.focus({ preventScroll: true }); return x; };
+      const add = (s: Said) => { const x: Slip = { y: -50, said: s, el: h('button', { class: 'p-slip', onclick: () => hear(x) }, s.text) }; if (slips.length && !slips.at(-1)!.el.classList.contains('p-right')) x.el.classList.add('p-right'); slips.push(x); air.append(x.el); if (!air.contains(document.activeElement)) x.el.focus({ preventScroll: true }); return x; };
       b.on(air, 'keydown', (e: KeyboardEvent) => { const d = { ArrowDown: -1, ArrowUp: 1 }[e.key]; if (!d || !slips.length) return; e.preventDefault(); const at = slips.findIndex((x) => x.el === document.activeElement); slips[clamp(at + d, 0, slips.length - 1)].el.focus({ preventScroll: true }); });
       if (job.calm) { air.classList.add('still'); p.said.forEach(add); return; }
       const speed = [30, 34, 40][LEVELS[job.level]];

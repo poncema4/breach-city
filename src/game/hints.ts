@@ -1,4 +1,5 @@
 import { attackScore, best, defendScore, FIRST_BUY } from './bots';
+import { careFor, stepFor } from './stories';
 import { START } from './defend-moves';
 import { choicesFor, questionFor } from './choices';
 import type { GameEvent, GameView, Move } from './types';
@@ -34,6 +35,8 @@ function tip(v: GameView, moves: Move[], tired: (id: string) => boolean): GameVi
   if (v.side === 'attacker') {
     const { move } = best(moves, (m) => attackScore(m, v));
     if (!move) return undefined;
+    const step = stepFor(v.scenario.id, move.id);
+    if (step) return { text: step.words.hint, move: move.id };
     const kind = move.id.split(':')[0];
     return { text: kind === 'go' ? (v.hosts[move.to!].access === 'user' ? 'You are only a guest on this machine, and you hold a login that changes that.' : LOGIN[move.to!]) ?? 'One of your stolen logins opens this machine, and it may hold a better one.' : ATTACK[kind] ?? move.why, move: move.id };
   }
@@ -44,6 +47,8 @@ function tip(v: GameView, moves: Move[], tired: (id: string) => boolean): GameVi
   const { move, score } = best(moves, (m) => (tired(m.id) ? -1 : defendScore(m, v)));
   if (!move || score < 100) return { text: 'Nothing urgent right now, so let time run and watch for alerts.', wait: true };
   if (move.id.startsWith('isolate:') && v.hosts[move.to!].status !== 'compromised') return { text: 'This alarm leaves no time for checking, so cut the machine off first.', move: move.id };
+  const care = careFor(v.scenario.id, move.id);
+  if (care) return { text: care.words.hint, move: move.id };
   return { text: DEFEND[move.id.split(':')[0]] ?? 'This would help right now.', move: move.id };
 }
 

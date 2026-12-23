@@ -7,13 +7,15 @@ import { headings } from '../src/ui/guide';
 
 const TECHNIQUES = ['T1566.001', 'T1204.002', 'T1059.001', 'T1071.001', 'T1003.001', 'T1018', 'T1021.002', 'T1021.001', 'T1078', 'T1078.002', 'T1078.004',
   'T1133', 'T1195.002', 'T1552', 'T1550.001', 'T1530', 'T1567.002', 'T1114', 'T1490', 'T1484.001', 'T1486', 'T1070.001',
-  'T1566.004', 'T1606.002', 'T1136.002', 'T1560', 'T1072', 'T1041', 'T1567'];
+  'T1566.004', 'T1606.002', 'T1136.002', 'T1560', 'T1072', 'T1041', 'T1567',
+  'T1656', 'T1621', 'T1190', 'T1657', 'T1591', 'T1098.005', 'T1505.003', 'T1588.007', 'T0822', 'T0846', 'T0826', 'T0855'];
 const DEFENSES = ['mfa', 'segmentation', 'edr', 'least-privilege', 'immutable-backups', 'patching', 'email-filtering', 'logging', 'incident-response',
-  'network-isolation', 'password-reset', 'threat-hunting', 'app-allowlisting', 'vendor-risk', 'ai-guardrails', 'cloud-permissions'];
-const CONCEPTS = ['prompt-injection', 'ransomware', 'zero-trust', 'domain-controller', 'lateral-movement', 'phishing'];
-const CASE_IDS = ['hse-2021', 'colonial-2021', 'solarwinds-2020', 'echoleak-2025', 'maersk-notpetya-2017', 'target-2013', 'capital-one-2019'];
+  'network-isolation', 'password-reset', 'threat-hunting', 'app-allowlisting', 'vendor-risk', 'ai-guardrails', 'cloud-permissions',
+  'ot-segmentation', 'emergency-patching', 'data-cleanup', 'desk-checks', 'phishing-resistant', 'call-back', 'two-approvers', 'paper-plan'];
+const CONCEPTS = ['prompt-injection', 'ransomware', 'zero-trust', 'domain-controller', 'lateral-movement', 'phishing', 'deepfakes', 'zero-day'];
+const CASE_IDS = ['hse-2021', 'colonial-2021', 'solarwinds-2020', 'echoleak-2025', 'maersk-notpetya-2017', 'target-2013', 'capital-one-2019', 'nagoya-2023', 'mgm-2023', 'arup-2024', 'moveit-2023'];
 const STORIED = ['fin-03', 'itd-01', 'exe-01', 'mail', 'vpn', 'proxy', 'website', 'partner', 'jump', 'dc', 'files', 'erp-app', 'erp-db', 'backup', 'soc', 'patch',
-  'wms', 'hr-app', 'intranet', 'print', 'cloud-app', 'storage', 'data', 'vault', 'assistant', 'build'];
+  'wms', 'hr-app', 'intranet', 'print', 'cloud-app', 'storage', 'data', 'vault', 'assistant', 'build', 'tos', 'scada', 'historian', 'eng', 'gate', 'crane', 'reefer', 'safety'];
 const KINDS: ItemKind[] = ['door', 'person', 'key', 'files', 'program', 'screen', 'vault', 'mail', 'robot', 'camera', 'pipe'];
 
 const words = (s: string) => s.trim().split(/\s+/).length;
@@ -70,6 +72,8 @@ describe('how a lesson is shown', () => {
   it('shows the number MITRE uses today', () => {
     expect(currentId('T1070.001')).toBe('T1685.005');
     expect(lessonById.get('T1070.001')!.how).toMatch(/T1685\.005.*T1070\.001/);
+    expect(lessonById.get('T1656')!.how).toMatch(/T1684\.001.*T1656/);
+    expect(lessonById.get('T0855')!.how).toMatch(/T1692\.001.*T0855/);
     // The link opens the page with the number on show.
     for (const l of LESSONS) if (l.kind === 'technique') expect(l.sources[0].url, l.id).toBe(`https://attack.mitre.org/techniques/${currentId(l.id).replace('.', '/')}/`);
   });

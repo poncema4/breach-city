@@ -2,6 +2,10 @@ import type { DefenseId, SegmentId } from '../sim/types';
 import { innocentReason, ownsUp } from './alerts';
 import { DEFENSE_BY_ID } from './defenses';
 import { importance } from './rules';
+import { storyOf } from './stories';
+import type { StepAct } from './story';
+import { untie } from './steps';
+import type { Show } from './types';
 import { HUNT } from './setup';
 import { personAt } from '../content/inside';
 import { addHeat, alive, cap, clock, emit, host, KEYS, listed, moment, plural, span, the, whoLong, type Act, type KeyId, type State, type TrueAlert } from './state';
@@ -59,16 +63,25 @@ export function finishDefend(s: State, a: Act): void {
   const say = (title: string, detail: string, seen = mine, effects?: Parameters<typeof emit>[3]['effects']) =>
     emit(s, 'defender', 'defender', { title, detail, seen, effects, ...(to ? { from: 'soc', to } : { from: 'soc', to: 'soc' }) });
 
+  if (a.kind === 'care') {
+    const show = (title: string, detail: string, act?: Show) => emit(s, 'defender', 'defender', { title: mine ? title : asSecurity(title), detail, seen: true, show: act, from: 'soc', to: to || 'soc' });
+    const kept = new Set(s.facts);
+    (a as StepAct).care!.run(s, show);
+    if (!mine && [...kept].some((f) => !s.facts.has(f))) addHeat(s, Math.max(6, 62 - s.heat));
+    return;
+  }
   switch (a.kind) {
     case 'check': {
       const alert = s.alerts.find((x) => x.id === a.id.slice(6))!;
       if (alert.state !== 'new') return say('Already explained', 'The machine behind this alert has been dealt with.');
+      // Rushed reading misses things, and it says so. The alert stays open and the time is gone.
+      if (mine && s.skill < 0.4 && s.roll() < (0.4 - s.skill) * 1.5) return say(`You are not sure about ${the(alert.host)}`, 'You read the lines too quickly, and one of them does not fit the rest. Look at the times and the addresses again.');
       alert.handled = s.minute;
       return verdict(s, alert, say);
     }
     case 'look': {
       const infected = s.infected.has(to) && s.status[to] === 'compromised';
-      const missed = infected && s.wiped.has(to) && !s.defenses.has('logging') && s.roll() < 0.5;
+      const hasty = mine && infected && s.skill < 0.4 && s.roll() < (0.4 - s.skill) * 1.5, missed = hasty || (infected && s.wiped.has(to) && !s.defenses.has('logging') && s.roll() < (mine ? 1 - s.skill : 0.5));
       if (infected && !missed) {
         confirm(s, to);
         note(s, to, 'Intruder found', false);
@@ -78,9 +91,10 @@ export function finishDefend(s: State, a: Act): void {
       s.suspected.delete(to);
       note(s, to, missed ? 'Nothing found, but the records have holes' : 'Clean', !missed);
       s.alerts.filter((x) => x.host === to && x.state === 'new' && !infected).forEach((x) => { x.state = x.real ? 'closed' : 'false-alarm'; x.handled = s.minute; x.finding = x.real ? stoppedText(s, x) : innocentReason(s, x); });
-      return say(`${cap(the(to))} looks clean`, missed ? 'Nothing found. Part of the diary on this machine is missing, which is strange.' : 'Every corner was searched. Nobody is hiding here.', visible(s, to));
+      return say(`${cap(the(to))} looks clean`, hasty ? 'Nothing found, but you skipped the list of programs that start by themselves. You cannot be sure.' : missed ? 'Nothing found. Part of the diary on this machine is missing, which is strange.' : 'Every corner was searched. Nobody is hiding here.', visible(s, to));
     }
     case 'call': {
+      for (const x of s.alerts) if (x.host === to && x.state === 'new') { const v = storyOf(s)?.verdict?.(s, x); if (v?.said) { s.staffSaid.set(to, v.said); prove(s, x, v); return say(`${personAt(to) ? whoLong(to) : cap(the(to))} answers the phone`, `"${v.said}"`, mine); } }
       const odd = s.alerts.filter((x) => x.host === to && x.state === 'new' && x.ask);
       if (odd.length) {
         // The alarm is about something this person did or saw, so the answer is worth more than a guess.
@@ -100,7 +114,7 @@ export function finishDefend(s: State, a: Act): void {
       return say(`${personAt(to) ? whoLong(to) : cap(the(to)).replace(' laptop', '')} answers the phone`, `"${said}"`, mine);
     }
     case 'hunt': {
-      const zone = a.id.slice(5) as SegmentId, p = HUNT[s.difficulty] + (s.defenses.has('logging') ? 0.2 : 0) + (s.defenses.has('edr') ? 0.15 : 0);
+      const zone = a.id.slice(5) as SegmentId, p = HUNT[s.difficulty] + (s.defenses.has('logging') ? 0.2 : 0) + (s.defenses.has('edr') ? 0.15 : 0) + (mine ? (s.skill - 0.5) * 0.5 : 0);
       const found = alive(s).filter((h) => host(h).segment === zone && !s.confirmed.has(h) && s.roll() < p);
       found.forEach((h) => { confirm(s, h); note(s, h, 'Intruder found', false); });
       if (found.includes('vpn') && s.scenario.id === 'forgotten-login') s.oldLoginFound = true;
@@ -143,6 +157,7 @@ export function finishDefend(s: State, a: Act): void {
       [`memory:${to}`, `search:${to}`, `look:${to}`, `loud:${to}`].forEach((k) => s.done.delete(k));
       for (const [d, at] of s.packed) if (at === to && !s.sent.has(d)) s.packed.delete(d);
       if (s.rigged === to) s.rigged = undefined;
+      untie(s, storyOf(s), 'rebuilt', to);
       settleAlerts(s, to, `${mine ? 'You' : 'Security'} wiped and rebuilt this machine at ${clock(s.minute)}.`);
       s.stolen.delete(to); s.proven.delete(to); s.suspected.delete(to); s.cutAt.set(to, s.cutAt.get(to) ?? s.minute);
       note(s, to, 'Rebuilt from scratch', true);
@@ -156,6 +171,7 @@ export function finishDefend(s: State, a: Act): void {
       const which = a.id.slice(6), sets: Record<string, KeyId[]> = { staff: ['staff'], admins: ['local-admin', 'helpdesk', 'domain-admin', 'spare', 'token'], programs: ['service', 'build-key', 'cloud-key'] };
       s.lostWork += which === 'staff' ? 1.5 : 3.5;
       if (which === 'admins') s.deskFooled = false;
+      untie(s, storyOf(s), 'reset', which);
       killKeys(s, sets[which], say, `${mine ? 'You change' : 'Security changes'} ${which === 'staff' ? 'the office passwords' : which === 'admins' ? 'the administrator passwords' : 'the program keys'}`, `${which === 'programs' ? 'The old keys open nothing now.' : 'The old passwords are dead, and open sessions were closed too.'} Anyone already inside a machine is still there.`);
       return;
     }
@@ -179,6 +195,17 @@ export function finishDefend(s: State, a: Act): void {
 const note = (s: State, h: string, text: string, good: boolean) => s.checked.set(h, { minute: s.minute, note: text, good });
 const stoppedText = (s: State, a: TrueAlert) => (s.side === 'attacker' ? 'They found traces of your attempt. It got you nowhere, and now they know that somebody tried.' : a.kind === 'report' || a.kind === 'desk' ? 'A real attack, and a person stopped it. Nobody got in this way.' : 'A real attack, and your defenses stopped it. Nobody got in this way. They may try another.');
 
+/** A person or an account turned out to be the way in. There is no machine to cut off, and the story decides what follows. */
+function prove(s: State, a: TrueAlert, v: { finding: string; then?: () => void }): void {
+  a.state = 'confirmed'; a.handled = s.minute; a.finding = v.finding;
+  for (const x of s.alerts) if (x !== a && x.host === a.host && x.kind === a.kind && x.state === 'new' && x.real) { x.state = 'confirmed'; x.handled = s.minute; x.finding = v.finding; }
+  if (s.side === 'attacker') addHeat(s, Math.max(6, 48 - s.heat));
+  if (s.side === 'defender' && a.kind !== 'notice') moment(s, { title: 'You asked the right question', learn: 'incident-response', good: true, weight: 7, tag: 'asked', lesson: `At ${clock(s.minute)} you found out that an alert about ${the(a.host)} was real. ${v.finding}` });
+  v.then?.();
+}
+/** "You pause every payment" is "Security pauses every payment" when the other side does it. */
+const asSecurity = (t: string) => t.replace(/^You (\w+)/, (_, w: string) => `Security ${/(s|sh|ch|x)$/.test(w) ? `${w}es` : `${w}s`}`);
+
 /** Closes every alert about a machine that has been dealt with, and says so. */
 function settleAlerts(s: State, h: string, what: string): void {
   for (const x of s.alerts) if (x.host === h && (x.state === 'new' || x.state === 'confirmed')) {
@@ -201,6 +228,8 @@ function killKeys(s: State, keys: KeyId[], say: Say, title: string, detail: stri
 
 function verdict(s: State, alert: TrueAlert, say: Say): void {
   const mine = s.side === 'defender';
+  const own = storyOf(s)?.verdict?.(s, alert);
+  if (own) { prove(s, alert, own); return say(mine ? (alert.kind === 'notice' ? 'The warning is about your program' : `The alert is real: ${the(alert.host)}`) : alert.kind === 'notice' ? 'Security read about the hole' : 'Security is onto your story', mine ? own.finding : 'They asked the right person the right question. Expect them to act.', true); }
   const h = alert.host, inside = s.infected.has(h) && s.status[h] === 'compromised', seen = visible(s, h);
   if (!alert.real && inside) alert.finding = `This alert was nothing. But while you were there, you found something else. ${story(s, h)}`;
   if (!alert.real && !inside) {

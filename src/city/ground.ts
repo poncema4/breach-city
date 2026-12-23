@@ -147,15 +147,15 @@ export function createGround(px: number, models: ReadonlyMap<string, Object3D>):
   const boxes = models.get('container-stack'), lift = models.get('forklift');
   if (boxes && cargo.length) { const mesh = createProp(boxes, cargo.length, {}); cargo.forEach((p, k) => mesh.setMatrixAt(k, m.makeRotationY(p.turn + (k % 3 === 0 ? Math.PI : 0)).setPosition(p.x, 0, p.z))); mesh.castShadow = mesh.receiveShadow = true; detail.add(mesh); }
   if (lift && cargo.length) { const at = cargo.filter((_, k) => k % 3 === 1), mesh = createProp(lift, at.length, {}); at.forEach((p, k) => mesh.setMatrixAt(k, m.makeRotationY(p.turn + k).multiply(turn.makeScale(1.5, 1.5, 1.5)).setPosition(p.x + (p.turn ? 4 : 0), 0, p.z + (p.turn ? 0 : 4)))); mesh.castShadow = true; detail.add(mesh); }
-  const lamp = models.get('lamp'); let lampMesh: InstancedMesh | undefined;
-  if (lamp) { const mesh = lampMesh = createProp(lamp, allLamps.length, { glow: { Light: [2.6, 1.25, 0.42] } }, power); allLamps.forEach((p, k) => mesh.setMatrixAt(k, m.makeTranslation(p.x, p.y ?? 0, p.z))); detail.add(mesh); }
+  const lamp = models.get('lamp');
+  if (lamp) { const mesh = createProp(lamp, allLamps.length, { glow: { Light: [2.6, 1.25, 0.42] } }, power); allLamps.forEach((p, k) => mesh.setMatrixAt(k, m.makeTranslation(p.x, p.y ?? 0, p.z))); detail.add(mesh); }
 
   const post = new InstancedMesh(new CylinderGeometry(0.2, 0.26, 0.8, 7), coping, bollards.length);
   bollards.forEach((p, k) => post.setMatrixAt(k, m.makeTranslation(p.x, 0.4, p.z))); group.add(post);
+  // Everything loose on the streets: lamps, trees, containers, forklifts.
+  const loose = detail.children.filter((o): o is InstancedMesh => o instanceof InstancedMesh).map((mesh) => ({ mesh, home: mesh.instanceMatrix.array.slice() })), none = new Matrix4().makeScale(0, 0, 0).elements;
   const clearFront = (at: { x: number; z: number; size: number } | null) => {
-    if (!lampMesh) return;
-    allLamps.forEach((p, k) => { const near = at && Math.abs(p.x - at.x) < at.size * 0.95 && p.z > at.z && p.z < at.z + at.size * 1.6; lampMesh!.setMatrixAt(k, near ? m.makeScale(0, 0, 0) : m.makeTranslation(p.x, p.y ?? 0, p.z)); });
-    lampMesh.instanceMatrix.needsUpdate = true;
+    for (const { mesh, home } of loose) { const a = mesh.instanceMatrix.array; for (let k = 0; k < mesh.count; k++) { const x = home[k * 16 + 12], z = home[k * 16 + 14], near = at && Math.abs(x - at.x) < at.size * 0.62 + Math.max(0, z - at.z) * 0.42 && z > at.z + at.size * 0.2 && z < at.z + at.size * 3.4; for (let q = 0; q < 16; q++) a[k * 16 + q] = near ? none[q] : home[k * 16 + q]; } mesh.instanceMatrix.needsUpdate = true; }
   };
   return { group, detail, clearFront, lampLight: { set: (v) => { for (const q of lampMats) q.emissiveIntensity = 0.42 * v; power.value = v; } } };
 }

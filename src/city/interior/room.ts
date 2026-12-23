@@ -1,7 +1,7 @@
 import { rng } from '../rng';
-import type { Outline, Section } from '../outline';
+import type { Section } from '../outline';
 import { plateUV } from './art';
-import { K, paint, type Part } from './geo';
+import { K, paint, type Paint, type Part } from './geo';
 import { MAKE } from './items';
 import { lookOf, ROOMS, type Theme } from './looks';
 import { disc, PIECES, SMALL, Spot, type Piece } from './pieces';
@@ -21,40 +21,29 @@ export function themes(inside: LiveInside): string[] {
 }
 
 export interface Rooms {
-  slabs: Part[]; hung: { part: Part; floor: number }[]; dress: Part[][]; /** Barrier tape, seen when the machine is cut off. */ tape: Part[]; /** Somebody who should not be here. */ thief: Part[];
+  slabs: Part[]; hung: { part: Part; floor: number }[]; dress: Part[][]; /** Barrier tape, seen when the machine is cut off. */ tape: Part[]; /** Somebody who should not be here. */ thief: Part[]; /** Tools and a ladder, while it is being put right. */ mend: Part[];
   lamps: { floor: number; x: number; y: number; z: number; power: number }[];
   extras: { floor: number; x: number; z: number; hx: number; hz: number }[];
 }
 
-const CUT = paint('#d9ccb0', K.Wall, 0), TAPE = paint('#e8b23c', K.Gloss);
+const TAPE = paint('#e8b23c', K.Gloss);
 
 /** Closes the building where it was cut: the thickness of its walls, and the floors above and below the opening. */
-function cutFace(k: Kit, part: Part, o: Outline, sec: Section, s: number) {
-  const b = k.b, N = o.size * o.size, X = (i: number) => (o.x0 + i * o.cell) / s, Z = (j: number) => (o.z0 + j * o.cell) / s, row = (zf: number) => Math.max(0, Math.min(o.size - 1, Math.floor((zf - o.z0) / o.cell)));
-  const face = (x0: number, x1: number, y0: number, y1: number, z: number) => b.quad(b.v(x0, y0, z, 0, 0, 1, CUT), b.v(x1, y0, z, 0, 0, 1, CUT), b.v(x1, y1, z, 0, 0, 1, CUT), b.v(x0, y1, z, 0, 0, 1, CUT));
-  const lid = (x0: number, x1: number, y: number, z0: number, z1: number, up: number) => { const v = (x: number, z: number) => b.v(x, y, z, 0, up, 0, CUT); if (up > 0) b.quad(v(x0, z1), v(x1, z1), v(x1, z0), v(x0, z0)); else b.quad(v(x0, z0), v(x1, z0), v(x1, z1), v(x0, z1)); };
+function cutFace(k: Kit, part: Part, sec: Section, s: number, stuff: Paint) {
+  const b = k.b, v = (x: number, y: number, z: number, up: number) => b.v(x / s, y / s, z / s, 0, up, up ? 0 : 1, stuff);
   b.on(part, -1, () => {
-    let held: { id: string; y: number; spans: [number, number][]; z: number } | null = null; const flush = (y: number) => { if (held) for (const [a, c] of held.spans) face(a, c, held.y, y, held.z); held = null; };
-    for (let q = 0; q <= o.levels; q++) {
-      const c = q < o.levels ? sec.cut[q] : null, y = (q * o.step) / s; if (!c) { flush(y); continue; }
-      const at = q * N + row(c.zf) * o.size, holes = [...c.runs].sort((p, r) => p[0] - r[0]), spans: [number, number][] = []; let a = -1;
-      for (let i = 0; i <= o.size; i++) { const on = i < o.size && o.solid[at + i]; if (on && a < 0) a = i; else if (!on && a >= 0) { let from = o.x0 + a * o.cell + o.cell * 0.4; const to = o.x0 + i * o.cell - o.cell * 0.4; for (const [h0, h1] of holes) { if (h1 <= from || h0 >= to) continue; if (h0 > from) spans.push([from / s, h0 / s]); from = Math.max(from, h1); } if (from < to) spans.push([from / s, to / s]); a = -1; } }
-      const id = spans.map((p) => p.map((v) => v.toFixed(2)).join()).join(';') + c.zf.toFixed(3); if (held && (held as { id: string }).id !== id) flush(y); held ??= { id, y, spans, z: c.zf / s };
-    }
-    for (let q = 0; q <= o.levels; q++) { // where the depth of the cut changes, or it starts or ends, the hollow model needs a floor or a ceiling
-      const below = q > 0 ? sec.cut[q - 1]?.zf ?? Infinity : Infinity, above = q < o.levels ? sec.cut[q]?.zf ?? Infinity : Infinity; if (below === above || q === 0) continue;
-      const up = above < below, level = Math.min(o.levels - 1, up ? q - 1 : q), j0 = row(Math.min(below, above)), far = Math.max(below, above), j1 = far === Infinity ? o.size - 1 : row(far), y = (q * o.step) / s; let open: { a: number; b: number; j: number }[] = [];
-      for (let j = j0; j <= j1 + 1; j++) { const now: { a: number; b: number }[] = []; if (j <= j1) { let a = -1; for (let i = 0; i <= o.size; i++) { const on = i < o.size && o.solid[level * N + j * o.size + i]; if (on && a < 0) a = i; else if (!on && a >= 0) { now.push({ a, b: i }); a = -1; } } } const stay: typeof open = []; for (const h of open) if (now.some((n) => n.a === h.a && n.b === h.b)) stay.push(h); else lid(X(h.a + 0.4), X(h.b - 0.4), y, Z(h.j), Z(j), up ? 1 : -1); for (const n of now) if (!stay.some((h) => h.a === n.a && h.b === n.b)) stay.push({ ...n, j }); open = stay; }
-    }
+    for (const [a0, b0, a1, b1, y0, y1, z] of sec.faces) b.quad(v(a0, y0, z, 0), v(b0, y0, z, 0), v(b1, y1, z, 0), v(a1, y1, z, 0));
+    for (const [x0, x1, y, z0, z1, up] of sec.lids) if (up) b.quad(v(x0, y, z1, 1), v(x1, y, z1, 1), v(x1, y, z0, 1), v(x0, y, z0, 1)); else b.quad(v(x0, y, z0, -1), v(x1, y, z0, -1), v(x1, y, z1, -1), v(x0, y, z1, -1));
   });
 }
 
-export function buildRooms(k: Kit, root: Part, inside: LiveInside, slots: Slot[], plan: Plan, sec: Section | null): Rooms {
+/** Built a room at a time: the caller decides how many fit into one frame. */
+export function* buildRooms(k: Kit, root: Part, inside: LiveInside, slots: Slot[], plan: Plan, sec: Section, stuff: Paint): Generator<void, Rooms> {
   const b = k.b, { rooms } = plan, n = inside.floors.length, seed = hash(inside.host), style = lookOf(inside.host), auto = style.rooms.length ? null : themes({ host: inside.host, floors: inside.floors.map((fl, f) => ({ ...fl, items: slots.filter((s) => s.floor === f).map((s) => ({ kind: s.home, name: '', about: '' })) })) });
   const look: Theme[] = rooms.map((_, f) => auto ? ROOMS[auto[f % n]] : style.rooms[f < n ? f % style.rooms.length : (f * 2 + 1) % style.rooms.length]);
   let r = rng(seed + 1);
-  const lamps: Rooms['lamps'] = [], extras: Rooms['extras'] = [], tape: Part[] = [], thief: Part[] = [], shell = b.newPart(root), fine = b.detail, sharp = b.soft;
-  if (sec) cutFace(k, shell, sec.outline, sec, plan.scale);
+  const lamps: Rooms['lamps'] = [], extras: Rooms['extras'] = [], tape: Part[] = [], thief: Part[] = [], mend: Part[] = [], shell = b.newPart(root), fine = b.detail, sharp = b.soft;
+  cutFace(k, shell, sec, plan.scale, stuff); yield;
   const windowAt = (f: number, x: number, w: number) => { // evening city outside
     const t = look[f], y = rooms[f].y + 0.98, h = 1.4, z = rooms[f].zb; b.on(shell, f, () => {
       b.box(x, y - 0.09, z + 0.05, w + 0.26, 0.1, 0.24, t.trim, 0.02); b.box(x, y, z + 0.03, w + 0.18, h + 0.1, 0.07, t.trim, 0.02); b.card(x, y + h / 2, z + 0.067, w, h, paint('#ffffff', K.Sky), [0, 0, 1, 1]); for (const u of [-w / 4, 0, w / 4]) b.box(x + u, y, z + 0.08, u ? 0.028 : 0.05, h, 0.03, t.trim, 0.006); for (const q of [0.36, 0.72]) b.box(x, y + h * q, z + 0.08, w, 0.03, 0.03, t.trim, 0.006); b.box(x, y + h + 0.06, z + 0.06, w + 0.32, 0.11, 0.18, t.trim, 0.025);
@@ -64,7 +53,7 @@ export function buildRooms(k: Kit, root: Part, inside: LiveInside, slots: Slot[]
   const porthole = (f: number, x: number) => b.on(shell, f, () => { const z = rooms[f].zb, y = rooms[f].y + 1.62; b.at(x, y, z + 0.05, () => { disc(b, 0, 0, 0.01, 0.46, paint('#ffffff', K.Sky)); b.torus(0, 0, 0.02, 0.47, 0.07, BRASS, 24, 6); for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; b.ball(Math.cos(a) * 0.47, Math.sin(a) * 0.47, 0.085, 0.022, 0.022, 0.016, IRON, 5); } b.box(0, -0.46, 0.015, 0.035, 0.92, 0.025, BRASS, 0); }); });
 
   // ------------------------------------------------------------ walls
-  rooms.forEach((q, f) => {
+  for (const [f, q] of rooms.entries()) {
     const t = look[f], y = q.y, L = q.x1 - q.x0, D = q.zf - q.zb, tall = q.h - SLAB, mid = (q.x0 + q.x1) / 2, mz = (q.zb + q.zf) / 2, low = 0.92; b.detail = q.story ? fine : fine * 0.6; b.soft = q.story ? sharp : 0.7; b.on(shell, f, () => {
       b.at(mid, y + tall / 2, q.zb, () => b.card(0, 0, 0, L, tall + 0.02, t.wall)); b.at(q.x0, y + tall / 2, mz, () => b.card(0, 0, 0, D, tall + 0.02, t.wall), Math.PI / 2); b.at(q.x1, y + tall / 2, mz, () => b.card(0, 0, 0, D, tall + 0.02, t.wall), -Math.PI / 2);
       const run = (len: number, bays: number) => { // panelling, skirting and rails along one wall
@@ -74,11 +63,13 @@ export function buildRooms(k: Kit, root: Part, inside: LiveInside, slots: Slot[]
       };
       b.at(mid, y, q.zb, () => run(L, Math.max(3, Math.round(L * 0.95)))); b.at(q.x0, y, mz, () => run(D, 5), Math.PI / 2); b.at(q.x1, y, mz, () => run(D, 5), -Math.PI / 2);
     });
-  });
+    if (f % 4 === 3) yield;
+  }
+  yield;
 
   // ------------------------------------------------------------ floors and what stands on them
   const slabs: Part[] = [], hung: Rooms['hung'] = [], dress: Part[][] = []; let staff = 0;
-  rooms.forEach((q, f) => {
+  for (const [f, q] of rooms.entries()) {
     r = rng(seed + 11 + f * 37); // its own dice, so a change on one floor leaves the others alone
     b.detail = q.story ? fine : fine * 0.55; b.soft = q.story ? sharp : 0.6;
     const IN_L = q.x0, IN_R = q.x1, IN_BACK = q.zb, OPEN_Z = q.zf, ITEMS_L = q.x0 + 0.12, ITEMS_R = q.x1 - 0.1, CLEAR = q.h - SLAB, y0 = q.y, L = IN_R - IN_L, D = OPEN_Z - IN_BACK, mid = (IN_L + IN_R) / 2, mz = (IN_BACK + OPEN_Z) / 2;
@@ -101,9 +92,9 @@ export function buildRooms(k: Kit, root: Part, inside: LiveInside, slots: Slot[]
 
     if (!q.story) { // a quieter floor: more of the same work
       let x = IN_L + 0.12, i = f; while (IN_R - x > 0.75) { const p = PIECES[style.crew[i++ % style.crew.length]] as Piece; if (p.w > IN_R - x || p.hz * 2 > D - 0.2 || p.h > CLEAR - 0.1) { if (i > f + 40) break; if (IN_R - x < 1.0) { put(x + 0.35, zB + 0.24, 0.24, 0.2, () => k.plant(0, 0, r, false)); break; } if (style.crew.every((n) => (PIECES[n] as Piece).w > IN_R - x)) break; continue; } stand(p, x + p.w / 2); x += p.w + 0.16; }
-      if (style.staff && staff < 5 && L > 3 && D > 3) { const m = Math.min(2, Math.floor(L / 3.4)); for (let j = 0; j < m && staff < 5; j++, staff++) { const c = IN_L + (L * (j + 0.5)) / m, z = Math.min(OPEN_Z - 1.1, IN_BACK + 2.9), hold = b.newPart(slab, c, 0, z); parts.push(hold); b.on(hold, f, () => MAKE.person[0](k, hold, { floor: f, item: 0, kind: 'person', home: 'person', variant: 0, prize: false, x: c, y: q.y, z, hx: 0.95, hz: 0.85, h: 1.72, wall: false, seed: seed + f * 7 + j }, r)); } }
+      if (style.staff && staff < 5 && L > 3 && D > 3) { const m = Math.min(2, Math.floor(L / 3.4)); for (let j = 0; j < m && staff < 5; j++, staff++) { const c = IN_L + (L * (j + 0.5)) / m, z = Math.min(OPEN_Z - 1.1, IN_BACK + 2.9), hold = b.newPart(slab, c, 0, z); parts.push(hold); b.on(hold, f, () => MAKE.person[0](k, hold, { floor: f, item: 0, kind: 'person', home: 'person', variant: 0, prize: false, x: c, y: q.y, z, hx: 0.95, hz: 0.85, h: 1.72, wall: false, fit: 1, seed: seed + f * 7 + j }, r)); } }
       const lx = L > 5 ? [IN_L + L * 0.28, IN_L + L * 0.72] : [mid]; lx.forEach((x) => { const y = CLEAR - 0.5; lamps.push({ floor: f, x, y: y0 + y, z: mz, power: 0.8 }); const hang = b.newPart(slab, x, CLEAR, mz); hung.push({ part: hang, floor: f }); b.on(hang, f, () => { b.rod([0, 0, 0], [0, -0.42, 0], 0.012, IRON, 0.012, 4); b.lathe(0, -0.5, 0, [[0.22, 0], [0.07, 0.13], [0, 0.15]], t.shade, 10); b.ball(0, -0.5, 0, 0.09, 0.07, 0.09, LAMP, 8); }); });
-      return;
+      yield; continue;
     }
 
     // Along the back wall, between the clickable things.
@@ -141,6 +132,11 @@ export function buildRooms(k: Kit, root: Part, inside: LiveInside, slots: Slot[]
     // Somebody in a dark coat, for when the machine is not ours alone.
     for (let i = 0; i < 30; i++) { const x = IN_L + 0.6 + r() * (L - 1.2), z = IN_BACK + 1.5 + r() * (D - 2.1); if (!clear(x, z, 0.3, 0.26)) continue; boxes.push({ x, z, hx: 0.3, hz: 0.26 }); const hold = b.newPart(slab, x, 0, z), coat = fabric('#1d2027'); thief.push(hold); b.on(hold, f, () => { b.lathe(0, 0.04, 0, [[0.2, 0], [0.24, 0.04], [0.17, 0.6], [0.2, 1.06], [0.13, 1.26], [0, 1.3]], coat, 16); for (const m of [-1, 1]) { b.box(m * 0.09, 0, 0.06, 0.1, 0.08, 0.24, BLACK, 0.03); b.rod([m * 0.2, 1.16, 0], [m * 0.27, 0.86, 0.1], 0.06, coat, 0.05, 8); b.rod([m * 0.27, 0.86, 0.1], [m * 0.1, 0.92, 0.3], 0.05, coat, 0.04, 8); } }); const head = k.part(hold, f, 0, 1.44, 0.01, () => { b.ball(0, 0, 0, 0.17, 0.2, 0.18, coat, 14); b.ball(0, -0.01, 0.075, 0.115, 0.135, 0.11, BLACK, 12); for (const m of [-1, 1]) b.ball(m * 0.045, 0.02, 0.18, 0.017, 0.013, 0.01, paint('#ff5a3c', K.Led, 2.2), 6); }); b.on(hold, f, () => b.at(0, 0.9, 0.34, () => { b.box(0, 0, 0, 0.26, 0.2, 0.02, IRON, 0.006); b.card(0, 0.1, 0.0115, 0.22, 0.15, paint('#ffffff', K.Art), [288 / 512, 352 / 512, 360 / 512, 448 / 512]); }, 0, 1, -0.5)); k.anim((m) => { head.node.rotation.y = Math.sin(m.t * 0.9 + f) * 0.7; }); break; }
 
+    for (let i = 0; i < 40; i++) { // after a rebuild somebody is still putting things right
+      const x = IN_L + 0.6 + r() * (L - 1.2), z = IN_BACK + 1.3 + r() * (D - 2.0); if (!clear(x, z, 0.42, 0.3)) continue; boxes.push({ x, z, hx: 0.42, hz: 0.3 }); const hold = b.newPart(slab, x, 0, z), PALE = paint('#cfa36c', K.Wood); mend.push(hold);
+      b.on(hold, f, () => { for (const m of [-1, 1]) for (const e of [-1, 1]) b.rod([e * 0.2, 0, m * 0.24], [e * 0.13, 1.5, m * 0.03], 0.024, PALE, 0.02, 6); for (let j = 0; j < 5; j++) b.box(0, 0.24 + j * 0.27, 0.21 - j * 0.042, 0.36 - j * 0.02, 0.03, 0.07, PALE, 0); b.box(0, 1.5, 0, 0.36, 0.04, 0.16, PALE, 0.01); b.lathe(0, 1.54, 0, [[0, 0], [0.075, 0], [0.09, 0.13], [0.08, 0.13], [0, 0.1]], TEAL, 12); b.box(-0.33, 0, 0.16, 0.26, 0.16, 0.17, RED, 0.02); b.rod([-0.42, 0.2, 0.16], [-0.24, 0.2, 0.16], 0.014, IRON, 0.014, 5); b.rod([0.36, 0, 0.1], [0.31, 0.72, 0.02], 0.016, WALNUTV, 0.016, 6); b.box(0.37, 0.0, 0.11, 0.17, 0.1, 0.06, BRASS, 0); }); break;
+    }
+
     // Hanging lamps go between the items, never over them.
     const m = mine.length, spots = Array.from({ length: Math.max(0, m - 1) }, (_, i) => (mine[i].x + mine[i].hx + mine[i + 1].x - mine[i + 1].hx) / 2), xs = spots.length > 2 ? [spots[0], spots[spots.length >> 1], spots[spots.length - 1]].filter((o, i, a) => a.indexOf(o) === i) : spots;
     if (mine[0] && mine[0].x - mine[0].hx - IN_L > 0.35) xs.unshift(Math.max(IN_L + 0.32, (mine[0].x - mine[0].hx + IN_L) / 2)); xs.push(IN_R - 0.4); if (xs[0] - IN_L > 1.2) xs.unshift(IN_L + 0.4);
@@ -155,7 +151,8 @@ export function buildRooms(k: Kit, root: Part, inside: LiveInside, slots: Slot[]
         else { for (const s of [0, 1, 2, 3]) { const a = s * Math.PI / 2 + 0.78; b.rod([Math.sin(a) * 0.14, dy - 0.15, Math.cos(a) * 0.14], [Math.sin(a) * 0.14, dy + 0.13, Math.cos(a) * 0.14], 0.012, BRASS, 0.012, 4); } b.box(0, dy - 0.17, 0, 0.24, 0.03, 0.24, BRASS, 0.008); b.lathe(0, dy + 0.12, 0, [[0.18, 0], [0.05, 0.1], [0, 0.12]], BRASS, 4); b.cyl(0, dy - 0.14, 0, 0.075, 0.075, 0.2, LAMP, 12); }
       }); k.halo(hang, f, 0, dy, 0.02, 0.85, '#ffac5e', 0.5); const o = x * 3; k.anim((e) => { hang.node.rotation.z = Math.sin(e.t * 0.7 + o) * 0.012; });
     });
-  });
+    yield;
+  }
   b.detail = fine; b.soft = sharp;
-  return { slabs, hung, dress, tape, thief, lamps, extras };
+  return { slabs, hung, dress, tape, thief, mend, lamps, extras };
 }

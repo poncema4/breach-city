@@ -1,9 +1,13 @@
 import { AdditiveBlending, BufferGeometry, Color, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, PointLight, RingGeometry, ShaderMaterial, SphereGeometry } from 'three';
 import { along, lotOf, SEA_LENGTH } from './layout';
 import { hostIndex, type CityView, type Timeline } from './playback';
+import type { SimEvent } from '../sim/types';
 import { HOSTS } from '../sim/world';
 
 const ATTACK = new Color(3.2, 0.32, 0.1), DEFEND = new Color(0.35, 2.6, 1.8);
+/** Calls and money have their own colors, so they are never mistaken for a break-in. */
+const SHOW: Record<string, Color> = { call: new Color(0.7, 1.5, 2.6), message: new Color(0.7, 1.5, 2.6), money: new Color(3, 1.9, 0.35), 'money-back': new Color(3, 1.9, 0.35) };
+const colorOf = (e: SimEvent) => SHOW[(e as SimEvent & { show?: string }).show ?? ''] ?? (e.outcome === 'defender' ? DEFEND : ATTACK);
 const LIFT = 0.32, WIDTH = 0.62;
 
 /** The path an attack takes through the streets: a burning line with a bright head. */
@@ -35,7 +39,7 @@ export function createTrails(): { group: Group; load(p: Timeline): void; update(
         const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(pos, 3)); g.setAttribute('aAt', new Float32BufferAttribute(at, 2));
         const mat = new ShaderMaterial({
           transparent: true, depthWrite: false, side: 2, blending: AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2,
-          uniforms: { uHead: { value: 0 }, uGlow: { value: 0 }, uTime: { value: 0 }, uColor: { value: (b.event.outcome === 'defender' ? DEFEND : ATTACK).clone() } },
+          uniforms: { uHead: { value: 0 }, uGlow: { value: 0 }, uTime: { value: 0 }, uColor: { value: colorOf(b.event).clone() } },
           vertexShader: 'attribute vec2 aAt; varying vec2 vAt; void main(){ vAt = aAt; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
           fragmentShader: `uniform float uHead, uGlow, uTime; uniform vec3 uColor; varying vec2 vAt;
             void main(){ if (vAt.x > uHead) discard; float core = 1.0 - smoothstep(0.35, 1.0, abs(vAt.y));
@@ -57,10 +61,10 @@ export function createTrails(): { group: Group; load(p: Timeline): void; update(
       }
       const b = p.beats[v.beat], live = b?.path ? v.trails.find((t) => t.beat === v.beat) : undefined;
       if (b?.path && live) {
-        const q = along(b.path, live.head), color = b.event.outcome === 'defender' ? DEFEND : ATTACK, stopped = b.event.outcome === 'blocked' && live.head > b.reach - 0.5;
+        const q = along(b.path, live.head), color = colorOf(b.event), stopped = b.event.outcome === 'blocked' && live.head > b.reach - 0.5;
         head.visible = b.event.from !== 'internet' || b.path.points[0].y > 0 || live.head > SEA_LENGTH;
         head.position.set(q.x, q.y + 0.8, q.z); head.scale.setScalar(live.glow * (stopped ? 0.8 + 0.35 * Math.sin(time * 14) : 1)); headMat.color.copy(color);
-        glow.position.set(q.x, q.y + 5, q.z); glow.intensity = 150 * live.glow; glow.color.set(b.event.outcome === 'defender' ? '#56ffc4' : '#ff4a22');
+        glow.position.set(q.x, q.y + 5, q.z); glow.intensity = 150 * live.glow; glow.color.copy(color).multiplyScalar(0.35);
       } else { head.visible = false; glow.intensity = 0; }
 
       const s = HOSTS.findIndex((h) => { const q = v.hosts[hostIndex(h.id)]; return q.shield > 0.01; });

@@ -1,8 +1,8 @@
-import { BufferGeometry, DataTexture, FloatType, Group, Mesh, MeshStandardMaterial, NearestFilter, RGBAFormat, ShaderMaterial, type IUniform, type Object3D, Vector4 } from 'three';
+import { Color, BufferGeometry, DataTexture, FloatType, Group, Mesh, MeshStandardMaterial, NearestFilter, RGBAFormat, ShaderMaterial, type IUniform, type Object3D, Vector4 } from 'three';
 import type { Host } from '../sim/types';
 import { HOSTS } from '../sim/world';
 import { lotOf } from './layout';
-import { measure, type Outline, type Section } from './outline';
+import type { Section, Shape } from './outline';
 import { MeshBuilder, Surface } from './mesh-builder';
 import type { HostLook } from './playback';
 import { rng } from './rng';
@@ -237,8 +237,10 @@ const MAKERS: Record<Host['kind'], Make> = {
 };
 
 export interface Buildings { mesh: Mesh; /** The same city in plain blocks, for the reflection in the water. */ twin: Mesh; /** Buildings that step aside for the one you visit stay visible as glass. */ glass: Group; heights: number[]; /** Which part of the index each building uses. */ slices: { start: number; count: number }[]; time: IUniform<number>;
-  /** The measured shape of a building. Kept once it is known. */
-  outline(i: number): Outline;
+  /** The triangles of one building, measured from the middle of its lot. */
+  shape(i: number): Shape;
+  /** What its walls are made of, for the face where they are cut: 0 plaster, 3 brick, 4 stone, 5 steel. */
+  stuff(i: number): { color: string; pattern: number };
   /** Marks where one building is cut open, or none. */
   slice(i: number, s: Section | null): void;
   /** How far its front is drawn up: 0 closed, 1 open. */ curtain: IUniform<number>;
@@ -291,7 +293,7 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
   const time = { value: 0 }, curtain = { value: 0 };
   // The section of the one open building: per level the cutting plane, the back of the rooms and up to three stretches of rooms.
   const LEVELS = 128, cutData = new Float32Array(LEVELS * 4 * 4), cutTex = new DataTexture(cutData, 4, LEVELS, RGBAFormat, FloatType); cutTex.minFilter = cutTex.magFilter = NearestFilter; cutTex.needsUpdate = true;
-  const which = { value: -1 }, spot = { value: new Vector4(0, 0, 0, 1) }, tall = { value: 1 }, outlines = new Map<number, Outline>();
+  const which = { value: -1 }, spot = { value: new Vector4(0, 0, 0, 1) }, tall = { value: 1 };
 
   const material = new MeshStandardMaterial({ roughness: 0.78, metalness: 0.05 });
   material.onBeforeCompile = (shader) => {
@@ -386,9 +388,14 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
   return {
     mesh, twin, glass, heights: m.heights, slices: m.slices, time,
     curtain,
-    outline(i) { let o = outlines.get(i); if (!o) { const l = lotOf(HOSTS[i].id), s = m.slices[i]; outlines.set(i, o = measure(mesh.geometry.getAttribute('position').array, mesh.geometry.index!.array, s.start, s.count, l.cx, l.y, l.cz)); } return o; },
+    shape(i) { const l = lotOf(HOSTS[i].id), { start, count } = m.slices[i]; return { pos: mesh.geometry.getAttribute('position').array, index: mesh.geometry.index!.array, start, count, cx: l.cx, cy: l.y, cz: l.cz }; },
+    stuff(i) { // the color that covers most of its upright walls
+      const g = mesh.geometry, pos = g.getAttribute('position').array, ix = g.index!.array, col = g.getAttribute('aCol'), nor = g.getAttribute('normal'), meta = g.getAttribute('aMeta'), { start, count } = m.slices[i], sum = new Map<string, { area: number; r: number; g: number; b: number }>();
+      for (let t = start; t < start + count; t += 3) { const a = ix[t], b = ix[t + 1], c = ix[t + 2]; if (Math.abs(nor.getY(a)) > 0.4 || meta.getY(a) > 1.5) continue; const ux = pos[b * 3] - pos[a * 3], uy = pos[b * 3 + 1] - pos[a * 3 + 1], uz = pos[b * 3 + 2] - pos[a * 3 + 2], vx = pos[c * 3] - pos[a * 3], vy = pos[c * 3 + 1] - pos[a * 3 + 1], vz = pos[c * 3 + 2] - pos[a * 3 + 2], area = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx), r = col.getX(a), q = col.getY(a), h = col.getZ(a), key = `${Math.round(r * 12)},${Math.round(q * 12)},${Math.round(h * 12)}`, e = sum.get(key) ?? { area: 0, r, g: q, b: h }; e.area += area; sum.set(key, e); }
+      const top = [...sum.values()].sort((p, q) => q.area - p.area)[0] ?? { r: 0.6, g: 0.55, b: 0.45 }, pattern = top.r > top.g * 1.75 ? 3 : top.b > top.r * 1.12 ? 5 : top.r > 0.62 ? 0 : 4; return { color: '#' + new Color(top.r, top.g, top.b).lerp(new Color(0.86, 0.8, 0.7), 0.22).multiplyScalar(top.g > 0.6 ? 0.82 : 1).getHexString(), pattern };
+    },
     slice(i, s) {
-      which.value = i; cutData.fill(0); if (s) { const l = lotOf(HOSTS[i].id); spot.value.set(l.cx, l.y, l.cz, s.outline.step); tall.value = s.outline.top; s.cut.forEach((c, k) => { if (!c || k >= LEVELS) return; cutData.set([c.zf, c.zb, 1, 0], k * 16); c.runs.slice(0, 3).forEach(([a, b], j) => cutData.set([a, b, 1, 0], k * 16 + 4 + j * 4)); }); } cutTex.needsUpdate = true;
+      which.value = i; cutData.fill(0); if (s) { const l = lotOf(HOSTS[i].id); spot.value.set(l.cx, l.y, l.cz, s.step); tall.value = s.top; s.cut.forEach((c, k) => { if (!c || k >= LEVELS) return; cutData.set([c.zf, c.zb, 1, 0], k * 16); c.runs.slice(0, 3).forEach(([a, b], j) => cutData.set([a, b, 1, 0], k * 16 + 4 + j * 4)); }); } cutTex.needsUpdate = true;
     },
     update(hosts, hover, selected, targets, clearView = false) {
       glass.children.forEach((g, i) => { g.visible = !clearView && hosts[i].cut > 0.03 && hosts[i].fog < 0.5 && i !== selected; });

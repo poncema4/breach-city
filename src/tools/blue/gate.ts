@@ -14,7 +14,7 @@ export const byHand = (m: Move) => m.group === 'contain' && !['updates', 'phones
 /* Closing: a barrier, traffic with gaps, and a span that must be empty before it moves. */
 export const SPAN = { gate: 178, from: 190, to: 410, end: 660 }, HALF = 21;
 /** Gaps between vehicles in units of road. Some are always wide enough to drop the barrier. */
-export const traffic = (seed: number, level: 0 | 1 | 2): number[] => { const r = dice(seed), out = [between(r, -40, 40)]; for (let i = 1; i < 14; i++) out.push(out[i - 1] - (i % 2 ? between(r, 70, 88) : between(r, [150, 128, 112][level], [200, 170, 150][level]))); return out; };
+export const traffic = (seed: number, level: 0 | 1 | 2): number[] => { const r = dice(seed), out = [between(r, 215, 300)]; for (let i = 1; i < 14; i++) out.push(out[i - 1] - (i % 2 ? between(r, 70, 88) : between(r, [150, 128, 112][level], [200, 170, 150][level]))); return out; };
 export const under = (xs: number[]) => xs.some((x) => Math.abs(x - SPAN.gate) < HALF + 4);
 export const onSpan = (xs: number[]) => xs.some((x) => x > SPAN.gate && x - HALF < SPAN.to + 8);
 export const closeSkill = (hits: number, crossed: number, calm: boolean) => clamp(1 - hits * 0.32 - (calm ? 0 : clamp((crossed - 3) * 0.08, 0, 0.35)), 0.08);
@@ -51,9 +51,9 @@ const CAR = {
 };
 type Lane = keyof typeof CAR;
 const row = (y: number, from: number, to: number, seed: number, cls: string) => { const r = dice(seed); let d = '', x = from, lit = ''; while (x < to) { const w = 22 + r() * 34, t = 18 + r() * 42, gable = r() < 0.4 ? `L${(x + w / 2).toFixed(0)} ${(y - t - 11).toFixed(0)}` : ''; d += `M${x.toFixed(0)} ${y}V${(y - t).toFixed(0)}${gable}L${(x + w).toFixed(0)} ${(y - t).toFixed(0)}V${y}z`; for (let q = x + 6; q < x + w - 6; q += 10) if (r() < 0.45) lit += `M${q.toFixed(0)} ${(y - t + 7 + Math.floor(r() * 2) * 11).toFixed(0)}h4v5h-4z`; x += w + r() * 8; } return `<path class="${cls}" d="${d}"/><path class="lit" d="${lit}"/>`; };
-const FAR = `<circle class="moon" cx="468" cy="22" r="15"/>${row(150, -20, 178, 5, 'house')}${row(150, 424, 640, 9, 'house')}`, WAVES = '<path class="wave" d="M205 200h34M262 214h48M344 198h30M226 236h60M330 244h52"/>';
+const FAR = `<circle class="moon" cx="374" cy="0" r="15"/>${row(150, -20, 178, 5, 'house')}${row(150, 424, 640, 9, 'house')}`, WAVES = '<path class="wave" d="M205 200h34M262 214h48M344 198h30M226 236h60M330 244h52"/>';
 const SCENE: Record<Lane, string> = {
-  bridge: `${FAR}<path class="sea" d="M-20 178h640v400H-20z"/>${WAVES}<path class="land" d="M-20 150h210v428H-20zM410 150h210v428H410z"/><path class="road" d="M-20 150h210v7H-20zM410 150h210v7H410z"/><path class="stone" d="M168 157h22v421h-22zM410 157h22v421h-22z"/><g class="leaf left"><path class="deck" d="M190 150h110v10H190z"/><path class="truss" d="M194 160h100l-34 13h-52z"/></g><g class="leaf right"><path class="deck" d="M300 150h110v10H300z"/><path class="truss" d="M406 160H306l34 13h52z"/></g>`,
+  bridge: `${FAR}<path class="sea" d="M-20 178h640v400H-20z"/>${WAVES}<path class="land" d="M-20 150h210v428H-20zM410 150h210v428H410z"/><path class="road" d="M-20 150h210v7H-20zM410 150h210v7H410z"/><path class="stone" d="M168 157h22v421h-22zM410 157h22v421h-22z"/><g class="leaf lf"><path class="deck" d="M190 150h110v10H190z"/><path class="truss" d="M194 160h100l-34 13h-52z"/></g><g class="leaf rt"><path class="deck" d="M300 150h110v10H300z"/><path class="truss" d="M406 160H306l34 13h52z"/></g>`,
   cables: `${FAR}<path class="land" d="M-20 206h210v372H-20zM410 206h210v372H410z"/><path class="sea" d="M190 222h220v356H190z"/><path class="stone" d="M168 206h22v372h-22zM410 206h22v372h-22z"/><path class="rope" d="M-20 93h660"/><path class="tower" d="M184 92h12v114h-12zM404 92h12v114h-12zM174 84h32v9h-32zM394 84h32v9h-32zM196 20h208v7H196zM196 20h8v66h-8zM396 20h8v66h-8z"/><g class="clamp"><path class="tower" d="M296-34h8v92h-8z"/><path class="shut" d="M278 56h44v28h-44z"/></g>`,
   outside: `${FAR}<path class="sea" d="M-20 146h640v432H-20z"/><path class="wave" d="M20 176h50M110 200h40M230 210h60M330 190h40M470 184h60M540 214h40M70 240h60M440 250h60"/><g class="boom"><path class="chain" d="M196 152h208"/><path class="float" d="M206 143h18v18h-18zM240 143h18v18h-18zM274 143h18v18h-18zM308 143h18v18h-18zM342 143h18v18h-18zM376 143h18v18h-18z"/></g><path class="stone" d="M178 112h24v466h-24zM398 112h24v466h-24z"/><path class="tower" d="M174 104h32v9h-32zM394 104h32v9h-32z"/>`,
   money: `<path class="wall" d="M-20-200h640v360H-20z"/><path class="lit" d="M30 20h60v44H30zM470 20h60v44h-60z"/><path class="land" d="M-20 226h640v352H-20z"/><path class="stone" d="M-20 160h640v12H-20z"/><path class="deck" d="M-20 150h640v10H-20z"/><path class="tower" d="M30 172h10v54H30zM120 172h10v54h-10zM470 172h10v54h-10zM560 172h10v54h-10zM186 66h12v160h-12zM402 66h12v160h-12z"/><g class="blind"><path class="shut" d="M198 0h204v84H198z"/><path class="s" d="M198 20h204M198 40h204M198 60h204"/></g><path class="tower" d="M178 44h244v24H178z"/>`,
@@ -67,14 +67,14 @@ const LANE: Record<Lane, { brief: string; hold: string; thing: string }> = {
 
 function close(job: ToolJob, stage: HTMLElement, done: Parameters<Tool['open']>[2], lane: Lane) {
   const L = LANE[lane], b = bench(job, stage, done, 'gate', L.brief), xs = traffic(job.seed, LEVELS[job.level]), speed = job.calm ? 58 : [82, 92, 104][LEVELS[job.level]];
-  const tall = (stage.clientWidth || 700) < 520, art = draw(tall ? '84 -30 432 300' : '0 -40 600 280', `${SCENE[lane]}<g class="cars">${xs.map(() => `<g>${CAR[lane]}</g>`).join('')}</g><g class="post"><path class="tower" d="M172 96h12v54h-12z"/></g><g class="arm"><path d="M178 100h-86v9h86z"/><path class="w" d="M160 100h-18v9h18zM124 100h-18v9h18z"/></g>`, `g-art ${lane}`);
+  const tall = (stage.clientWidth || 700) < 520, art = draw(tall ? '28 -62 400 362' : '0 -40 600 280', `${SCENE[lane]}<g class="cars">${xs.map(() => `<g>${CAR[lane]}</g>`).join('')}</g><g class="post"><path class="tower" d="M172 96h12v54h-12z"/></g><g class="arm"><path d="M178 100h-86v9h86z"/><path class="w" d="M160 100h-18v9h18zM124 100h-18v9h18z"/></g>`, `g-art ${lane}`);
   const cars = [...art.querySelectorAll<SVGGElement>('.cars > g')], arm = art.querySelector<SVGGElement>('.arm'), moving = [...art.querySelectorAll<SVGGElement>('.leaf, .clamp, .boom, .blind')], state = h('p', { class: 'g-state' }, 'The road is open'), key = h('button', { class: 'k-key b-main' }, 'Drop the barrier');
-  art.setAttribute('preserveAspectRatio', 'xMidYMid slice'); b.root.append(h('div', { class: 'g-scene' }, art), h('div', { class: 'k-row b-foot' }, state, key));
+  art.setAttribute('preserveAspectRatio', tall ? 'xMinYMid slice' : 'xMidYMid slice'); b.root.append(h('div', { class: 'g-scene' }, art), h('div', { class: 'k-row b-foot' }, state, key));
   let down = false, swing = 0, held = false, lift = 0, hits = 0, crossed = 0, warned = false, jolt = 0;
   const put = () => {
     cars.forEach((c, i) => { c.style.transform = `translate(${xs[i].toFixed(1)}px, 150px)`; });
     arm?.setAttribute('transform', `rotate(${(1 - swing) * 78} 178 104)`);
-    for (const m of moving) m.setAttribute('transform', m.classList.contains('left') ? `rotate(${-lift * 62} 190 155)` : m.classList.contains('right') ? `rotate(${lift * 62} 410 155)` : m.classList.contains('clamp') ? `translate(0 ${lift * 8 - 24 * (1 - lift)})` : m.classList.contains('boom') ? `translate(0 ${(1 - lift) * 60})` : `translate(0 66) scale(1 ${0.02 + lift * 0.98})`);
+    for (const m of moving) m.setAttribute('transform', m.classList.contains('lf') ? `rotate(${-lift * 62} 190 155)` : m.classList.contains('rt') ? `rotate(${lift * 62} 410 155)` : m.classList.contains('clamp') ? `translate(0 ${lift * 8 - 24 * (1 - lift)})` : m.classList.contains('boom') ? `translate(0 ${(1 - lift) * 60})` : `translate(0 66) scale(1 ${0.02 + lift * 0.98})`);
   };
   const drop = () => {
     if (b.over || down) return;
@@ -96,7 +96,7 @@ function close(job: ToolJob, stage: HTMLElement, done: Parameters<Tool['open']>[
     if (held && busy && !warned) { warned = true; hits++; job.sound.bad(); shake(b, art); b.say(`Someone is still on it. Let the last ${L.thing} get across first.`); held = false; b.after(900, () => { warned = false; }); }
     if (held && !busy) lift = Math.min(1, lift + dt / 0.9); else if (lift > 0 && lift < 1) lift = Math.max(0, lift - dt * 0.7);
     put();
-    if (lift >= 1) { const s = closeSkill(hits, crossed, job.calm); b.end(s, hits ? `It is closed, and ${hits === 1 ? `one ${L.thing} was` : `${hits} ${L.thing}s were`} caught in it. Work that is cut off halfway leaves broken orders to repair later.` : crossed > 5 && !job.calm ? `Closed without damage, but ${crossed} went across while you waited. When someone is inside, every minute an open road stays open helps them.` : 'First you stopped what was new, then you let the rest get across. Nothing was cut in half, so nothing has to be repaired tomorrow.', 700); }
+    if (lift >= 1) { state.textContent = 'Closed'; const s = closeSkill(hits, crossed, job.calm); b.end(s, hits ? `It is closed, and ${hits === 1 ? `one ${L.thing} was` : `${hits} ${L.thing}s were`} caught in it. Work that is cut off halfway leaves broken orders to repair later.` : crossed > 5 && !job.calm ? `Closed without damage, but ${crossed} went across while you waited. When someone is inside, every minute an open road stays open helps them.` : 'First you stopped what was new, then you let the rest get across. Nothing was cut in half, so nothing has to be repaired tomorrow.', 700); }
   });
   put(); key.focus({ preventScroll: true }); return { stop: b.stop };
 }
@@ -122,7 +122,7 @@ function open(job: ToolJob, stage: HTMLElement, done: Parameters<Tool['open']>[2
   const commit = () => {
     if (b.over) return; mark(true); const wide = p.carts.filter((c) => fitsRule(c, p, set) && !c.good).length, tight = p.carts.filter((c) => !fitsRule(c, p, set) && c.good).length;
     if (wide + tight && tries < 1) { tries++; shake(b, list); job.sound.bad(); b.say(wide ? `Too wide. It also catches ${wide} without a flag.` : `Too narrow. It leaves out ${tight} with a flag.`); return; }
-    const s = ruleSkill(p, set, tries); list.classList.add('go');
+    const s = ruleSkill(p, set, tries); list.classList.add('sent');
     b.end(s, !(wide + tight) ? (stops ? 'The rule catches what it should, and nothing else. Honest work goes on beside it, so nobody will ask you to switch it off.' : 'You opened for what you know and nothing more. The rest can follow once someone has looked at it.') : wide ? (stops ? 'The rule was too wide, so honest work got stuck in it. People then look for a way around your rule.' : 'The rule was too wide, so unchecked traffic came along with the rest. After an attack, open a little at a time.') : 'The rule was too narrow, so work that should have moved is waiting. It is safe, and it costs goodwill.', 1200);
   };
   b.root.append(list, h('div', { class: 'c-wheels', 'data-n': wheels.length }, ...wheels), h('div', { class: 'k-row b-foot' }, state, go)); update(); wheels[0].querySelector<HTMLElement>('.c-wheel')?.focus({ preventScroll: true });

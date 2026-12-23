@@ -8,7 +8,7 @@ import { bench, clamp, holdKeys, INK, rank, stopper, surface, type Open, type To
 export interface Pipe { flow: number; done: number; over: number; time: number; need: number; limit: number; hill: [number, number, number][]; base: number; calm: boolean; rush: number }
 export function makePipe(seed: number, level: 0 | 1 | 2, slow: boolean, calm = false): Pipe {
   const r = dice(seed), base = slow ? 0.42 : 0.6, hill = [0, 1, 2].map((i): [number, number, number] => [[0.13, 0.09, 0.05][i] * [0.8, 1, 1.15][level] * (slow ? 0.8 : 1), [0.42, 0.83, 1.7][i] * (0.85 + r() * 0.3) * (calm ? 0.45 : [0.8, 0.95, 1.1][level]), r() * 6.283]);
-  return { flow: 0, done: 0, over: 0, time: 0, need: slow ? 4.4 : 7, limit: [30, 27, 25][level], hill, base, calm, rush: slow ? 0.8 : 1 };
+  return { flow: 0, done: 0, over: 0, time: 0, need: slow ? 4 : 6, limit: [30, 27, 25][level], hill, base, calm, rush: slow ? 0.8 : 1 };
 }
 /** The most that hides in ordinary traffic at that moment. */
 export const line = (p: Pipe, t = p.time) => p.base + p.hill.reduce((a, [h, w, f]) => a + h * Math.sin(t * w + f), 0);

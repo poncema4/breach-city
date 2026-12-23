@@ -1,4 +1,5 @@
 import { attackScore } from './bots';
+import { careFor, stepFor, STORIES } from './stories';
 import { the } from './state';
 import type { GameEvent, GameView, Move } from './types';
 
@@ -9,9 +10,12 @@ const kindOf = (id: string) => { const i = id.indexOf(':'); return i < 0 ? id : 
 /** A small mix of numbers, so the same turn always shuffles the same way. */
 const mix = (a: number, b: number) => { let x = Math.imul(a ^ 0x9e3779b9, 2654435761) ^ Math.imul(b + 1, 1597334677); x ^= x >>> 15; x = Math.imul(x, 2246822519); return ((x ^ (x >>> 13)) >>> 0) / 4294967296; };
 
-const idea = (m: Move) => m.family ?? m.id;
+/** Kinds of work where another target is the same plan again. */
+const SAME = new Set(['send-document', 'take-over-laptop', 'take-passwords', 'search-notes', 'look-around', 'wake-copy', 'wipe-tracks', 'hidden-orders', 'check-alert', 'call-person', 'search-machine', 'cut-off', 'reconnect', 'rebuild', 'hunt', 'reset-passwords']);
+/** What makes a choice different from another one. Steps of a story are always their own idea. */
+export const ideaOf = (scenario: GameView['scenario']['id'], m: Move) => (SAME.has(m.family ?? '') && !stepFor(scenario, m.id) && !careFor(scenario, m.id) ? m.family! : m.id);
 /** One move for each idea, the best target of each. Three doors to the same plan are not three choices. */
-function ideas(moves: Move[], taken: string[], score: (m: Move) => number): Move[] {
+function ideas(idea: (m: Move) => string, moves: Move[], taken: string[], score: (m: Move) => number): Move[] {
   const byIdea = new Map<string, Move>();
   for (const m of moves) { const old = byIdea.get(idea(m)); if (!taken.includes(idea(m)) && (!old || score(m) > score(old))) byIdea.set(idea(m), m); }
   return [...byIdea.values()].sort((a, b) => score(b) - score(a));
@@ -19,13 +23,13 @@ function ideas(moves: Move[], taken: string[], score: (m: Move) => number): Move
 
 /** Slower, riskier or mistimed moves that somebody might honestly pick. Never one that throws the game away. */
 function others(v: GameView, moves: Move[], best: Move): Move[] {
-  const open = moves.filter((m) => !m.locked && m.id !== best.id && !['settle', 'encrypt', 'open-doors'].includes(m.id) && m.family !== 'sell-defense');
+  const idea = (m: Move) => ideaOf(v.scenario.id, m), open = moves.filter((m) => !m.locked && m.id !== best.id && !['settle', 'encrypt', 'open-doors'].includes(m.id) && m.family !== 'sell-defense');
   if (v.phase === 'prepare') return open;
   if (v.side === 'attacker') {
     // Someone who already stands on a server does not need another first step.
     const deep = Object.values(v.hosts).some((h) => h.access !== 'none' && !/^[a-z]{3}-\d\d$/.test(h.id));
-    const calm = open.filter((m) => !(v.heat > 65 && (m.noise ?? 0) >= 2) && !(deep && m.group === 'get-in'));
-    return ideas(calm, [idea(best)], (m) => attackScore(m, v)).slice(0, 4);
+    const calm = open.filter((m) => !(v.heat > 65 && (m.noise ?? 0) >= 2) && !(deep && m.group === 'get-in' && !stepFor(v.scenario.id, m.id)));
+    return ideas(idea, calm, [idea(best)], (m) => attackScore(m, v)).slice(0, 4);
   }
   const at = best.to, want: string[] = [], alerts = v.alerts.filter((a) => a.state === 'new' && a.host !== at);
   const own = v.alerts.find((a) => a.state === 'new' && a.host === at);
@@ -39,6 +43,8 @@ function others(v: GameView, moves: Move[], best: Move): Move[] {
     case 'disable': want.push('reset:staff', 'review-accounts', 'block-outside'); break;
     default: want.push('raise-bridge', 'check-backups', 'reset:staff');
   }
+  // What only this story offers is usually the more interesting alternative.
+  want.unshift(...(STORIES[v.scenario.id]?.cares ?? []).filter((c) => c.id !== best.id && c.id !== 'raise-port').map((c) => c.id));
   // Which of two alarms comes first is a real question, so a second alert goes to the front.
   want.unshift(...alerts.slice(-1).map((a) => `check:${a.id}`));
   want.push('hunt:office', 'hunt:core', 'check-backups', 'review-accounts');
@@ -63,6 +69,8 @@ const AFTER_BLOCK: Record<string, string> = {
   'email-filtering': 'The filter caught your document. How do you get in now?', mfa: 'The door wants a physical key. What now?', segmentation: 'A wall inside the network stopped you. How do you get around it?',
   'least-privilege': 'That password opens nothing else. Where do you look for a better one?', patching: 'They fixed that hole. What else could work?', 'app-allowlisting': 'Your program was not on their list. What now?',
   'vendor-risk': 'They tested your update and threw it away. What now?', 'ai-guardrails': 'The assistant did not fall for it. How else can you reach the data?', 'cloud-permissions': 'The assistant may not open that. Where else could a key be?',
+  'ot-segmentation': 'The port bridge has a guard. How else can you get there?', 'emergency-patching': 'They boarded up the window. What now?', 'data-cleanup': 'The shelves are almost empty. What now?', 'desk-checks': 'The help desk asked for proof. How else do you get a login?',
+  'phishing-resistant': 'There is no code to steal here. Who could still let you in?', 'call-back': 'They want to call back before they pay. What now?', 'two-approvers': 'A second person has to agree. What now?',
   'immutable-backups': 'The backups will not go away. What else gives you power over them?', logging: 'Your tracks were copied before you wiped them. What now?', 'incident-response': 'The help desk called the real person. What now?',
 };
 const ASK: Record<string, string> = {
@@ -76,16 +84,18 @@ const ASK: Record<string, string> = {
 };
 
 export function questionFor(v: GameView, best: Move, last?: GameEvent): string {
+  const own = stepFor(v.scenario.id, best.id) ?? careFor(v.scenario.id, best.id);
   const kind = kindOf(best.id), at = best.to;
   if (v.side === 'attacker') {
     if (kind === 'go' && v.hosts[at!].access === 'user') return `You are only a guest on ${the(at!)}. What now?`;
     if (last?.outcome === 'blocked' && last.side === 'attacker' && last.by && AFTER_BLOCK[last.by]) return AFTER_BLOCK[last.by];
     if (last?.side === 'defender' && last.effects.some((e) => e.status === 'isolated')) return `They cut off ${the(last.effects[0].host)}. What now?`;
-    return ASK[kind] ?? 'What do you do next?';
+    return own?.words.ask ?? ASK[kind] ?? 'What do you do next?';
   }
   if (v.phase === 'prepare') return v.defenses.length ? `You have ${v.budget} points left. What else matters most?` : 'You cannot afford everything. What comes first?';
-  const own = v.alerts.find((a) => a.state === 'new' && a.host === at), rest = v.alerts.filter((a) => a.state === 'new' && a.host !== at), other = rest.at(-1);
-  if (own?.urgent) return `${own.title}. What do you do?`;
+  if (own) return own.words.ask;
+  const mine = v.alerts.find((a) => a.state === 'new' && a.host === at), rest = v.alerts.filter((a) => a.state === 'new' && a.host !== at), other = rest.at(-1);
+  if (mine?.urgent) return `${mine.title}. What do you do?`;
   if (['check', 'call'].includes(kind) && other && at) return `${rest.length > 1 ? 'Several alerts are waiting. They include' : 'Two alerts are waiting, about'} ${the(at)} and ${the(other.host)}. What comes first?`;
   switch (kind) {
     case 'call': return `Something odd came in about ${the(at!)}. What do you do?`;

@@ -1,5 +1,6 @@
 import { HOSTS } from '../sim/world';
 import type { Alert } from './types';
+import { storyOf } from './stories';
 import { personAt } from '../content/inside';
 import { cap, clock, host, name, the, type State, type TrueAlert } from './state';
 
@@ -56,12 +57,25 @@ const T = {
   report: { severity: 'medium', title: (h) => `Strange email reported from ${the(h)}`, raw: (h) => `User report. Mailbox ${name(h)}. Subject: urgent document.`, plain: 'A person looked at an email, did not trust it and told you. That is exactly what you want people to do.', innocent: ['It was a clumsy newsletter from a real supplier.', 'It was a real message from the bank, written badly.'] },
   desk: { severity: 'medium', title: () => 'A security key was replaced by phone', raw: () => 'Help desk ticket. Administrator reported a lost key. New key registered after a call.', plain: 'Someone called, said they lost their key and had a new one registered. The voice on the phone could be anyone.', innocent: ['The administrator really did leave the key in a taxi.'] },
   blocked: { severity: 'low', title: (h) => `Blocked attempt near ${the(h)}`, raw: (h) => `Denied by policy. Related host ${name(h)}. One attempt.`, plain: 'One of your defenses said no to something. It worked. The question is who was asking.', innocent: ['A wrongly configured printer keeps knocking on doors it may not use.', 'Someone typed an old password three times.'] },
+  notice: { severity: 'high', title: () => 'A hole in the file transfer program was made public', raw: () => 'Supplier notice. File transfer program. Strangers can get in without a login. No fix yet.', plain: 'The maker of a program you use says that strangers can get in. A hole that is known before a fix exists is called a zero-day.', innocent: ['It was about an older version that you do not use.'] },
+  webpage: { severity: 'medium', title: (h) => `A page nobody ordered appeared on ${the(h)}`, raw: (h) => `File watch. Host ${name(h)}. New web page created outside a planned release.`, plain: 'There is a new page on this machine, and nobody planned one. It may be a forgotten test, or a hidden door.', innocent: ['The web team had added a help page and forgot to say so.', 'It was a holiday greeting, one week early.'] },
+  'odd-request': { severity: 'medium', title: (h) => `A strange request reached ${the(h)}`, raw: (h) => `Staff report. Desk ${name(h)}. Caller or sender claims to be a manager or a partner.`, plain: 'Someone asked for something outside the normal routine. It may be a hurried colleague, or somebody who only sounds like one.', innocent: ['The manager really did ask, from a borrowed phone.', 'It was the planning of a surprise party.', 'A new partner did not know the usual form yet.'] },
+  'new-number': { severity: 'low', title: (h) => `A manager's new number turned up at ${the(h)}`, raw: (h) => `Contact change. Desk ${name(h)}. New number for a manager, not confirmed.`, plain: 'A message says that a manager has a new phone number. That happens, and it is also a very common trick.', innocent: ['The old phone was left in a taxi. The new number is real.', 'She changed to a company phone, as announced last week.'] },
+  'new-payee': { severity: 'medium', title: (h) => `A new bank account was added at ${the(h)}`, raw: (h) => `Payments. New payee created by ${name(h)}. First use today.`, plain: 'Money may soon go to an account that nobody has used before. New suppliers look the same.', innocent: ['A supplier moved to another bank and sent the paper form.', 'A new cleaning company starts on Monday.'] },
+  'split-pay': { severity: 'high', title: (h) => `Many payments just below the limit from ${the(h)}`, raw: (h) => `Payments. ${name(h)}. A series of transfers, each slightly under the approval limit.`, plain: 'Each payment is just small enough to need only one signature. That can be chance, and it can be a plan.', innocent: ['Drivers were paid back for fuel, all on the same day.', 'It was the monthly rent for the warehouses, one payment each.'] },
+  'big-pay': { severity: 'high', title: (h) => `One very large payment from ${the(h)}`, raw: (h) => `Payments. ${name(h)}. Transfer far above the yearly average.`, plain: 'A lot of money is leaving at once. A bank can sometimes stop it, if you ask quickly.', innocent: ['It was the yearly insurance bill, and it was expected.', 'The new trucks were paid today, as planned.'] },
+  push: { severity: 'medium', title: (h) => `Many sign-in requests for ${the(h)}`, raw: (h) => `Sign-in log. User of ${name(h)}. More than ten approval requests in one hour.`, plain: 'Someone keeps asking this person to approve a sign-in. Tired people sometimes press yes to make it stop.', innocent: ['A new phone was being set up and needed several tries.', 'The train went through a tunnel, and the phone kept trying again.'] },
+  'new-phone': { severity: 'medium', title: (h) => `A new sign-in phone for ${the(h)}`, raw: (h) => `Account change. User of ${name(h)}. A second proof was registered on a new device.`, plain: 'A new phone may now approve sign-ins for this person. It could be their own, or a thief\'s.', innocent: ['The old phone fell into the harbor. There is a ticket and a very sad photo.', 'It is the yearly phone exchange.'] },
+  role: { severity: 'high', title: () => 'An account was given the highest role', raw: () => 'Role change. An account can now manage every person and every system.', plain: 'One account can now do everything. That should be rare, planned and known to at least two people.', innocent: ['A planned change, approved by two people.', 'The yearly test of the emergency account.'] },
+  'vendor-login': { severity: 'medium', title: (h) => `A supplier signed in at ${the(h)}`, raw: (h, t) => `Remote service login. Target ${name(h)}. Source ${t}. No repair is booked.`, plain: 'The company that built your machines came in from far away. They do that for repairs, and nobody told you about one.', innocent: ['The crane maker was looking at a warning light, as agreed by phone.', 'A yearly check that was missing from the calendar.'] },
+  'port-order': { severity: 'high', title: (h) => `${cap(the(h))} got an order from an unusual place`, raw: (h) => `Control network. Device ${name(h)}. Command received from an address that does not normally send any.`, plain: 'A machine that moves real things was told to do something by someone new. Machines like this obey whoever speaks to them.', innocent: ['A mechanic was testing a crane after a repair.', 'The night crew had used the spare control desk.'] },
+  cold: { severity: 'medium', title: (h) => `${cap(the(h))} reports a warm container`, raw: (h) => `Temperature watch. ${name(h)}. One unit is two degrees above its limit.`, plain: 'Food or medicine is getting warmer than it should. It may be a broken plug, or somebody changing settings.', innocent: ['A door was left open during loading. It is shut now.', 'A plug had come loose in the wind.'] },
 } satisfies Record<string, Template>;
 export type AlertKind = keyof typeof T;
 const TEMPLATES: Record<AlertKind, Template> = T;
 
 /** Alarms about something a person did, or would remember. */
-const ASKABLE = new Set<AlertKind>(['login', 'report', 'script']);
+const ASKABLE = new Set<AlertKind>(['login', 'report', 'script', 'push', 'new-phone', 'odd-request', 'new-number', 'new-payee', 'split-pay', 'big-pay', 'desk']);
 
 export function makeAlert(s: State, kind: AlertKind, h: string, real: boolean, source?: string, stopped = false): TrueAlert {
   const t = TEMPLATES[kind], src = !source || source === 'internet' ? 'an outside address' : name(source);
@@ -85,10 +99,11 @@ const OFFICE = byZone('office'), CORE = ['wms', 'erp-app', 'files', 'hr-app', 'i
 
 export function falseAlarm(s: State): void {
   const pick = <X>(xs: X[]) => xs[Math.floor(s.roll() * xs.length)];
-  const kind = pick(FALSE_KINDS), a = s.roll();
-  const h = kind === 'assistant' ? 'assistant' : kind === 'weblog' ? pick(['website', 'partner', 'cloud-app', 'intranet']) : kind === 'cloudkey' ? pick(CLOUD) : kind === 'share' ? pick(['assistant', ...CLOUD]) : kind === 'copy' ? pick(['files', 'wms', 'storage'])
+  const own = storyOf(s)?.falseAlarms, theirs = own && pick(own);
+  const kind = theirs?.[0] ?? pick(FALSE_KINDS), a = s.roll();
+  const h = theirs ? pick(theirs[1]) : kind === 'assistant' ? 'assistant' : kind === 'weblog' ? pick(['website', 'partner', 'cloud-app', 'intranet']) : kind === 'cloudkey' ? pick(CLOUD) : kind === 'share' ? pick(['assistant', ...CLOUD]) : kind === 'copy' ? pick(['files', 'wms', 'storage'])
     : kind === 'script' || kind === 'report' ? pick(OFFICE) : a < 0.7 ? pick(OFFICE) : pick(CORE);
-  const source = pick(OFFICE);
+  const source = pick(own ? ['fin-02', 'itd-03', 'dsp-02'] : OFFICE);
   if (s.status[h] === 'isolated' || s.status[h] === 'encrypted') return;
   // A false alarm on a machine that really is infected is not false, so leave it out.
   if (s.infected.has(h)) return;

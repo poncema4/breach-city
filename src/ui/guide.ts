@@ -42,7 +42,7 @@ export function lessonBody(l: Lesson): HTMLElement {
 
 export function caseBody(c: RealCase, compact = false): HTMLElement {
   return h('article', { class: 'lesson case' },
-    h('h2', {}, c.name), h('p', { class: 'ref' }, `${c.who.replace(/\.$/, '')}, ${c.year}`),
+    h('h2', {}, c.name), h('p', { class: 'ref' }, 'place' in c ? c.who : `${c.who.replace(/\.$/, '')}, ${c.year}`),
     'place' in c && h('p', { class: 'ref' }, (c as Recent).place),
     'matters' in c && h('p', { class: 'simple' }, (c as Recent).matters),
     h('ol', { class: 'story' }, ...c.story.map((s) => h('li', {}, h('b', {}, s.when), h('span', {}, s.what)))),

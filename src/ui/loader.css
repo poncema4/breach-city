@@ -1,7 +1,10 @@
 /* The loading screen. The name sits exactly where the title screen puts it, so it stays while the picture gives way to the city. */
 #loader { position: absolute; inset: 0; z-index: 20; overflow: hidden; background: #0a1826; }
-#loader .view { position: absolute; inset: 0; transform-origin: 50% 62%; background: var(--dusk) 50% 42% / cover no-repeat, linear-gradient(#0f3350, #3c3d5c 38%, #70434f 62%, #2a2433 70%, #141722); animation: closer 26s cubic-bezier(.2, .5, .5, 1) both; }
-#loader .view > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 42%; }
+#loader { --at: 40%; } /* what stays in view when the sides are cut: never half a mooring post, always the lighthouse */
+@media (max-aspect-ratio: 193/100) { #loader { --at: 100%; } } @media (max-aspect-ratio: 182/100) { #loader { --at: 81%; } } @media (max-aspect-ratio: 170/100) { #loader { --at: 63%; } } @media (max-aspect-ratio: 145/100) { #loader { --at: 60%; } }
+#loader[data-shape=tall] { --at: 50%; }
+#loader .view { position: absolute; inset: 0; transform-origin: 50% 62%; background: var(--dusk) var(--at) 42% / cover no-repeat, linear-gradient(#0f3350, #3c3d5c 38%, #70434f 62%, #2a2433 70%, #141722); animation: closer 26s cubic-bezier(.2, .5, .5, 1) both; }
+#loader .view > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: var(--at) 42%; }
 #loader .asleep { animation: develop .6s both; }
 #loader .words { position: absolute; left: 44px; top: 38px; right: 20px; text-shadow: 0 1px 24px rgba(6, 16, 28, .5); }
 #loader h1 { font-size: clamp(54px, 6vw, 92px); font-weight: 850; letter-spacing: -.045em; line-height: .9; }
@@ -19,3 +22,4 @@
 @media (max-width: 960px) and (max-height: 500px) and (orientation: landscape) { #loader .words { top: 14px; } }
 
 /* A few hundred bytes of the same picture, blurred by the browser, until the real one is here. */
+#loader[data-shape=wide] { --dusk: url(data:image/webp;base64,UklGRtoAAABXRUJQVlA4IM4AAABQBwCdASowABQAPsVKoEunpCMhtVv4APAYiWMAtvtr+GhIgeEAUFqKP3NVn361xCROqNAINmHD69hLJTOp0OO5A0CAAP67olgzYJoZkgQ9ANJDlWvM3TOZDM+HiY+wM8XMGsCFlGOQg3v9bEcT9yMIXCTUmD/JygQLye1ZaZx6+9wmEHXBSQDk9mfeQg7ns8SqNRP1RzB4Src/fbNBYjM0nRyLz2S3IQAZszaP36KHU2eiHRp3fiHYYJvtcn/akjXZryKPuknAADaNsgAAAA==); }

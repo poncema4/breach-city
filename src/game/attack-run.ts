@@ -3,9 +3,10 @@ import { HOSTS } from '../sim/world';
 import { deliver, makeAlert, type AlertKind } from './alerts';
 import { READERS } from './attack-moves';
 import { DEFENSE_BY_ID } from './defenses';
+import { beginStep, finishStep, loudness } from './steps';
 import { FOE } from './setup';
 import type { LessonId } from './lessons';
-import { attackHolds, DATASETS, memoryOf, neighbours, opens, pathAllowed, protocolFor, writtenOn } from './rules';
+import { attackHolds, DATASETS, memoryOf, neighbours, opens, pathAllowed, portWall, protocolFor, writtenOn } from './rules';
 import { personAt } from '../content/inside';
 import { addHeat, cap, clock, emit, held, host, KEYS, listed, moment, plural, the, them, their, They, they, whoLong, type Act, type Dataset, type KeyId, type State } from './state';
 
@@ -15,6 +16,7 @@ const NOISE_HEAT = [0.5, 3, 7, 14];
 const NOISE_SEEN = [0.05, 0.3, 0.55, 0.9];
 
 export function beginAttack(s: State, act: Act): void {
+  if (act.kind === 'step') return beginStep(s, act);
   if (act.kind === 'mail' || act.kind === 'thread') emit(s, 'attacker', 'info', {
     title: act.kind === 'mail' ? `${They(s)} send a fake document` : `${They(s)} reply inside a real conversation`, lesson: 'T1566.001', from: 'internet', to: 'mail',
     detail: `It is addressed to ${personAt(act.to!) ? whoLong(act.to!) : the(act.to!)}. It looks like any other day at work.` });
@@ -26,12 +28,12 @@ export function beginAttack(s: State, act: Act): void {
 }
 
 /** Suspicion and alerts caused by one step. */
-function noticed(s: State, a: Act, kind: AlertKind, at: string, sure = false): void {
+export function noticed(s: State, a: Act, kind: AlertKind, at: string, sure = false): void {
   const n = a.noise ?? 0, endpoint = ['workstation'].includes(host(at).kind) || host(at).segment === 'core', near = host(at).segment === 'core';
   const edr = s.defenses.has('edr') && endpoint, logs = s.defenses.has('logging');
   const spy = s.scenario.id === 'trusted-update' ? 1.15 : 1;
-  addHeat(s, NOISE_HEAT[n] * s.tuning.heat * spy * (near ? 1.2 : host(at).segment === 'cloud' ? 1.25 : 1) * (edr ? 1.3 : 1) * (logs ? 1.2 : 1));
-  const chance = Math.min(0.97, NOISE_SEEN[n] * (s.side === 'attacker' ? s.tuning.watch : s.tuning.detect) + (n && edr ? 0.3 : 0) + (n && logs ? 0.2 : 0) + (n && near ? 0.08 : 0));
+  addHeat(s, NOISE_HEAT[n] * s.tuning.heat * spy * (near ? 1.2 : host(at).segment === 'cloud' ? 1.25 : 1) * (edr ? 1.3 : 1) * (logs ? 1.2 : 1) * loudness(s));
+  const chance = Math.min(0.97, (NOISE_SEEN[n] * (s.side === 'attacker' ? s.tuning.watch : s.tuning.detect) + (n && edr ? 0.3 : 0) + (n && logs ? 0.2 : 0) + (n && near ? 0.08 : 0)) * loudness(s));
   const loud = s.side === 'defender' ? FOE[s.scenario.id][s.difficulty].loud : 1;
   const hit = s.roll() < (chance + (kind === 'memory' && edr ? 0.35 : 0)) * loud;
   const delay = edr || logs ? 1 + Math.floor(s.roll() * 4) : 4 + Math.floor(s.roll() * 14);
@@ -55,9 +57,16 @@ const PREFER: Partial<Record<DefenseId, string>> = {
   'cloud-permissions': 'The key was real, but it opened one small door instead of the whole cloud.',
   logging: 'The erased records were already copied somewhere safe, and the erasing itself raised an alarm.',
   'incident-response': 'The help desk hung up and called the real person back.',
+  'ot-segmentation': 'The port cannot defend itself, so its one bridge did it instead.',
+  'emergency-patching': 'The news was an hour old, and the window was shut already.',
+  'data-cleanup': 'A thief can only take what is still there.',
+  'desk-checks': 'A friendly voice was not enough. The desk wanted to see who it belonged to.',
+  'phishing-resistant': 'There was no code to steal and no button to press by mistake.',
+  'call-back': 'One call to a number on file was worth more than any face on a screen.',
+  'two-approvers': 'Fooling one person was possible. The second one had not been part of the story.',
 };
 
-function blocked(s: State, a: Act, by: DefenseId, title: string, detail: string, o: { from?: string; to?: string; at?: string; kind?: AlertKind } = {}): void {
+export function blocked(s: State, a: Act, by: DefenseId, title: string, detail: string, o: { from?: string; to?: string; at?: string; kind?: AlertKind } = {}): void {
   const from = o.from ?? a.from, to = o.to ?? a.to;
   s.knownDefenses.add(by);
   emit(s, 'attacker', 'blocked', { title, detail, by, from, to, lesson: a.lesson as LessonId, seen: true });
@@ -70,7 +79,7 @@ function blocked(s: State, a: Act, by: DefenseId, title: string, detail: string,
 }
 
 /** What would have made a step that worked harder. Talked about at the end. */
-function worked(s: State, missing: DefenseId, title: string, what: string, weight: number): void {
+export function worked(s: State, missing: DefenseId, title: string, what: string, weight: number): void {
   if (s.defenses.has(missing)) return;
   const d = DEFENSE_BY_ID[missing], mine = s.side === 'attacker';
   moment(s, { title, learn: missing, good: mine, weight, tag: `miss:${missing}`,
@@ -78,7 +87,7 @@ function worked(s: State, missing: DefenseId, title: string, what: string, weigh
 }
 const lower = (x: string) => (/^(AI|EDR)/.test(x) ? x : x[0].toLowerCase() + x.slice(1));
 
-function infect(s: State, id: string, level: 'user' | 'admin', from?: string): { host: string; status: 'compromised' }[] {
+export function infect(s: State, id: string, level: 'user' | 'admin', from?: string): { host: string; status: 'compromised' }[] {
   const had = s.infected.get(id);
   s.infected.set(id, had === 'admin' ? 'admin' : level);
   s.known.add(id);
@@ -92,7 +101,7 @@ function infect(s: State, id: string, level: 'user' | 'admin', from?: string): {
   return [{ host: id, status: 'compromised' }];
 }
 
-function gain(s: State, keys: KeyId[], at?: string): KeyId[] {
+export function gain(s: State, keys: KeyId[], at?: string): KeyId[] {
   if (at) s.stolen.set(at, new Set([...(s.stolen.get(at) ?? []), ...keys]));
   const fresh = keys.filter((k) => !s.keys.has(k) && !(k === 'contractor' && s.closed.has(k)));
   fresh.forEach((k) => s.keys.add(k));
@@ -106,6 +115,7 @@ export function finishAttack(s: State, a: Act): void {
     emit(s, 'attacker', 'info', { title: 'The connection drops', detail: `${They(s)} were cut off before this could finish. A machine went offline, a password changed, or a way across was closed.` });
     return;
   }
+  if (a.kind === 'step') return finishStep(s, a);
   switch (a.kind) {
     case 'mail': case 'thread': {
       s.done.add(a.id);
@@ -324,6 +334,7 @@ export function finishAttack(s: State, a: Act): void {
 function login(s: State, a: Act): void {
   const D = s.defenses, to = a.to!, from = a.from!, key = a.key!, p = protocolFor(key, to);
   if (from === 'internet' && to === 'vpn') { s.entriesUsed++; s.done.add('used-vpn'); }
+  if (portWall(from, to, D)) return blocked(s, a, 'ot-segmentation', 'The port bridge has a guard', 'Only one watched machine may cross to the port, and this is not it.');
   if (!pathAllowed(from, to, p, D)) return blocked(s, a, 'segmentation', to === 'jump' ? 'The bridge to the servers goes up' : `Cannot reach ${the(to)}`,
     to === 'jump' ? 'Only IT laptops may use the admin door, and this machine is not one of them.' : 'The network drops the connection. These machines have no reason to control each other, so they are not allowed to.');
   const answer = opens(s, key, to, D);
@@ -349,6 +360,7 @@ const TITLES: Record<string, { title: string; detail: string }> = {
   dc: { title: 'take the domain controller', detail: 'This server decides who can log in to what. Whoever controls it controls the company.' },
   files: { title: 'open the file server', detail: 'Shared folders for every department, on one machine.' },
   'erp-db': { title: 'open the orders database', detail: 'Every order, customer and price the company has ever recorded.' },
+  tos: { title: 'open the terminal system', detail: 'It knows where every container is, and where it goes next.' },
   'erp-app': { title: 'log in to the orders app', detail: 'The system the whole company works in. Administrators visit it often.' },
   wms: { title: 'open the warehouse system', detail: 'It knows where every pallet is, and it knows a few passwords too.' },
   assistant: { title: 'sit down with the AI assistant', detail: 'It answers questions for anyone with a staff login.' },
