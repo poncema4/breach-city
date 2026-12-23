@@ -49,7 +49,7 @@ describe('feedback is true to the moment', () => {
       });
     });
     expect(weak).toBeGreaterThan(150); void urgent;
-  }, 90_000);
+  });
 
   it('does not repeat itself', () => {
     everyWander(6, (g, _side, _s, style) => {
@@ -65,7 +65,7 @@ describe('feedback is true to the moment', () => {
         .filter((t) => !/^(Ruben did this himself|Margot confirmed it|The bank checked it|The person)/.test(t)); expect(new Set(own).size, `${s.id} ${seed}`).toBe(own.length);
       const first = g.history().filter((e) => /first got in/.test(e.detail)).map((e) => e.mentions![0]); expect(new Set(first).size).toBeLessThanOrEqual(1);
     }
-  }, 90_000);
+  });
 });
 
 describe('choices are different ideas', () => {
@@ -76,7 +76,7 @@ describe('choices are different ideas', () => {
       if (side === 'attacker') expect(new Set(families).size, c.map((m) => m.label).join(' | ')).toBe(3); else expect(new Set(families).size).toBeGreaterThanOrEqual(v.phase === 'prepare' ? 1 : 2);
       if (side === 'attacker' && Object.values(v.hosts).some((h) => h.access !== 'none' && !/^[a-z]{3}-\d\d$/.test(h.id))) for (const m of c) if (m.id !== v.hint!.move && !stepFor(v.scenario.id, m.id)) expect(m.group, m.label).not.toBe('get-in');
     }));
-  }, 90_000);
+  });
 
   it('calls a step up on a machine you hold what it is', () => {
     let seen = 0;
@@ -117,7 +117,7 @@ describe('news', () => {
       playAttack(spy);
     }
     expect(cuts).toBeGreaterThan(20); expect(ghosts).toBeGreaterThan(10); expect(orders).toBeGreaterThan(0);
-  }, 90_000);
+  });
 
   it('tells the defender what changed without giving the attack away', () => {
     let told = 0;
@@ -140,7 +140,7 @@ describe('more than one routine', () => {
       }
     }
     expect(seen).toBeGreaterThan(12); expect(saved / seen).toBeGreaterThan(0.9);
-  }, 90_000);
+  });
 
   it('has days when calling is best, and days when two alarms compete', () => {
     let calls = 0, pairs = 0;
@@ -149,7 +149,7 @@ describe('more than one routine', () => {
       if (v.hint!.question?.includes('alerts are waiting')) pairs++;
     });
     expect(calls).toBeGreaterThan(10); expect(pairs).toBeGreaterThan(5);
-  }, 90_000);
+  });
 });
 
 describe('rooms and debrief', () => {

@@ -30,6 +30,6 @@ describe(`the defender hints`, () => {
     }
     expect(lost).toEqual([]);
     expect(top / (HINT_SEEDS * 2), 'top marks take more than hints').toBeLessThan(0.5);
-  }, 90_000);
+  });
 });
 }
