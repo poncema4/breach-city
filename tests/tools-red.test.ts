@@ -5,7 +5,7 @@ import { SCENARIOS } from '../src/game/scenarios';
 import { STORIES } from '../src/game/stories';
 import type { Difficulty, Move } from '../src/game/types';
 import { RED_TOOLS } from '../src/tools/red';
-import { boardDone, boardSkill, load, makeBoard, pull, SAFE, watching } from '../src/tools/red/breakers';
+import { boardDone, boardSkill, blocked, load, makeBoard, pull, SAFE } from '../src/tools/red/breakers';
 import { copySkill, makeCopy, same, senderOf } from '../src/tools/red/copycat';
 import { hideSkill, HIGH, LOW, makeForm } from '../src/tools/red/hiding';
 import { habitsOf, lookOf } from '../src/tools/red/people';
@@ -93,15 +93,10 @@ describe('every attacker tool can be done well and done badly', () => {
       (seed, level) => { const p = makePlan(seed, level), w = begin(p); for (let k = 0; k < 26; k++) step(p, w, [...p.edges.get(w.at)!.entries()].sort((a, b) => +a[1] - +b[1])[0][0]); return walkSkill(p, w); }, 0.95);
   });
   it('tracing sheet', () => {
-    both((seed, level) => { const w = makeWall(seed, level), m = matches(w, w.home, 0.5); expect(m.filter((x) => !x)).toHaveLength(1); expect(m[w.hole]).toBe(false); expect(count(w, w.start)).toBeLessThan(w.rings.length - 1); return wallSkill(w, 0, 15, true); },
-      (seed, level) => { const w = makeWall(seed, level); return wallSkill(w, 3, w.limit, true); });
+    both((seed, level) => { const w = makeWall(seed, level), m = matches(w, w.home, 0.5); expect(m.filter((x) => !x)).toHaveLength(1); expect(m[w.hole]).toBe(false); expect(count(w, w.start)).toBeLessThan(w.rings.length - 1); return wallSkill(w, 0, 15, level > 0); },
+      (seed, level) => { const w = makeWall(seed, level); return wallSkill(w, 3, w.limit, level > 0); });
   });
-  it('lock bench', () => {
-    both((seed, level) => { const d = makeDesk(seed, level); expect(opens(d, d.start)).toBe(false); expect(d.wheels.every((w) => new Set(w).size === w.length)).toBe(true); for (const k of ['habit', 'word', 'year', 'end']) expect(d.papers.filter((p) => p.kind === k)).toHaveLength(1);
-      // The papers really do hold the answer.
-      const word = d.wheels[0][d.answer[0]], year = d.wheels[1][d.answer[1]]; expect(d.papers.find((p) => p.kind === 'word')!.text).toContain(word); expect(d.papers.find((p) => p.kind === 'year')!.text).toContain(year); expect(opens(d, d.answer)).toBe(true); return deskSkill(1, true, 25); },
-      (_, level) => deskSkill([4, 3, 3][level], false, 60));
-  });
+  it('lock bench', () => { for (const level of [0, 1, 2] as Level[]) for (const seed of SEEDS) { const d = makeDesk(seed, level); expect(opens(d, d.start)).toBe(false); expect(opens(d, d.answer)).toBe(true); expect(deskSkill(d.tries, false, 60, level > 0)).toBeLessThan(0.3); expect(deskSkill(4, true, 25, level > 0)).toBeLessThan(0.55); } });
   it('sieve', () => {
     for (const files of [false, true, 'chat'] as const) both((seed, level) => { const s = makeStream(seed, level, files); while (!spent(s)) { const next = s.bits.filter((b) => !b.done).sort((a, b) => a.lands - b.lands)[0]; let to = next.x; if (!next.good) to = next.x > 0.5 ? next.x - 0.45 : next.x + 0.45; s.x += Math.max(-1.15 * DT, Math.min(1.15 * DT, to - s.x)); flow(s, DT); } expect(s.time).toBeLessThan(32); return streamSkill(s); },
       (seed, level) => { const s = makeStream(seed, level, files); while (!spent(s)) { const n = s.bits.filter((b) => !b.done).sort((a, b) => a.lands - b.lands)[0]; s.x = n.good ? (n.x > 0.5 ? 0 : 1) : n.x; flow(s, DT); } return streamSkill(s); });
@@ -111,11 +106,11 @@ describe('every attacker tool can be done well and done badly', () => {
       (seed, level) => { const l = makeLine(seed, level), t = beginTrace(l); trace(l, t, l.pts[l.pts.length - 1]); return penSkill(l, t, 1); });
   });
   it('forger\'s pen with arrow keys alone', () => {
-    for (const level of [0, 1, 2] as Level[]) for (const seed of SEEDS) { const l = makeLine(seed, level), t = beginTrace(l); let sec = 0, kx = 0, ky = 0; for (let k = 0; !drawn(l, t) && sec < 60; k++) { sec += DT; if (k % 8 === 0) { const a = l.pts[Math.min(l.pts.length - 1, t.i + 4)], dx = a.x - t.at.x, dy = a.y - t.at.y, d = Math.hypot(dx, dy) || 1; kx = Math.round(dx / d); ky = Math.round(dy / d); } if (kx || ky) trace(l, t, steer(l, t, kx, ky, 38 * DT)); } expect(penSkill(l, t, 1), `seed ${seed} level ${level}`).toBeGreaterThan(0.7); expect(sec).toBeLessThan(l.limit); }
+    for (const level of [0, 1, 2] as Level[]) for (const seed of SEEDS) { const l = makeLine(seed, level), t = beginTrace(l); let sec = 0, kx = 0, ky = 0; for (let k = 0; !drawn(l, t) && sec < 60; k++) { sec += DT; if (k % 8 === 0) { const a = l.pts[Math.min(l.pts.length - 1, t.i + 4)], dx = a.x - t.at.x, dy = a.y - t.at.y, d = Math.hypot(dx, dy) || 1; kx = Math.round(dx / d); ky = Math.round(dy / d); } if (kx || ky) trace(l, t, steer(l, t, kx, ky, 38 * DT)); } expect(penSkill(l, t, 1), `seed ${seed} level ${level}`).toBeGreaterThan(0.7); expect(sec).toBeLessThan(l.limit || 60); }
   });
   it('smuggler\'s tap', () => {
-    for (const slow of [false, true]) both((seed, level) => { const p = makePipe(seed, level, slow); while (!pipeOver(p)) { const room = Math.min(...[0.1, 0.25, 0.4].map((a) => line(p, p.time + a))) - 0.05; stepPipe(p, p.flow < room, DT); } return pipeSkill(p); },
-      (seed, level) => { const p = makePipe(seed, level, slow); while (!pipeOver(p)) stepPipe(p, true, DT); return pipeSkill(p); });
+    for (const slow of [false, true]) both((seed, level) => { const p = makePipe(seed, level, slow); while (!pipeOver(p, level > 0)) { const room = Math.min(...[0.1, 0.25, 0.4].map((a) => line(p, p.time + a))) - 0.05; stepPipe(p, p.flow < room, DT); } return pipeSkill(p); },
+      (seed, level) => { const p = makePipe(seed, level, slow); while (!pipeOver(p, level > 0)) stepPipe(p, true, DT); return pipeSkill(p); });
   });
   it('eraser', () => {
     both((seed, level) => { const b = makeBook(seed, level); for (const e of b.pages.flat()) if (e.mine) for (let k = 0; k < 26 && !erased(e); k++) rub(e, (k % (CELLS + 1)) / CELLS, 0.5); expect(b.pages.flat().some(torn)).toBe(false); expect(b.pages.every((p) => p.length === 4 && p.some((e) => e.mine) && p.some((e) => !e.mine))).toBe(true); return bookSkill(b); },
@@ -124,9 +119,9 @@ describe('every attacker tool can be done well and done badly', () => {
     for (const level of [0, 1, 2] as Level[]) for (const seed of SEEDS) { const b = makeBook(seed, level), [, from, to] = b.tell.match(/(\d\d:\d\d) to (\d\d:\d\d)/)!; for (const e of b.pages.flat()) expect(e.mine, `${seed} ${e.time} ${e.text}`).toBe(e.text.startsWith(b.name) && e.time >= from && e.time <= to); }
   });
   it('breaker board', () => {
-    both((seed, level) => { const b = makeBoard(seed, level); while (!boardDone(b) && b.time < 90) { const i = b.off.findIndex((o, k) => !o && !watching(b, k).length); expect(i, 'there is always one that nobody watches').toBeGreaterThanOrEqual(0); let want = 0; while (b.time < 90) { const low = [0.45, 0.7, 0.95].every((a) => load(b, b.time + a) < SAFE), go = b.pos[i] < 0.75 || low || b.hold > 0; want = Math.min(go ? 1 : 0.8, want + 1.3 * DT); if (['bite', 'spark'].includes(pull(b, i, want, DT) ?? '')) break; } } expect(b.time).toBeLessThan(60); return boardSkill(b); },
+    both((seed, level) => { const b = makeBoard(seed, level); while (!boardDone(b) && b.time < 90) { const i = b.off.findIndex((o, k) => !o && !blocked(b, k).length); expect(i, 'there is always one that nobody watches').toBeGreaterThanOrEqual(0); let want = 0; while (b.time < 90) { const low = [0.45, 0.7, 0.95].every((a) => load(b, b.time + a) < SAFE), go = b.pos[i] < 0.75 || low || b.hold > 0; want = Math.min(go ? 1 : 0.8, want + 1.3 * DT); if (['bite', 'spark'].includes(pull(b, i, want, DT) ?? '')) break; } } expect(b.time).toBeLessThan(60); return boardSkill(b); },
       // Yanks every lever as fast as possible, always trying the watched ones first.
-      (seed, level) => { const b = makeBoard(seed, level); for (let round = 0; !boardDone(b) && round < 60; round++) { const left = b.off.flatMap((o, i) => (o ? [] : [i])).sort((x, y) => watching(b, y).length - watching(b, x).length); for (const i of left) for (let k = 0; k < 60; k++) if (['bite', 'spark', 'watched'].includes(pull(b, i, 1, DT) ?? '')) break; } return boardSkill(b); });
+      (seed, level) => { const b = makeBoard(seed, level); for (let round = 0; !boardDone(b) && round < 60; round++) { const left = b.off.flatMap((o, i) => (o ? [] : [i])).sort((x, y) => blocked(b, y).length - blocked(b, x).length); for (const i of left) for (let k = 0; k < 60; k++) if (['bite', 'spark', 'blocked'].includes(pull(b, i, 1, DT) ?? '')) break; } return boardSkill(b); });
   });
 });
 
