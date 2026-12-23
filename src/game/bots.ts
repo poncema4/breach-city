@@ -1,0 +1,150 @@
+import type { DefenseId } from '../sim/types';
+import { HOSTS } from '../sim/world';
+import { START } from './defend-moves';
+import type { Game, GameView, Move, ScenarioId } from './types';
+
+/**
+ * The computer players. They decide from a view and a list of moves, exactly what a person gets.
+ * The game uses them for the other side, the hints lean on them, and the tests use them as players.
+ */
+
+export type Avoid = (moveId: string) => boolean;
+const kindOf = (id: string) => id.split(':')[0];
+
+/** How much the attacker wants a move. Below 60 means there is nothing useful left to do. */
+export function attackScore(m: Move, v: GameView): number {
+  if (m.locked) return -1;
+  const kind = kindOf(m.id), at = m.to ?? '', key = m.id.split(':')[1], has = (k: string) => v.keys.some((x) => x.id === k), mine = (h: string) => v.hosts[h].access !== 'none';
+  const sc: ScenarioId = v.scenario.id, heat = v.heat, left = v.timeLeft ?? 999, todo = (v.goals ?? []).filter((g) => !g.done).map((g) => g.id);
+  const known = (h: string) => v.hosts[h].known, wantsData = sc === 'helpful-assistant', ransom = sc === 'invoice' || sc === 'forgotten-login';
+  const stealing = todo.includes('steal') || todo.includes('leverage');
+  switch (kind) {
+    case 'encrypt': return todo.every((g) => g === 'encrypt') ? 1000 : 2;
+    case 'send': return !stealing ? 5 : heat < 45 || left < 170 ? 950 : 800;
+    case 'drip': return !stealing ? 5 : heat >= 45 && left > 170 ? 955 : 810;
+    case 'copy': return stealing ? 930 : 5;
+    case 'ask-data': return stealing ? 925 : 5;
+    case 'rig': return key === 'patch' && mine('dc') ? 5 : 860;
+    case 'wreck': return todo.includes('leverage') ? 850 : 5;
+    case 'forge': return stealing ? (sc === 'trusted-update' ? 890 : 700) : 5;
+    case 'lay-low': return left < 150 ? 58 : heat > 72 ? 915 : heat > 60 ? 660 : 59;
+    case 'clean': return heat > 45 ? 905 : 20;
+    case 'spare': return heat < 55 ? 610 : 300;
+    case 'settle': return 1;
+    case 'study': return v.defenses.length ? 100 : v.difficulty === 'expert' ? 695 : 400;
+    case 'look': return ['itd-01', 'itd-02', 'files', 'erp-app', 'jump'].every(known) && (wantsData || known('dc')) && (sc !== 'invoice' || known('backup') || !mine('jump')) ? 30 : 690;
+    case 'mail': case 'thread': return at === 'itd-01' ? 430 : 500;
+    case 'poison': case 'note': return 600;
+    case 'support': return 400;
+    case 'flaw': return at === 'cloud-app' ? 540 : at === 'website' ? 380 : at === 'patch' ? (ransom && !mine('dc') ? 530 : 40) : has('service') || has('domain-admin') ? 30 : 520;
+    case 'bait': return has('domain-admin') || has('helpdesk') ? 30 : 450;
+    case 'desk': return has('domain-admin') && !ransom ? 30 : 570;
+    case 'ask-secrets': return has('build-key') || has('cloud-key') ? 20 : 730;
+    case 'wake':
+      if (at === 'itd-02') return has('domain-admin') ? 20 : 750;
+      if (at === 'itd-01') return has('domain-admin') || has('helpdesk') ? 20 : 600;
+      return stealing ? (mine('dc') ? 720 : at === 'exe-01' ? 560 : 550) : 20;
+    case 'memory':
+      if (has('domain-admin')) return 20;
+      return at === 'jump' ? 870 : at === 'itd-02' ? 790 : at === 'itd-01' ? (has('helpdesk') ? 30 : 780) : at === 'erp-app' ? 700 : at === 'wms' ? (has('service') ? 20 : 400) : has('helpdesk') && has('local-admin') ? 30 : 640;
+    case 'search': {
+      const service = has('service') || has('domain-admin');
+      if (at === 'build' || at === 'vault') return has('cloud-key') ? 20 : 800;
+      if (at === 'cloud-app') return has('build-key') || has('cloud-key') ? 20 : 720;
+      if (at === 'files') return wantsData ? (has('build-key') || has('cloud-key') ? 20 : 700) : service ? 20 : 620;
+      if (at === 'itd-03') return wantsData && !has('build-key') && !has('cloud-key') ? 690 : 20;
+      return service ? 20 : 660;
+    }
+    case 'go': {
+      if (at === 'vpn') return key === 'spare' ? 620 : 600;
+      if (at === 'dc') return ransom || todo.includes('domain') || wantsData ? 880 : 20;
+      if (at === 'erp-db') return stealing && sc === 'forgotten-login' ? 900 : 15;
+      if (at === 'storage' || at === 'data') return wantsData ? 900 : 15;
+      if (at === 'build') return wantsData && !has('cloud-key') ? 740 : 15;
+      if (at === 'assistant') return wantsData ? 650 : 15;
+      if (at === 'vault') return 20;
+      if (at === 'files') return stealing && sc !== 'forgotten-login' && !wantsData ? (mine('dc') || sc === 'trusted-update' ? 870 : 610) : has('service') || has('domain-admin') ? 20 : 580;
+      if (at === 'jump') return has('domain-admin') ? (mine('dc') ? 20 : 300) : 760;
+      if (has('domain-admin')) return 20;
+      if (at === 'itd-02') return 745;
+      if (at === 'itd-01') return has('helpdesk') ? 30 : 735;
+      if (at === 'erp-app') return 692;
+      if (at === 'wms') return has('service') ? 25 : 500;
+      if (at === 'itd-03') return wantsData && !has('build-key') ? 685 : 25;
+      return v.hosts[at].facts.some((f) => f.label === 'Repair sticker') && !has('helpdesk') ? 650 : 25;
+    }
+    default: return 0;
+  }
+}
+
+export const BUY_ORDER: Record<ScenarioId, DefenseId[]> = {
+  invoice: ['edr', 'least-privilege', 'immutable-backups', 'email-filtering', 'mfa', 'incident-response', 'logging'],
+  'forgotten-login': ['mfa', 'edr', 'incident-response', 'logging', 'least-privilege'],
+  'trusted-update': ['vendor-risk', 'edr', 'logging', 'incident-response', 'least-privilege'],
+  'helpful-assistant': ['ai-guardrails', 'cloud-permissions', 'logging', 'incident-response', 'patching'],
+};
+
+const NAMES = HOSTS.map((h) => ({ id: h.id, text: h.kind === 'workstation' ? h.name : h.name.toLowerCase(), zone: h.segment }));
+
+/** How much a careful defender wants a move. Below 100 means it is better to watch and wait. */
+export function defendScore(m: Move, v: GameView): number {
+  if (m.locked) return -1;
+  const kind = kindOf(m.id), arg = m.id.split(':')[1] ?? '', at = m.to ?? '', now = v.minute;
+  const proven = v.alerts.filter((a) => a.state === 'confirmed'), hot = Object.values(v.hosts).filter((h) => h.status === 'compromised'), cut = Object.values(v.hosts).filter((h) => h.status === 'isolated');
+  const trouble = proven.length > 0 || hot.length > 0, findings = proven.map((a) => a.finding ?? '').join(' ');
+  const checkedAt = (id: string) => { const f = v.hosts[id].facts.find((x) => x.label.startsWith('Checked at minute')); return f ? Number(f.label.split(' ').at(-1)) : -1; };
+  const named = (id: string) => { const n = NAMES.find((x) => x.id === id)!; return findings.includes(n.text) || findings.toLowerCase().includes(`the ${n.text}`); };
+  switch (kind) {
+    case 'isolate': return v.hosts[at].status === 'compromised' ? 1000 - (m.disruption ?? 0) : -1;
+    case 'disable': return 980;
+    case 'check': {
+      const a = v.alerts.find((x) => x.id === arg)!, base = { high: 900, medium: 820, low: 700 }[a.severity];
+      return base + (named(a.host) ? 60 : 0) + Math.min(50, (now - a.minute) / 2);
+    }
+    case 'look': return trouble && named(at) && v.hosts[at].status !== 'compromised' && checkedAt(at) < Math.max(...proven.map((a) => a.minute)) ? 910 : v.hosts[at].status === 'suspicious' ? 80 : 5;
+    case 'reset': {
+      if (hot.length) return 10;
+      if (arg === 'admins') return /Administrator passwords|records were erased/.test(findings) ? 760 : 10;
+      return arg === 'programs' ? (/Keys that programs/.test(findings) ? 750 : 10) : 10;
+    }
+    case 'restore': return v.hosts[at].status === 'isolated' ? 600 + (v.hosts[at].facts[1].value.includes('Much') ? 200 : v.hosts[at].facts[1].value.includes('Several') ? 100 : 0) : 5;
+    case 'lock-backups': return trouble && v.scenario.id !== 'helpful-assistant' && v.scenario.id !== 'trusted-update' ? 680 : 20;
+    case 'stop-updates': return v.scenario.id === 'trusted-update' && trouble ? 690 : 1;
+    case 'hunt': return trouble ? (cut.concat(hot).some((h) => NAMES.find((n) => n.id === h.id)!.zone === arg) ? 640 : 400) : 90;
+    case 'lower-bridge': case 'start-cables': case 'open-outside': return hot.length ? 5 : 650;
+    default: return 1;
+  }
+}
+
+export const best = (moves: Move[], score: (m: Move) => number): { move?: Move; score: number } => {
+  let move: Move | undefined, top = -Infinity;
+  for (const m of moves) { const x = score(m); if (x > top) { top = x; move = m; } }
+  return { move, score: top };
+};
+
+/** Plays a whole attack through the public interface. `avoid` rules out moves, to prove other routes work. */
+export function playAttack(g: Game, avoid: Avoid = () => false): number {
+  let n = 0;
+  for (; n < 200 && g.view().phase !== 'over'; n++) {
+    const v = g.view(), pick = best(g.moves(), (m) => (avoid(m.id) ? 0 : attackScore(m, v)));
+    g.play(pick.move!.id);
+  }
+  return n;
+}
+
+/** A careful defender: buys what fits the danger, checks alerts, cuts off only what is proven, then cleans up. */
+export function playDefense(g: Game): number {
+  for (const d of BUY_ORDER[g.view().scenario.id]) { const m = g.moves().find((x) => x.id === `buy:${d}`); if (m && !m.locked) g.play(m.id); }
+  g.play(START);
+  let n = 0;
+  const last = new Map<string, number>();
+  for (; n < 600 && g.view().phase !== 'over'; n++) {
+    const v = g.view(), pick = best(g.moves(), (m) => (v.minute - (last.get(m.id) ?? -999) < REPEAT(m.id) ? -1 : defendScore(m, v)));
+    if (pick.score < 85) { g.advance(5); continue; }
+    last.set(pick.move!.id, v.minute);
+    g.play(pick.move!.id);
+  }
+  return n;
+}
+/** Minutes before doing the same slow thing again is worth it. */
+export const REPEAT = (id: string) => (id.startsWith('hunt') ? 80 : id.startsWith('reset') ? 240 : id.startsWith('look') ? 60 : 0);

@@ -78,9 +78,9 @@ c = V((0, -3.0, 1.72))
 m.lathe(c, [(1.36, 0), (1.36, .2), (1.24, .32), (1.08, .32), (1.02, .2), (1.02, .02)], 32, B, (0, -1, 0))
 m.disc(c + V((0, -.02, 0)), 1.03, 32, D, (0, -1, 0))
 g = Frame((0, -3.0, 0), (1, 0, 0))
-arc = [(math.cos(math.radians(a)) * .94, 1.72 + math.sin(math.radians(a)) * .94) for a in range(-40, 81, 20)]
+arc = [(math.cos(math.radians(a)) * .94, 1.72 + math.sin(math.radians(a)) * .94) for a in range(-80, 81, 16)]
 for s in (-1, 1):
-    q = [(s * .05, .98)] + [(s * x, h) for x, h in [(.72, 1.12)] + arc[1:]] + [(s * .05, 2.65)]
+    q = [(s * .05, .79)] + [(s * x, h) for x, h in arc] + [(s * .05, 2.65)]
     m.face([g.p(u, v, .05) for u, v in (q if s > 0 else q[::-1])], 'Light')
 for i in range(8):
     t = math.pi * 2 * (i + .5) / 8

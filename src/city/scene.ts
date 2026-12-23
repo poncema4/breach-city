@@ -58,7 +58,9 @@ export interface City {
 const HOME: Pose = { target: new Vector3(16, 6, -2), dist: 236, yaw: 0.26, pitch: 0.46 };
 
 export async function createCity(canvas: HTMLCanvasElement, progress: (f: number) => void, reduced: boolean): Promise<City> {
-  let quality = guessQuality(); const start = SETTINGS[quality];
+  const probe = document.createElement('canvas').getContext('webgl2'); if (!probe) throw new Error('WebGL 2 is not available');
+  let quality = guessQuality(String(probe.getParameter(probe.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? probe.RENDERER))); const start = SETTINGS[quality];
+  probe.getExtension('WEBGL_lose_context')?.loseContext();
   const renderer = new WebGLRenderer({ canvas, antialias: start.samples === 0, powerPreference: 'high-performance' });
   renderer.toneMapping = NeutralToneMapping; renderer.toneMappingExposure = 1.32;
   renderer.shadowMap.enabled = start.shadows > 0; renderer.shadowMap.type = PCFShadowMap;

@@ -9,7 +9,7 @@ from office_a import floors
 
 def slab():
     """6: modernist slab on columns, low wing behind, roof terrace."""
-    b = K('#c08a3c', Leafy='#6b7f4e')
+    b = K('#c08a3c')
     X, y0, y1, g, h, n = 4.3, -3.3, 0.9, 2.35, 1.3, 8
     p, top = rect(-X, X, y0, y1), g + n * h
     # glass lobby set back, round columns in front of it
@@ -52,11 +52,11 @@ def slab():
     b.planter(0.6, -2.85, t, 3.6, 0.42, 4, bush=0.26); b.tree(-3.7, 0.2, t, 1.3, 0.48, 3); b.tree(3.7, -2.7, t, 1.2, 0.45, 8); b.planter(-2.2, 0.4, t, 1.8, 0.4, 14, bush=0.24)
     b.antenna(0.9, 0.4, t + 1.84, 2.0)
     # low wing behind with a garden roof
-    q, zt = rect(-4.1, 2.2, 0.9, 4.3), 2.3
+    q, zt = rect(-4.1, 2.2, 0.9, 4.05), 2.3
     b.walls(q, lambda i, fr, w: b.shops(fr, w, zt, 5 if i == 2 else 3, doors=(1,), pier=0.22, awnings=(2, 3) if i == 2 else ()) if i else None)
-    b.sweep(q, [(0, zt), (0.1, zt + 0.02), (0.1, zt + 0.3), (-0.14, zt + 0.3), (-0.14, zt + 0.05)], TRIM); b.fill([offset(q, -0.14)], zt + 0.05, 'Wall_Leafy')
-    b.box(-3.9, 2.0, 2.3, 2.9, zt + 0.05, zt + 0.09, TRIM); b.tree(-3.2, 3.5, zt, 1.5, 0.55, 21); b.tree(1.2, 3.6, zt, 1.3, 0.5, 25); b.planter(-1.0, 3.8, zt, 2.2, 0.4, 30); b.skylight(-1.0, 1.65, zt + 0.05, 1.6, 0.9, 0.4, 2)
-    b.box(2.2, 4.3, 1.0, 4.2, 0, 0.08, ROOF); b.box(3.0, 4.2, 3.2, 4.1, 0.08, 1.0, METAL); b.planter(3.9, 2.0, 0.05, 0.42, 1.6, 40)
+    b.sweep(q, [(0, zt), (0.1, zt + 0.02), (0.1, zt + 0.3), (-0.14, zt + 0.3), (-0.14, zt + 0.05)], TRIM); b.fill([offset(q, -0.14)], zt + 0.05, LEAF)
+    b.box(-3.9, 2.0, 2.3, 2.9, zt + 0.05, zt + 0.09, TRIM); b.tree(-3.2, 3.4, zt, 1.5, 0.55, 21); b.tree(1.2, 3.6, zt, 1.3, 0.5, 25); b.planter(-1.0, 3.55, zt, 2.2, 0.4, 30); b.skylight(-1.0, 1.65, zt + 0.05, 1.6, 0.9, 0.4, 2)
+    b.box(2.2, 4.3, 1.0, 4.2, 0, 0.08, ROOF); b.unit(3.2, 3.5, 0.08, 1.1, 0.8, 0.7); b.planter(3.9, 2.0, 0.05, 0.42, 1.6, 40)
     return b
 
 
@@ -78,7 +78,7 @@ def warehouse():
                 b.fbox(fr, q.x - q.w / 2 - 0.08, q.x + q.w / 2 + 0.08, q.y - 0.09, q.y, 0, 0.09, TRIM, skip='kb')
         b.facade(fr, L, 0.42, [], MAIN, b0=g + n * h)
         for q in range(k + 1):  # buttress piers with stone shoulders
-            pitch = xs[1] - xs[0]; x = max(-L / 2 + 0.24, min(L / 2 - 0.24, xs[0] - pitch / 2 + pitch * q))
+            pitch = xs[1] - xs[0]; x = max(-L / 2 + 0.06, min(L / 2 - 0.06, xs[0] - pitch / 2 + pitch * q))
             b.fbox(fr, x - 0.19, x + 0.19, 0.0, g + n * h - 0.15, 0, 0.13, MAIN, skip='kbt'); b.fbox(fr, x - 0.24, x + 0.24, g + n * h - 0.15, g + n * h + 0.02, 0, 0.19, TRIM)
             b.fbox(fr, x - 0.23, x + 0.23, 0, 0.45, 0, 0.18, TRIM, skip='kb')
         b.fbox(fr, -L / 2, L / 2, g - 0.1, g + 0.08, 0, 0.07, TRIM)
@@ -132,8 +132,8 @@ def hotel():
     rows = floors(pz, n, h, 0.42, 0.24)
     belts = (pz + 2 * h, z1 - 2 * h)
     def shaft(i, fr, L):
-        b.grid(fr, L, pz, belts[0], 6, rows[:2], pier=0.34, end=0.3, d=0.2, sp=0.02, pm=TRIM, ny=2)
-        b.grid(fr, L, belts[0], belts[1], 6, rows[2:-2], pier=0.34, end=0.3, d=0.2, sp=0.06, ny=2, sill=TRIM)
+        b.grid(fr, L, pz, belts[0], 6, rows[:2], pier=0.34, end=0.3, d=0.2, sp=0.02, pm=TRIM)
+        b.grid(fr, L, belts[0], belts[1], 6, rows[2:-2], pier=0.34, end=0.3, d=0.2, sp=0.06, sill=TRIM)
         b.grid(fr, L, belts[1], z1, 6, rows[-2:], pier=0.34, end=0.3, d=0.22, sp=0.1, pm=TRIM, sm=MAIN, ny=2)
         for sx in (-1, 1): b.fbox(fr, sx * (L / 2 - 0.17) - 0.17, sx * (L / 2 - 0.17) + 0.17, pz, z1, 0, 0.08, TRIM, skip='kbt')
     b.walls(q, shaft)

@@ -3,20 +3,21 @@ export type Quality = 'low' | 'medium' | 'high';
 export interface Settings { ratio: number; samples: number; bloom: boolean; mirror: number; mirrorEvery: number; shadows: number; cars: number; ground: number }
 
 export const SETTINGS: Record<Quality, Settings> = {
-  high: { ratio: 1.5, samples: 4, bloom: true, mirror: 1024, mirrorEvery: 1, shadows: 2048, cars: 58, ground: 14 },
+  high: { ratio: 1.5, samples: 4, bloom: true, mirror: 1024, mirrorEvery: 2, shadows: 2048, cars: 58, ground: 14 },
   medium: { ratio: 1, samples: 2, bloom: true, mirror: 512, mirrorEvery: 2, shadows: 1024, cars: 36, ground: 10 },
   low: { ratio: 0.8, samples: 0, bloom: false, mirror: 256, mirrorEvery: 0, shadows: 0, cars: 16, ground: 7 },
 };
 const ORDER: Quality[] = ['low', 'medium', 'high'];
 
 /** A first guess from what the browser tells us. The governor corrects it once frames are being drawn. */
-export function guessQuality(): Quality {
+export function guessQuality(gpu = ''): Quality {
   const forced = new URLSearchParams(location.search).get('quality');
   if (forced && forced in SETTINGS) return forced as Quality;
   const cores = navigator.hardwareConcurrency ?? 4, memory = (navigator as { deviceMemory?: number }).deviceMemory ?? 8;
   const phone = matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) < 820;
   if (cores <= 4 || memory <= 3) return 'low';
-  return phone || memory <= 6 ? 'medium' : 'high';
+  const shared = /intel|iris|uhd|mali|adreno|powervr|swiftshader|basic render|vega \d|radeon\(tm\) graphics/i.test(gpu); // graphics that borrow the computer's own memory
+  return /swiftshader|basic render/i.test(gpu) ? 'low' : phone || shared || memory <= 6 ? 'medium' : 'high';
 }
 
 /** Watches real frame times and lowers the detail when the device cannot keep up. It never raises it again, so it cannot flicker. */

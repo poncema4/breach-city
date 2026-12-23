@@ -117,7 +117,7 @@ def deco():
     def tier(x, y, z0, z1, n, k, rows, fin=0.45, pier=0.32, end=0.6, cy=0.0):
         p = rect(-x, x, cy - y, cy + y)
         def side(i, fr, L):
-            b.grid(fr, L, z0, z1, n if i % 2 == 0 else k, rows, pier=pier, end=end, d=0.24, sp=0.13, sm=DARK, fm=METAL, top=fin)
+            b.grid(fr, L, z0, z1, n if i % 2 == 0 else k, rows, pier=pier, end=end, d=0.24, sp=0.13, sm=ROOF, fm=DARK, top=fin)
         b.walls(p, side)
         b.fill([offset(p, -0.24)], z1, ROOF); b.sweep(p, [(-0.02, z1 - 0.1), (0.05, z1 - 0.06), (0.05, z1 + 0.1), (-0.24, z1 + 0.1), (-0.24, z1)], TRIM)
         for sx in (-1, 1):  # stepped corner blocks

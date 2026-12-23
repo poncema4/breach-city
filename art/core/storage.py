@@ -11,16 +11,16 @@ body = rect(-X, X, Y0, Y1)
 m.loft(body, [(.1, .16), (.1, .75), (0, .9)], SL)
 
 
-def rack(p0, p1, cols, rows, pattern, w=.84, h=.9):
+def rack(p0, p1, cols, rows, pattern, w=.76, h=.9):
     """Rack wall: deep bays holding lit glass or a drawer with a brass pull."""
-    f = m.facade(p0, p1, Z0, Z1, cols, rows, (w, h), depth=.34, band=.26, pier_mat=P, band_mat=ST, omit=lambda i, j, p: pattern(i, j) is not None, fill=None)
+    f = m.facade(p0, p1, Z0, Z1, cols, rows, (w, h), depth=.34, band=.26, edge=.26, pier_mat=P, band_mat=ST, omit=lambda i, j, p: pattern(i, j) is not None, fill=None)
     L = (V(p1) - V(p0)).length
-    cw, ch = L / cols, (Z1 - Z0) / rows
+    cw, ch = (L - .52) / cols, (Z1 - Z0) / rows
     for i in range(cols):
         for j in range(rows):
             k = pattern(i, j)
             if not k: continue
-            u, v = (i + .5) * cw, Z0 + (j + .5) * ch
+            u, v = .26 + (i + .5) * cw, Z0 + (j + .5) * ch
             m.face([f.p(u - w / 2, v - h / 2, 0), f.p(u + w / 2, v - h / 2, 0), f.p(u + w / 2, v + h / 2, 0), f.p(u - w / 2, v + h / 2, 0)], D)
             m.fbox(f, u - w / 2 + .06, u + w / 2 - .06, v - h / 2 + .05, v + h / 2 - .14, 0, .2, k, 'b')
             m.fbox(f, u - .16, u + .16, v - .02, v + .06, .2, .26, B)
@@ -52,7 +52,7 @@ f = Frame((0, Y0 - .42, 0), (1, 0, 0))
 for x in (-.5, 0, .5): m.fbox(f, x - .05, x + .05, zc + .2, zc + 1.04, 0, .04, CR, 'tb')
 for x in (-.95, .95):
     m.box(x - .07, x + .07, Y0 - .1, Y0 + .4, zc + .16, zc + 1.5, B)
-m.box(-1.02, 1.02, Y0 - .1, Y0 + .3, zc + 1.5, zc + 1.66, B, '')
+m.box(-1.02, 1.02, Y0 - .1, Y0 + .36, zc + 1.5, zc + 1.66, B, '')
 m.box(-.25, .25, Y0 - .16, Y0 - .02, zc + 1.52, zc + 1.63, 'Light')
 for x in (-.3, .3): m.tube([(x, Y0 + .1, zc + 1.66), (x, Y0 + .1, Z1 + 1.1)], .035, SL, 3, False)
 # Roof edge, headframe with sheaves, plant

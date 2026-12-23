@@ -1,0 +1,63 @@
+import { HOSTS } from '../sim/world';
+import { attackMoves } from './attack-moves';
+import { cutOff, disruptionOf, goals, importance, uptime } from './rules';
+import { held, host, KEYS, type State } from './state';
+import type { GameView, HostView, Side } from './types';
+
+/**
+ * The only door between the truth and a player. Everything here is built fresh, and a side gets
+ * only what it has learned. The computer players look through this same door.
+ */
+export function viewFor(s: State, side: Side): GameView {
+  const attacker = side === 'attacker', over = s.phase === 'over';
+  return {
+    scenario: { ...s.scenario, briefing: { ...s.scenario.briefing }, goal: { ...s.scenario.goal }, targets: [...s.scenario.targets] },
+    side, difficulty: s.difficulty, phase: s.phase, minute: s.minute,
+    hosts: Object.fromEntries(HOSTS.map((h) => [h.id, attacker ? attackerHost(s, h.id) : defenderHost(s, h.id)])),
+    defenses: attacker && !over ? [...s.knownDefenses] : [...s.defenses],
+    keys: attacker ? [...s.keys].map((id) => ({ id, ...KEYS[id] })) : [],
+    heat: attacker ? Math.round(s.heat) : 0,
+    alerts: attacker ? [] : s.alerts.map((a) => ({
+      id: a.id, minute: a.minute, host: a.host, title: a.title, raw: a.raw, plain: a.plain, severity: a.severity, state: a.state, ...(a.finding ? { finding: a.finding } : {}) })),
+    budget: attacker ? 0 : s.budget,
+    uptime: attacker && !over ? 100 : uptime(s),
+    ...(attacker ? { goals: goals(s), timeLeft: Math.max(0, s.deadline - s.minute) } : {}),
+    links: { bridge: !s.bridgeUp, cables: !s.cablesStopped, outside: !s.outsideBlocked },
+    ...(s.ending ? { ending: { ...s.ending, turningPoints: s.ending.turningPoints.map((t) => ({ ...t })) } } : {}),
+  };
+}
+
+function attackerHost(s: State, id: string): HostView {
+  if (!s.known.has(id)) return { id, known: false, status: 'healthy', access: 'none', facts: [] };
+  const h = host(id), inside = s.infected.get(id), st = s.status[id], mine = inside && st === 'compromised';
+  const facts: HostView['facts'] = [{ label: 'What it does', value: h.about }];
+  if (mine) {
+    facts.push({ label: 'Your access', value: inside === 'admin' ? 'Full control' : 'An ordinary user', good: inside === 'admin' });
+    if (s.done.has(`memory:${id}`)) facts.push({ label: 'Passwords in memory', value: 'Already taken' });
+    else if (memoryKind(id)) facts.push({ label: 'Passwords in memory', value: 'Not checked yet' });
+    if (!held(s).includes(id)) facts.push({ label: 'Connection', value: 'Your line from outside is cut for now', good: false });
+  } else if (st === 'isolated') facts.push({ label: 'Connection', value: 'Off the network', good: false });
+  if (id === s.repaired && !s.knownDefenses.has('least-privilege')) facts.push({ label: 'Repair sticker', value: 'IT fixed this laptop last week and may have left a login behind', good: true });
+  if (cutOff(s, 'files', id) === 'bridge' || (h.segment === 'core' && s.bridgeUp)) facts.push({ label: 'Bridge', value: 'Raised', good: false });
+  return { id, known: true, status: st === 'healthy' || st === 'compromised' ? (mine ? 'compromised' : 'healthy') : st, access: mine ? inside : 'none', facts };
+}
+const memoryKind = (id: string) => host(id).kind === 'workstation' || ['jump', 'dc', 'erp-app', 'wms'].includes(id);
+
+function defenderHost(s: State, id: string): HostView {
+  const h = host(id), st = s.status[id], open = s.alerts.filter((a) => a.host === id && a.state === 'new').length;
+  const status: HostView['status'] = st === 'encrypted' || st === 'isolated' || st === 'damaged' ? st : s.confirmed.has(id) ? 'compromised' : open ? 'suspicious' : 'healthy';
+  const facts: HostView['facts'] = [
+    { label: h.kind === 'workstation' ? 'Who works here' : 'What it does', value: h.about },
+    { label: 'If you cut it off', value: ['Nobody notices', 'A small corner stops', 'Several teams feel it', 'Much of the company stops'][disruptionOf(id)] + `, about ${Math.max(1, Math.round(importance(id)))}% of normal work` },
+  ];
+  if (open) facts.push({ label: 'Open alerts', value: String(open), good: false });
+  const c = s.checked.get(id);
+  if (c) facts.push({ label: `Checked at minute ${c.minute}`, value: c.note, good: c.good });
+  const said = s.staffSaid.get(id);
+  if (said) facts.push({ label: 'The person said', value: said });
+  if (id === 'backup' && s.backupsChecked) facts.push({ label: 'Backups', value: s.backupsDead ? 'Deleted' : s.backupsLocked || s.defenses.has('immutable-backups') ? 'Complete and locked' : 'Complete, but an administrator could delete them', good: !s.backupsDead && (s.backupsLocked || s.defenses.has('immutable-backups')) });
+  return { id, known: true, status, access: 'none', facts };
+}
+
+/** True when the attacker still has something to try besides waiting. */
+export const canContinue = (s: State) => s.outsideBlocked || attackMoves(s).some((m) => !m.locked && m.kind !== 'wait' && m.kind !== 'settle');

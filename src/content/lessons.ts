@@ -10,7 +10,7 @@ const MALWARE: Source = { title: 'Mitigating malware and ransomware attacks', pu
 const LOGGING: Source = { title: 'Introduction to logging for security purposes', publisher: 'UK National Cyber Security Centre', url: 'https://www.ncsc.gov.uk/guidance/introduction-logging-security-purposes' };
 const BACKUPS: Source = { title: 'Principles for ransomware-resistant cloud backups', publisher: 'UK National Cyber Security Centre', url: 'https://www.ncsc.gov.uk/collection/ransomware-resistant-backups/principles-for-ransomware-resistant-cloud-backups' };
 const CISA_MFA: Source = { title: 'Require Multifactor Authentication', publisher: 'CISA', url: 'https://www.cisa.gov/audiences/small-and-medium-businesses/secure-your-business/require-multifactor-authentication' };
-const LAPS: Source = { title: 'What is Windows LAPS?', publisher: 'Microsoft', url: 'https://learn.microsoft.com/en-us/windows-server/identity/laps/laps-overview' };
+const LAPS: Source = { title: 'Windows LAPS Overview: Manage Admin Passwords', publisher: 'Microsoft', url: 'https://learn.microsoft.com/en-us/windows-server/identity/laps/laps-overview' };
 const PROMPT_NCSC: Source = { title: 'Prompt injection is not SQL injection (it may be worse)', publisher: 'UK National Cyber Security Centre', url: 'https://www.ncsc.gov.uk/blog-post/prompt-injection-is-not-sql-injection' };
 const PROMPT_OWASP: Source = { title: 'LLM01: Prompt Injection', publisher: 'OWASP', url: 'https://genai.owasp.org/llmrisk/llm01-prompt-injection/' };
 const AGENCY_OWASP: Source = { title: 'LLM06: Excessive Agency', publisher: 'OWASP', url: 'https://genai.owasp.org/llmrisk/llm062025-excessive-agency/' };
@@ -232,7 +232,7 @@ const DEFENSES: Lesson[] = [
   {
     id: 'immutable-backups', kind: 'defense', name: 'Locked backups',
     simple: 'There is a copy of the whole city in a vault that even the mayor cannot empty.',
-    how: 'A backup is a spare copy of your data. Attackers know this, so they try to delete it before they lock everything else. An immutable backup cannot be changed or removed until a set date, whoever asks. Even a stolen administrator account gets a polite no. It will not stop an intruder from getting in, and it will not stop them from publishing stolen files. What it does is take away their strongest threat. Test it, too. A backup you have never restored from is a hope, not a plan.',
+    how: 'A backup is a spare copy of your data. Attackers know this, so they try to delete it before they lock everything else. An immutable backup cannot be changed or removed until a set date, whoever asks. Even a stolen administrator account gets a polite no. It will not stop an intruder from getting in, and it will not stop them from publishing stolen files. What it does is take away their strongest threat. Practice restoring from it as well, so you know it works before you need it.',
     signs: 'Requests to delete or shorten backups. The vault refuses them, and each one should wake somebody up.',
     stops: ['Attackers destroying your only way back', 'The pressure to pay for a key', 'Honest mistakes, such as deleting the wrong folder'],
     sources: [BACKUPS, RANSOMWARE_GUIDE],
@@ -283,7 +283,7 @@ const DEFENSES: Lesson[] = [
     how: 'If a password has been stolen, a new one makes the old one worthless. It sounds simple, and it is easy to do badly. If the thief is still on the laptop where you type the new password, they may get that one too. So clean the machine first. Next, cancel every active session, because a token issued before the reset may keep working. Finally, be sure who is asking. Attackers phone help desks and pretend to be staff. A careful help desk hangs up and calls back on a number it already has.',
     signs: 'Failed logins with the old password after the change. Somebody is still trying the old key.',
     stops: ['Reuse of a stolen password', 'Return visits through the same account', 'Logins bought from old leaks'],
-    sources: [RANSOMWARE_GUIDE, attack('T1550/001', 'Application Access Token')],
+    sources: [RANSOMWARE_GUIDE, attack('T1550/001', 'Application Access Token'), PHISHING],
   },
   {
     id: 'threat-hunting', kind: 'defense', name: 'Threat hunting',
@@ -347,7 +347,7 @@ const CONCEPTS: Lesson[] = [
   {
     id: 'zero-trust', kind: 'concept', name: 'Zero trust',
     simple: 'Being inside the city proves nothing, so every door asks who you are, every time.',
-    how: 'For years, companies built one strong outer wall and trusted everyone behind it. Then people began working from home and data moved to the cloud, and the wall no longer surrounded much. Zero trust is a different starting point. It assumes the network may already have an intruder in it. Where you connect from earns you nothing. Each request is checked on its own. Who is asking? Is their device healthy? Should they have this one thing? It is a way of designing a network, not a box you can buy, and most companies get there in small steps.',
+    how: 'For years, companies built one strong outer wall and trusted everyone behind it. Then people began working from home and data moved to the cloud, and the wall no longer surrounded much. Zero trust is a different starting point. It assumes the network may already have an intruder in it. Where you connect from earns you nothing. Each request is checked on its own. Who is asking? Is their device healthy? Should they have this one thing? You cannot buy it in a box. It is a way of designing a network, and it takes many small steps.',
     signs: 'You can see each decision, because every request was checked and written down.',
     stops: ['An intruder roaming freely after one break-in', 'Trust based only on being in the office', 'Stolen logins used from strange devices'],
     sources: [{ title: 'Zero Trust Architecture (SP 800-207)', publisher: 'NIST', url: 'https://csrc.nist.gov/pubs/sp/800/207/final' }, { title: 'Zero trust architecture design principles', publisher: 'UK National Cyber Security Centre', url: 'https://www.ncsc.gov.uk/collection/zero-trust/architecture-design-principles' }],

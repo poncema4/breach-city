@@ -234,7 +234,7 @@ def airship(c, nose, L, R, ropes, small=False):
             t = k * 2.094 + .4
             d = side * math.cos(t) + Z * math.sin(t); q = ax.cross(d) * .13
             b = e + ax * 1.2
-            pts = [b - q, b + q, b + d * 1.25 + q, b + d * 1.25 - q]
+            pts = [b + d * .3 - q, b + d * .3 + q, b + d * 1.25 + q, b + d * 1.25 - q]
             m.face(pts, D); m.face([p - ax * .03 for p in pts][::-1], D)
     for t, ang, p in ropes:  # mooring lines from the ring frames to the rim
         r = at(t) + .1

@@ -72,7 +72,7 @@ export interface State {
   lostWork: number;
 
   attackJob?: Job; attackIdleUntil: number;
-  defendJob?: Job; defendIdleUntil: number;
+  defendJob?: Job; defendIdleUntil: number; defendLast: Map<string, number>; leverUntil?: number;
 
   events: GameEvent[];
   moments: Moment[];
@@ -100,7 +100,7 @@ export function createState(o: { scenario: ScenarioId; side: Side; difficulty: D
     deskFooled: false, updatePoisoned: false, backupsDead: false, entriesUsed: 0, waits: 0, hops: [], wiped: new Set(), everInfected: new Set(),
     alerts: [], arriving: [], confirmed: new Set(), checked: new Map(), staffSaid: new Map(), closed: new Set(), oldLoginFound: false,
     bridgeUp: false, cablesStopped: false, outsideBlocked: false, updatesOff: false, backupsLocked: false, backupsChecked: false, lostWork: 0,
-    attackIdleUntil: 2 + Math.floor(roll() * 10), defendIdleUntil: Math.floor(tuning.respond / 2),
+    attackIdleUntil: 2 + Math.floor(roll() * 10), defendIdleUntil: Math.floor(tuning.respond / 2), defendLast: new Map(),
     events: [], moments: [],
   };
 }

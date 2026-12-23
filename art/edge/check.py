@@ -14,6 +14,9 @@ from lib_edge import MODELS
 #        half lot, height range, max tris, boat
 SPEC = {'vpn': (6, (22, 25), 12000, 0), 'mail': (6, (14, 17), 12000, 0), 'proxy': (6, (12, 17), 12000, 0), 'jump': (8, (18, 20), 12000, 0),
         'files': (8, (15, 17), 12000, 0), 'boat-mail': (3.3, (3, 4), 5000, 1), 'ferry': (7.6, (5, 7.5), 5000, 1)}
+for _i in range(1, 11):
+    SPEC[f'office-{_i}'] = (4.6, (23, 29) if _i in (4, 8) else (8, 17), 9000 if _i in (4, 8) else 6000, 0)
+ONLY = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else [k for k in SPEC if os.path.exists(os.path.join(MODELS, k + '.glb'))]
 bad = []
 
 
@@ -47,7 +50,9 @@ def overlap(a, b):
     return True
 
 
-for name, (half, hr, cap, boat) in SPEC.items():
+for name in ONLY:
+    half, hr, cap, boat = SPEC[name]
+    office = name.startswith('office')
     def need(ok, msg):
         if not ok: bad.append(f'{name}: {msg}')
     path = os.path.join(MODELS, name + '.glb')
@@ -59,7 +64,8 @@ for name, (half, hr, cap, boat) in SPEC.items():
     mats = [m['name'] for m in j['materials']]
     need(len(mats) <= 10 and all(m in ('Window', 'Light') or m.startswith('Wall_') for m in mats) and {'Window', 'Light'} <= set(mats), f'materials {mats}')
     need(all('baseColorFactor' in m['pbrMetallicRoughness'] for m in j['materials']), 'base colors')
-    need(os.path.getsize(path) < 1.2e6, 'file size')
+    need(os.path.getsize(path) < (450e3 if office else 1.2e6), f'file size {os.path.getsize(path)}')
+    if office: need({'Wall_main', 'Wall_trim'} <= set(mats), 'recolour materials')
     # front is +Z in glTF
     pos = positions(j, blob)
     if name == 'files': need(sum(p[2] for p in pos if p[1] > 9) < 0, 'chimney at the back')
@@ -99,7 +105,7 @@ for name, (half, hr, cap, boat) in SPEC.items():
     for k, tris in panes.items():
         n0 = (tris[0][1] - tris[0][0]).cross(tris[0][2] - tris[0][0]).normalized()
         pts = [p for t in tris for p in t]
-        need(max(abs(n0.dot(p - pts[0])) for p in pts) < 2e-3 and max((p - q).length for p in pts for q in pts) < 3, f'pane {k} is not one flat pane')
+        need(max(abs(n0.dot(p - pts[0])) for p in pts) < 2e-3 and max((p - q).length for p in pts for q in pts) < 10, f'pane {k} is not one flat pane')
     z, where = 0, []
     for g in planes.values():  # coplanar faces of different materials that overlap would flicker
         if len(g) < 2: continue

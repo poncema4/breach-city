@@ -117,15 +117,15 @@ export function attackMoves(s: State): Act[] {
   if (H.length) for (const to of s.known) {
     if (H.includes(to) && (s.infected.get(to) === 'admin' || !keyOrder.some((k) => s.keys.has(k) && better(opens(s, k, to, K))))) continue;
     if (to === 'backup' || to === 'vpn') continue;
-    const options = keyOrder.filter((k) => s.keys.has(k)).map((k) => ({ k, a: opens(s, k, to, K) })).filter((x) => x.a);
-    const pick = options.find((x) => x.a!.ok) ?? options[0];
+    const options = keyOrder.filter((k) => s.keys.has(k)).map((k) => ({ k, a: opens(s, k, to, K)! })).filter((x) => x.a);
+    const pick = options.find((x) => x.a.ok) ?? options[0];
     if (!pick) {
       const need = NEEDS[to];
       if (need && !H.includes(to)) add({ kind: 'go', id: `go:none:${to}`, group: 'spread', to, from: H[0], minutes: 12, noise: 2, lesson: need.lesson, label: `Log in to ${the(to)}`, why: need.why, locked: need.lock });
       continue;
     }
-    if (s.infected.has(to) && s.infected.get(to) === 'user' && pick.a!.ok && pick.a.level === 'user') continue;
-    const at = stage(s, to, protocolFor(pick.k, to)), a = pick.a!;
+    if (s.infected.has(to) && s.infected.get(to) === 'user' && pick.a.ok && pick.a.level === 'user') continue;
+    const at = stage(s, to, protocolFor(pick.k, to)), a = pick.a;
     const locked = !up(to) ? 'It is off the network and does not answer.' : !a.ok ? KNOWN_REASON[a.by] : at.why;
     add({
       kind: 'go', id: `go:${pick.k}:${to}`, key: pick.k, group: 'spread', from: at.from ?? H[0], to, ...goText(to, pick.k), ...(locked ? { locked } : {}) });
