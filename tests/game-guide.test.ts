@@ -138,7 +138,7 @@ describe('rooms follow the game', () => {
 
   it('bought defenses stand in the room, and missing ones leave a gap', () => {
     const bare = start('invoice', 'defender', 1, 'guided', []), full = start('invoice', 'defender', 1, 'guided', ['least-privilege', 'edr', 'mfa', 'immutable-backups', 'app-allowlisting']);
-    expect(names(bare, 'fin-01')).toContain('Empty chair for a guard'); expect(names(full, 'fin-01')).toContain('The security guard program, awake');
+    expect(names(bare, 'fin-01')).toContain('A camera with no cable'); expect(names(full, 'fin-01')).toContain('The guard camera, switched on');
     expect(names(full, 'fin-01')).toContain('Locked cabinet of approved programs'); expect(names(bare, 'fin-01')).not.toContain('Locked cabinet of approved programs');
     expect(names(full, 'fin-03')).toEqual(expect.arrayContaining(['Empty hook: help desk login', 'Empty hook: laptop admin password']));
     expect(names(bare, 'fin-03').join()).not.toContain('Empty hook');

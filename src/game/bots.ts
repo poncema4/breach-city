@@ -41,6 +41,7 @@ export function attackScore(m: Move, v: GameView): number {
     }
     case 'mail': case 'thread': return Object.values(v.hosts).some((h) => h.access !== 'none') ? 110 : at === 'itd-01' ? 430 : 500;
     case 'poison': return 600;
+    case 'research': return 440;
     case 'note': return key === (heat > 25 ? 'document' : 'mail') ? 610 : 590;
     case 'prep': case 'probe': return 620;
     case 'listen': return 760;
@@ -90,6 +91,34 @@ export function attackScore(m: Move, v: GameView): number {
   }
 }
 
+/** What the hints buy first in each story, with the reason. */
+export const FIRST_BUY: Record<ScenarioId, { id: DefenseId; text: string; because: string }[]> = {
+  invoice: [
+    { id: 'edr', text: 'Start with something that tells you when passwords are being stolen.', because: 'stolen passwords carry this attack from one machine to the next' },
+    { id: 'least-privilege', text: 'Make sure one lost laptop does not open all the others.', because: 'it keeps powerful logins off the laptop they get into first' },
+    { id: 'email-filtering', text: 'This story arrives by email, so check attachments before people do.', because: 'this attack begins with an email' },
+    { id: 'immutable-backups', text: 'Whatever happens, keep a copy nobody can delete.', because: 'they want your backups gone before they lock anything' }],
+  'forgotten-login': [
+    { id: 'mfa', text: 'A second check at the gate makes a leaked password useless.', because: 'this attack begins with a password that leaked' },
+    { id: 'edr', text: 'Something should watch the machines behind the gate too.', because: 'it notices them once they are inside' },
+    { id: 'immutable-backups', text: 'Whatever happens, keep a copy nobody can delete.', because: 'locked machines can be rebuilt only from a copy' }],
+  'trusted-update': [
+    { id: 'vendor-risk', text: 'You trust your suppliers, so test what they send.', because: 'this attack hides in something a supplier sends' },
+    { id: 'edr', text: 'A quiet intruder needs a watchful guard on every machine.', because: 'this intruder is quiet, and somebody has to watch the machines' },
+    { id: 'logging', text: 'Good records make quiet steps visible.', because: 'quiet steps show up only in good records' }],
+  'helpful-assistant': [
+    { id: 'ai-guardrails', text: 'Assume the assistant can be fooled, and limit what it can do when it is.', because: 'this attack talks to the assistant first' },
+    { id: 'cloud-permissions', text: 'Limit what one stolen cloud key can open.', because: 'one key or one question should not open all customer data' },
+    { id: 'logging', text: 'Good records make quiet steps visible.', because: 'the assistant leaves few other traces' }],
+};
+/** Defenses that stand in the way of something each story is known to try. */
+export const FITS: Record<ScenarioId, DefenseId[]> = {
+  invoice: ['edr', 'least-privilege', 'immutable-backups', 'email-filtering', 'mfa', 'segmentation', 'app-allowlisting', 'patching', 'incident-response', 'logging'],
+  'forgotten-login': ['mfa', 'edr', 'immutable-backups', 'segmentation', 'least-privilege', 'patching', 'logging', 'incident-response'],
+  'trusted-update': ['vendor-risk', 'edr', 'logging', 'least-privilege', 'segmentation', 'incident-response', 'mfa'],
+  'helpful-assistant': ['ai-guardrails', 'cloud-permissions', 'logging', 'patching', 'incident-response'],
+};
+
 export const BUY_ORDER: Record<ScenarioId, DefenseId[]> = {
   invoice: ['edr', 'least-privilege', 'immutable-backups', 'email-filtering', 'mfa', 'incident-response', 'logging'],
   'forgotten-login': ['mfa', 'edr', 'incident-response', 'logging', 'least-privilege'],
@@ -101,14 +130,16 @@ const ZONE = new Map(HOSTS.map((h) => [h.id, h.segment as string]));
 /** The words a finding uses for each machine. */
 const CALLED = new Map(HOSTS.map((h) => [h.id, the(h.id)]));
 
-interface Room { proven: Alert[]; hot: HostView[]; cut: HostView[]; findings: string; latest: number }
+const alertScore = (a: Alert, v: GameView) => ({ high: 900, medium: 820, low: 700 })[a.severity] + Math.min(50, (v.minute - a.minute) / 2);
+
+interface Room { open: Alert[]; proven: Alert[]; hot: HostView[]; cut: HostView[]; findings: string; latest: number }
 const rooms = new WeakMap<GameView, Room>();
 /** What the whole picture says. Worked out once for each view, because every move asks. */
 function readRoom(v: GameView): Room {
   let r = rooms.get(v);
   if (!r) {
     const proven = v.alerts.filter((a) => a.finding?.includes('Someone else controls')), hosts = Object.values(v.hosts);
-    r = { proven, hot: hosts.filter((h) => h.status === 'compromised'), cut: hosts.filter((h) => h.status === 'isolated'), findings: proven.map((a) => a.finding ?? '').join(' '), latest: Math.max(-1, ...proven.map((a) => a.minute)) };
+    r = { open: v.alerts.filter((a) => a.state === 'new'), proven, hot: hosts.filter((h) => h.status === 'compromised'), cut: hosts.filter((h) => h.status === 'isolated'), findings: proven.map((a) => a.finding ?? '').join(' '), latest: Math.max(-1, ...proven.map((a) => a.minute)) };
     rooms.set(v, r);
   }
   return r;
@@ -118,17 +149,19 @@ function readRoom(v: GameView): Room {
 export function defendScore(m: Move, v: GameView): number {
   if (m.locked) return -1;
   const kind = kindOf(m.id);
-  if (kind === 'call') return 1;
-  if (kind === 'isolate') return v.hosts[m.to!].status === 'compromised' ? 1000 - (m.disruption ?? 0) : -1;
-  const arg = m.id.split(':')[1] ?? '', at = m.to ?? '', now = v.minute, { proven, hot, cut, findings, latest } = readRoom(v);
+  const { open } = readRoom(v), waiting = open.filter((a) => a.host === m.to);
+  // The person at the desk can explain an odd login faster than any search.
+  if (kind === 'call') { const a = waiting.find((x) => x.ask); return a ? alertScore(a, v) + 30 : 1; }
+  if (kind === 'isolate') return v.hosts[m.to!].status === 'compromised' ? 1000 - (m.disruption ?? 0) : waiting.some((a) => a.urgent) ? 995 : -1;
+  const arg = m.id.split(':')[1] ?? '', at = m.to ?? '', { proven, hot, cut, findings, latest } = readRoom(v);
   const trouble = proven.length > 0 || hot.length > 0;
   const checkedAt = (id: string) => { const f = v.hosts[id].facts.find((x) => x.label.startsWith('Checked at ')), t = f?.label.match(/(\d+)h (\d+)m/); return t ? Number(t[1]) * 60 + Number(t[2]) : -1; };
   const named = (id: string) => findings.includes(CALLED.get(id)!);
   switch (kind) {
     case 'disable': return 980;
     case 'check': {
-      const a = v.alerts.find((x) => x.id === arg)!, base = { high: 900, medium: 820, low: 700 }[a.severity];
-      return base + (named(a.host) ? 60 : 0) + Math.min(50, (now - a.minute) / 2);
+      const a = v.alerts.find((x) => x.id === arg)!;
+      return alertScore(a, v) + (named(a.host) ? 60 : 0);
     }
     case 'look': return trouble && named(at) && v.hosts[at].status !== 'compromised' && checkedAt(at) < latest ? 910 : v.hosts[at].status === 'suspicious' ? 80 : 5;
     case 'reset': {

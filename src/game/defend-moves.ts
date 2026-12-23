@@ -37,6 +37,8 @@ export function defendMoves(s: State, brief = false): Act[] {
     for (const d of GAME_DEFENSES) if (!s.defenses.has(d.id)) add({
       id: `buy:${d.id}`, kind: 'buy', group: 'prepare', label: d.name, why: d.short, lesson: d.id, minutes: 0, cost: d.cost,
       ...(d.cost > s.budget ? { locked: `Costs ${d.cost}. You have ${s.budget} left.` } : {}) });
+    for (const d of GAME_DEFENSES) if (s.bought.has(d.id)) add({
+      id: `sell:${d.id}`, kind: 'sell', group: 'prepare', label: `Give back ${/^(AI)/.test(d.name) ? d.name : d.name[0].toLowerCase() + d.name.slice(1)}`, why: `You get ${d.cost} points back and can spend them on something else.`, lesson: d.id, minutes: 0, cost: -d.cost });
     add({ id: START, kind: 'start', group: 'prepare', label: 'Open the city for business', why: 'The working day begins with what you have chosen. From here on, time runs.', lesson: 'incident-response', minutes: 0 });
     return list;
   }

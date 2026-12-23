@@ -1,49 +1,60 @@
-import { attackScore, defendScore } from './bots';
+import { attackScore } from './bots';
 import { the } from './state';
 import type { GameEvent, GameView, Move } from './types';
 
-/** Guided play asks before it tells: a question, three things to do, and a word about the one that was picked. */
+/** Guided play asks before it tells: a question and three different things to do. */
 
 const kindOf = (id: string) => { const i = id.indexOf(':'); return i < 0 ? id : id.slice(0, i); };
-const scoreOf = (m: Move, v: GameView) => (v.side === 'attacker' ? attackScore(m, v) : defendScore(m, v));
 
 /** A small mix of numbers, so the same turn always shuffles the same way. */
 const mix = (a: number, b: number) => { let x = Math.imul(a ^ 0x9e3779b9, 2654435761) ^ Math.imul(b + 1, 1597334677); x ^= x >>> 15; x = Math.imul(x, 2246822519); return ((x ^ (x >>> 13)) >>> 0) / 4294967296; };
 
+const idea = (m: Move) => m.family ?? m.id;
+/** One move for each idea, the best target of each. Three doors to the same plan are not three choices. */
+function ideas(moves: Move[], taken: string[], score: (m: Move) => number): Move[] {
+  const byIdea = new Map<string, Move>();
+  for (const m of moves) { const old = byIdea.get(idea(m)); if (!taken.includes(idea(m)) && (!old || score(m) > score(old))) byIdea.set(idea(m), m); }
+  return [...byIdea.values()].sort((a, b) => score(b) - score(a));
+}
+
 /** Slower, riskier or mistimed moves that somebody might honestly pick. Never one that throws the game away. */
 function others(v: GameView, moves: Move[], best: Move): Move[] {
-  const open = moves.filter((m) => !m.locked && m.id !== best.id && m.id !== 'settle' && m.id !== 'encrypt' && m.id !== 'open-doors');
+  const open = moves.filter((m) => !m.locked && m.id !== best.id && !['settle', 'encrypt', 'open-doors'].includes(m.id) && m.family !== 'sell-defense');
   if (v.phase === 'prepare') return open;
   if (v.side === 'attacker') {
-    const calm = open.filter((m) => !(v.heat > 65 && (m.noise ?? 0) >= 2));
-    const useful = calm.map((m) => ({ m, x: attackScore(m, v) })).sort((a, b) => b.x - a.x);
-    const spread: Move[] = [], families = new Set([best.family ?? best.id]);
-    for (const { m, x } of useful) if (x >= 30 && !families.has(m.family ?? m.id)) { spread.push(m); families.add(m.family ?? m.id); }
-    for (const { m, x } of useful) if (x >= 30 && !spread.includes(m)) spread.push(m);
-    for (const { m } of useful) if (!spread.includes(m)) spread.push(m);
-    return spread.slice(0, 4);
+    // Someone who already stands on a server does not need another first step.
+    const deep = Object.values(v.hosts).some((h) => h.access !== 'none' && !/^[a-z]{3}-\d\d$/.test(h.id));
+    const calm = open.filter((m) => !(v.heat > 65 && (m.noise ?? 0) >= 2) && !(deep && m.group === 'get-in'));
+    return ideas(calm, [idea(best)], (m) => attackScore(m, v)).slice(0, 4);
   }
-  const at = best.to, want: string[] = [], alerts = v.alerts.filter((a) => a.state === 'new' && `check:${a.id}` !== best.id);
-  const zone = open.find((m) => m.id.startsWith('hunt:'))?.id;
+  const at = best.to, want: string[] = [], alerts = v.alerts.filter((a) => a.state === 'new' && a.host !== at);
+  const own = v.alerts.find((a) => a.state === 'new' && a.host === at);
   switch (kindOf(best.id)) {
     case 'check': want.push(`isolate:${at}`, `call:${at}`, `look:${at}`); break;
-    case 'isolate': want.push(`call:${at}`, 'reset:admins', 'raise-bridge', 'block-outside'); break;
+    case 'call': want.push(...(own ? [`check:${own.id}`] : []), `isolate:${at}`, `look:${at}`); break;
+    case 'isolate': want.push(...(own ? [`check:${own.id}`] : []), `call:${at}`, 'reset:admins', 'raise-bridge', 'block-outside'); break;
     case 'restore': want.push(`reconnect:${at}`, 'check-backups'); break;
     case 'look': want.push(`isolate:${at}`, `call:${at}`); break;
-    case 'reset': want.push('reset:staff', 'block-outside', 'lock-backups'); break;
+    case 'reset': want.push('block-outside', 'lock-backups', 'raise-bridge'); break;
     case 'disable': want.push('reset:staff', 'review-accounts', 'block-outside'); break;
     default: want.push('raise-bridge', 'check-backups', 'reset:staff');
   }
-  want.push(...alerts.slice(-2).map((a) => `check:${a.id}`), ...(zone ? [zone] : []), 'hunt:office', 'hunt:core', 'check-backups', 'review-accounts');
-  return [...new Set(want)].map((id) => open.find((m) => m.id === id)).filter((m): m is Move => !!m).slice(0, 4);
+  // Which of two alarms comes first is a real question, so a second alert goes to the front.
+  want.unshift(...alerts.slice(-1).map((a) => `check:${a.id}`));
+  want.push('hunt:office', 'hunt:core', 'check-backups', 'review-accounts');
+  const seen = new Set([kindOf(best.id) === 'check' ? '' : idea(best)]), out: Move[] = [];
+  for (const id of want) { const m = open.find((x) => x.id === id); if (m && !seen.has(idea(m)) && !out.includes(m)) { out.push(m); seen.add(idea(m)); } }
+  return out.slice(0, 4);
 }
 
 export function choicesFor(v: GameView, moves: Move[], bestId: string, turn: number): string[] | undefined {
   const best = moves.find((m) => m.id === bestId);
   if (!best || best.id === 'open-doors') return undefined;
-  const pool = others(v, moves, best).map((m, i) => ({ id: m.id, r: mix(turn, i) })).sort((a, b) => a.r - b.r).slice(0, 2).map((x) => x.id);
-  if (pool.length < 2) return undefined;
-  return [bestId, ...pool].map((id, i) => ({ id, r: mix(turn + 77, i) })).sort((a, b) => a.r - b.r).map((x) => x.id);
+  const all = others(v, moves, best), twin = v.side === 'defender' && all[0]?.id.startsWith('check:') && kindOf(bestId) === 'check' ? all[0].id : undefined;
+  const pool = all.filter((m) => m.id !== twin).map((m, i) => ({ id: m.id, r: mix(turn, i) })).sort((a, b) => a.r - b.r).map((x) => x.id);
+  const pair = (twin ? [twin, ...pool] : pool).slice(0, 2);
+  if (pair.length < 2) return undefined;
+  return [bestId, ...pair].map((id, i) => ({ id, r: mix(turn + 77, i) })).sort((a, b) => a.r - b.r).map((x) => x.id);
 }
 
 // ---------------------------------------------------------------- questions
@@ -67,12 +78,17 @@ const ASK: Record<string, string> = {
 export function questionFor(v: GameView, best: Move, last?: GameEvent): string {
   const kind = kindOf(best.id), at = best.to;
   if (v.side === 'attacker') {
+    if (kind === 'go' && v.hosts[at!].access === 'user') return `You are only a guest on ${the(at!)}. What now?`;
     if (last?.outcome === 'blocked' && last.side === 'attacker' && last.by && AFTER_BLOCK[last.by]) return AFTER_BLOCK[last.by];
     if (last?.side === 'defender' && last.effects.some((e) => e.status === 'isolated')) return `They cut off ${the(last.effects[0].host)}. What now?`;
     return ASK[kind] ?? 'What do you do next?';
   }
   if (v.phase === 'prepare') return v.defenses.length ? `You have ${v.budget} points left. What else matters most?` : 'You cannot afford everything. What comes first?';
+  const own = v.alerts.find((a) => a.state === 'new' && a.host === at), rest = v.alerts.filter((a) => a.state === 'new' && a.host !== at), other = rest.at(-1);
+  if (own?.urgent) return `${own.title}. What do you do?`;
+  if (['check', 'call'].includes(kind) && other && at) return `${rest.length > 1 ? 'Several alerts are waiting. They include' : 'Two alerts are waiting, about'} ${the(at)} and ${the(other.host)}. What comes first?`;
   switch (kind) {
+    case 'call': return `Something odd came in about ${the(at!)}. What do you do?`;
     case 'check': return `An alert came in about ${the(at!)}. What do you do?`;
     case 'isolate': return `You have proof of an intruder on ${the(at!)}. What now?`;
     case 'look': return `The evidence points at ${the(at!)}. What do you do?`;
@@ -84,38 +100,4 @@ export function questionFor(v: GameView, best: Move, last?: GameEvent): string {
     case 'stop-updates': return 'The danger may have come in with an update. What now?';
     default: return 'It looks calmer now. What do you do?';
   }
-}
-
-// ---------------------------------------------------------------- what the choice was worth
-
-const GOOD: Record<string, string> = {
-  mail: 'Good target. This person opens files from strangers as part of the job.', thread: 'Good thinking. People trust a conversation they are already in.', probe: 'Smart start. Now you know what it reads.', prep: 'Patient, and worth it. A fake only works when it matches the real thing.',
-  poison: 'Strong move. Nobody questions a box from someone they trust.', support: 'Reasonable. A real login opens the door without breaking anything.', note: 'Good idea. The assistant reads text that people would skip.', listen: 'Good. Choosing one machine is safer than waking them all.',
-  look: 'Right. You cannot use a door you have not seen.', study: 'Careful play. Knowing the walls saves you from running into them.', memory: 'Good instinct. People leave their logins behind without knowing it.', search: 'Good choice. Reading files looks like ordinary work.',
-  wake: 'Good pick. This machine is worth the risk of waking up.', go: 'Good step. The right login beats any trick.', flaw: 'Good try. A hole nobody fixed needs no password.', bait: 'Clever. People carry things past walls that stop computers.', desk: 'Bold and sensible. The lock is strong, so you go for the person.',
-  'ask-where': 'Right order. First learn where things are, then ask for them.', 'ask-secrets': 'Strong move. A key opens more than any single file.', 'ask-data': 'Worth asking. Even a small answer shows how it thinks.', 'ask-wide': 'Good. You changed the story, and the story is all it checks.', remember: 'Good. A helper that remembers you keeps helping.',
-  copy: 'Right. Pack it while nobody is looking.', door: 'Good order. A bundle needs a way out before it can leave.', send: 'Good timing. Being fast matters more than being quiet now.', drip: 'Good call. Slow and small is hard to spot.', forge: 'Strong move. A forged pass opens doors no password would.',
-  wreck: 'Right. As long as they can recover, they have no reason to pay.', rig: 'Right order. Prepare first and strike once.', encrypt: 'This is the moment you built up to.', clean: 'Good. Fewer traces mean fewer questions.', spare: 'Good habit. Plan for the day they find you.', 'lay-low': 'Wise. Sometimes the best move is none at all.',
-  buy: 'Good choice for this story. It answers the way this attack usually begins or spreads.', check: 'Right. Find out first, then act.', isolate: 'Right. You had proof, and every minute counted.', disable: 'Right. An account nobody uses is only useful to an intruder.', reset: 'Good timing. The stolen passwords are worthless now.',
-  restore: 'Right. Clean it first, then give it back.', hunt: 'Good instinct. One intruder on one machine is rare.', 'lock-backups': 'Good thinking. Whatever happens next, you can rebuild.', 'stop-updates': 'Good. That keeps sleeping copies asleep.', 'lower-bridge': 'Right. The danger passed, and people need to work.', 'open-outside': 'Right. The danger passed, and people need to work.', 'start-cables': 'Right. The danger passed, and people need to work.',
-};
-const WEAK: Record<string, string> = {
-  mail: 'It can work, but another step would have brought you further right now.', thread: 'It can work, but it takes long, and you had something better at hand.', flaw: 'It can work, but it is loud. There was a quieter way.', look: 'You learned a little. A stronger move was waiting.', study: 'Useful, but slow. You had a clear next step already.',
-  memory: 'Loud for what it brings. Take passwords where strong logins are likely.', search: 'Quiet and slow. The better find was somewhere else.', go: 'You can go there, but it brings you no closer to your goal.', bait: 'Clever but slow. You had a faster way.', spare: 'A good safety net. It could have waited one step.',
-  clean: 'Tidy, but nobody was looking yet.', 'lay-low': 'Safe, but the clock keeps running. Save it for when they are close.', door: 'It works, but the other way out suits this moment better.', wreck: 'Very loud, and too early. It tells everyone that you are here.', support: 'It works, but it leaves a record of a visit nobody asked for.',
-  send: 'Fast and loud. With people already looking, the slow way would have been safer.', drip: 'Quiet, but two hours is a long time. Nobody was close yet, so speed was safer.',
-  note: 'It works, but the other way was a better fit right now.', buy: 'Useful in general. In this story something else protects you more.', call: 'Quick and friendly, but a person sees only part of the story. The records say more.', look2: 'Thorough, but slow while something more urgent was waiting.', hunt: 'Hunting is good. But something certain was waiting, and that comes first.',
-  'raise-bridge': 'It stops everyone, not only the intruder. Use it when you cannot find the one machine.', 'block-outside': 'It works, and it shuts out your customers too. A smaller cut would have done.', reset: 'Too early. While they are still inside a machine, they can steal the new passwords too.', reconnect: 'Risky. Nobody has cleaned this machine, so whatever was in it may still be there.',
-  'check-backups': 'Good to know, but something more urgent was waiting.', 'review-accounts': 'A good habit for a quiet day. Right now something was more urgent.', 'lock-backups': 'Never wrong, but something more urgent was waiting.', check: 'Checking is good. Another alert or machine was more urgent.', isolate: 'You cut first and asked later. If this machine is healthy, people lost their tools for nothing.', 'stop-updates': 'Safe, but it does not touch the problem in front of you.',
-};
-
-export function feedbackFor(v: GameView, moves: Move[], id: string, bestId: string, events: GameEvent[]): { good: boolean; text: string } {
-  const m = moves.find((x) => x.id === id)!, top = moves.find((x) => x.id === bestId)!, kind = kindOf(id);
-  const good = id === bestId || (v.phase !== 'prepare' && v.side === 'attacker' && scoreOf(m, v) >= 0.86 * scoreOf(top, v));
-  const wall = events.find((e) => e.outcome === 'blocked' && e.side === 'attacker');
-  if (kind === 'mail' && m.to === 'itd-01' && id !== bestId) return { good: false, text: 'A big prize and a hard target. The help desk sees fake emails every week.' };
-  if (v.side === 'attacker' && good && wall) return { good, text: 'A sensible choice. It met a defense you could not see, and now you know that it is there.' };
-  if (v.side === 'attacker' && good && events.some((e) => e.title === 'The connection drops')) return { good, text: 'A sensible choice, but they were faster this time.' };
-  if (good) return { good, text: GOOD[kind] ?? 'Good choice.' };
-  return { good, text: WEAK[kind === 'look' && v.side === 'defender' ? 'look2' : kind] ?? 'It can work, but there was a stronger move.' };
 }

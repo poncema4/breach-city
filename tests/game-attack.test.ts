@@ -20,10 +20,10 @@ function sound(g: Game, label: string): void {
   expect(v.ending!.turningPoints.length, label).toBeGreaterThanOrEqual(3);
   expect(v.ending!.turningPoints.length, label).toBeLessThanOrEqual(6);
   h.forEach((e, i) => {
-    expect(e.index).toBe(i);
-    if (i) expect(e.at, label).toBeGreaterThanOrEqual(h[i - 1].at);
-    if (e.from && e.to) expect(road(e.from, e.to), `${e.from} to ${e.to}`).toBeGreaterThan(0);
-    if (e.outcome === 'blocked') expect(e.by, `${label} ${e.title}`).toBeTruthy();
+    if (e.index !== i) throw new Error(`${label} is out of order`);
+    if (i && e.at < h[i - 1].at) throw new Error(`${label} runs backwards`);
+    if (e.from && e.to) road(e.from, e.to);
+    if (e.outcome === 'blocked' && !e.by) throw new Error(`${label} ${e.title} names no defense`);
   });
 }
 

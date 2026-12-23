@@ -85,6 +85,9 @@ export function attackMoves(s: State): Act[] {
     if (s.keys.has('spare')) add({
       kind: 'go', id: 'go:spare:vpn', key: 'spare', group: 'get-in', from: 'internet', to: 'vpn', minutes: 10, noise: 1, lesson: 'T1133',
       label: 'Come back with your own account', why: 'You made this account while you were inside. If nobody noticed it, the gate still opens.', ...lockedBy('mfa'), ...shut('vpn') });
+    if (!s.done.has('research') && !s.everInfected.size && (id === 'invoice' || id === 'forgotten-login')) add({
+      kind: 'research', id: 'research', group: 'look-around', from: 'internet', to: 'website', minutes: 20, noise: 0, lesson: 'phishing',
+      label: 'Read what the company says about itself', why: 'Names, jobs and suppliers are all public. An email that knows them is much easier to believe.' });
     if (!s.done.has('flaw:website') && up('website')) add({
       kind: 'flaw', group: 'get-in', from: 'internet', to: 'website', minutes: 30, noise: 2, lesson: 'patching',
       label: 'Use an old hole in the public website', why: 'A missed update could let you in without fooling anyone. Websites are watched, so it is louder.', ...lockedBy('patching'), ...shut('website') });
@@ -159,7 +162,7 @@ export function attackMoves(s: State): Act[] {
     const at = stage(s, to, protocolFor(pick.k, to)), a = pick.a;
     const locked = !up(to) ? 'It is off the network and does not answer.' : !a.ok ? KNOWN_REASON[a.by] : at.why;
     add({
-      kind: 'go', id: `go:${pick.k}:${to}`, key: pick.k, group: 'spread', from: at.from ?? H[0], to, ...goText(to, pick.k), ...(locked ? { locked } : {}) });
+      kind: 'go', id: `go:${pick.k}:${to}`, key: pick.k, group: 'spread', from: at.from ?? H[0], to, ...goText(to, pick.k, H.includes(to)), ...(locked ? { locked } : {}) });
   }
   for (const to of ['intranet', 'patch']) {
     if (!s.known.has(to) || s.infected.get(to) === 'admin' || s.done.has(`flaw:${to}`) || !H.length || (to === 'patch' && s.scenario.id === 'helpful-assistant')) continue;
@@ -284,18 +287,19 @@ const NEEDS: Record<string, { lock: string; why: string; lesson: LessonId }> = {
   build: { lock: 'Needs the build robot\'s key. Programs often write keys down.', why: 'It builds the company\'s software, so it is trusted with powerful keys.', lesson: 'T1078.004' },
 };
 
-function goText(to: string, key: KeyId): Pick<Act, 'label' | 'why' | 'minutes' | 'noise'> & { lesson: LessonId } {
+function goText(to: string, key: KeyId, inside: boolean): Pick<Act, 'label' | 'why' | 'minutes' | 'noise'> & { lesson: LessonId } {
   const k = KEYS[key].name[0].toLowerCase() + KEYS[key].name.slice(1);
   if (to === 'jump') return { label: 'Cross the bridge to the admin jump server', why: `${cap(k)} opens this door. Administrators come through every day, so better logins wait behind it.`, minutes: 12, noise: 2, lesson: 'T1021.001' };
   if (to === 'dc') return { label: 'Take the domain controller', why: 'This server decides who can log in to what. After this, almost every machine will obey you.', minutes: 12, noise: 2, lesson: 'T1078.002' };
   if (key === 'contractor') return { label: 'Open the warehouse system', why: 'The contractor worked on this system, and the login still opens it. You get in as an ordinary user.', minutes: 12, noise: 1, lesson: 'T1078' };
-  if (key === 'service') return { label: `Log in to ${the(to)} as a program`, why: 'Programs log in to each other all day. Nobody asks a program for a second key.', minutes: 12, noise: 1, lesson: 'T1078' };
+  if (key === 'service' && !inside) return { label: `Log in to ${the(to)} as a program`, why: 'Programs log in to each other all day. Nobody asks a program for a second key.', minutes: 12, noise: 1, lesson: 'T1078' };
   if (host(to).segment === 'cloud') {
     if (key === 'staff') return { label: 'Open the AI assistant as an employee', why: 'A worker\'s login lets you ask it questions. It may read more than that worker should.', minutes: 10, noise: 1, lesson: 'T1078.004' };
     return { label: `Open ${the(to)}`, why: `${cap(k)} opens this. The cloud does not care where you stand, only which key you hold.`, minutes: 12, noise: 1, lesson: key === 'token' ? 'T1550.001' : 'T1078.004' };
   }
   if (key === 'staff') return { label: `Open ${the(to)} as an employee`, why: 'This login may open shared folders, so it looks like a normal working day.', minutes: 8, noise: 1, lesson: 'T1078' };
   const about = host(to).dept === 'IT' ? 'It belongs to IT, so better logins could be waiting.' : host(to).kind === 'workstation' ? 'One more laptop is one more place to hide.' : 'It is one more foothold on the server island.';
+  if (inside) return { label: `Become administrator on ${the(to)}`, why: `You are only a guest there now. ${cap(k)} gives you full control.`, minutes: 12, noise: key === 'domain-admin' ? 1 : 2, lesson: 'T1021.002' };
   return { label: `Take over ${the(to)}`, why: `${cap(k)} opens this machine. ${about}`, minutes: 12, noise: key === 'domain-admin' ? 1 : 2, lesson: 'T1021.002' };
 }
 

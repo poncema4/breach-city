@@ -16,7 +16,7 @@ export function finishGame(s: State, winner: Side, reason: Reason): void {
     machinesLost: lost, dataStolen: stolen, recoverable: !s.backupsDead, uptime: work, turningPoints: [],
   };
   if (s.side === 'defender') defenderMoments(s, winner, work, reason); else attackerMoments(s, winner, reason);
-  e.turningPoints = choose(s.moments, winner === s.side).map(({ minute, title, lesson, learn, good }) => ({ minute, title, lesson, learn, good }));
+  e.turningPoints = choose(s.moments, winner === s.side).map(({ minute, title, lesson, learn, good }) => ({ minute, title, lesson: untimed(lesson), learn, good }));
   s.ending = e;
 }
 
@@ -74,7 +74,7 @@ function defenderMoments(s: State, winner: Side, work: number, reason: Reason): 
     const more = spread ? `While it waited they reached ${plural(spread, 'more machine')}.` : 'You were lucky that they did not move on in that time.';
     const tag = `wait:${waits < 2 ? a.host : 'more'}`;
     if (a.handled === undefined && wait >= 10) { waits++; moment(s, { minute: a.minute, title: `Nobody looked at ${the(a.host)}`, learn: 'incident-response', good: false, weight: 8 + spread, tag, lesson: `At ${clock(a.minute)} an alert about ${the(a.host)} came in, and it was real. It was never checked. ${spread ? more : 'The attackers were free to carry on.'}` }); }
-    else if (a.handled !== undefined && wait >= 20) { waits++; moment(s, { minute: a.minute, title: `${cap(the(a.host))} had to wait`, learn: 'incident-response', good: false, weight: 6 + spread, tag, lesson: `The alert about ${the(a.host)} at ${clock(a.minute)} waited ${span(wait)}. ${more}` }); }
+    else if (a.handled !== undefined && wait >= 20) { waits++; moment(s, { minute: a.minute, title: `${cap(the(a.host))} had to wait`, learn: 'incident-response', good: false, weight: 6 + spread, tag, lesson: `The alert about ${the(a.host)} waited ${span(wait)}. ${more}` }); }
     else if (a.handled !== undefined && a.finding?.includes('Someone else controls')) moment(s, { minute: until, title: `Quick eyes on ${the(a.host)}`, learn: 'incident-response', good: true, weight: 5, tag: 'quick', lesson: `The alert about ${the(a.host)} was checked within ${span(Math.max(1, wait))}. The faster you know, the less there is to clean up.` });
   }
   // Only the last cut ends an attack, and only when it really did.
@@ -101,6 +101,9 @@ function attackerMoments(s: State, winner: Side, r: Reason): void {
 }
 
 const fill = (s: State, m: Omit<Moment, 'minute'>) => { if (s.moments.length < 3) moment(s, m); };
+
+/** The screen prints the time beside each moment, so the text does not have to say it again. */
+const untimed = (t: string) => cap(t.replace(/^(At|By) \d+h \d\dm,? /, ''));
 
 /** The heaviest six, never all of one kind, in the order they happened. */
 function choose(all: Moment[], won: boolean): Moment[] {

@@ -11,7 +11,7 @@ import { SCENARIO_BY_ID, SCENARIOS } from '../game/scenarios';
 import type { Alert, Difficulty, Game, GameEvent, GameView, Move, ScenarioId, Side } from '../game/types';
 import type { SimEvent } from '../sim/types';
 import { COMPANY, HOST_BY_ID, HOSTS } from '../sim/world';
-import { clock, h, icon, plural, Region } from './dom';
+import { arrows, clock, h, icon, plural, Region } from './dom';
 import { openFinder } from './finder';
 import { caseBody, legend, openGuide } from './guide';
 import { createLabels } from './labels';
@@ -70,13 +70,14 @@ export function createApp(city: City, reduced: boolean) {
   const statusOf = (i: number): { status: LiveStatus; known: boolean } => { const v = view?.hosts[HOSTS[i].id]; return v ? { status: v.status, known: v.known } : { status: 'healthy', known: true }; };
   const hostName = (id?: string) => (!id || id === 'internet' ? 'outside' : HOST_BY_ID.get(id)?.kind === 'workstation' ? whoShort(id) : HOST_BY_ID.get(id)?.name ?? id);
   const insets = () => {
+    if (innerWidth < 960 && innerHeight < 500 && innerWidth > innerHeight && (screen === 'play' || screen === 'explore')) { city.inset(0, screen === 'play' || selected >= 0 ? innerWidth * 0.46 : 0, 60, 0); return; }
     if (innerWidth < 900) { city.inset(0, 0, screen === 'play' ? Math.max(60, (ui.querySelector('.top')?.getBoundingClientRect().bottom ?? 60) + 6) : 60, screen === 'title' ? 330 : Math.min(innerHeight * 0.5, 400)); return; }
     if (screen === 'title') city.inset(0, 0, 90, 170); else if (screen === 'cases' || screen === 'debrief') city.inset(620, 0, 0, 0);
     else if (screen === 'replay') city.inset(0, 0, 0, 90); else if (screen === 'explore') city.inset(0, selected >= 0 ? 380 : 0, 0, 0); else city.inset(360, 380, 40, 0);
   };
 
   function go(next: Screen) {
-    if (city.inside) city.leave();
+    if (city.inside) city.leave(); if (screen === 'play' && next !== 'debrief' && next !== 'play') notice.classList.remove('on');
     screen = next; delete root.dataset.phase; selected = -1; root.removeAttribute('data-picked'); city.setSelected(-1); room = undefined; item = null; regions.clear(); root.dataset.screen = next; root.dataset.side = next === 'play' || next === 'cases' || next === 'debrief' ? side : '';
     if (next === 'title' || next === 'explore') { game = undefined; view = undefined; world = new LiveCity(); film = undefined; }
     city.load(film && next === 'replay' ? film : world.timeline);
@@ -95,7 +96,7 @@ export function createApp(city: City, reduced: boolean) {
       h('div', { class: 'sides' },
         h('button', { class: 'side attack', onclick: () => { side = 'attacker'; sound.open(); go('cases'); } }, h('span', { class: 'pic boat' }), h('b', {}, 'Break in'), h('span', {}, 'Play the red team. Find a way in, stay unnoticed, and learn why it works.')),
         h('button', { class: 'side defend', onclick: () => { side = 'defender'; sound.open(); go('cases'); } }, h('span', { class: 'pic tower' }), h('b', {}, 'Hold the city'), h('span', {}, 'Play the blue team. Spend wisely, chase the alerts, and stop the attack.'))),
-      h('nav', { class: 'extras' }, h('button', { onclick: () => { sound.tap(); go('explore'); } }, 'Walk around the city'), h('button', { onclick: () => openGuide() }, 'Read the field guide')),
+      h('nav', { class: 'extras' }, unfinished() && h('button', { onclick: () => { sound.open(); resume(unfinished()!); } }, 'Continue your game'), h('button', { onclick: () => { sound.tap(); go('explore'); } }, 'Walk around the city'), h('button', { onclick: () => openGuide() }, 'Read the field guide')),
     ],
 
     cases: () => {
@@ -105,10 +106,10 @@ export function createApp(city: City, reduced: boolean) {
         list.replaceChildren(...SCENARIOS.map((x) => h('button', { role: 'radio', 'aria-checked': String(x.id === scenario), onclick: () => { scenario = x.id; sound.tap(); paint(); list.querySelector<HTMLElement>('[aria-checked=true]')?.focus(); } }, h('b', {}, x.title), h('span', {}, x.hook), best(x.id, side) && h('i', {}, `Best grade ${best(x.id, side)}`))));
         detail.replaceChildren(
           h('p', { class: 'brief' }, s.briefing[side]), h('p', { class: 'goal' }, h('b', {}, 'Your goal'), s.goal[side]),
-          h('div', { class: 'levels', role: 'radiogroup', 'aria-label': 'Difficulty' }, ...LEVELS.map(([id, name, what]) => h('button', { role: 'radio', 'aria-checked': String(id === level), onclick: () => { level = id; sound.tap(); paint(); } }, h('b', {}, name), h('span', {}, what)))),
+          h('div', { class: 'levels', role: 'radiogroup', 'aria-label': 'Difficulty' }, ...LEVELS.map(([id, name, what]) => h('button', { role: 'radio', 'aria-checked': String(id === level), onclick: () => { level = id; sound.tap(); paint(); detail.querySelector<HTMLElement>('.levels [aria-checked=true]')?.focus(); } }, h('b', {}, name), h('span', {}, what)))),
           h('div', { class: 'go' }, h('button', { class: 'primary', onclick: begin }, side === 'attacker' ? 'Start the attack' : 'Start the shift'), real && h('button', { class: 'link', onclick: () => openGuide(real.id) }, `Based on a real breach: ${real.name}, ${real.year}`)));
       };
-      paint();
+      paint(); arrows(list); arrows(detail);
       return [h('section', { class: 'panel cases' }, h('button', { class: 'plain backlink', onclick: () => go('title') }, icon('back'), side === 'attacker' ? 'Break in' : 'Hold the city'), h('h2', { tabindex: '-1', 'data-first': true }, side === 'attacker' ? 'Choose your way in' : 'Choose what you are up against'), list, detail)];
     },
 
@@ -132,18 +133,30 @@ export function createApp(city: City, reduced: boolean) {
       region('caption', h('section', { class: 'panel caption', 'aria-live': 'polite' })),
       h('footer', { class: 'panel transport' },
         h('button', { class: 'playbtn', 'aria-label': 'Pause', onclick: () => { if (filmTime >= film!.length) filmTime = 0; filmOn = !filmOn; } }, icon('pause')), h('button', { class: 'step', 'aria-label': 'Previous moment', onclick: () => turn(-1) }, icon('prev')), h('button', { class: 'step', 'aria-label': 'Next moment', onclick: () => turn(1) }, icon('next')), h('div', { class: 'num time' }, clock(0)),
-        h('div', { class: 'rail' }, h('div', { class: 'bar' }, h('i')), ...film!.beats.map((b) => h('i', { class: 'tick', 'data-o': b.event.outcome, 'data-hidden': (b.event as GameEvent).seen === false, style: `left:${((b.start / film!.length) * 100).toFixed(2)}%` })), h('input', { type: 'range', min: 0, max: 1000, value: 0, 'aria-label': 'Move through the attack', oninput: (e: Event) => { filmTime = (Number((e.target as HTMLInputElement).value) / 1000) * film!.length; filmOn = false; } })),
+        h('div', { class: 'rail' }, h('div', { class: 'bar' }, h('i')), ...film!.beats.map((b) => h('i', { class: b.path || b.event.effects.length ? 'tick' : 'tick minor', 'data-o': b.event.outcome, 'data-hidden': (b.event as GameEvent).seen === false, style: `left:${((b.start / film!.length) * 100).toFixed(2)}%` })), h('input', { type: 'range', min: 0, max: 1000, value: 0, 'aria-label': 'Move through the attack', oninput: (e: Event) => { filmTime = (Number((e.target as HTMLInputElement).value) / 1000) * film!.length; filmOn = false; } })),
         h('button', { class: 'second', onclick: () => go('debrief') }, 'Back to the report')),
     ],
 
     explore: () => [h('header', { class: 'brand' }, h('h1', {}, COMPANY), h('p', {}, `${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} any building to fly to it, then step inside.`)), region('moves', h('section', { class: 'panel right explore', 'aria-label': 'This building' }))],
   };
 
+  // ------------------------------------------------------------ saved game: a reload should not cost anyone their city
+  interface Saved { scenario: ScenarioId; side: Side; level: Difficulty; seed: number; did: (string | number)[] }
+  let saved: Saved | undefined; const SAVE = 'breach:game';
+  const keep = (what: string | number) => { if (!saved) return; const last = saved.did.at(-1); if (typeof what === 'number' && typeof last === 'number') saved.did[saved.did.length - 1] = last + what; else saved.did.push(what); try { sessionStorage.setItem(SAVE, JSON.stringify(saved)); } catch { /* private mode */ } };
+  const unfinished = (): Saved | undefined => { try { const q = JSON.parse(sessionStorage.getItem(SAVE) ?? 'null') as Saved | null; return q && q.did.length ? q : undefined; } catch { return undefined; } };
+  const forget = () => { saved = undefined; sessionStorage.removeItem(SAVE); };
+  function resume(q: Saved) {
+    ({ scenario, side, level } = q); begin(q.seed);
+    try { for (const d of q.did) { if (view!.phase === 'over') break; if (typeof d === 'number') game!.advance(d); else if (game!.moves().some((m) => m.id === d && !m.locked)) game!.play(d); } } catch { forget(); go('cases'); return; }
+    saved = q; view = game!.view(); moves = game!.moves(); world.reset(statusOf); syncLinks(); log = game!.history().filter((e) => e.seen); story = log.at(-1); if (view.phase === 'over') endAt = 0.5;
+  }
+
   // ------------------------------------------------------------ play
-  function begin() {
-    const seed = Number(new URLSearchParams(location.search).get('seed')) || Math.floor(Math.random() * 1e9);
+  function begin(given?: unknown) {
+    const seed = typeof given === 'number' ? given : Number(new URLSearchParams(location.search).get('seed')) || Math.floor(Math.random() * 1e9);
     const fresh = createGame({ scenario, side, difficulty: level, seed }); game = fresh; view = fresh.view(); moves = fresh.moves(); world = new LiveCity(); world.reset(statusOf);
-    story = undefined; stale = undefined; verdict = undefined; helped = false; skipping = false; log = []; owed = 0; paused = true; speed = 1; endAt = 0; tab = 'moves'; go('play'); city.overview(1.6); syncLinks();
+    story = undefined; stale = undefined; verdict = undefined; helped = false; skipping = false; log = []; owed = 0; paused = true; speed = 1; endAt = 0; tab = 'moves'; go('play'); city.overview(1.6); syncLinks(); saved = { scenario, side, level, seed, did: [] }; if (history.state !== 'play') history.pushState('play', '');
   }
 
   function syncLinks() {
@@ -162,13 +175,13 @@ export function createApp(city: City, reduced: boolean) {
     });
     const fresh = view.alerts.filter((a) => !before.alerts.some((b) => b.id === a.id));
     if (fresh.length) {
-      sound.alert(); skipping = false; const a = fresh[0], at = hostIndex(a.host); live.textContent = `New alert. ${a.title}`;
+      sound.alert(); skipping = false; const aim = moves.find((m) => m.id === view!.hint?.move)?.to, a = fresh.find((q) => q.host === aim) ?? fresh[0], at = hostIndex(view.alerts.some((q) => q.host === aim && q.state === 'new') ? aim! : a.host); live.textContent = `New alert. ${a.title}`;
       if (side === 'defender') {
         if (level === 'guided' || fresh.some((q) => q.severity === 'high')) paused = true;
-        if (!city.inside && selected !== at) { if (level === 'guided' && !reduced) choose(at); else say(`New alert at ${HOSTS[at].name}`, { label: 'Go there', run: () => choose(at) }); }
+        if (!city.inside && selected !== at) { if (level === 'guided' && !reduced) choose(at); else say(`New alert at ${hostName(HOSTS[at].id)}`, { label: 'Go there', run: () => choose(at) }); }
       }
     }
-    if (seen.some((e) => e.from !== e.to || e.effects.length) && !city.inside && side === 'attacker' && !reduced) { follow = true; city.mode = 'follow'; }
+    if (seen.some((e) => e.from !== e.to || e.effects.length) && !room && side === 'attacker' && !reduced) { follow = true; city.mode = 'follow'; }
     if (view.phase === 'over' && !endAt) endAt = world.timeline.end + 1.2;
     if (city.inside && selected >= 0) { const fresh = roomFor(selected); if (JSON.stringify(fresh) !== JSON.stringify(room)) { const i = selected; later(() => { if (city.inside && selected === i) { room = fresh; const did = city.refresh(fresh); if (did.includes('taken')) sound.taken(); else if (did.includes('locked')) sound.dark(); else if (did.length) sound.open(); } }); } city.setInsideStatus(insideStatus(selected)); }
   }
@@ -178,11 +191,12 @@ export function createApp(city: City, reduced: boolean) {
   const later = (run: () => void) => { waiting.push(run); };
 
   function act(m: Move) {
-    if (m.locked || !game || world.busy) return;
+    if (m.locked || !game || world.busy || !moves.some((x) => x.id === m.id && !x.locked)) return;
+    if (room && m.to && m.to !== 'internet' && m.to !== HOSTS[selected]?.id) { leave(); selected = -1; city.setSelected(-1); root.removeAttribute('data-picked'); insets(); } // walk along to where it happens
     sound.tap(); if (innerWidth < 900 && view?.phase !== 'prepare') tab = 'story';
     if (m.item && room && m.item.room === HOSTS[selected]?.id && room.floors[m.item.floor]?.items[m.item.item]) { item = { floor: m.item.floor, item: m.item.item }; city.showItem(item, true); }
-    receive(game.play(m.id));
-    if (side === 'defender' && view!.phase === 'live' && (m.id === START_ID || level !== 'guided')) { paused = false; if (m.id === START_ID) skipping = true; }
+    keep(m.id); receive(game.play(m.id));
+    if (m.id === START_ID) { paused = false; skipping = true; story = undefined; verdict = undefined; }
   }
 
   const insideStatus = (i: number) => { const s = statusOf(i).status; return s === 'suspicious' ? 'healthy' : s; };
@@ -201,7 +215,7 @@ export function createApp(city: City, reduced: boolean) {
   function watchTruth() { film = new Playback({ events: game!.history() }); filmTime = 0; filmOn = true; go('replay'); }
 
   // ------------------------------------------------------------ panels
-  const costs = (m: Move, where: boolean) => [where && m.from && m.from !== 'internet' && m.from !== m.to ? `from ${hostName(m.from)}` : '', m.cost !== undefined ? plural(m.cost, 'point') : m.minutes ? `${m.minutes} min` : '', m.noise !== undefined && !m.locked ? NOISE[m.noise] : '', m.disruption ? BREAKS[m.disruption] : ''].filter(Boolean).join(', ');
+  const costs = (m: Move, where: boolean) => [where && m.from && m.from !== 'internet' && m.from !== m.to ? `from ${hostName(m.from)}` : '', m.cost !== undefined ? (m.cost < 0 ? `gives back ${plural(-m.cost, 'point')}` : plural(m.cost, 'point')) : m.minutes ? `${m.minutes} min` : '', m.noise !== undefined && !m.locked ? NOISE[m.noise] : '', m.disruption ? BREAKS[m.disruption] : ''].filter(Boolean).join(', ');
   const point = (m: Move) => { if (m.to && m.to !== 'internet' && statusOf(hostIndex(m.to)).known) city.setHover(hostIndex(m.to)); };
   const moveRow = (m: Move, mark: '' | 'hint' | 'choice', where: boolean) => h('div', { class: `move ${mark}${m.locked ? ' locked' : ''}` },
     h('button', { 'data-key': m.id, 'aria-disabled': m.locked ? 'true' : undefined, title: mark ? undefined : m.locked ?? m.why, onclick: () => act(m), onpointerenter: () => point(m), onfocus: () => point(m) }, h('b', {}, m.label), h('span', {}, m.locked ?? m.why), h('small', {}, costs(m, where))),
@@ -217,7 +231,7 @@ export function createApp(city: City, reduced: boolean) {
       const here = list2.filter((m) => m.group === g); if (!here.length) continue; out.push(h('h3', {}, GROUPS[g]));
       const families = new Map<string, Move[]>(), rows: (Move | Move[])[] = [];
       for (const m of here) { if (!m.family || !where) { rows.push(m); continue; } const f = families.get(m.family); if (f) f.push(m); else { const fresh = [m]; families.set(m.family, fresh); rows.push(fresh); } }
-      const draw = (q: Move | Move[]) => !Array.isArray(q) ? moveRow(q, '', where) : q.length < 3 ? q.map((m) => moveRow(m, '', where)) : h('details', { class: 'family' }, h('summary', {}, h('b', {}, `${FAMILY[q[0].family!] ?? q[0].label} (${q.length})`), h('span', {}, 'Pick from the list, or click a building in the city.')), ...q.map((m) => moveRow(m, '', where)));
+      const draw = (q: Move | Move[]) => !Array.isArray(q) ? moveRow(q, '', where) : q.length < 3 ? q.map((m) => moveRow(m, '', where)) : h('details', { class: 'family', open: q[0].family === 'wake-copy' }, h('summary', {}, h('b', {}, `${FAMILY[q[0].family!] ?? q[0].label} (${q.length})`), h('span', {}, 'Pick from the list, or click a building in the city.')), ...q.map((m) => moveRow(m, '', where)));
       const few = where && v.phase === 'live' && rows.length > 4 ? 3 : rows.length; out.push(...rows.slice(0, few).flatMap(draw));
       if (few < rows.length) out.push(h('details', {}, h('summary', {}, `${rows.length - few} more`), ...rows.slice(few).flatMap(draw)));
     }
@@ -233,10 +247,10 @@ export function createApp(city: City, reduced: boolean) {
     const i = hostIndex(a.host), acts = moves.filter((m) => m.to === a.host && !m.locked && ['investigate', 'contain'].includes(m.group)), check = acts.find((m) => m.id === `check:${a.id}`), call = acts.find((m) => m.id.startsWith('call:')), cut = acts.find((m) => m.id.startsWith('isolate:'));
     const button = (m: Move | undefined, text: string) => m && h('button', { 'data-key': `a:${m.id}`, disabled: busy, title: m.why, onclick: () => act(m) }, h('b', {}, text), h('small', {}, `${m.minutes} min`));
     const open = a.state === 'new' || a.state === 'confirmed';
-    return h('div', { class: 'alert', 'data-sev': a.severity, 'data-state': a.state, 'data-on': selected === i },
+    return h('div', { class: 'alert', 'data-sev': a.severity, 'data-state': a.state, 'data-urgent': a.urgent && a.state === 'new', 'data-on': selected === i },
       h('button', { class: 'where', 'data-key': `w:${a.id}`, onclick: () => choose(i) }, h('span', { class: 'num' }, clock(a.minute)), h('b', {}, a.title)),
       a.state === 'new' && h('code', {}, a.raw), h('p', {}, ...rich(a.finding ?? a.plain)),
-      h('small', { class: 'mark' }, a.state === 'new' ? `Not checked yet, ${a.severity} priority` : a.state === 'confirmed' ? 'This is real' : a.state === 'false-alarm' ? 'False alarm' : 'Dealt with'),
+      h('small', { class: 'mark' }, a.state === 'new' && a.urgent ? 'Happening right now' : a.state === 'new' ? `Not checked yet, ${a.severity} priority` : a.state === 'confirmed' ? 'This is real' : a.state === 'false-alarm' ? 'False alarm' : 'Dealt with'),
       open && (check || call || cut) && h('div', { class: 'acts' }, button(check, 'Check it'), button(call, 'Call them'), button(cut, 'Cut it off')));
   }
 
@@ -255,6 +269,11 @@ export function createApp(city: City, reduced: boolean) {
   }
   function showItem(i: { floor: number; item: number }) { item = i; sound.tap(); city.showItem(i, true); }
 
+  /** What your last move did, whether it was wise, and what the other side did meanwhile. Always right above the next decision. */
+  const result = (v: GameView): Node | null => !story || (!verdict && !v.news?.length) ? null : h('div', { class: `result ${verdict ? (verdict.good ? 'good' : 'bad') : ''}` },
+    h('b', { class: 'what' }, story.title), verdict && h('p', {}, ...rich(verdict.text)),
+    ...(v.news ?? []).map((n) => h('div', { class: 'news' }, h('b', {}, n.title), h('p', {}, ...rich(n.text)))));
+
   function drawPlay() {
     const attack = side === 'attacker', busy = world.busy, small = innerWidth < 900;
     if (!busy) { if (waiting.length) { const w = waiting; waiting = []; w.forEach((run) => run()); } if (stale) { stale = undefined; if (small && view!.phase === 'live') tab = attack || view!.alerts.every((a) => a.state !== 'new') ? 'moves' : 'story'; } }
@@ -272,7 +291,7 @@ export function createApp(city: City, reduced: boolean) {
     const lit = world.time - flash < 3.5 ? story?.by : undefined;
     regions.get('story')!.draw(JSON.stringify([story?.index, story?.title, log.length, v.alerts, v.keys, v.goals, prep, selected, busy, verdict, lit, v.defenses]), () => {
       const now = story, out: (Node | null)[] = [], open = v.alerts.filter((a) => a.state === 'new' || a.state === 'confirmed').reverse(), done = v.alerts.filter((a) => a.state === 'closed' || a.state === 'false-alarm').reverse();
-      const latest = now && h('div', { class: 'now', 'data-o': now.outcome }, h('h2', {}, now.title), h('p', {}, ...rich(now.detail)), now.by && DEFENSE_BY_ID[now.by] ? h('p', { class: 'by' }, DEFENSE_BY_ID[now.by].name) : null, !busy && verdict ? h('p', { class: `verdict-line ${verdict.good ? 'good' : 'bad'}` }, verdict.text) : null, now.technique ? learn(now.technique.id, `Learn: ${plainName(now.technique.id)}`) : now.by ? learn(now.by, 'Learn how this works') : null);
+      const latest = now && h('div', { class: 'now', 'data-o': now.outcome }, h('h2', {}, now.title), h('p', {}, ...rich(now.detail)), now.by && DEFENSE_BY_ID[now.by] ? h('p', { class: 'by' }, DEFENSE_BY_ID[now.by].name) : null, now.technique ? learn(now.technique.id, `Learn: ${plainName(now.technique.id)}`) : now.by ? learn(now.by, 'Learn how this works') : null);
       if (!attack && !prep) {
         out.push(h('h2', {}, open.length ? plural(open.length, 'open alert') : 'No open alerts'), open.length ? null : h('p', { class: 'quiet' }, v.alerts.length ? 'Everything here has been checked. Quiet does not always mean safe.' : 'Nothing yet. Quiet does not always mean safe.'), ...open.map((a) => alertCard(a, busy)));
         if (latest) out.push(latest); if (done.length) out.push(h('details', {}, h('summary', {}, `${done.length} already checked`), ...done.map((a) => alertCard(a, busy))));
@@ -285,26 +304,31 @@ export function createApp(city: City, reduced: boolean) {
       return out;
     });
 
-    const right = regions.get('moves')!, place = `${selected}${room ? 'in' : ''}${item ? 'item' : ''}`; if (right.el.dataset.place !== place) { right.el.dataset.place = place; right.el.scrollTop = 0; }
-    right.draw(JSON.stringify([list, busy, selected, room, item, v.hint, helped, v.budget, v.hosts[HOSTS[selected]?.id], v.defenses]), () => {
+    const right = regions.get('moves')!, place = `${selected}${room ? 'in' : ''}${item ? 'item' : ''}${busy ? '' : v.hint?.question ?? ''}${log.length}`; if (!busy && right.el.dataset.place !== place) { right.el.dataset.place = place; right.el.scrollTop = 0; }
+    right.draw(JSON.stringify([list, busy, selected, room, item, v.hint, helped, v.budget, v.hosts[HOSTS[selected]?.id], v.defenses, verdict, v.news, paused, story?.title]), () => {
       const id = HOSTS[selected]?.id, out: (Node | null)[] = [], hint = v.hint, best = hint?.move ? list.find((m) => m.id === hint.move && !m.locked) : undefined;
+      const options = hint?.question && hint.choices ? hint.choices.map((c) => list.find((m) => m.id === c)).filter((m) => !!m) : [], here = selected < 0 || options.some((m) => m.to === id || m.from === id);
+      const ask = (all: Move[], where: boolean, rest: string): (Node | null)[] => {
+        const others = all.filter((m) => !options.includes(m));
+        return [h('h2', { class: 'ask' }, hint!.question!), ...options.map((m) => moveRow(m, helped && m === best ? 'hint' : 'choice', where)), helped ? h('p', { class: 'hinttext' }, hint!.text) : h('button', { class: 'link', 'data-key': 'help', onclick: () => { helped = true; } }, 'I am not sure, give me a hint'), others.length ? h('details', { class: 'others' }, h('summary', {}, rest), ...(prep ? others.map((m) => moveRow(m, '', false)) : moveList(others, where, v))) : null];
+      };
       if (selected >= 0) out.push(...hostHead(selected));
-      if (item) { const here = list.filter((m) => m.item && m.item.room === id && m.item.floor === item!.floor && m.item.item === item!.item); return [...out, ...here.map((m) => moveRow(m, 'choice', false)), floorList()]; }
+      if (item) { const touch = list.filter((m) => m.item && m.item.room === id && m.item.floor === item!.floor && m.item.item === item!.item); return [...out, ...touch.map((m) => moveRow(m, 'choice', false)), floorList()]; }
       if (prep) {
-        const start = list.find((m) => m.id === START_ID), buy = list.filter((m) => m !== start);
-        out.push(h('h2', {}, `${plural(v.budget, 'point')} to spend`), hint && !hint.choices ? h('p', { class: 'hinttext' }, hint.text) : null, v.defenses.length ? h('ul', { class: 'owned' }, ...v.defenses.map((d) => h('li', {}, DEFENSE_BY_ID[d].name))) : null, ...buy.map((m) => moveRow(m, m === best && !hint?.choices ? 'hint' : '', true)));
+        const start = list.find((m) => m.id === START_ID), sell = (d: string) => list.find((m) => m.id === `sell:${d}`), buy = list.filter((m) => m !== start && !m.id.startsWith('sell:'));
+        out.push(h('p', { class: 'purse' }, h('b', {}, String(v.budget)), ` ${v.budget === 1 ? 'point' : 'points'} left to spend`), v.defenses.length ? h('ul', { class: 'owned' }, ...v.defenses.map((d) => { const m = sell(d); return h('li', {}, DEFENSE_BY_ID[d].name, m && h('button', { 'aria-label': `Give back ${DEFENSE_BY_ID[d].name}`, title: 'Give it back', onclick: () => act(m) }, icon('close'))); })) : null, result(v));
+        if (options.length > 1) out.push(...ask(buy, false, 'See everything you could buy')); else out.push(hint ? h('p', { class: 'hinttext' }, hint.text) : null, ...buy.map((m) => moveRow(m, m === best ? 'hint' : 'choice', false)));
         if (start) out.push(h('div', { class: 'stick' }, h('button', { class: 'primary', 'data-key': start.id, onclick: () => act(start) }, start.label)));
         return out;
       }
-      const mine = selected >= 0 ? list.filter((m) => m.to === id || m.from === id) : list, asked = !room && hint?.question && hint.choices && (selected < 0 || hint.choices.some((c) => list.find((m) => m.id === c)?.to === id)) ? hint.choices.map((c) => list.find((m) => m.id === c)).filter((m) => !!m) : [];
-      if (asked.length > 1) {
-        out.push(h('h2', {}, hint!.question!), ...asked.map((m) => moveRow(m, helped && m === best ? 'hint' : 'choice', true)), helped ? h('p', { class: 'hinttext' }, hint!.text) : h('button', { class: 'link', 'data-key': 'help', onclick: () => { helped = true; } }, 'I am not sure, give me a hint'));
-        const rest = mine.filter((m) => !asked.includes(m)); if (rest.length) out.push(h('details', { class: 'others' }, h('summary', {}, 'Something else'), ...moveList(rest, selected < 0, v)));
-        return out;
-      }
+      const mine = selected >= 0 ? list.filter((m) => m.to === id || m.from === id) : list, idle = !attack && paused && !busy && (hint ? hint.wait || !best : v.alerts.every((a) => a.state !== 'new' && a.state !== 'confirmed'));
+      if (!busy) out.push(result(v));
+      if (idle) out.push(h('button', { class: 'primary wide run', 'data-key': 'run', onclick: () => { paused = false; skipping = true; } }, icon('next'), 'Let time run'));
+      if (options.length > 1 && here) { out.push(...ask(mine, selected < 0, 'Something else')); out.push(floorList()); return out; }
+      if (options.length > 1) out.push(h('div', { class: 'elsewhere' }, h('p', {}, hint!.question!), h('button', { class: 'second', 'data-key': 'there', onclick: () => { if (room) leave(); const to = best?.to; selected = -1; if (!attack && to && to !== 'internet') choose(hostIndex(to)); else home(); } }, 'Take me there')));
       if (selected < 0) out.push(h('h2', {}, attack ? 'What you can do' : 'Your team'));
-      const top = best && mine.includes(best) ? best : undefined; if (hint && selected < 0) out.push(h('p', { class: 'hinttext' }, hint.text)); if (top) out.push(moveRow(top, 'hint', selected < 0));
-      out.push(...moveList(mine.filter((m) => m !== top), selected < 0, v));
+      const top = best && mine.includes(best) && options.length < 2 ? best : undefined; if (hint && selected < 0 && !hint.choices) out.push(h('p', { class: 'hinttext' }, hint.text)); if (top) out.push(moveRow(top, 'hint', selected < 0));
+      const others = mine.filter((m) => m !== top); out.push(...(room && others.length > 3 ? [h('details', { class: 'others' }, h('summary', {}, `${others.length} more things you could do here`), ...moveList(others, false, v))] : moveList(others, selected < 0, v)));
       if (selected >= 0 && !mine.length) out.push(h('p', { class: 'quiet' }, attack ? 'Nothing you can do here right now.' : 'Nothing to do here right now.'));
       out.push(floorList()); return out;
     });
@@ -321,6 +345,8 @@ export function createApp(city: City, reduced: boolean) {
     ui.querySelector<HTMLElement>('.time')!.textContent = clock(shown.minutes); ui.querySelector<HTMLElement>('.bar i')!.style.transform = `scaleX(${filmTime / film!.length})`;
     const s = ui.querySelector<HTMLInputElement>('.rail input')!; if (filmOn) s.value = String(Math.round((filmTime / film!.length) * 1000));
   }
+
+  addEventListener('popstate', () => { if (screen === 'play' || screen === 'debrief' || screen === 'replay') go('cases'); });
 
   // ------------------------------------------------------------ input
   let down = [0, 0];
@@ -352,13 +378,13 @@ export function createApp(city: City, reduced: boolean) {
   function step(dt: number, draw = true) {
     if (screen === 'replay' && film) { if (filmOn) { filmTime = Math.min(film.length, filmTime + dt); if (filmTime >= film.length) filmOn = false; } shown = film.at(filmTime); if (city.mode === 'free' && filmOn && !follow) { /* the visitor is steering */ } }
     else {
-      if (screen === 'play' && game && view && view.phase === 'live' && side === 'defender' && !paused && !document.querySelector('dialog[open]')) { owed += dt * (skipping ? 45 : speed); const n = Math.floor(owed); if (n >= 1) { owed -= n; receive(game.advance(n)); } }
+      if (screen === 'play' && game && view && view.phase === 'live' && side === 'defender' && !paused && !document.querySelector('dialog[open]')) { owed += dt * (skipping ? 45 : speed); const n = Math.floor(owed); if (n >= 1) { owed -= n; keep(n); receive(game.advance(n)); } }
       shown = world.step(document.querySelector('dialog[open]') ? 0 : dt);
       if (screen === 'play' && view && side === 'defender') { const v = world.busy && stale ? stale.view : view; for (const a of v.alerts) { const i = hostIndex(a.host); if (a.state === 'new') shown.hosts[i].beacon = Math.max(shown.hosts[i].beacon, 1); else if (a.state === 'confirmed' && shown.hosts[i].isolated < 0.5) shown.hosts[i].beacon = 2; } }
       if (follow && !world.busy && world.time > world.timeline.end + 0.3) { follow = false; city.mode = 'free'; }
       if (screen === 'play' && endAt && world.time > endAt) {
         const e = view!.ending!; endAt = 0; const order = 'DCBAS', old = best(scenario, side); if (e.winner === side && (!old || order.indexOf(e.grade) > order.indexOf(old))) localStorage.setItem(scoreKey(scenario, side), e.grade);
-        if (e.winner === side) sound.win(); go('debrief'); city.overview(2.4); if (e.winner === 'defender' && side === 'defender') city.celebrate(14);
+        if (e.winner === side) sound.win(); forget(); go('debrief'); city.overview(2.4); if (e.winner === 'defender' && side === 'defender') city.celebrate(14);
       }
     }
     if (draw) city.frame(shown, dt);

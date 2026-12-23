@@ -642,9 +642,9 @@ type Words = [name: string, about: string];
 /** Items that stand for a defense, and what they look like when it is on, off, or when nobody can tell. */
 interface Lock { hosts?: string[]; name: string; by: DefenseId; on: Words; off?: Words; unsure?: Words }
 const LOCKS: Lock[] = [
-  { name: guard.name, by: 'edr', on: ['The security guard program, awake', 'It watches what programs do and tells the security desk within minutes. Password theft usually wakes it.'],
-    off: ['Empty chair for a guard', 'Nobody watches what programs do here. Endpoint detection would put a guard in this chair.'],
-    unsure: ['A guard, awake or asleep', 'You cannot tell from here if anyone reads what it sees.'] },
+  { name: guard.name, by: 'edr', on: ['The guard camera, switched on', 'It watches what programs do and tells the security desk within minutes. Password theft usually wakes it.'],
+    off: ['A camera with no cable', 'It hangs on the wall and records nothing. Endpoint detection would connect it to the security desk.'],
+    unsure: ['A camera, on or off', 'You cannot tell from here if anyone is watching.'] },
   { name: shareHatch.name, by: 'segmentation', on: ['The service hatch, shut to other laptops', 'Network segmentation closed it. One laptop can no longer reach through and steer another.'] },
   { hosts: ['jump', 'vpn'], name: 'Slot for a physical key', by: 'mfa', on: ['Second lock, wants a physical key', 'A password is not enough here. You also need the key in your hand, and a thief on the internet does not have it.'],
     off: ['Second lock, never fitted', 'The slot is there and nothing is in it. Right now a password alone opens this door.'],
@@ -667,6 +667,15 @@ const LOCKS: Lock[] = [
 ];
 /** Defenses that put something new in the room. */
 const approved = item('vault', 'Locked cabinet of approved programs', 'Only programs in here may run. A booby-trapped document asks for something else and gets nothing.');
+
+/** What a valuable thing is good for when this story has no use for it. */
+const USE: Partial<Record<ItemKind, string>> = {
+  files: 'A thief could sell this or threaten to publish it. It is not what you came for this time.', key: 'It opens a door that you do not need this time.', program: 'You could do harm with it, and it would not bring you closer to your goal.',
+  mail: 'A patient spy would read it for weeks. You are after something else.', vault: 'Worth a lot to the right buyer, and not part of this job.', person: 'This person\'s access could be borrowed. This time there is an easier way.', screen: 'It tells you where the weak spots are, and there is nothing here to take.',
+};
+const KEEP: Partial<Record<ItemKind, string>> = {
+  files: 'If this machine falls, these files fall with it.', key: 'Whoever holds this machine can take it.', program: 'In the wrong hands it works just as well.', mail: 'Anyone who controls this machine can read it.', vault: 'It is as safe as the machine around it.', person: 'The access of this person is worth protecting.', screen: 'An intruder would read it with interest.',
+};
 
 const MYSTERIES = ['Something is glowing in here', 'Something else is glowing', 'A glow behind the first one', 'One more glow at the back', 'A faint glow in the corner', 'A glow under the table', 'The last glow in the room'];
 const prefixed = (word: string, name: string) => (`${word}: ${name}`.length <= 48 ? `${word}: ${name}` : name);
@@ -711,7 +720,9 @@ export function insideOf(hostId: string, state?: RoomState): Room {
       const on = has.has(lock.by), words = on ? lock.on : state.certain ? lock.off : lock.unsure;
       return words ? { kind: x.kind, name: words[0], about: words[1], state: on ? 'on' : state.certain ? 'off' : 'mystery' } : x;
     }
-    return attacker && state.unsearched && x.prize ? mystery(x.kind) : x;
+    if (attacker && state.unsearched && x.prize) return mystery(x.kind);
+    // Something worth stealing that no move touches still deserves a reason.
+    return x.prize && !touched(hostId).has(x.name) ? { ...x, about: `${x.about} ${attacker ? USE[x.kind] ?? USE.files : KEEP[x.kind] ?? KEEP.files}` } : x;
   };
   /** Nobody has compared the list with who works here, until somebody does. */
   const contractor = (x: Item): RoomItem => {
@@ -752,6 +763,17 @@ const KIND: Record<Spot, ItemKind[]> = {
   memory: ['key'], files: ['files'], loot: ['files', 'vault'], door: ['door'], guard: ['camera', 'door'], person: ['person', 'door'], mail: ['mail', 'person', 'door'], orders: ['program'], backups: ['vault'], update: ['program'],
   support: ['person'], hole: ['program'], voicemail: ['mail', 'person'], trap: ['files'], names: ['vault'], robot: ['robot'], pipe: ['pipe', 'door'], account: ['person', 'key'], lock: ['key'],
 };
+/** Names of the things that moves point at in a room. */
+const touchedIn = new Map<string, Set<string>>();
+function touched(hostId: string): Set<string> {
+  let names = touchedIn.get(hostId);
+  if (!names) {
+    const base = plain(hostId);
+    names = new Set(base.floors.flatMap((f) => f.items.map((x) => x.name)).filter((n) => loginAt(hostId, n) || Object.values(NAMED).some((by) => by?.[hostId] === n)));
+    touchedIn.set(hostId, names);
+  }
+  return names;
+}
 const spots = new Map<string, { room: string; floor: number; item: number } | undefined>();
 
 /** Where in a room something is. The answer fits insideOf for the same machine, whatever its state. */

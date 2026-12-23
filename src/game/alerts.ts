@@ -1,6 +1,7 @@
 import { HOSTS } from '../sim/world';
 import type { Alert } from './types';
-import { cap, host, name, the, type State, type TrueAlert } from './state';
+import { personAt } from '../content/inside';
+import { cap, clock, host, name, the, type State, type TrueAlert } from './state';
 
 /**
  * What the tools show. Real alerts and false alarms are written from the same templates,
@@ -59,9 +60,13 @@ const T = {
 export type AlertKind = keyof typeof T;
 const TEMPLATES: Record<AlertKind, Template> = T;
 
+/** Alarms about something a person did, or would remember. */
+const ASKABLE = new Set<AlertKind>(['login', 'report', 'script']);
+
 export function makeAlert(s: State, kind: AlertKind, h: string, real: boolean, source?: string, stopped = false): TrueAlert {
   const t = TEMPLATES[kind], src = !source || source === 'internet' ? 'an outside address' : name(source);
-  return { id: '', minute: s.minute, host: h, title: t.title(h), raw: t.raw(h, src), plain: t.plain, severity: t.severity, state: 'new', real, stopped, kind };
+  return { id: '', minute: s.minute, host: h, title: t.title(h), raw: t.raw(h, src), plain: t.plain, severity: t.severity, state: 'new', real, stopped, kind,
+    ...(kind === 'mass' ? { urgent: true } : {}), ...(ASKABLE.has(kind) && personAt(h) ? { ask: true } : {}) };
 }
 
 export function deliver(s: State, a: TrueAlert): void {
@@ -90,7 +95,21 @@ export function falseAlarm(s: State): void {
   deliver(s, makeAlert(s, kind, h, false, source === h ? undefined : source));
 }
 
-export const innocentReason = (s: State, a: TrueAlert): string => {
-  const list = TEMPLATES[a.kind as AlertKind].innocent;
-  return list[(a.minute + host(a.host).lot[0] + s.alerts.indexOf(a)) % list.length];
-};
+/** Explanations that fit almost any alarm, for when the usual ones have been used today. */
+const ANY = ['A test that somebody forgot to announce.', 'A new laptop was being set up in the next room.', 'A program had been updated overnight and behaved a little differently.', 'A colleague was covering for someone on holiday.', 'A visitor from the auditors was working with permission.', 'A clock was set wrong, so everything looked late.', 'A trainee was following the handbook, one step at a time.',
+  'A meeting room screen had been signed in all morning.', 'A cable had come loose, and the machine kept trying again.', 'A yearly license check, right on schedule.', 'Someone was clearing out old files before the holidays.', 'A long job had restarted by itself after a power dip.', 'The rule behind this alarm is too strict. It has been noted.', 'A supplier was fixing something, and the visit was in the calendar.', 'Two people were sharing a screen for training.', 'A shortcut pointed at a machine that no longer exists.'];
+/** The reason a false alarm was false. No two in one game are the same. */
+export function innocentReason(s: State, a: TrueAlert): string {
+  const own = TEMPLATES[a.kind as AlertKind].innocent, start = a.minute + host(a.host).lot[0];
+  const all = [...own.map((_, i) => own[(start + i) % own.length]), ...ANY.map((_, i) => ANY[(start + i) % ANY.length])];
+  const text = all.find((x) => !s.excuses.has(x)) ?? `A repair ticket from ${clock(a.minute)} explains it. Everything was planned.`;
+  s.excuses.add(text);
+  return text;
+}
+/** What a person says when a harmless alarm really was them. */
+const MINE = ['Yes, that was me. I logged in from the train.', 'Oh, that. I was trying a new program that IT sent round.', 'That was me, I started early today.', 'Sorry, I pressed the wrong button twice.', 'Yes, I was helping a colleague with a form.', 'That was me. I forgot my password and tried a few.', 'I opened the big spreadsheet. It always does that.', 'Yes, that was me working through lunch.', 'I moved my files to the new folder, as we were asked.', 'That was my second screen. It does odd things.'];
+export function ownsUp(s: State, a: TrueAlert): string {
+  const text = MINE.map((_, i) => MINE[(a.minute + i) % MINE.length]).find((x) => !s.excuses.has(x)) ?? `That was me, at ${clock(a.minute)}. I had asked IT first.`;
+  s.excuses.add(text);
+  return text;
+}

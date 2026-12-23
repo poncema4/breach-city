@@ -39,9 +39,17 @@ export class Region {
   constructor(readonly el: HTMLElement) {}
   draw(key: string, make: () => Child[]) {
     if (key === this.key) return; this.key = key;
-    const focused = this.el.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : undefined;
+    const focused = this.el.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key ?? '' : undefined;
     this.el.replaceChildren(...make().filter((c): c is Node => c instanceof Node));
-    if (focused) this.el.querySelector<HTMLElement>(`[data-key="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+    if (focused === undefined) return; const same = this.el.querySelector<HTMLElement>(`[data-key="${CSS.escape(focused)}"]`) ?? this.el.querySelector<HTMLElement>('.choice button, .hint button, .move button, .primary, button'); same?.focus({ preventScroll: true });
   }
   clear() { this.key = '\0'; this.el.replaceChildren(); }
+}
+
+/** Arrow keys move through a group of radio buttons, as people expect. */
+export function arrows(group: HTMLElement) {
+  group.addEventListener('keydown', (e) => {
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!step) return; e.preventDefault();
+    const all = [...group.querySelectorAll<HTMLElement>('[role=radio]')], at = all.indexOf(document.activeElement as HTMLElement); all[(at + step + all.length) % all.length]?.click();
+  });
 }

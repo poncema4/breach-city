@@ -38,7 +38,7 @@ export function roomFor(s: State, id: string, side: Side): RoomState {
 /** Which side of a move the thing is on, and what it is. */
 const TOUCHES: Record<string, [side: 'from' | 'to' | string, spot: Spot]> = {
   memory: ['from', 'memory'], search: ['from', 'files'], copy: ['to', 'loot'], wreck: ['to', 'backups'], rig: ['from', 'orders'], encrypt: ['from', 'orders'], forge: ['from', 'names'],
-  mail: ['to', 'mail'], thread: ['to', 'mail'], note: ['to', 'mail'], probe: ['to', 'door'], flaw: ['to', 'hole'], poison: ['to', 'update'], prep: ['to', 'update'], support: ['to', 'support'], listen: ['from', 'update'],
+  mail: ['to', 'mail'], thread: ['to', 'mail'], note: ['to', 'mail'], probe: ['to', 'door'], research: ['to', 'door'], flaw: ['to', 'hole'], poison: ['to', 'update'], prep: ['to', 'update'], support: ['to', 'support'], listen: ['from', 'update'],
   look: ['from', 'pipe'], study: ['from', 'guard'], clean: ['from', 'guard'], bait: ['files', 'trap'], desk: ['to', 'voicemail'], wake: ['to', 'door'], go: ['to', 'door'],
   'ask-where': ['to', 'robot'], 'ask-secrets': ['from', 'robot'], 'ask-data': ['from', 'robot'], 'ask-wide': ['from', 'robot'], remember: ['from', 'robot'], door: ['from', 'pipe'], send: ['from', 'pipe'], drip: ['from', 'pipe'],
   check: ['to', 'guard'], isolate: ['to', 'door'], reconnect: ['to', 'door'], call: ['to', 'person'], review: ['vpn', 'account'], disable: ['vpn', 'account'],
@@ -55,11 +55,11 @@ export function itemOf(m: Act): Move['item'] {
 
 const FAMILY: Record<string, string> = {
   mail: 'send-document', thread: 'send-document', look: 'look-around', memory: 'take-passwords', search: 'search-notes', wake: 'wake-copy', clean: 'wipe-tracks', note: 'hidden-orders',
-  check: 'check-alert', call: 'call-person', isolate: 'cut-off', reconnect: 'reconnect', restore: 'rebuild', hunt: 'hunt', reset: 'reset-passwords', buy: 'buy-defense',
+  check: 'check-alert', call: 'call-person', isolate: 'cut-off', reconnect: 'reconnect', restore: 'rebuild', hunt: 'hunt', reset: 'reset-passwords', buy: 'buy-defense', sell: 'sell-defense',
 };
 /** Moves that differ only in their target share a family, so a screen can fold them into one. */
 export function familyOf(m: Act): string | undefined {
   if (m.kind === 'look' && m.side === 'defender') return 'search-machine';
-  if (m.kind === 'go') return host(m.to!).kind === 'workstation' ? 'take-over-laptop' : undefined;
+  if (m.kind === 'go') return m.label.startsWith('Take over') && host(m.to!).kind === 'workstation' ? 'take-over-laptop' : undefined;
   return FAMILY[m.kind];
 }
