@@ -4,21 +4,15 @@ export interface Tip { /** Element to point at. Left out: the city itself. */ at
 
 export const TIPS: Record<'attacker' | 'prepare' | 'alert', Tip[]> = {
   attacker: [
-    { at: '#ui .left', tab: 'story', title: 'What just happened', text: 'This side tells the story. It also shows what is left to do and which logins you have stolen.' },
-    { at: '#ui .right', tab: 'moves', title: 'A colleague helps', text: 'On the guided level you get advice here. Show me takes you to the right place. You can also ask a question at any time.' },
-    { at: '#ui .belt', tab: 'moves', title: 'Your tools', text: 'Pick up a tool, then point it at a glowing building and do the job by hand. Neat work is quiet work.' },
-    { at: '#ui .meter', title: 'Do not fill this bar', text: 'Every noisy move brings the security team closer. When the bar is full, you are caught.' },
-    { title: 'The city is yours to explore', text: 'Drag to turn it and scroll or pinch to zoom. Click a building you have found to fly there, and click again to step inside.' },
+    { at: '#ui .right', tab: 'moves', title: 'Your next step is here', text: 'A colleague always tells you what to do next. Press the button and do the job by hand.' },
+    { at: '#ui .meter', title: 'Do not fill this bar', text: 'Clumsy, noisy work brings the security team closer. When the bar is full, you are caught.' },
   ],
   prepare: [
-    { at: '#ui .right', tab: 'moves', title: 'Spend your points', text: 'Buy the defenses you think matter most in this story. You can give one back until you open the city.' },
-    { at: '#ui .stick', tab: 'moves', title: 'Then open the city', text: 'This starts the day. From now on time runs, and somewhere an attack begins.' },
+    { at: '#ui .right', tab: 'moves', title: 'Get ready first', text: 'Spend your points on protection. The marked one is a good start. Then press the button at the bottom, and the day begins.' },
   ],
   alert: [
     { at: '#ui .left .alert', tab: 'story', title: 'Your first alert', text: 'A tool noticed something. It may be real or a false alarm. You can check it, call the person, or cut the machine off right here.' },
-    { at: '#ui .belt', tab: 'moves', title: 'Your tools', text: 'Read the records, search a machine with the torch, call people, or pull a cable. Pick a tool and point it at a building.' },
     { at: '#ui .speeds', title: 'You control time', text: 'The game paused for you. Decide first, then let time run again. The last button skips ahead until something happens.' },
-    { at: '#ui .meter', title: 'Keep the company working', text: 'Every machine that is down costs work. Stop the intruder without stopping everyone else.' },
   ],
 };
 
