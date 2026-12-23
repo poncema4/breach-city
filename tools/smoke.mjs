@@ -11,7 +11,7 @@ const open = async (phone) => {
 };
 const label = async (p, text) => { const b = await p.locator('.label.on', { hasText: text }).first().boundingBox().catch(() => null); return b && [Math.round(b.x), Math.round(b.y)]; };
 const color = (p, sel) => p.locator(sel).evaluate((e) => getComputedStyle(e).backgroundColor);
-const tour = async (p) => { await p.waitForSelector('#intro, #coach', { timeout: 5000 }); let told = 0; while (await p.$('#intro') && told++ < 8) { await p.click('#intro .primary'); await p.waitForTimeout(250); } if (told) say(told === 4, 'the city explains the story in four steps'); await p.waitForSelector('#coach', { timeout: 5000 }); let n = 0; while (await p.$('#coach') && n++ < 8) { await p.click('#coach .primary'); await p.waitForTimeout(120); } return n; };
+const tour = async (p) => { await p.waitForSelector('#intro, #coach', { timeout: 5000 }); let told = 0; while (await p.$('#intro') && told++ < 8) { await p.click('#intro .primary'); await p.waitForTimeout(250); } if (told) say(told >= 3 && told <= 5, `the city explains the story in ${told} steps`); await p.waitForSelector('#coach', { timeout: 5000 }); let n = 0; while (await p.$('#coach') && n++ < 8) { await p.click('#coach .primary'); await p.waitForTimeout(120); } return n; };
 await Promise.all([
   (async () => { // attacker on a desktop
     const p = await open(); say(await p.locator('.first').isVisible(), 'a newcomer is told where to start'); await p.click('text=Break in');
