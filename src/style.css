@@ -49,7 +49,7 @@ h1, h2, h3 { text-wrap: balance; } p { text-wrap: pretty; } ul, ol { list-style:
 #corner { position: absolute; z-index: 4; right: var(--gap); top: 16px; display: flex; gap: 8px; } .round { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--panel); } .round:hover { background: #21384a; }
 
 /* cases */
-.cases, .debrief { left: var(--gap); top: var(--gap); bottom: var(--gap); width: min(600px, calc(100vw - 40px)); padding: 16px 28px 28px; overflow: auto; animation: arrive-left .5s both; scrollbar-width: thin; scrollbar-color: #3b5565 transparent; }
+.cases, .debrief { overflow-x: hidden !important; left: var(--gap); top: var(--gap); bottom: var(--gap); width: min(600px, calc(100vw - 40px)); padding: 16px 28px 28px; overflow: auto; animation: arrive-left .5s both; scrollbar-width: thin; scrollbar-color: #3b5565 transparent; }
 .panel.cases h2 { font-size: 34px; font-weight: 800; letter-spacing: -.025em; line-height: 1.08; margin: 4px 0 18px; }
 .case-list { display: grid; gap: 8px; } .case-list button { padding: 14px 18px 15px; border-radius: 9px; background: var(--raise); transition: background-color .15s; position: relative; } .case-list button:hover { background: #1f3648; }
 .case-list b { display: block; font-size: 18.5px; font-weight: 750; } .case-list span { display: block; color: var(--body); font-size: 15px; margin-top: 3px; } .case-list i { display: block; font-style: normal; color: var(--amber); font-size: 14px; font-weight: 650; margin-top: 5px; }
