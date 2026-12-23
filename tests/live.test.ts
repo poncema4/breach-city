@@ -12,24 +12,23 @@ import { HOSTS } from '../src/sim/world';
 const FIELD: Partial<Record<LiveStatus, 'infected' | 'dark' | 'damaged' | 'isolated' | 'suspicious'>> = { compromised: 'infected', encrypted: 'dark', damaged: 'damaged', isolated: 'isolated', suspicious: 'suspicious' };
 
 describe('the city during play', () => {
-  it('always settles on exactly what the player knows', () => {
-    for (const s of SCENARIOS) for (const side of ['attacker', 'defender'] as Side[]) {
-      const game = createGame({ scenario: s.id, side, difficulty: 'guided', seed: 3 }), city = new LiveCity();
-      const status = (i: number) => { const v = game.view().hosts[HOSTS[i].id]; return { status: v.status, known: v.known }; };
-      city.reset(status);
-      for (let n = 0; n < 40 && game.view().phase !== 'over'; n++) {
-        const hint = game.view().hint?.move, move = game.moves().find((m) => m.id === hint && !m.locked);
-        city.push((move ? game.play(move.id) : game.advance(5)).filter((e) => e.seen), status);
-        for (let k = 0; k < 2000 && city.busy; k++) city.step(0.1);
-        let look = city.step(0.1); for (let k = 0; k < 110; k++) look = city.step(0.1);
-        HOSTS.forEach((h, i) => {
-          const want = status(i), key = FIELD[want.status];
-          for (const f of Object.values(FIELD)) expect(look.hosts[i][f] > 0.5, `${s.id} ${side} ${h.id} ${f}`).toBe(f === key);
-          expect(look.hosts[i].fog > 0.5).toBe(!want.known);
-        });
-      }
+  const games = SCENARIOS.flatMap((s) => (['attacker', 'defender'] as Side[]).map((side) => [s.id, side] as const));
+  it.each(games)('%s, %s: always settles on exactly what the player knows', (scenario, side) => {
+    const game = createGame({ scenario, side, difficulty: 'guided', seed: 3 }), city = new LiveCity(); let view = game.view();
+    const status = (i: number) => { const v = view.hosts[HOSTS[i].id]; return { status: v.status, known: v.known }; };
+    city.reset(status);
+    for (let n = 0; n < 40 && view.phase !== 'over'; n++) {
+      const move = game.moves().find((m) => m.id === view.hint?.move && !m.locked), events = move ? game.play(move.id) : game.advance(5); view = game.view();
+      city.push(events.filter((e) => e.seen), status);
+      for (let k = 0; k < 2000 && city.busy; k++) city.step(0.1);
+      let look = city.step(0.1); for (let k = 0; k < 110; k++) look = city.step(0.1);
+      HOSTS.forEach((h, i) => {
+        const want = status(i), key = FIELD[want.status];
+        for (const f of Object.values(FIELD)) expect(look.hosts[i][f] > 0.5, `${h.id} ${f}`).toBe(f === key);
+        expect(look.hosts[i].fog > 0.5).toBe(!want.known);
+      });
     }
-  }, 60_000);
+  });
 
   it('raises and lowers a held bridge smoothly', () => {
     const city = new LiveCity(); city.held.add('office-core');
