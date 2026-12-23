@@ -17,7 +17,7 @@ await Promise.all([
   (async () => { // defender: opening the city starts the clock
     const p = await open(); await p.click('text=Hold the city'); await p.click('text=Start the shift'); await p.waitForTimeout(1500); await p.locator('.right .move button').first().click(); await p.waitForTimeout(300);
     const start = p.locator('.stick .primary'); say(await start.isVisible(), 'the start button is always in reach'); await start.click(); await p.waitForTimeout(3500);
-    say((await p.locator('.top .when').textContent()) !== '0h 00m', 'time runs after opening the city');
+    const seen = await p.locator('.top .when').textContent(); await p.screenshot({ path: 'media/smoke-clock.png' }); say(seen !== '0h 00m', `time runs after opening the city (${seen})`);
   })(),
 ]);
 await browser.close(); process.exit(bad ? 1 : 0);

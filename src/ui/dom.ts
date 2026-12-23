@@ -11,7 +11,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props = 
     else if (k === 'style') el.setAttribute('style', String(v));
     else el.setAttribute(k, v === true ? '' : String(v));
   }
-  el.append(...children.filter((c): c is Node | string | number => c !== false && c !== null && c !== undefined).map((c) => (typeof c === 'number' ? String(c) : c)));
+  el.append(...children.filter((c): c is Node | string | number => c !== false && c !== null && c !== undefined).map((c) => (typeof c === 'number' ? String(c) : typeof c === 'string' ? c.replace(/([A-Z]{3})-(\d\d)/g, '$1-\u2060$2') : c))); // machine codes never break across lines
   return el;
 }
 

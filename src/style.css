@@ -91,6 +91,8 @@ details { margin-top: 16px; } summary { cursor: pointer; font-size: 14.5px; font
 /* the last moments: clear the desk and let the city speak */
 .top, .left, .right { transition: opacity .6s, transform .6s, visibility 0s .6s; } [data-phase=over] .top { opacity: 0; transform: translateY(-20px); visibility: hidden; } [data-phase=over] .right { opacity: 0; transform: translateX(30px); visibility: hidden; } [data-phase=over] .left > :not(.now) { display: none; } [data-phase=over] .left .now { margin: 0; padding: 0; border: 0; } [data-phase=over] .left .now h2 { font-size: 30px; } [data-phase=over] .tabs { display: none; } [data-phase=over] .left { display: block !important; }
 
+.right > .second + h2, .right > .state + h2, .right > .hostfacts ~ h2 { margin-top: 20px; } .floors h3 { font-size: 15px; font-weight: 700; color: var(--side); padding: 6px 0 8px; }
+
 /* debrief */
 .debrief { padding-top: 26px; } .verdict { display: flex; gap: 22px; justify-content: space-between; align-items: flex-start; } .panel .verdict h2 { font-size: 36px; font-weight: 820; letter-spacing: -.028em; line-height: 1.06; } .verdict p { margin-top: 12px; font-size: 17px; color: var(--body); } .grade { flex: none; width: 88px; height: 88px; border-radius: 14px; display: grid; place-items: center; font-size: 60px; font-weight: 850; line-height: 1; background: var(--side-deep); padding-top: 6px; } .lost .grade { background: #33424d; }
 .facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 24px 0; } .facts div { display: flex; flex-direction: column; } .facts dd { font-size: 27px; font-weight: 650; line-height: 1.1; } .facts dt { font-size: 14px; color: var(--soft); line-height: 1.3; margin-top: 4px; order: 2; }
