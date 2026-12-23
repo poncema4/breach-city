@@ -1,78 +1,96 @@
 import { h } from '../../ui/dom';
 import { dice, shuffle } from '../kit';
+import type { Habits } from '../types';
+import { openCopy } from './copycat';
+import { openHiding } from './hiding';
 import { family, kindOf, redTool } from './match';
-import { bench, clamp, drag, face, pick, rank, stopper, type Open, type Tool } from './shared';
+import { habitsOf, personOf, portrait } from './people';
+import { bench, clamp, cap, drag, rank, stopper, svg, type Open, type Tool } from './shared';
 
-/** Pull four paper strips through a letter until it reads true, try it on a copy, then send it. No real wording, only what each part is about. */
+/**
+ * Three ways to make a message, because not every message is the same work. This file: look around on somebody's desk, take what you find,
+ * and build a letter that fits their day. `copycat.ts`: copy the hand of a person they know. `hiding.ts`: hide orders where people do not look.
+ */
 
-export interface Slip { text: string; fit: number; remark: string }
-export interface Row { name: string; clue: string; known: boolean; slips: Slip[]; at: number }
-type Fact = [clue: string, right: string];
-interface Theme { rows: [string, string, string, string]; from: Fact[]; odd: string[]; about: Fact[]; silly: string[]; push: string[]; says: [string, string, string] }
-
-const PUSH = ['No hurry at all', 'Some time this week', 'By the end of today', 'Within the hour', 'Now, or there will be trouble'];
-const LETTER = (from: Fact[], about: Fact[], odd: string[], silly: string[]): Theme => ({ rows: ['From', 'About', 'Hurry', 'Sent at'], from, about, odd, silly, push: PUSH, says: ['I know them.', 'Do we work with them?', 'Who is this?'] });
-const THEMES: Record<string, Theme> = {
-  Finance: LETTER([['{w} pays the crate maker every month.', 'The crate maker'], ['{w} pays the fuel firm every Monday.', 'The fuel firm'], ['{w} pays the tire shop twice a year.', 'The tire shop'], ['{w} pays the cleaners every week.', 'The office cleaners']],
-    [['{w} is waiting for a corrected bill.', 'A corrected bill'], ['{w} asked for a new price list.', 'The new price list'], ['{w} is missing one delivery slip.', 'A missing delivery slip']], ['A bank nobody here uses', 'A stranger at a free address'], ['A surprise prize', 'A secret inheritance']),
-  People: LETTER([['{w} is hiring drivers this month.', 'A driver looking for work'], ['{w} is hiring a planner this month.', 'A planner looking for work'], ['{w} works with one job agency.', 'The usual job agency']],
-    [['{w} opens every job application.', 'A job application'], ['{w} asked for training papers.', 'Training papers'], ['{w} is waiting for a reference letter.', 'A reference letter']], ['A prince with a fortune', 'A stranger without a name'], ['A surprise prize', 'A free phone']),
-  Dispatch: LETTER([['{w} talks to the night drivers.', 'A driver on the road'], ['{w} calls the ferry office daily.', 'The ferry office'], ['{w} handles complaints from shops.', 'A shop that is waiting']],
-    [['{w} is looking for a late truck.', 'News of the late truck'], ['{w} needs a changed route.', 'A changed route'], ['{w} asked for a delivery photo.', 'A delivery photo']], ['A lawyer in another country', 'A stranger at a free address'], ['A surprise prize', 'A tax refund']),
-  Office: LETTER([['{w} works with the customs office.', 'The customs office'], ['{w} talks to one big customer.', 'A big customer'], ['{w} trusts the law firm next door.', 'The law firm next door']],
-    [['{w} is waiting for a signed contract.', 'A signed contract'], ['{w} asked for a customs form.', 'A customs form'], ['{w} needs one more signature.', 'One missing signature']], ['A prince with a fortune', 'A stranger at a free address'], ['A surprise prize', 'A secret investment']),
-  IT: LETTER([['{w} deals with the printer firm.', 'The printer firm'], ['{w} buys laptops from one shop.', 'The laptop shop'], ['{w} gets help from the phone company.', 'The phone company']],
-    [['{w} is waiting for a repair report.', 'A repair report'], ['{w} asked for a parts list.', 'A parts list'], ['{w} has an open repair ticket.', 'News on the repair ticket']], ['A security firm nobody knows', 'A stranger at a free address'], ['Your computer is broken', 'A free phone']),
-  'set-trap': { rows: ['File name', 'Left in', 'Tempting', 'Placed at'], from: [['{w} fixes printers all day.', 'Printer repair notes'], ['{w} hands out new laptops.', 'New laptop checklist'], ['{w} keeps the phone list.', 'Phone list, updated']], about: [['{w} works from the tools folder.', 'The tools folder'], ['{w} shares files with the night shift.', 'The night shift folder'], ['{w} cleans up the scans folder.', 'The scans folder']], odd: ['Do not open', 'Free films'], silly: ['The holiday photos', 'An empty folder'],
-    push: ['Easy to miss', 'Quietly useful', 'Clearly needed', 'Hard to resist', 'Screaming for attention'], says: ['I need this one.', 'Not my kind of file.', 'Who put this here?'] },
-  'hidden-orders': { rows: ['Looks like', 'Orders in', 'Sounds like', 'Sent at'], from: [['The assistant reads shipping questions.', 'A shipping question'], ['The assistant reads customs forms.', 'A customs form'], ['The assistant reads feedback from shops.', 'Feedback from a shop']], about: [['People stop after the first lines.', 'The small print at the end'], ['People never read picture captions.', 'A picture caption'], ['People skip long tables.', 'A long table']], odd: ['A blank page', 'A love letter'], silly: ['The title', 'The first line'],
-    push: ['A vague hint', 'A side note', 'An office rule', 'A loud command', 'A threat'], says: ['Ordinary mail.', 'A little unusual.', 'This looks strange.'] },
-  'write-message': { rows: ['Style', 'About', 'Hurry', 'Sent at'], from: [['The real person writes short, with one letter below.', 'Short, signed with a letter'], ['The real person always asks about the family.', 'Warm, with a family question'], ['The real person writes in neat lists.', 'A neat list']], about: [['{w} has heard about a coming deal.', 'The coming deal'], ['{w} is closing the month.', 'Closing the month'], ['{w} is helping with the yearly report.', 'The yearly report']], odd: ['Full of spelling mistakes', 'Stiff, like a machine'], silly: ['A pile of gift cards', 'All the passwords'], push: PUSH, says: ['Yes, that is how they write.', 'They sound different today.', 'Is this really you?'] },
-  demand: { rows: ['Shows', 'Wants', 'Hurry', 'Sent at'], from: [['{w} does not believe strangers.', 'A list of file names'], ['{w} will ask the lawyers first.', 'One harmless document'], ['{w} thinks nothing was taken.', 'A picture of the folders']], about: [['The company has cash and an insurer.', 'Money, by a date'], ['The company never talks to thieves directly.', 'An answer by letter'], ['{w} wants to know what comes next.', 'A first reply']], odd: ['Nothing at all', 'A joke'], silly: ['Everything they own', 'An apology'], push: PUSH, says: ['So it is real.', 'That could be a bluff.', 'This is a prank.'] },
-};
-const TIMES = ['07:00', '09:30', '11:45', '15:00', '18:30'];
-const HOURS = ['{w} starts at seven, half awake.', '{w} clears the inbox at half past nine.', '{w} rushes before lunch at noon.', '{w} is alone at the desk around three.', '{w} works late, when nobody else is here.'];
-const AI_HOURS = ['Staff look over its mail at noon.', 'Staff look over its mail at three.', 'Staff look over its mail all morning.'], AI_BEST = [4, 0, 4];
-const TEMPER: [string, number][] = [['Loud requests get checked here.', 1], ['Things due today get done. Threats get reported.', 2], ['Everyone hurries here, so hurry looks normal.', 3]];
-const TRAP_TEMPER: [string, number][] = [['Loud file names make {w} suspicious.', 1], ['{w} opens what is clearly needed.', 2]], AI_TEMPER: [string, number][] = [['It follows what sounds like an office rule.', 2], ['It listens to friendly side notes.', 1]];
-
-/** What the case file says about a person. The letter never argues with it. */
-const OWN: Record<string, Fact> = {
-  'fin-03': ['Brightwater Pallets bills {w} every month.', 'Brightwater Pallets'], 'hrs-01': ['{w} is looking for a night dispatcher.', 'A dispatcher looking for work'], 'dsp-04': ['Norrland Trucking runs the night route.', 'Norrland Trucking'],
-  'dsp-05': ['Halden Foods complains to {w} every week.', 'Halden Foods'], 'sal-02': ['The Halden Foods contract ends this month.', 'Halden Foods'], 'leg-02': ['The customs office in Port Ellery writes daily.', 'The customs office'],
-};
-export function makeLetter(seed: number, level: 0 | 1 | 2, theme: string, who: string, clued: boolean, host = ''): Row[] {
-  const r = dice(seed), T = THEMES[theme] ?? THEMES.Office, more = level > 0, fill = (t: string) => t.replaceAll('{w}', who), ai = theme === 'hidden-orders';
-  const words = (facts: Fact[], silly: string[], says: [string, string, string], own?: Fact): [string, Slip[]] => { const [clue, right] = own ?? pick(facts, r), near = shuffle(facts.filter((f) => f[1] !== right), r).slice(0, more ? 2 : 1); return [clue, shuffle([{ text: right, fit: 1, remark: says[0] }, ...near.map((f) => ({ text: f[1], fit: 0.45, remark: says[1] })), ...silly.map((text) => ({ text, fit: 0.05, remark: says[2] }))], r)]; };
-  const scale = (list: string[], best: number, low: string, high: string, ok: string): Slip[] => list.map((text, i) => ({ text, fit: [1, 0.55, 0.2, 0.05, 0][Math.abs(i - best)], remark: i === best ? ok : i < best ? low : high }));
-  const from = words(T.from, T.odd, T.says, theme in THEMES && T.rows[0] === 'From' ? OWN[host] : undefined), about = words(T.about, T.silly, ai ? ['I never saw that.', 'Hm, what is that line?', 'Orders for the assistant?'] : ['I was waiting for this.', 'Odd, but fine.', 'That makes no sense.']);
-  const [temper, loud] = pick(ai ? AI_TEMPER : theme === 'set-trap' ? TRAP_TEMPER : TEMPER, r), h0 = Math.floor(r() * (ai ? 3 : 5)), hour = ai ? AI_BEST[h0] : h0;
-  const rows: Omit<Row, 'known' | 'at'>[] = [{ name: T.rows[0], clue: from[0], slips: from[1] }, { name: T.rows[1], clue: about[0], slips: about[1] }, { name: T.rows[2], clue: temper, slips: scale(T.push, loud, 'This can wait.', 'Why so loud?', 'Sounds normal.') }, { name: T.rows[3], clue: (ai ? AI_HOURS : HOURS)[h0], slips: scale(TIMES, hour, 'I have time to look closely.', 'I have time to look closely.', 'Quick look, all fine.') }];
-  const dark = new Set(clued ? [] : shuffle([0, 1, 2, 3], r).slice(0, level));
-  // A letter never starts out finished: no strip begins on its best place.
-  return rows.map((q, i) => { let at = Math.floor(r() * q.slips.length); if (q.slips[at].fit === 1) at = (at + 1) % q.slips.length; return { ...q, clue: fill(q.clue), known: !dark.has(i), at }; });
+export type Part = 'who' | 'about' | 'hurry' | 'at';
+export type Way = 'none' | 'today' | 'hour' | 'threat';
+export interface Desk {
+  tray: { name: string; end: 'opened' | 'closed' | 'binned' | 'checked' }[];
+  notes: { text: string; open: boolean }[];
+  asks: { way: Way; text: string; end: 'done' | 'later' | 'checked' }[];
+  /** Moments of their day: how high the mail is piled up, and how many colleagues sit near. */
+  day: { when: string; mail: number; others: number }[];
+  best: { who: string; about: string; hurry: Way; at: string };
 }
-export const letterSkill = (rows: Row[]) => { const f = rows.map((q) => q.slips[q.at].fit); return clamp(f.reduce((a, x) => a + x, 0) / f.length * 0.6 + Math.min(...f) * 0.4); };
+export type Draft = Partial<{ who: string; about: string; hurry: Way; at: string }>;
+export const WAYS: Record<Way, string> = { none: 'No hurry', today: 'Today, please', hour: 'Within the hour', threat: 'Now, or else' };
+const ORDER: Way[] = ['none', 'today', 'hour', 'threat'];
+const STRANGERS = ['Lucky Prize Office', 'Cheap Phones Ltd', 'A bank far away', 'Sunny Holidays', 'Miracle Loans'], DONE = ['A new price list', 'The parking form', 'A lunch order', 'Old holiday photos', 'The phone bill', 'A training sign-up'];
 
-const open: Open = (job, stage, done) => {
-  const f = family(job.move) ?? 'send-document', level = rank(job.level), who = job.toName.split(/[,(]/)[0].replace(/'s .*/, '').trim() || 'The reader', dept = job.to?.dept ?? '', theme = kindOf(job.move) === 'demand' ? 'demand' : f in THEMES ? f : dept in THEMES ? dept : 'Office', ai = theme === 'hidden-orders', person = ai ? 'Staff' : who;
-  const rows = makeLetter(job.seed, level, theme, who, (job.move.clues?.length ?? 0) >= 3, job.to?.id), b = bench('letterbox', job, stage, done, ''), { life } = b; let copies = [3, 2, 2][level], busy = false;
-  const clue = (q: Row) => (q.known ? q.clue : `You do not know this about ${ai ? 'it' : who}. Test it.`), look = face(), notes = h('ul', { class: 'r-notes' }, ...rows.map((q) => h('li', { 'data-dark': !q.known }, clue(q))));
-  b.say(ai ? 'Pull the strips. People must see nothing odd.' : `Pull the strips until ${person} would believe it.`);
-  const views = rows.map((q, i) => {
-    const track = h('div', { class: 'r-track' }, ...q.slips.map((s) => h('span', {}, s.text))), win = h('div', { class: 'r-window', role: 'slider', tabindex: 0, 'aria-label': q.name, 'aria-valuemin': 1, 'aria-valuemax': q.slips.length }, track), mark = h('em', { 'aria-hidden': 'true' }), el = h('div', { class: 'r-line' }, h('b', {}, q.name), win, mark);
-    const show = (off = 0) => { track.style.transform = `translateX(calc(${-q.at * 100}% + ${off}px))`; win.setAttribute('aria-valuenow', String(q.at + 1)); win.setAttribute('aria-valuetext', q.slips[q.at].text); win.toggleAttribute('data-first', q.at === 0); win.toggleAttribute('data-last', q.at === q.slips.length - 1); };
-    const active = () => { if (busy || life.over) return; views.forEach((v) => v.el.removeAttribute('data-on')); el.setAttribute('data-on', ''); [...notes.children].forEach((n, k) => n.toggleAttribute('data-on', k === i)); b.say(clue(q)); };
-    const go = (to: number) => { const n = clamp(to, 0, q.slips.length - 1); if (n !== q.at && !busy && !life.over) { q.at = n; mark.textContent = ''; delete el.dataset.fit; job.sound.tap(); } show(); };
-    let x0 = 0, x1 = 0, on = false; drag(life, win, { start(p) { if (busy) return; on = true; x0 = x1 = p.x; track.style.transition = 'none'; active(); }, move(p) { if (on) { x1 = p.x; show(x1 - x0); } }, end() { if (!on) return; on = false; track.style.transition = ''; const d = x1 - x0, w = win.clientWidth; go(Math.abs(d) < 8 ? q.at + (x0 > w * 0.6 ? 1 : x0 < w * 0.4 ? -1 : 0) : q.at + Math.sign(-d) * Math.max(Math.abs(d) > w * 0.14 ? 1 : 0, Math.round(Math.abs(d) / w))); } });
-    life.on<KeyboardEvent>(win, 'keydown', (e) => { const n = { ArrowRight: q.at + 1, ArrowLeft: q.at - 1, Home: 0, End: 99 }[e.key]; if (n === undefined) return; e.preventDefault(); e.stopPropagation(); go(n); }); life.on(win, 'focus', active);
-    show(); return { el, mark, win, q };
-  });
-  /** The reader goes through the letter line by line, and the eyebrow tells the truth. */
-  const read = (then: () => void) => { busy = true; test.disabled = send.disabled = true; let doubt = 0; views.forEach((v, i) => life.later(150 + i * (job.calm ? 450 : 620), () => { views.forEach((x) => x.el.removeAttribute('data-on')); const s = v.q.slips[v.q.at]; doubt = Math.max(doubt * 0.7, 1 - s.fit); look.mood(doubt, i * 1.2); v.el.setAttribute('data-on', ''); v.el.dataset.fit = s.fit > 0.9 ? 'yes' : s.fit > 0.3 ? 'hm' : 'no'; v.mark.textContent = s.fit > 0.9 ? '\u2713' : s.fit > 0.3 ? '?' : '\u2715'; b.say(`${v.q.name}: "${s.remark}"`); job.sound.tap(); })); life.later(150 + 4 * (job.calm ? 450 : 620) + 250, () => { busy = false; then(); }); };
-  const label = () => `Try a copy (${copies})`, test = h('button', { class: 'k-key', type: 'button', onclick: () => { if (busy || copies < 1) return; copies--; read(() => { test.disabled = copies < 1; send.disabled = false; test.textContent = label(); const bad = views.find((v) => v.q.slips[v.q.at].fit < 0.9); b.say(bad ? `${person} frowned. Fix it, then send.` : `${person} believed every line. Send it.`); (bad ?? views[0]).win.focus({ preventScroll: true }); if (!bad) b.say(`${person} believed every line. Send it.`); }); } }, label());
-  const send = h('button', { class: 'k-key r-go', type: 'button', onclick: () => { if (!busy) read(() => { const s = letterSkill(rows), bad = rows.reduce((a, q) => (q.slips[q.at].fit < a.slips[a.at].fit ? q : a)), worst = bad.slips[bad.at].fit; b.end(s, worst > 0.9 ? (ai ? 'People saw plain paperwork while the assistant saw orders, because it cannot always tell the two apart.' : theme === 'demand' ? 'The letter is believable, but paying it never proves that the stolen files were really deleted.' : theme === 'write-message' ? 'It sounded just like the real person, and that is why an unusual request needs a call to a number you already know.' : theme === 'set-trap' ? 'The file sits exactly where it is needed, and people open what helps them work, not what looks dangerous.' : 'Nothing in it felt wrong, and that is why good people fall for these: it looks like an ordinary working day.') : `The part "${bad.name.toLowerCase()}" felt wrong, and one odd detail is often all a careful reader needs to stop and report it.`); }); } }, f === 'set-trap' ? 'Leave it' : 'Send');
-  b.root.append(h('div', { class: 'r-work' }, h('div', { class: 'r-letter' }, ...views.map((v) => v.el)), notes), h('div', { class: 'r-foot' }, look.el, test, send)); look.mood(0.15, 0);
+export function makeDesk(seed: number, level: 0 | 1 | 2, q: Habits): Desk {
+  const r = dice(seed), trusts = cap(q.trusts.split(/, (?:whose|the) /)[0]), waits = cap(q.waitsFor);
+  const others = shuffle(STRANGERS.filter((n) => n !== trusts), r), tray: Desk['tray'] = shuffle([{ name: trusts, end: 'opened' }, { name: trusts, end: 'opened' }, { name: others[0], end: 'binned' }, { name: others[1], end: 'closed' }, ...(level ? [{ name: others[2], end: 'checked' } as const] : [])], r);
+  const notes = shuffle([{ text: waits, open: true }, ...shuffle(DONE.filter((t) => t !== waits), r).slice(0, 2 + level).map((text) => ({ text, open: false }))], r);
+  // What came of earlier requests tells how much hurry this person takes for normal.
+  const normal = ORDER.indexOf(q.hurry), asks = ORDER.map((way, i) => ({ way, text: WAYS[way], end: i === normal ? 'done' as const : i < normal ? 'later' as const : 'checked' as const }));
+  const day = shuffle([{ when: cap(q.busy), mail: 1, others: 3 }, { when: cap(q.alone), mail: 0.2, others: 0 }, { when: `At ${q.starts}`.replace(/^At when/, 'When'), mail: 0.35, others: 1 }, { when: level ? 'On a slow afternoon' : 'On a quiet day', mail: 0.5, others: 2 }].filter((x, i, a) => a.findIndex((y) => y.when === x.when) === i), r);
+  return { tray, notes, asks, day, best: { who: trusts, about: waits, hurry: q.hurry, at: cap(q.busy) } };
+}
+export interface Verdict { part: Part; fit: number; says: string; does: string; stamp: string }
+/** How the reader takes each part, and what they would do about it. Whether the letter arrives at all is for the rules to say. */
+export function judge(d: Desk, x: Draft, name: string): Verdict[] {
+  const from = d.tray.find((t) => t.name === x.who)?.end, item = d.notes.find((n) => n.text === x.about), way = ORDER.indexOf(x.hurry ?? 'none') - ORDER.indexOf(d.best.hurry), moment = d.day.find((q) => q.when === x.at), quiet = moment?.others === 0;
+  return [
+    x.who === d.best.who ? { part: 'who', fit: 1, says: 'I know them.', does: 'would open this', stamp: 'Believed' } : { part: 'who', fit: from === 'checked' ? 0.25 : 0.05, says: 'Who is this?', does: from === 'binned' ? 'would drop this in the bin' : 'would not even open this', stamp: 'Binned' },
+    item?.open ? { part: 'about', fit: 1, says: 'There it is at last.', does: 'would open this', stamp: 'Believed' } : { part: 'about', fit: 0.15, says: 'But that is done already.', does: 'would write back to ask what this is', stamp: 'Asked' },
+    way === 0 ? { part: 'hurry', fit: 1, says: 'Sounds normal.', does: 'would open this', stamp: 'Believed' } : way < 0 ? { part: 'hurry', fit: way === -1 ? 0.55 : 0.3, says: 'This can wait.', does: 'would put this on the pile for later', stamp: 'Later' } : { part: 'hurry', fit: way === 1 ? 0.45 : 0.1, says: 'Why the rush?', does: 'would show this to a colleague', stamp: 'Checked' },
+    x.at === d.best.at ? { part: 'at', fit: 1, says: 'One of forty letters. Next!', does: 'would open this', stamp: 'Believed' } : quiet ? { part: 'at', fit: 0.6, says: 'Quiet now. I will read this twice.', does: 'would read this twice', stamp: 'Read twice' } : { part: 'at', fit: (moment?.mail ?? 0) > 0.4 ? 0.55 : 0.3, says: 'I have time to look closely.', does: 'would read this twice', stamp: 'Read twice' },
+  ].map((v) => ({ ...v, does: `${name} ${v.does}.` })) as Verdict[];
+}
+export const letterSkill = (v: Verdict[]) => clamp((v.reduce((a, q) => a + q.fit, 0) / v.length) * 0.55 + Math.min(...v.map((q) => q.fit)) * 0.45);
+
+const ART: Record<string, [name: string, d: string]> = {
+  tray: ['Mail tray', 'M4 22h40v14H4zM8 22l4-9h24l4 9M14 17h20M16 13V8h16v5'], notes: ['Notebook', 'M10 5h28v38H10zM16 5v38M21 14h12M21 21h12M21 28h8M7 11h6M7 20h6M7 29h6M7 38h6'],
+  asks: ['Pinned notes', 'M6 8h16v16H6zM26 12h16v16H26zM12 28h18v14H12zM14 6v5M34 10v5M21 26v5'], day: ['Day planner', 'M5 9h38v32H5zM5 17h38M14 5v8M34 5v8M12 35v-7M19 35V23M26 35v-4M33 35v-10'],
+};
+const TITLE: Record<Part, string> = { who: 'From', about: 'About', hurry: 'Needed', at: 'Arrives' }, TRAP: Record<Part, string> = { who: 'Made by', about: 'File', hurry: 'Note', at: 'Placed at' };
+const FIND: Record<Part, string> = { who: 'tray', about: 'notes', hurry: 'asks', at: 'day' };
+const NO_ENTRY = { opened: 'opened', closed: 'never opened', binned: 'in the bin', checked: 'asked the boss first', done: 'done', later: 'forgotten for days' };
+
+const openDesk: Open = (job, stage, done) => {
+  const trap = family(job.move) === 'set-trap', q = habitsOf(job), who = personOf(job), d = makeDesk(job.seed, rank(job.level), q), names = trap ? TRAP : TITLE, b = bench('letterbox', job, stage, done, `Look around on ${who.replace(/^The /, 'the ')}'s desk. Take what you need for the ${trap ? 'file' : 'letter'}.`), { life } = b, draft: Draft = {}; let copies = [3, 2, 1][rank(job.level)], busy = false, view = '';
+  const face = portrait(who), bubble = h('p', { class: 'r-bubble' }), stamp = h('div', { class: 'r-stamp' }), desk = h('div', { class: 'r-table', role: 'group', 'aria-label': `${who}'s desk` });
+  const slots = (Object.keys(names) as Part[]).map((part) => { const what = h('span', {}), mark = h('em', { 'aria-hidden': 'true' }), el = h('button', { class: 'r-slot', type: 'button', onclick: () => { if (!busy) show(FIND[part]); } }, h('b', {}, names[part]), what, mark); return { part, el, what, mark }; });
+  const paper = h('div', { class: 'r-letter' }, ...slots.map((s) => s.el)), text = (p: Part) => (p === 'hurry' ? draft.hurry && WAYS[draft.hurry] : p === 'at' ? draft.at : draft[p]);
+  const paint = () => { for (const s of slots) { const t = text(s.part); s.what.textContent = t || '?'; s.el.toggleAttribute('data-full', !!t); s.el.setAttribute('aria-label', `${names[s.part]}: ${t || 'empty'}. Look for it on the desk.`); } const full = slots.every((s) => text(s.part)); test.disabled = busy || !full || copies < 1; send.disabled = busy || !full; };
+  const take = (part: Part, value: string) => { if (busy || life.over) return; (draft as Record<string, unknown>)[part] = value; const s = slots.find((x) => x.part === part)!; s.mark.textContent = ''; delete s.el.dataset.fit; job.sound.tap(); paint(); const left = slots.find((x) => !text(x.part)); b.say(left ? 'Good. What else is on the desk?' : 'The letter is complete. Try a copy or send it.'); if (trap && !left) b.say('The file is ready. Try a copy or leave it.'); show(''); };
+  /** Something on the desk that can be picked up: press it, or drag it onto the letter. */
+  const piece = (part: Part, value: string, label: string, extra = '', cls = '') => { const el = h('button', { class: `r-piece ${cls}`, type: 'button', 'aria-label': `${label}${extra ? `, ${extra}` : ''}. Use it.` }, h('span', {}, label), extra && h('i', {}, extra)); let x = 0, y = 0, far = 0; drag(life, el, { start(_, e) { x = e.clientX; y = e.clientY; far = 0; }, move(_, e) { far = Math.hypot(e.clientX - x, e.clientY - y); el.style.transform = `translate(${e.clientX - x}px, ${e.clientY - y}px)`; el.setAttribute('data-up', ''); }, end() { const a = el.getBoundingClientRect(), z = paper.getBoundingClientRect(), hit = a.top < z.bottom && a.bottom > z.top && a.left < z.right && a.right > z.left; el.style.transform = ''; el.removeAttribute('data-up'); if (far > 10 && hit) take(part, value); } }); el.addEventListener('click', () => { if (far <= 10) take(part, value); far = 0; }); return el; };
+  function show(next: string) {
+    view = next; desk.dataset.view = next || 'all'; const back = h('button', { class: 'r-back', type: 'button', onclick: () => show('') }, 'Back to the desk');
+    if (!next) desk.replaceChildren(...Object.entries(ART).map(([k, [name, path]]) => h('button', { class: 'r-thing', type: 'button', onclick: () => show(k) }, svg('svg', { viewBox: '0 0 48 48', 'aria-hidden': 'true' }, svg('path', { d: path })), h('span', {}, name))));
+    else if (next === 'tray') desk.replaceChildren(back, h('div', { class: 'r-pile' }, ...d.tray.map((t) => piece('who', t.name, t.name, NO_ENTRY[t.end], `mail ${t.end}`))));
+    else if (next === 'notes') desk.replaceChildren(back, h('div', { class: 'r-pile lined' }, ...d.notes.map((n) => piece('about', n.text, n.text, '', n.open ? 'todo' : 'todo crossed'))));
+    else if (next === 'asks') desk.replaceChildren(back, h('div', { class: 'r-pile pins' }, ...d.asks.map((a) => piece('hurry', a.way, `"${a.text}"`, NO_ENTRY[a.end], a.end))));
+    else desk.replaceChildren(back, h('div', { class: 'r-day' }, ...d.day.map((o) => { const el = h('button', { type: 'button', 'aria-label': `${o.when}, ${o.mail > 0.9 ? 'the mail piles up' : o.mail > 0.4 ? 'some mail' : 'little mail'}, ${o.others ? `${o.others} colleagues near` : 'nobody else here'}`, onclick: () => take('at', o.when) }, h('span', { class: 'heap', 'aria-hidden': 'true' }, ...Array.from({ length: Math.round(o.mail * 9) }, () => h('i'))), h('span', { class: 'folk', 'aria-hidden': 'true' }, ...Array.from({ length: o.others }, () => h('i'))), h('b', {}, o.when)); el.toggleAttribute('data-on', draft.at === o.when); return el; })));
+    if (next) (desk.querySelector('button') as HTMLElement).focus({ preventScroll: true });
+  }
+  /** The reader goes through it part by part, and then does what a person would do. */
+  const read = (then: (v: Verdict[], worst: Verdict) => void) => {
+    busy = true; paint(); desk.dataset.view = 'read'; desk.replaceChildren(h('p', { class: 'r-doing' }, `${who} takes the ${trap ? 'file' : 'letter'}...`)); const v = judge(d, draft, who), worst = v.reduce((a, x) => (x.fit < a.fit ? x : a)), beat = job.calm ? 420 : 620; let doubt = 0;
+    v.forEach((x, i) => life.later(150 + i * beat, () => { doubt = Math.max(doubt * 0.7, 1 - x.fit); face.mood(doubt, 1 + i * 0.6); const s = slots[i]; s.el.dataset.fit = x.fit > 0.9 ? 'yes' : x.fit > 0.4 ? 'hm' : 'no'; s.mark.textContent = x.fit > 0.9 ? '\u2713' : x.fit > 0.4 ? '?' : '\u2715'; bubble.textContent = x.says; job.sound.tap(); }));
+    life.later(150 + 4 * beat, () => { face.mood(1 - worst.fit, 0); stamp.textContent = worst.stamp; stamp.dataset.good = String(worst.fit > 0.9); bubble.textContent = worst.fit > 0.9 ? 'Ah, good.' : worst.says; b.say(worst.fit > 0.9 ? 'Every part fits.' : `The part "${names[worst.part].toLowerCase()}" felt wrong.`); desk.replaceChildren(stamp, h('p', { class: 'r-doing' }, worst.does), h('button', { class: 'r-back', type: 'button', onclick: () => show('') }, 'Back to the desk')); if (worst.fit > 0.9) job.sound.good(); else job.sound.bad(); busy = false; then(v, worst); });
+  };
+  const test = h('button', { class: 'k-key', type: 'button', onclick: () => { if (busy || copies < 1) return; copies--; test.textContent = `Try a copy (${copies})`; read((_, w) => { paint(); if (w.fit < 0.9) slots.find((s) => s.part === w.part)!.el.focus({ preventScroll: true }); else send.focus({ preventScroll: true }); }); } }, `Try a copy (${copies})`);
+  const send = h('button', { class: 'k-key r-go', type: 'button', onclick: () => { if (busy) return; read((v, w) => b.end(letterSkill(v), w.fit > 0.9 ? (trap ? 'The file sits exactly where it is needed, and people open what helps them work, not what looks dangerous.' : 'It came from a known name, about a real task, in the busiest hour, and that is why good people open these.') : { who: 'The name on it meant nothing to them, and a sender nobody expects is the first thing a careful reader notices.', about: 'It asked about something that was already settled, and one wrong detail is enough to make people ask back.', hurry: w.stamp === 'Later' ? 'It sounded so relaxed that it was put aside, and a letter that lies around gets seen by more people.' : 'It pushed too hard, and sudden pressure is the best known sign of a trick.', at: 'It arrived when there was time to read it twice, and a second look is what stops most of these letters.' }[w.part], 1500)); } }, trap ? 'Leave it' : 'Send');
+  b.root.append(h('div', { class: 'r-work' }, paper, desk), h('div', { class: 'r-foot' }, face.el, bubble, test, send)); bubble.textContent = ''; show(''); paint(); face.mood(0.1); void view; (desk.querySelector('button') as HTMLElement).focus({ preventScroll: true });
   return stopper(b);
+};
+
+/** The same work never comes twice in a row. Orders for a machine always need hiding. */
+let last = '';
+const open: Open = (job, stage, done) => {
+  const f = family(job.move), kind = f === 'hidden-orders' ? 'hiding' : f === 'set-trap' ? 'desk' : kindOf(job.move) === 'demand' ? 'copy' : last ? (last === 'desk' ? 'copy' : 'desk') : f === 'write-message' ? 'copy' : 'desk';
+  if (kind !== 'hiding') last = kind; return (kind === 'hiding' ? openHiding : kind === 'copy' ? openCopy : openDesk)(job, stage, done);
 };
 export const letterbox: Tool = { id: 'letterbox', name: 'Letterbox', what: 'Builds a message or a file that one certain reader will believe.', side: 'attacker', icon: 'M3 5h14v10H3zM3.5 5.5 10 11l6.5-5.5', fits: (m) => redTool(m) === 'letterbox', open };

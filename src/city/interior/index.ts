@@ -52,6 +52,8 @@ export interface Interior {
   anchor(floor: number, item: number): Vector3;
   /** The center of a thing, for finding the one closest to a fingertip. */
   middle(floor: number, item: number): Vector3;
+  /** Where somebody who should not be here stands, one place on each floor of the story. */
+  intruders(): Vector3[];
   /** The whole building. */
   camera(aspect: number): Shot;
   /** The floors of the story, as large as they go. */
@@ -229,13 +231,15 @@ export function createInterior(options: InteriorOptions): Interior {
     },
     highlight(i) { selected = i && base ? base.slots.findIndex((s) => s.floor === i.floor && s.item === i.item) : -1; },
     anchor(floor, item) { const s = slotOf(floor, item); return world(s.x, s.y + s.h * 0.86, s.z + s.hz * 0.5); },
+    intruders: () => live ? live.room.thief.map((q) => { const p = q.node.getWorldPosition(new Vector3()); return world(p.x, p.y, p.z); }) : [],
     middle(floor, item) { const s = slotOf(floor, item); return world(s.x, s.y + s.h / 2, s.z); },
     camera(aspect) { // all of it, so a tower is seen as a tower
       if (!base) return shot(0, 5, 0, 14, 14, 0.2, 0.17, aspect); const { rooms, top } = base.plan, q = span(rooms), tall = aspect < 0.8; return shot((q.x0 + q.x1) / 2, top * 0.49, 0, q.x1 - q.x0 + (tall ? 2.4 : 4), top * 1.1 + 2, tall ? 0.14 : 0.24, top > 34 ? 0.1 : 0.16, aspect, q.zf);
     },
-    rest(aspect) { // close enough that every thing can be tapped on a phone
-      if (!base) return this.camera(aspect); const { rooms, story } = base.plan, q = span(rooms.slice(0, story)), tall = aspect < 0.8, all = this.camera(aspect), near = shot((q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2 - 0.2, q.zf * 0.5, Math.min(18, q.x1 - q.x0 + (tall ? 0.7 : 2.4)), q.y1 - q.y0 + 1.6, tall ? 0.1 : 0.2, 0.1, aspect, q.zf * 0.5);
-      return near.position.distanceTo(near.target) < all.position.distanceTo(all.target) * 0.94 ? near : all;
+    rest(aspect) { // close enough that every thing can be tapped on a phone, with as much of a wide building as fits beside the story
+      if (!base) return this.camera(aspect); const { rooms, story } = base.plan, q = span(rooms.slice(0, story)), all = span(rooms), tall = aspect < 0.8, edge = tall ? 0.7 : 2.4, h = q.y1 - q.y0 + 1.6, own = q.x1 - q.x0 + edge, w = Math.min(all.x1 - all.x0 + edge, Math.max(own, h * aspect) * (tall ? 1.1 : 1.75)), x = Math.max(q.x1 - (w - edge) / 2, Math.min(q.x0 + (w - edge) / 2, (all.x0 + all.x1) / 2)), whole = this.camera(aspect);
+      const near = shot(x, (q.y0 + q.y1) / 2 - 0.2, q.zf * 0.5, w, h, tall ? 0.1 : 0.2, 0.1, aspect, q.zf * 0.5);
+      return near.position.distanceTo(near.target) < whole.position.distanceTo(whole.target) * 0.94 ? near : whole;
     },
     focus(floor, item, aspect) { const s = slotOf(floor, item), q = base!.plan.rooms[floor], side = -(s.x - (q.x0 + q.x1) / 2) / 6; return shot(s.x, s.y + 1.32, s.z + s.hz * 0.4, aspect < 0.8 ? 3.1 : 5, 3.75, side * 0.42, 0.13, aspect); },
     bounds() { const q = base ? span(base.plan.rooms) : { x0: -5, x1: 5, zf: 5 }; return new Box3(world(q.x0, 0, -q.zf), world(q.x1, base?.plan.top ?? 10, q.zf)); },
@@ -255,7 +259,7 @@ export function createInterior(options: InteriorOptions): Interior {
       for (const geo of [L.mesh.geometry, L.glass.geometry]) { const q = geo.getAttribute('position'), d = geo.getAttribute('aData'); for (let i = 0; i < q.count; i++) {
         const id = d.getX(i); if (owner[id] || d.getY(i) === K.Leaf) continue; /* the tips of a plant may reach over */ v.fromBufferAttribute(q, i).applyMatrix4(L.parts[id].node.matrixWorld);
         for (const s of L.slots) if (v.y > s.y + 0.06 && v.y < s.y + Math.min(s.h, 2.05) && Math.abs(v.x - s.x) < s.hx - 0.06 && v.z > s.z - s.hz + 0.06 && v.z < s.z + s.hz - 0.06) out.add(`${s.kind} ${s.floor}.${s.item}: something at ${v.toArray().map((n) => n.toFixed(2)).join(' ')}`);
-        for (const r of L.plan.rooms) if (v.y > r.y + 0.45 && v.y < r.y + r.h - 0.95 && v.x > r.x0 && v.x < r.x1 && v.z > r.zf + 0.2 && v.z < r.zf + 6) out.add(`in front of a room at ${v.toArray().map((n) => n.toFixed(2)).join(' ')}`);
+        for (const r of L.plan.rooms) if (r.story && v.y > r.y + 0.45 && v.y < r.y + r.h - 0.95 && v.x > r.x0 + 0.12 && v.x < r.x1 - 0.12 && v.z > r.zf + 0.2 && v.z < r.zf + 6) out.add(`in front of a room at ${v.toArray().map((n) => n.toFixed(2)).join(' ')}`);
       } } return [...out];
     },
     stats: () => ({ buildMs, triangles: live?.triangles ?? 0, meshes: live ? 3 : 0 }),

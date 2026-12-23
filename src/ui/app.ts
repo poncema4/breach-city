@@ -55,7 +55,7 @@ export function createApp(city: City, reduced: boolean) {
   let screen: Screen = 'title', side: Side = 'attacker', scenario: ScenarioId = 'invoice', level: Difficulty = 'guided';
   let game: Game | undefined, view: GameView | undefined, moves: Move[] = [], world = new LiveCity(), film: Playback | undefined, filmTime = 0, filmOn = false;
   let selected = -1, hovered = -1, room: Inside | undefined, item: Item | null = null, hoverItem: Item | null = null;
-  let tools: Tool[] = [], tool: Tool | undefined, bench = false, mapOn = false, workNote = '', /** On phones: how much of the story the player has already gone past. */ readTo = 0, beltAt = '';
+  let tools: Tool[] = [], tool: Tool | undefined, bench = false, mapOn = false, workNote = '', /** On phones: how much of the story the player has already gone past. */ readTo = 0, beltAt = '', /** The tools of this side while they are still loading. */ arriving: Promise<void> | undefined;
   let speed = 1, paused = true, owed = 0, skipping = false, stale: { view: GameView; moves: Move[] } | undefined, verdict: { good: boolean; text: string } | undefined, flash = 0, story: SimEvent | undefined, log: SimEvent[] = [], follow = false, tab: 'story' | 'moves' = 'moves', endAt = 0;
   const calm: CityView = { hosts: HOSTS.map(blankLook), trails: [], lift: {}, beat: -1, minutes: 0 };
   let shown: CityView = calm;
@@ -109,7 +109,7 @@ export function createApp(city: City, reduced: boolean) {
   const statusOf = (i: number): { status: LiveStatus; known: boolean } => { const v = view?.hosts[HOSTS[i].id]; return v ? { status: v.status, known: v.known } : { status: 'healthy', known: true }; };
   const hostName = (id?: string) => (!id || id === 'internet' ? 'outside' : HOST_BY_ID.get(id)?.kind === 'workstation' ? whoShort(id) : HOST_BY_ID.get(id)?.name ?? id);
   /** How much of a phone's screen the open sheet covers right now. */
-  const covered = () => { const top = [...ui.querySelectorAll('.left, .right')].map((e) => e.getBoundingClientRect()).filter((r) => r.height > 1 && r.top > innerHeight * 0.2).map((r) => r.top)[0]; return top === undefined ? Math.min(innerHeight * 0.56, 480) : Math.min(innerHeight * 0.68, innerHeight - top); };
+  const covered = () => { const top = [...ui.querySelectorAll<HTMLElement>('.left, .right')].filter((e) => e.offsetHeight > 1).map((e) => innerHeight - (parseFloat(getComputedStyle(e).bottom) || 0) - e.offsetHeight).filter((t) => t > innerHeight * 0.2)[0]; /* where it will rest, also while it still slides in */ return top === undefined ? Math.min(innerHeight * 0.56, 480) : Math.min(innerHeight * 0.68, innerHeight - top); };
   const insets = () => {
     if (innerWidth < 960 && innerHeight < 500 && innerWidth > innerHeight && (screen === 'play' || screen === 'explore')) { city.inset(0, screen === 'play' || selected >= 0 ? innerWidth * 0.46 : 0, 60, 0); return; }
     if (mapOn) { city.inset(0, 0, 60, 90); return; }
@@ -215,7 +215,7 @@ export function createApp(city: City, reduced: boolean) {
   function begin(given?: unknown) {
     const seed = typeof given === 'number' ? given : Number(new URLSearchParams(location.search).get('seed')) || Math.floor(Math.random() * 1e9);
     const fresh = createGame({ scenario, side, difficulty: level, seed }); game = fresh; view = fresh.view(); moves = fresh.moves(); world = new LiveCity(); world.reset(statusOf);
-    story = undefined; stale = undefined; verdict = undefined; skipping = false; log = []; owed = 0; paused = true; speed = 1; endAt = 0; tab = 'moves'; go('play'); city.overview(1.6); syncLinks(); saved = { scenario, side, level, seed, did: [] }; try { localStorage.setItem(SAVE, JSON.stringify(saved)); } catch { /* storage is blocked */ } workNote = ''; readTo = 0; tools = []; const mine = side; loadTools(mine).then((t) => { if (side === mine && game === fresh) tools = t; }).catch((e: unknown) => { console.error(e); }); if (history.state !== 'play') history.pushState('play', ''); if (typeof given !== 'number') tour(side === 'attacker' ? 'attacker' : 'prepare');
+    story = undefined; stale = undefined; verdict = undefined; skipping = false; log = []; owed = 0; paused = true; speed = 1; endAt = 0; tab = 'moves'; go('play'); city.overview(1.6); syncLinks(); saved = { scenario, side, level, seed, did: [] }; try { localStorage.setItem(SAVE, JSON.stringify(saved)); } catch { /* storage is blocked */ } workNote = ''; readTo = 0; tools = []; const mine = side; arriving = loadTools(mine).then((t) => { if (side === mine && game === fresh) tools = t; }).catch((e: unknown) => { console.error(e); }).finally(() => { if (game === fresh) arriving = undefined; }); if (history.state !== 'play') history.pushState('play', ''); if (typeof given !== 'number') tour(side === 'attacker' ? 'attacker' : 'prepare');
   }
 
   function syncLinks() {
@@ -254,7 +254,7 @@ export function createApp(city: City, reduced: boolean) {
   const spotOf = (m: Move) => [m.to, m.from].find((id): id is string => !!id && HOST_BY_ID.has(id)); // the list names it anyway, so it may glow before it was explored
   /** Does a move by hand: opens the right tool, and plays the move with how well it went. */
   function work(m: Move) {
-    if (m.locked || !game || world.busy || bench) return; const t = toolOf(m); if (!t) { act(m); return; }
+    if (m.locked || !game || world.busy || bench) return; if (arriving) { const g = game; void arriving.then(() => { if (game === g) work(m); }); return; } const t = toolOf(m); if (!t) { act(m); return; }
     bench = true; sound.open(); let evidence: ToolJob['evidence'], habits: ToolJob['habits']; try { evidence = game.evidence(m.id); habits = [m.to, m.from].map((id) => (id && id !== 'internet' ? game!.habits(id) : undefined)).find(Boolean); } catch (e) { console.error(e); } const host = (id?: string) => (id ? HOST_BY_ID.get(id) : undefined);
     let seed = (saved?.seed ?? 1) + (saved?.did.length ?? 0) * 7919; for (const c of m.id) seed = (seed * 31 + c.charCodeAt(0)) >>> 0;
     openBench(t, { move: m, side, level, view: view!, to: host(m.to), from: host(m.from), toName: hostName(m.to), fromName: hostName(m.from), seed, calm: reduced, evidence, habits, learn: (id) => openGuide(id), sound: { tap: () => sound.tap(), good: () => sound.blocked(), bad: () => sound.spread() } }, (r) => { bench = false; if (r) act(m, r); });
@@ -371,7 +371,6 @@ export function createApp(city: City, reduced: boolean) {
 
   let drawn = 0;
   function drawPlay() {
-    if (innerWidth < 900 && ++drawn % 12 === 0 && !city.inside && !mapOn) insets();
     const attack = side === 'attacker', busy = world.busy, small = innerWidth < 900;
     if (!busy) { if (waiting.length) { const w = waiting; waiting = []; w.forEach((run) => run()); } if (stale) { stale = undefined; if (small && !attack && view!.phase === 'live' && view!.alerts.some((a) => a.state === 'new')) tab = 'story'; } }
     // While something is still on its way, the desk keeps showing what was true before. No spoilers.
@@ -508,6 +507,7 @@ export function createApp(city: City, reduced: boolean) {
         if (e.winner === side) sound.win(); forget(); go('debrief'); city.overview(2.4); if (e.winner === 'defender' && side === 'defender') city.celebrate(14);
       }
     }
+    if (innerWidth < 900 && (screen === 'play' || screen === 'explore') && ++drawn % 12 === 0 && !mapOn) insets(); // the sheet grows and shrinks with what it says
     if (draw) city.frame(shown, dt); root.toggleAttribute('data-inside', !!room);
     sound.music(screen === 'debrief' ? (view?.ending?.winner === 'defender' ? 'saved' : 'dark') : screen !== 'play' || !view ? 'title' : side === 'attacker' ? (view.heat >= 60 ? 'danger' : 'red') : view.alerts.some((a) => a.state === 'confirmed') ? 'danger' : 'blue'); coach.place();
     if (screen === 'play') drawPlay(); else if (screen === 'replay') drawReplay();

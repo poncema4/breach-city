@@ -7,6 +7,9 @@ import './red.css';
 /** What all attacker tools share: one ending, one way to clean up, and the parts that several of them use. */
 
 export const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+export const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+/** "Grace's laptop (FIN-01)" becomes "Grace's laptop", "The orders app" becomes "Orders app". */
+export const short = (t: string) => cap(t.replace(/\s*\(.*\)/, '').replace(/^(the|an?)\s+/i, '').trim());
 export const rank = (d: Difficulty): 0 | 1 | 2 => (d === 'guided' ? 0 : d === 'standard' ? 1 : 2);
 export const pick = <T,>(list: readonly T[], r: () => number): T => list[Math.floor(r() * list.length)];
 
@@ -27,14 +30,17 @@ export class Life {
   stop() { this.over = true; for (const f of this.bin.splice(0)) f(); }
 }
 
-export interface Bench { life: Life; root: HTMLElement; say(t: string): void; end(skill: number, note: string, hold?: number): void }
-/** Builds the frame of a tool: one line of instruction, then whatever the tool puts under it. */
-export function bench(id: string, job: ToolJob, stage: HTMLElement, done: (r: ToolResult) => void, first: string): Bench {
-  const life = new Life(done), b = brief(first), root = h('div', { class: `r r-${id}`, 'data-calm': job.calm }, b.el);
-  stage.append(root); life.on(root, 'contextmenu', (e) => e.preventDefault());
-  return { life, root, say: b.say, end(skill, note, hold) { if (life.over) return; root.dataset.over = skill >= 0.5 ? 'good' : 'bad'; if (skill >= 0.5) job.sound.good(); else job.sound.bad(); life.finish(skill, note, hold); } };
+export interface Bench { life: Life; root: HTMLElement; /** False until the first press or key. No clock may run before that. */ readonly live: boolean; wake(): void; say(t: string): void; end(skill: number, note: string, hold?: number): void }
+/** Builds the frame of a tool: one line of instruction, then whatever the tool puts under it. `start` is shown until the first touch, on tools where time matters. */
+export function bench(id: string, job: ToolJob, stage: HTMLElement, done: (r: ToolResult) => void, first: string, start = ''): Bench {
+  const b = brief(first), root = h('div', { class: `r r-${id}`, 'data-calm': job.calm, 'data-start': job.calm || !start ? undefined : start }, b.el); let live = false;
+  // The picture of the finished work stays where it is, at the same size, and nothing in it reacts any more.
+  const life = new Life((r) => { root.dataset.done = ''; done(r); }), wake = () => { live = true; delete root.dataset.start; };
+  stage.append(root); life.on(root, 'contextmenu', (e) => e.preventDefault()); life.on(root, 'pointerdown', wake, { capture: true }); life.on<KeyboardEvent>(root, 'keydown', (e) => { if (!['Tab', 'Shift', 'Escape', 'Control', 'Alt', 'Meta'].includes(e.key)) wake(); }, { capture: true });
+  return { life, root, get live() { return live; }, wake, say: b.say, end(skill, note, hold) { if (life.over) return; root.dataset.over = skill >= 0.45 ? 'good' : 'bad'; root.style.height = `${root.offsetHeight}px`; root.inert = true; if (skill >= 0.45) job.sound.good(); else job.sound.bad(); life.finish(skill, note, hold); } };
 }
-export const stopper = (b: Bench) => ({ stop() { b.life.stop(); b.root.remove(); } });
+/** Leaving early clears the bench. After the work is done the last picture stays, because the player is still looking at it. */
+export const stopper = (b: Bench) => ({ stop() { b.life.stop(); if (b.root.dataset.done === undefined) b.root.remove(); } });
 export type Open = Tool['open'];
 export type { Move, Tool, ToolJob };
 
@@ -73,19 +79,6 @@ export function holdButton(life: Life, label: string, change: (down: boolean) =>
 export function svg(tag: string, props: Record<string, string | number | undefined> = {}, ...kids: (Node | string)[]): SVGElement {
   const el = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(props)) if (v !== undefined) el.setAttribute(k, String(v)); el.append(...kids); return el;
 }
-
-/** A small portrait. `doubt` raises the eyebrow, `look` moves the eyes. */
-export const face = () => {
-  const brows = [svg('path', { d: 'M12 17q4-3 8-1' }), svg('path', { d: 'M28 16q4-2 8 1' })], mouth = svg('path', { d: 'M18 34q6 3 12 0' }), eyes = svg('g', { fill: '#2a2117', stroke: 'none' }, svg('circle', { cx: 16, cy: 23, r: 2.3 }), svg('circle', { cx: 32, cy: 23, r: 2.3 }));
-  const el = svg('svg', { viewBox: '0 0 48 48', class: 'r-face', 'aria-hidden': 'true' }, svg('circle', { cx: 24, cy: 24, r: 21, fill: '#e2bf96' }), svg('path', { d: 'M3 21C3-1 45-1 45 21 40 11 33 10 24 9 15 10 8 11 3 21z', fill: '#4a3626' }), svg('g', { fill: 'none', stroke: '#2a2117', 'stroke-width': 2.2, 'stroke-linecap': 'round' }, ...brows, mouth), eyes);
-  return { el, mood(doubt: number, look: number) { const d = clamp(doubt) * 6; brows[1].setAttribute('transform', `translate(0 ${-d}) rotate(${d * 2} 32 16)`); brows[0].setAttribute('transform', `translate(0 ${d * 0.35})`); mouth.setAttribute('d', `M18 34q6 ${3 - d * 1.1} 12 ${d * 0.3}`); eyes.setAttribute('transform', `translate(0 ${look})`); } };
-};
-
-export const robotFace = () => {
-  const lids = [svg('rect', { x: 12, y: 18, width: 9, height: 9, rx: 2, fill: '#b9e0d2' }), svg('rect', { x: 27, y: 18, width: 9, height: 9, rx: 2, fill: '#b9e0d2' })], mouth = svg('path', { d: 'M17 34h14', stroke: '#b9e0d2', 'stroke-width': 2.4, 'stroke-linecap': 'round' });
-  const el = svg('svg', { viewBox: '0 0 48 48', class: 'r-face', 'aria-hidden': 'true' }, svg('path', { d: 'M24 8V3', stroke: '#7d5a24', 'stroke-width': 2.5 }), svg('circle', { cx: 24, cy: 3.5, r: 2.8, fill: '#d3a452' }), svg('rect', { x: 5, y: 8, width: 38, height: 34, rx: 8, fill: '#24424c' }), ...lids, mouth);
-  return { el, mood(doubt: number, look: number) { lids.forEach((l) => { l.setAttribute('height', String(9 - clamp(doubt) * 6)); l.setAttribute('y', String(18 + clamp(doubt) * 3 + look)); l.setAttribute('fill', doubt > 0.5 ? '#ff6f4d' : '#b9e0d2'); }); } };
-};
 
 export const INK = { glass: '#07141a', grid: '#1d3b45', phosphor: '#b9e0d2', dim: '#5f8c86', brass: '#d3a452', brassDark: '#7d5a24', paper: '#f1e6cf', ink: '#2a2117', red: '#ff6f4d', amber: '#f0b45c', text: '#efe8d9', soft: '#a3b2bb', plate: '#172a39' };
 export const MONO = "'Overpass Mono Variable', ui-monospace, monospace";

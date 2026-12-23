@@ -2,8 +2,9 @@ import type { ItemKind } from '../../content/types';
 import { rng } from '../rng';
 import { ART, Scr, screenUV } from './art';
 import { K, paint, type Builder, type Paint, type Part } from './geo';
+import { makeForm } from './forms';
 import { bigKey, MAKE } from './items';
-import type { ItemState, Slot } from './plan';
+import { SIZE, type ItemState, type Slot } from './plan';
 import { BRASS, fabric, IRON, Kit, OCHRE, PICTURE, RED, SHEET, STEEL } from './props';
 
 /** What the game has done to a thing: covered, robbed, cleared away, chained up, switched on or off. */
@@ -50,7 +51,7 @@ function padlock(b: Builder, y: number, z: number) {
 /** The closed body the chains go round: middle, half width, top, and how far its front stands from the back of the slot. */
 const BODY: Partial<Record<ItemKind, [number, number, number, number][]>> = { files: [[0, 0.9, 1.9, 0.84], [0, 0.94, 1.2, 0.8], [0, 0.94, 2.2, 0.8]], vault: [[0, 0.92, 2.1, 0.66], [0, 0.78, 1.75, 1.12], [0, 0.95, 2.1, 0.54]], mail: [[0, 0.92, 2.1, 0.68], [-0.36, 0.4, 1.5, 0.92], [0, 0.94, 2.1, 0.92]] };
 function chains(k: Kit, p: Part, s: Slot): Part {
-  const [cx, half, top, depth] = BODY[s.kind]?.[s.variant] ?? [0, s.hx * 0.9, Math.min(s.h, 2) * 0.9, s.hz * 1.82], front = depth - s.hz, hi = top * 0.86, lo = top * 0.2, back = Math.min(0.3, half * 0.6);
+  const [cx, half, top, depth] = (s.form ? undefined : BODY[s.kind]?.[s.variant]) ?? [0, s.hx * 0.9, Math.min(s.h, 2) * 0.9, s.hz * 1.82], front = depth - s.hz, hi = top * 0.86, lo = top * 0.2, back = Math.min(0.3, half * 0.6);
   return k.part(p, s.floor, 0, 0, 0, () => k.b.at(cx, 0, 0, () => { chain(k.b, [-half, hi, front - back], [half, lo, front - back], back + 0.03, 0.05); chain(k.b, [-half, lo, front - back], [half, hi, front - back], back + 0.07, 0.05); padlock(k.b, (hi + lo) / 2 - 0.02, front + 0.14); }));
 }
 
@@ -75,11 +76,11 @@ export function makeItem(k: Kit, p: Part, s: Slot): Made {
   const made: Made = {}, st = s.state, from = k.b.parts.length;
   if (st === 'mystery') { k.b.on(p, s.floor, () => mystery(k, p, s)); return made; }
   k.shut = st === 'locked' || (st === 'on' && (s.kind === 'vault' || s.kind === 'key' || s.kind === 'files')); k.still = st === 'off' || st === 'locked';
-  k.b.on(p, s.floor, () => MAKE[s.kind][s.variant](k, p, s, rng(s.seed)));
+  if (s.form) makeForm(k, p, s, rng(s.seed), SIZE[s.kind][s.variant]); else k.b.on(p, s.floor, () => MAKE[s.kind][s.variant](k, p, s, rng(s.seed)));
   k.shut = k.still = false;
   const front = s.hz - 0.16;
   if (st === 'taken' && s.kind === 'person') k.b.on(p, s.floor, () => outline(k, p, s));
-  else if ((st === 'taken' || st === 'empty') && !['key', 'files', 'vault'].includes(s.kind)) k.note(p, s.floor, -s.hx * 0.84, 0, front, st === 'taken');
+  else if ((st === 'taken' || st === 'empty') && (s.form || !['key', 'files', 'vault'].includes(s.kind))) k.note(p, s.floor, -s.hx * 0.84, 0, front, st === 'taken');
   if (st === 'off') { p.dim = 0.6; for (let i = from; i < k.b.parts.length; i++) k.b.parts[i].dim = 0.6; }
   if (st === 'on' || st === 'off') made.signal = signal(k, p, s, st === 'on');
   if (st === 'locked') made.chains = chains(k, p, s);
