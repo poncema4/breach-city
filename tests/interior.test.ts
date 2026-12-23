@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { PerspectiveCamera, Raycaster, Vector3, type Object3D } from 'three';
+import { PerspectiveCamera, Raycaster, Vector3, type BufferAttribute, type Object3D } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -53,7 +53,7 @@ describe('the outline of a building', () => {
     each((c) => { if (c.low) return; const levels = [...new Set(c.plan.rooms.map((r) => +r.y.toFixed(2)))].sort((p, q) => p - q), s = c.plan.rooms.slice(0, c.plan.story).map((r) => levels.indexOf(+r.y.toFixed(2)));
       for (let f = 1; f < s.length; f++) { const between = levels.slice(s[f - 1] + 1, s[f]), roomy = between.filter((y) => c.plan.rooms.some((r) => Math.abs(r.y - y) < 0.02 && r.x1 - r.x0 >= c.need && r.zf - r.zb >= 3.29)); expect(roomy.length, c.id).toBeLessThanOrEqual(2); expect(between.length, c.id).toBeLessThanOrEqual(4); } }); // a narrow waist cannot hold a floor of the story
   });
-  it('opens the building without moving a single corner of it', () => { const c = REAL[0], p = c.city.mesh.geometry.getAttribute('position'), before = p.version, size = c.city.mesh.scale.toArray(); c.city.slice(c.index, c.sec); c.city.curtain.value = 1; expect(p.version).toBe(before); expect(c.city.mesh.scale.toArray()).toEqual(size); c.city.slice(-1, null); c.city.curtain.value = 0; });
+  it('opens the building without moving a single corner of it', () => { const c = REAL[0], p = c.city.mesh.geometry.getAttribute('position') as BufferAttribute, before = p.version, size = c.city.mesh.scale.toArray(); c.city.slice(c.index, c.sec); c.city.curtain.value = 1; expect(p.version).toBe(before); expect(c.city.mesh.scale.toArray()).toEqual(size); c.city.slice(-1, null); c.city.curtain.value = 0; });
 });
 
 describe('interior layout', () => {
