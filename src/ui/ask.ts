@@ -5,11 +5,13 @@ import { modal } from './modal';
 import type { Tag } from '../content/tags';
 import { loadRecent } from './guide';
 import { loadTags } from './tags';
+import { gameAnswer, type Door } from './ask-game';
+import { termFor } from './ask-words';
 
 interface Tool { id: string; name: string; what: string }
 
 /** A helper that answers from the field guide. It looks things up, it does not make things up, and it says so when it is not sure. */
-export interface Page { id: string; name: string; /** Other words people use for it. */ also?: string; text: string; /** Shown when no single sentence fits better. */ answer: string; learn?: string; what: 'tool' | 'button' | 'lesson' | 'breach' | 'word' }
+export interface Page { id: string; name: string; /** Other words people use for it. */ also?: string; text: string; /** Shown when no single sentence fits better. */ answer: string; learn?: string; /** Takes the reader somewhere in the game. */ go?: [Door, string]; what: 'tool' | 'button' | 'lesson' | 'breach' | 'word' }
 export interface Found { page: Page; answer: string; sure: boolean }
 
 const COMMON = new Set('a an and are as at be been but by can could did do does for from get give had has have he help how i if in into is it its just know like make me mean means more much my need no not of on one or our out please say she should show so some tell than that the their them then there they thing things this to too up us use used using was way we were what when where which who why will with work works would you your explain happen happened happens really about still safe good bad important matter'.split(' '));
@@ -61,7 +63,19 @@ function fitting(page: Page, ask: Map<string, number>): string | undefined {
 /** A page's own answer, or what it says about the part of the question that is not already in its title. */
 const answerOf = (page: Page, rest: Map<string, number>): string => { const fit = (page.what === 'breach' || page.what === 'lesson') && rest.size ? fitting(page, rest) : undefined; return !fit ? page.answer : page.what === 'lesson' ? (page.answer.includes(fit) ? page.answer : `${page.answer.split(/(?<=[.!?])\s/)[0]} ${fit}`) : fit; };
 
-export async function lookUp(asked: string): Promise<Found[]> {
+/** A word nobody wrote in the guide is often a typing mistake: take the nearest one that exists. */
+const near = (a: string, b: string, most: number): boolean => { if (Math.abs(a.length - b.length) > most) return false; let row = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); row = next; } return row[b.length] <= most; };
+const COMMONLY: Record<string, string> = { fishing: 'phishing', ransomwear: 'ransomware', ransonware: 'ransomware', pishing: 'phishing', malwear: 'malware', passwort: 'password', pasword: 'password' };
+
+export async function lookUp(typed: string): Promise<Found[]> {
+  const term = termFor(typed.replace(/[A-Za-z]+/g, (w) => COMMONLY[w.toLowerCase()] ?? w)) ?? termFor(typed);
+  if (term) { const more = (await search(`what is ${term.names[0]}`)).find((f) => f.page.learn && f.page.what !== 'breach'), name = term.names[0].replace(/^./, (c) => c.toUpperCase()).replace(/^(Vpn|Soc|Ddos|Ip)\b/, (c) => c.toUpperCase().replace('DDOS', 'DDoS')); return [{ page: { id: `term:${term.names[0]}`, name, text: term.answer, answer: term.answer, learn: more?.page.learn, what: 'word' }, answer: term.answer, sure: true }]; }
+  const game = gameAnswer(typed); if (game) return [{ page: { id: `game:${game.id}`, name: game.name, text: game.answer, answer: game.answer, go: game.go, what: 'button' }, answer: game.answer, sure: true }];
+  return search(typed);
+}
+
+async function search(typed: string): Promise<Found[]> {
+  const book0 = await load(), known = new Set(book0.flatMap((d) => [...d.bag.keys()])), asked = typed.replace(/[A-Za-z0-9-]+/g, (w) => { const l = w.toLowerCase(); if (COMMONLY[l]) return COMMONLY[l]; const s = stem(l); if (l.length < 5 || COMMON.has(l) || SAME[l] || known.has(s) || known.has(l)) return w; return [...known].find((k) => k[0] === s[0] && k.length > 3 && near(s, k, s.length > 7 ? 2 : 1)) ?? w; });
   const question = asked.replace(/\b(get|earn|reach|win) an? [sabcd]\b/i, 'grade best'), named = new Set(words((question.match(/(?<=\s)[A-Z][a-z]{3,}/g) ?? []).join(' '))); // a name in the question says most about what it is about
   const all = await load(), own = [...new Set(words(question))], wide = [...new Set(words(question, true))]; if (!own.length) return [];
   const rare = new Map(wide.map((w) => { const n = all.filter((d) => d.bag.has(w)).length; return [w, n ? Math.log(1 + all.length / n) : Math.log(1 + all.length)]; })), value = (w: string) => (rare.get(w) ?? 0) * (own.includes(w) ? 1 : 0.6) * (named.has(w) ? 2.5 : 1);
@@ -75,15 +89,15 @@ export async function lookUp(asked: string): Promise<Found[]> {
 }
 
 export interface Now { /** What the game would advise at this moment, if hints are allowed. */ advice?: string; /** Questions that fit what is on screen. */ ideas: string[] }
-export function openAsk(now: Now, learn: (id: string) => void) {
-  const out = h('div', { class: 'answers', 'aria-live': 'polite' }), input = h('input', { type: 'text', maxlength: 160, placeholder: 'For example: how does ransomware spread?', 'aria-label': 'Your question', autocomplete: 'off' });
+export function openAsk(now: Now, learn: (id: string) => void, enter: (door: Door, about?: string) => void) {
+  const out = h('div', { class: 'answers', 'aria-live': 'polite' }), input = h('input', { type: 'text', maxlength: 160, placeholder: 'For example: how do I play?', 'aria-label': 'Your question', autocomplete: 'off' });
   const answer = async (q: string) => {
     const text = q.trim(); if (!text) return; input.value = text;
     const lost = /what (should|do|can) i do( now| next)?\W*$|what now|help me|stuck|next move|hint/i.test(text), hits = lost && now.advice ? [] : await lookUp(text), top = hits[0];
-    out.replaceChildren(h('p', { class: 'q' }, text), ...(lost && now.advice ? [h('div', { class: 'k' }, h('p', {}, now.advice))] : !top ? [h('div', { class: 'k' }, h('p', {}, 'The field guide has nothing on that. Try one plain word, such as backups, password or phishing.'))]
-      : ([!top.sure && h('div', { class: 'k' }, h('p', {}, 'I am not sure I have an answer to that. These pages come closest.')), ...hits.map((f, i) => h('div', { class: 'k' }, h('b', {}, f.page.name), (i === 0 && top.sure) && h('p', {}, f.answer), f.page.learn && h('button', { class: 'link', onclick: () => learn(f.page.learn!) }, i === 0 && top.sure ? 'Read the whole page' : 'Read this')))] as (HTMLElement | false)[]).filter((x) => x !== false)));
+    out.replaceChildren(h('p', { class: 'q' }, text), ...(lost && now.advice ? [h('div', { class: 'k' }, h('p', {}, now.advice))] : !top ? [h('div', { class: 'k' }, h('p', {}, 'I have nothing on that. I know this game, computer attacks, defenses and real breaches. Try one plain word, such as backups, password or phishing.'), h('button', { class: 'link', onclick: () => enter('howto') }, 'Show me how to play'))]
+      : ([!top.sure && h('div', { class: 'k' }, h('p', {}, 'I am not sure I have an answer to that. These pages come closest.')), ...hits.map((f, i) => h('div', { class: 'k' }, h('b', {}, f.page.name), (i === 0 && top.sure) && h('p', {}, f.answer), f.page.go && h('button', { class: 'link', onclick: () => enter(f.page.go![0], f.page.id) }, f.page.go[1]), f.page.learn && h('button', { class: 'link', onclick: () => learn(f.page.learn!) }, i === 0 && top.sure ? 'Read the whole page' : 'Read this')))] as (HTMLElement | false)[]).filter((x) => x !== false)));
   };
   const form = h('form', { onsubmit: (e: Event) => { e.preventDefault(); void answer(input.value); } }, input, h('button', { class: 'primary' }, 'Ask'));
-  modal('ask', 'Ask the night desk', [h('p', {}, 'Ask anything about the city, an attack or a defense. The answers are looked up in the field guide on your own device, so nothing you type is sent anywhere.'), form, h('div', { class: 'ideas' }, ...now.ideas.map((q) => h('button', { class: 'k-idea', onclick: () => void answer(q) }, q))), out]);
+  modal('ask', 'Ask the night desk', [h('p', {}, 'Ask how to play, what a word means, or what happened in a real breach. The answers are looked up on your own device, so nothing you type is sent anywhere.'), form, h('div', { class: 'ideas' }, ...now.ideas.map((q) => h('button', { class: 'k-idea', onclick: () => void answer(q) }, q))), out]);
   input.focus();
 }
