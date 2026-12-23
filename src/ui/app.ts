@@ -215,7 +215,7 @@ export function createApp(city: City, reduced: boolean) {
   function watchTruth() { film = new Playback({ events: game!.history() }); filmTime = 0; filmOn = true; go('replay'); }
 
   // ------------------------------------------------------------ panels
-  const costs = (m: Move, where: boolean) => [where && m.from && m.from !== 'internet' && m.from !== m.to ? `from ${hostName(m.from)}` : '', m.cost !== undefined ? plural(m.cost, 'point') : m.minutes ? `${m.minutes} min` : '', m.noise !== undefined && !m.locked ? NOISE[m.noise] : '', m.disruption ? BREAKS[m.disruption] : ''].filter(Boolean).join(', ');
+  const costs = (m: Move, where: boolean) => [where && m.from && m.from !== 'internet' && m.from !== m.to ? `from ${hostName(m.from)}` : '', m.cost !== undefined ? (m.cost < 0 ? `gives back ${plural(-m.cost, 'point')}` : plural(m.cost, 'point')) : m.minutes ? `${m.minutes} min` : '', m.noise !== undefined && !m.locked ? NOISE[m.noise] : '', m.disruption ? BREAKS[m.disruption] : ''].filter(Boolean).join(', ');
   const point = (m: Move) => { if (m.to && m.to !== 'internet' && statusOf(hostIndex(m.to)).known) city.setHover(hostIndex(m.to)); };
   const moveRow = (m: Move, mark: '' | 'hint' | 'choice', where: boolean) => h('div', { class: `move ${mark}${m.locked ? ' locked' : ''}` },
     h('button', { 'data-key': m.id, 'aria-disabled': m.locked ? 'true' : undefined, title: mark ? undefined : m.locked ?? m.why, onclick: () => act(m), onpointerenter: () => point(m), onfocus: () => point(m) }, h('b', {}, m.label), h('span', {}, m.locked ?? m.why), h('small', {}, costs(m, where))),
@@ -247,10 +247,10 @@ export function createApp(city: City, reduced: boolean) {
     const i = hostIndex(a.host), acts = moves.filter((m) => m.to === a.host && !m.locked && ['investigate', 'contain'].includes(m.group)), check = acts.find((m) => m.id === `check:${a.id}`), call = acts.find((m) => m.id.startsWith('call:')), cut = acts.find((m) => m.id.startsWith('isolate:'));
     const button = (m: Move | undefined, text: string) => m && h('button', { 'data-key': `a:${m.id}`, disabled: busy, title: m.why, onclick: () => act(m) }, h('b', {}, text), h('small', {}, `${m.minutes} min`));
     const open = a.state === 'new' || a.state === 'confirmed';
-    return h('div', { class: 'alert', 'data-sev': a.severity, 'data-state': a.state, 'data-on': selected === i },
+    return h('div', { class: 'alert', 'data-sev': a.severity, 'data-state': a.state, 'data-urgent': a.urgent && a.state === 'new', 'data-on': selected === i },
       h('button', { class: 'where', 'data-key': `w:${a.id}`, onclick: () => choose(i) }, h('span', { class: 'num' }, clock(a.minute)), h('b', {}, a.title)),
       a.state === 'new' && h('code', {}, a.raw), h('p', {}, ...rich(a.finding ?? a.plain)),
-      h('small', { class: 'mark' }, a.state === 'new' ? `Not checked yet, ${a.severity} priority` : a.state === 'confirmed' ? 'This is real' : a.state === 'false-alarm' ? 'False alarm' : 'Dealt with'),
+      h('small', { class: 'mark' }, a.state === 'new' && a.urgent ? 'Happening right now' : a.state === 'new' ? `Not checked yet, ${a.severity} priority` : a.state === 'confirmed' ? 'This is real' : a.state === 'false-alarm' ? 'False alarm' : 'Dealt with'),
       open && (check || call || cut) && h('div', { class: 'acts' }, button(check, 'Check it'), button(call, 'Call them'), button(cut, 'Cut it off')));
   }
 

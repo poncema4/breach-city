@@ -1,4 +1,4 @@
-import { attackScore, best, defendScore } from './bots';
+import { attackScore, best, defendScore, FIRST_BUY } from './bots';
 import { START } from './defend-moves';
 import { choicesFor, questionFor } from './choices';
 import type { GameEvent, GameView, Move } from './types';
@@ -6,7 +6,7 @@ import type { GameEvent, GameView, Move } from './types';
 /** One short nudge for guided play, built from what the player can already see. */
 
 const ATTACK: Record<string, string> = {
-  mail: 'You need a first machine, and people open email all day.', thread: 'Strange attachments get caught here, so hide in a conversation they already trust.',
+  mail: 'You need a first machine, and people open email all day.', research: 'Find out who works there before you write to them.', thread: 'Strange attachments get caught here, so hide in a conversation they already trust.',
   note: 'The assistant reads this without asking who wrote it.', probe: 'Find out what the assistant reads before you write to it.', prep: 'A perfect copy starts with watching how the real thing is made.', listen: 'Find out where your sleeping copies landed.', 'ask-where': 'The assistant knows where everything is kept, so ask.', remember: 'It forgets you after every chat, so give it a note to keep.', 'ask-wide': 'Asking like one person got you three files, so ask like an auditor.', door: 'The bundle is ready, so prepare a way out for it.', poison: 'They trust this supplier completely, so let the supplier carry you in.', support: 'The supplier has its own login, and you can use it.',
   look: 'You cannot use a door you have not seen, so look around first.', study: 'Find out what protects them before you walk into it.', memory: 'Check who has logged in here, because their password may still be in memory.',
   search: 'Somebody may have written a password into a file here.', 'ask-secrets': 'The assistant can read everything, so let it look for keys.', 'ask-data': 'The assistant can open cloud storage, so ask it to.',
@@ -30,29 +30,25 @@ export function hintFor(v: GameView, moves: Move[], turn = 0, last?: GameEvent, 
 }
 
 /** `tired` rules out what the player did a short while ago, so the same slow job is not suggested over and over. */
-function tip(v: GameView, moves: Move[], tired: (id: string) => boolean): { text: string; move?: string } | undefined {
+function tip(v: GameView, moves: Move[], tired: (id: string) => boolean): GameView['hint'] {
   if (v.side === 'attacker') {
     const { move } = best(moves, (m) => attackScore(m, v));
     if (!move) return undefined;
     const kind = move.id.split(':')[0];
-    return { text: kind === 'go' ? LOGIN[move.to!] ?? 'One of your stolen logins opens this machine, and it may hold a better one.' : ATTACK[kind] ?? move.why, move: move.id };
+    return { text: kind === 'go' ? (v.hosts[move.to!].access === 'user' ? 'You are only a guest on this machine, and you hold a login that changes that.' : LOGIN[move.to!]) ?? 'One of your stolen logins opens this machine, and it may hold a better one.' : ATTACK[kind] ?? move.why, move: move.id };
   }
   if (v.phase === 'prepare') {
     const need = FIRST_BUY[v.scenario.id].find((d) => moves.some((m) => m.id === `buy:${d.id}` && !m.locked));
     return need ? { text: need.text, move: `buy:${need.id}` } : { text: 'You are as ready as your budget allows.', move: START };
   }
   const { move, score } = best(moves, (m) => (tired(m.id) ? -1 : defendScore(m, v)));
-  if (!move || score < 100) return { text: 'Nothing urgent right now, so let time run and watch for alerts.' };
+  if (!move || score < 100) return { text: 'Nothing urgent right now, so let time run and watch for alerts.', wait: true };
+  if (move.id.startsWith('isolate:') && v.hosts[move.to!].status !== 'compromised') return { text: 'This alarm leaves no time for checking, so cut the machine off first.', move: move.id };
   return { text: DEFEND[move.id.split(':')[0]] ?? 'This would help right now.', move: move.id };
 }
 
-const FIRST_BUY: Record<string, { id: string; text: string }[]> = {
-  invoice: [{ id: 'edr', text: 'Start with something that tells you when passwords are being stolen.' }, { id: 'least-privilege', text: 'Make sure one lost laptop does not open all the others.' }, { id: 'immutable-backups', text: 'Whatever happens, keep a copy nobody can delete.' }],
-  'forgotten-login': [{ id: 'mfa', text: 'A second check at the gate makes a leaked password useless.' }, { id: 'edr', text: 'Something should watch the machines behind the gate too.' }, { id: 'immutable-backups', text: 'Whatever happens, keep a copy nobody can delete.' }],
-  'trusted-update': [{ id: 'vendor-risk', text: 'You trust your suppliers, so test what they send.' }, { id: 'edr', text: 'A quiet intruder needs a watchful guard on every machine.' }, { id: 'logging', text: 'Good records make quiet steps visible.' }],
-  'helpful-assistant': [{ id: 'ai-guardrails', text: 'Assume the assistant can be fooled, and limit what it can do when it is.' }, { id: 'cloud-permissions', text: 'Limit what one stolen cloud key can open.' }, { id: 'logging', text: 'Good records make quiet steps visible.' }],
-};
 const DEFEND: Record<string, string> = {
+  call: 'The person at that desk can explain this in one phone call.',
   isolate: 'You know an intruder is in this machine, so cut it off now.', check: 'This alert deserves a look before the others.', look: 'The trail leads to this machine, so search it.', disable: 'Nobody needs this account, so close it.',
   reset: 'Powerful passwords were stolen, so make them worthless.', restore: 'This machine is cut off, so clean it and give people their work back.', 'lock-backups': 'Someone is inside, so put one backup out of reach.', 'stop-updates': 'This came in with an update, so switch that program off before more copies wake.',
   hunt: 'One intruder was found here, so look for others.', 'lower-bridge': 'The danger has passed, so let people work.', 'open-outside': 'The danger has passed, so let people work.', 'start-cables': 'The danger has passed, so let people work.',

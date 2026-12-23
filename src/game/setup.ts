@@ -30,7 +30,7 @@ export const TUNING: Record<Difficulty, Tuning> = {
 
 /** Long routes need a slower security team to be fair, short ones a quicker team. */
 export const PACE: Record<ScenarioId, Record<Difficulty, number>> = {
-  invoice: { guided: 1.15, standard: 0.86, expert: 1.4 },
+  invoice: { guided: 1.15, standard: 0.86, expert: 1.15 },
   'forgotten-login': { guided: 1.5, standard: 1.15, expert: 2.1 },
   'trusted-update': { guided: 1.35, standard: 1.02, expert: 1.55 },
   'helpful-assistant': { guided: 2.8, standard: 1.5, expert: 2 },
@@ -41,10 +41,10 @@ export const PACE: Record<ScenarioId, Record<Difficulty, number>> = {
  * A story whose first door is easy to shut needs a more stubborn attacker behind it.
  */
 export const FOE: Record<ScenarioId, Record<Difficulty, { loud: number; entries: number }>> = {
-  invoice: { guided: { loud: 1, entries: 3 }, standard: { loud: 1.35, entries: 4 }, expert: { loud: 1.15, entries: 4 } },
-  'forgotten-login': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.6, entries: 7 }, expert: { loud: 1.5, entries: 3 } },
+  invoice: { guided: { loud: 1, entries: 3 }, standard: { loud: 0.8, entries: 4 }, expert: { loud: 0.75, entries: 4 } },
+  'forgotten-login': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.6, entries: 7 }, expert: { loud: 0.9, entries: 4 } },
   'trusted-update': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.65, entries: 6 }, expert: { loud: 1.05, entries: 4 } },
-  'helpful-assistant': { guided: { loud: 1.4, entries: 3 }, standard: { loud: 0.8, entries: 5 }, expert: { loud: 0.35, entries: 6 } },
+  'helpful-assistant': { guided: { loud: 1.4, entries: 3 }, standard: { loud: 0.55, entries: 5 }, expert: { loud: 0.35, entries: 6 } },
 };
 
 /** How often a hunt finds an intruder who is there. */

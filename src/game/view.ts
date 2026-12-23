@@ -20,7 +20,7 @@ export function viewFor(s: State, side: Side, rooms = false): GameView {
     keys: attacker ? [...s.keys].map((id) => ({ id, ...KEYS[id] })) : [],
     heat: attacker ? Math.round(s.heat) : 0,
     alerts: attacker ? [] : s.alerts.map((a) => ({
-      id: a.id, minute: a.minute, host: a.host, title: a.title, raw: a.raw, plain: a.plain, severity: a.severity, state: a.state, ...(a.finding ? { finding: a.finding } : {}), ...(rooms ? { mentions: mentionsIn(a.title, a.raw, a.plain, a.finding) } : {}) })),
+      id: a.id, minute: a.minute, host: a.host, title: a.title, raw: a.raw, plain: a.plain, severity: a.severity, state: a.state, ...(a.urgent ? { urgent: true } : {}), ...(a.ask ? { ask: true } : {}), ...(a.finding ? { finding: a.finding } : {}), ...(rooms ? { mentions: mentionsIn(a.title, a.raw, a.plain, a.finding) } : {}) })),
     budget: attacker ? 0 : s.budget,
     uptime: uptime(s),
     ...(attacker ? { goals: goals(s), timeLeft: Math.max(0, s.deadline - s.minute) } : {}),

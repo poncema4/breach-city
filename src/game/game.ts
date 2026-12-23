@@ -2,14 +2,16 @@ import { deliver, falseAlarm } from './alerts';
 import { attackMoves } from './attack-moves';
 import { beginAttack, finishAttack } from './attack-run';
 import { attackScore, best, defendScore, REPEAT } from './bots';
+import { DEFENSE_BY_ID } from './defenses';
 import { defendMoves, START } from './defend-moves';
-import { buy, finishDefend } from './defend-run';
+import { buy, finishDefend, sell } from './defend-run';
 import { finishGame } from './ending';
-import { feedbackFor } from './choices';
+import { newsFor, remember, takenAway } from './news';
+import { feedbackFor, Voice } from './verdicts';
 import { hintFor } from './hints';
 import { attackHolds, goals, outage } from './rules';
 import { FOE, PACE } from './setup';
-import { addHeat, alive, createState, emit, held, mentionsIn, type Act, type Overrides, type State } from './state';
+import { addHeat, alive, createState, emit, held, listed, mentionsIn, type Act, type Overrides, type State } from './state';
 import type { CreateGame, Game, GameEvent, GameView, Move } from './types';
 import type { DefenseId } from '../sim/types';
 import { canContinue, viewFor } from './view';
@@ -93,10 +95,11 @@ function run(s: State, minutes: number, stop: () => boolean = () => false): void
     // Holding everything shut does not make an attacker go home, it only makes them wait.
     if (s.side === 'defender' && (s.bridgeUp || s.outsideBlocked)) s.deadline++;
     if (s.minute % 12 === 0) addHeat(s, -1);
-    for (const a of s.arriving.filter((x) => x.minute <= s.minute)) deliver(s, a);
+    // Alarms like company, so a real one sometimes arrives beside one that means nothing.
+    for (const a of s.arriving.filter((x) => x.minute <= s.minute)) { deliver(s, a); if (s.side === 'defender' && s.roll() < 0.3) falseAlarm(s); }
     s.arriving = s.arriving.filter((x) => x.minute > s.minute);
     const quiet = s.defenses.has('logging') ? 0.45 : 1;
-    if (s.roll() < (s.tuning.noise * quiet) / 60) falseAlarm(s);
+    if (s.roll() < (s.tuning.noise * quiet) / 60) { falseAlarm(s); if (s.side === 'defender' && s.roll() < 0.15) falseAlarm(s); }
     if (s.side === 'defender') computerAttacks(s); else computerDefends(s);
     judge(s);
   }
@@ -106,7 +109,21 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
   const s = createState(options, over);
   // The list stays good until something happens, and screens ask for it often.
   let ready: Act[] | undefined;
-  const list = (): Act[] => (ready ??= s.side === 'attacker' ? attackMoves(s) : defendMoves(s));
+  const list = (): Act[] => (ready ??= s.side === 'attacker' ? withGhosts(attackMoves(s)) : defendMoves(s));
+  /** Moves the defenders took away stay on the list for a while with the reason, so nothing vanishes without a word. */
+  const ghosts = new Map<string, { act: Act; until: number }>();
+  const withGhosts = (now: Act[]): Act[] => {
+    const there = new Set(now.map((m) => m.id)), labels = new Set(now.map((m) => m.label));
+    for (const [id, g] of ghosts) if (there.has(id) || s.minute > g.until || !takenAway(s, g.act)) ghosts.delete(id);
+    return s.phase === 'live' ? [...now, ...[...ghosts.values()].filter((g) => !labels.has(g.act.label)).slice(-5).map((g) => ({ ...g.act, locked: takenAway(s, g.act)! }))] : now;
+  };
+  let before = remember(s, []);
+  const haunt = () => {
+    if (s.side !== 'attacker' || s.phase !== 'live') return;
+    const there = new Set(attackMoves(s).map((m) => m.id));
+    for (const act of before.moves) if (!there.has(act.id) && takenAway(s, act)) ghosts.set(act.id, { act, until: s.minute + 60 });
+  };
+  const voice = new Voice();
   const since = (n: number): GameEvent[] => s.events.slice(n).filter((e) => e.seen).map(asSeen);
   /** A defender who plugs a machine back in sees it come back, not that someone is still inside. History keeps the truth. */
   const asSeen = (e: GameEvent): GameEvent => { const c = copy(e); if (s.side === 'defender') for (const f of c.effects) if (f.status === 'compromised') f.status = 'healthy'; return c; };
@@ -120,31 +137,43 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
   const turn = () => s.seed * 31 + s.events.length * 7 + s.minute + s.alerts.length * 3 + s.budget * 5;
   const nudge = (v: GameView) => (s.difficulty === 'guided' ? hintFor(v, list().map(publicMove), turn(), s.events.slice(turnStart).filter((e) => e.seen && e.outcome !== 'info').at(-1), tired) : undefined);
   /** After a guided choice, the first thing the player sees also says how good the choice was. */
-  const judged = (events: GameEvent[], act: Act, before: GameView, hint: GameView['hint'], options: Move[]): GameEvent[] => {
-    if (events.length && hint?.choices) events[0].feedback = feedbackFor(before, options, act.id, hint.move!, events);
+  const judged = (events: GameEvent[], act: Act, was: GameView, hint: GameView['hint'], options: Move[]): GameEvent[] => {
+    if (events.length && hint?.choices) events[0].feedback = feedbackFor(voice, was, options, act.id, hint.move!, events);
     return events;
   };
 
   return {
     view(): GameView {
       const v = viewFor(s, s.side, true), hint = nudge(v);
-      return hint ? { ...v, hint } : v;
+      return { ...v, news: s.phase === 'prepare' ? [] : newsFor(s, before, list()), ...(hint ? { hint } : {}) };
     },
     moves: () => list().map(publicMove),
     play(id) {
       const act = list().find((m) => m.id === id), n = s.events.length;
+      // A double click on a shop button is not a mistake worth crashing for.
+      if ((!act || act.locked) && /^(buy|sell):/.test(id)) return [];
       if (!act) throw new Error(`No such move right now: ${id}`);
       if (act.locked) throw new Error(`That move is locked: ${act.locked}`);
-      const before = viewFor(s, s.side), options = s.difficulty === 'guided' ? list().map(publicMove) : [], hint = nudge(before);
+      const was = viewFor(s, s.side), options = s.difficulty === 'guided' ? list().map(publicMove) : [], hint = nudge(was);
+      before = remember(s, list());
       ready = undefined;
       turnStart = n;
       if (act.kind === 'buy') {
         buy(s, id.slice(4) as DefenseId);
         // Guided play talks about every choice, and this one would otherwise pass in silence.
         if (s.difficulty === 'guided') emit(s, 'defender', 'info', { title: `You add ${act.label[0].toLowerCase()}${act.label.slice(1)}`.replace('add aI', 'add AI'), detail: act.why });
-        return judged(since(n), act, before, hint, options);
+        return judged(since(n), act, was, hint, options);
       }
-      if (act.kind === 'start') { s.phase = 'live'; return []; }
+      if (act.kind === 'sell') { sell(s, id.slice(5) as DefenseId); return []; }
+      if (act.kind === 'start') {
+        s.phase = 'live';
+        // The replay opens with the finished plan and not with the shopping.
+        s.events.length = 0;
+        const owned = [...s.defenses].map((d) => { const t = DEFENSE_BY_ID[d].name; return /^AI/.test(t) ? t : t[0].toLowerCase() + t.slice(1); });
+        emit(s, 'defender', 'info', { title: 'You open the city for business', detail: owned.length ? `You start the day with ${listed(owned)}.` : 'You start the day without a single defense.' });
+        before = remember(s, []);
+        return [];
+      }
       if (s.side === 'attacker') {
         beginAttack(s, act);
         run(s, act.minutes, () => !attackHolds(s, act));
@@ -155,7 +184,8 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
       }
       lastDone.set(id, s.minute);
       judge(s);
-      return judged(since(n), act, before, hint, options);
+      haunt();
+      return judged(since(n), act, was, hint, options);
     },
     advance(minutes) {
       const n = s.events.length;
@@ -163,7 +193,7 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
       s.fraction += minutes;
       const whole = Math.floor(s.fraction + 1e-9);
       s.fraction -= whole;
-      if (whole) { ready = undefined; run(s, whole); }
+      if (whole) { ready = undefined; run(s, whole); haunt(); ready = undefined; }
       return since(n);
     },
     history: () => s.events.map(copy),

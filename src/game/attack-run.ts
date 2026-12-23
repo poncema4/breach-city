@@ -18,6 +18,9 @@ export function beginAttack(s: State, act: Act): void {
   if (act.kind === 'mail' || act.kind === 'thread') emit(s, 'attacker', 'info', {
     title: act.kind === 'mail' ? `${They(s)} send a fake document` : `${They(s)} reply inside a real conversation`, lesson: 'T1566.001', from: 'internet', to: 'mail',
     detail: `It is addressed to ${personAt(act.to!) ? whoLong(act.to!) : the(act.to!)}. It looks like any other day at work.` });
+  // Some things are too loud to happen in silence, and a defender gets to see them start.
+  if (s.side === 'defender' && act.kind === 'encrypt' && s.roll() < { guided: 1, standard: 0.7, expert: 0.5 }[s.difficulty]) deliver(s, makeAlert(s, 'mass', act.from!, true));
+  if (s.side === 'defender' && act.kind === 'send' && s.roll() < { guided: 0.9, standard: 0.5, expert: 0.35 }[s.difficulty]) deliver(s, makeAlert(s, 'bulk', act.from!, true));
   if (act.id === 'note:document') emit(s, 'attacker', 'info', { title: `${They(s)} upload a customs form`, lesson: 'prompt-injection', from: 'internet', to: 'cloud-app', detail: 'It looks like every other form in the portal. The small print is written for the AI assistant.' });
   if (act.id === 'note:mail') emit(s, 'attacker', 'info', { title: `${They(s)} send an odd email`, lesson: 'prompt-injection', from: 'internet', to: 'mail', detail: 'A person would find it boring. Between the lines are orders meant for the AI assistant.' });
 }
@@ -79,6 +82,7 @@ function infect(s: State, id: string, level: 'user' | 'admin', from?: string): {
   const had = s.infected.get(id);
   s.infected.set(id, had === 'admin' ? 'admin' : level);
   s.known.add(id);
+  s.first ??= id;
   s.everInfected.add(id);
   s.waits = 0;
   // Better access to a machine that was held all along does not undo what the defender already proved.
@@ -108,7 +112,7 @@ export function finishAttack(s: State, a: Act): void {
       s.entriesUsed++;
       const reader = personAt(to) ? whoLong(to) : cap(the(to)).replace(' laptop', '');
       if (a.kind === 'mail' && D.has('email-filtering')) return blocked(s, a, 'email-filtering', 'The mail gateway opens it first', 'In a safe room the document tries to start a program. It is thrown away and the person never sees it.', { from: 'internet', to: 'mail', at: 'mail' });
-      if (s.roll() > READERS[to].trust) {
+      if (s.roll() > Math.min(1, READERS[to].trust + (s.done.has('research') ? 0.25 : 0))) {
         emit(s, 'attacker', 'info', { title: `${reader} does not fall for it`, detail: 'The document gets read twice, looks wrong and goes to the security team.', from: 'mail', to, lesson: 'T1566.001' });
         addHeat(s, 9 * s.tuning.heat);
         const r = makeAlert(s, 'report', to, true, undefined, true);
@@ -120,6 +124,9 @@ export function finishAttack(s: State, a: Act): void {
       else worked(s, 'app-allowlisting', 'The document ran', `${reader} opened a document that started a program.`, 5);
       return noticed(s, a, 'script', to);
     }
+    case 'research':
+      s.done.add('research');
+      return emit(s, 'attacker', 'info', { title: `${They(s)} read up on the company`, detail: 'The website lists the teams, the suppliers and who to ask for what. All of it is public, and all of it helps a fake email sound real.', from: 'internet', to: 'website' });
     case 'probe':
       s.done.add('probe');
       ['cloud-app', 'assistant'].forEach((h) => s.known.add(h));
@@ -326,7 +333,7 @@ function login(s: State, a: Act): void {
     return blocked(s, a, answer.by, 'The stolen password does not work', `${cap(the(to))} has its own admin password. What was taken from one laptop opens nothing else.`);
   }
   const level = answer!.ok ? answer!.level : 'user', cloud = host(to).segment === 'cloud';
-  const t = TITLES[to] ? { title: `${They(s)} ${TITLES[to].title}`, detail: TITLES[to].detail } : { title: `${They(s)} take over ${the(to)}`, detail: host(to).dept === 'IT' ? 'This one belongs to IT, and IT holds better keys.' : 'The stolen login works on the first try.' };
+  const t = s.infected.has(to) ? { title: `${They(s)} become administrator on ${the(to)}`, detail: `${They(s)} were only a guest here. Now nothing on this machine is out of reach.` } : TITLES[to] ? { title: `${They(s)} ${TITLES[to].title}`, detail: TITLES[to].detail } : { title: `${They(s)} take over ${the(to)}`, detail: host(to).dept === 'IT' ? 'This one belongs to IT, and IT holds better keys.' : 'The stolen login works on the first try.' };
   emit(s, 'attacker', 'success', { ...t, from, to, lesson: a.lesson as LessonId, effects: infect(s, to, level, from === 'internet' ? undefined : from) });
   if (to === 'vpn') { ['wms', 'intranet', 'files'].forEach((h) => s.known.add(h)); worked(s, 'mfa', 'A leaked password opened the gate', `someone signed in at the VPN gateway with ${key === 'spare' ? `an account ${they(s)} had made` : 'a password that leaked years ago'}.`, 9); }
   if (to === 'jump') worked(s, 'mfa', 'The admin door asked for a password and nothing else', 'a stolen login opened the admin jump server.', 8);

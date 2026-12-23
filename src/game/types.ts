@@ -65,6 +65,10 @@ export interface Alert {
   state: 'new' | 'confirmed' | 'false-alarm' | 'closed';
   /** Host ids named in the text. */
   mentions?: string[];
+  /** Checking first is too slow for this one. Cut the machine off, then ask questions. */
+  urgent?: boolean;
+  /** The person at this machine can settle it in one phone call. */
+  ask?: boolean;
   /** What the investigation found. Empty until investigated. */
   finding?: string;
 }
@@ -141,6 +145,14 @@ export interface Ending {
   turningPoints: TurningPoint[];
 }
 
+/** A consequence in plain words: what happened, and what it costs. */
+export interface News {
+  title: string;
+  text: string;
+  /** Labels of moves that were possible before and are not now. */
+  lost?: string[];
+}
+
 export interface GameView {
   scenario: Scenario;
   side: Side;
@@ -163,8 +175,10 @@ export interface GameView {
   timeLeft?: number;
   /** Which connections are open right now. False means raised, stopped or blocked. */
   links?: { bridge: boolean; cables: boolean; outside: boolean };
+  /** What the other side did since the player's last move, and what it costs. */
+  news?: News[];
   /** A nudge for guided play. */
-  hint?: { text: string; move?: string; /** Guided play asks before it tells. */ question?: string; /** Three move ids, the best one among them. */ choices?: string[] };
+  hint?: { text: string; move?: string; /** Nothing is urgent: time may run. */ wait?: boolean; /** Guided play asks before it tells. */ question?: string; /** Three move ids, the best one among them. */ choices?: string[]; };
   /** What this player may know about the inside of each machine. Pass to insideOf. */
   rooms?: Record<string, RoomState>;
   ending?: Ending;

@@ -3,7 +3,7 @@ export const LESSON_IDS = [
   'T1566.001', 'T1204.002', 'T1071.001', 'T1003.001', 'T1018', 'T1021.002', 'T1021.001', 'T1078', 'T1078.002',
   'T1078.004', 'T1133', 'T1195.002', 'T1552', 'T1550.001', 'T1530', 'T1567.002', 'T1114', 'T1566.004', 'T1606.002', 'T1136.002', 'T1560', 'T1072', 'T1041', 'T1567',
   'T1490', 'T1484.001', 'T1486', 'T1070.001',
-  'mfa', 'segmentation', 'edr', 'least-privilege', 'immutable-backups', 'patching', 'email-filtering', 'logging', 'incident-response',
+  'phishing', 'mfa', 'segmentation', 'edr', 'least-privilege', 'immutable-backups', 'patching', 'email-filtering', 'logging', 'incident-response',
   'network-isolation', 'password-reset', 'threat-hunting', 'app-allowlisting', 'vendor-risk', 'prompt-injection', 'ai-guardrails', 'cloud-permissions',
 ] as const;
 export type LessonId = (typeof LESSON_IDS)[number];

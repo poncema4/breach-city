@@ -33,7 +33,7 @@ export interface State {
   seed: number;
   phase: 'prepare' | 'live' | 'over';
   minute: number; fraction: number; deadline: number;
-  defenses: Set<DefenseId>; budget: number;
+  defenses: Set<DefenseId>; bought: Set<DefenseId>; budget: number;
   status: Record<string, HostStatus>;
 
   // attacker
@@ -61,6 +61,10 @@ export interface State {
   wiped: Set<string>;
   /** Logins stolen from each machine, and what the traces there proved to the defender. */
   stolen: Map<string, Set<KeyId>>; proven: Map<string, KeyId[]>;
+  /** Explanations already given for false alarms. */
+  excuses: Set<string>;
+  /** The machine where it all began. */
+  first?: string;
   everInfected: Set<string>;
 
   // defender
@@ -102,12 +106,12 @@ export function createState(o: { scenario: ScenarioId; side: Side; difficulty: D
   return {
     scenario: SCENARIO_BY_ID[o.scenario], side: o.side, difficulty: o.difficulty, seed: o.seed, tuning, roll,
     phase: attacking ? 'live' : 'prepare', minute: 0, fraction: 0, deadline: attacking ? tuning.attackDeadline : tuning.defendDeadline,
-    defenses: new Set(over.defenses ?? (attacking ? picked : [])), budget: attacking ? 0 : over.budget ?? tuning.budget,
+    defenses: new Set(over.defenses ?? (attacking ? picked : [])), bought: new Set(), budget: attacking ? 0 : over.budget ?? tuning.budget,
     status: Object.fromEntries(HOSTS.map((h) => [h.id, 'healthy'])),
     infected: new Map(), known: new Set(HOSTS.filter((h) => h.segment === 'edge').map((h) => h.id)), knownDefenses: new Set(),
     keys: new Set(o.scenario === 'forgotten-login' ? ['contractor'] : []), done: new Set(), packed: new Map(), sent: new Set(),
     heat: 0, peakHeat: 0, repaired: REPAIRED[Math.floor(roll() * REPAIRED.length)],
-    deskFooled: false, updatePoisoned: false, backupsDead: false, entriesUsed: 0, waits: 0, hops: [], wiped: new Set(), stolen: new Map(), proven: new Map(), everInfected: new Set(),
+    deskFooled: false, updatePoisoned: false, backupsDead: false, entriesUsed: 0, waits: 0, hops: [], wiped: new Set(), stolen: new Map(), proven: new Map(), excuses: new Set(), everInfected: new Set(),
     alerts: [], arriving: [], confirmed: new Set(), knewAt: new Map(), cutAt: new Map(), suspected: new Set(), accountsChecked: false, checked: new Map(), staffSaid: new Map(), closed: new Set(), oldLoginFound: false,
     bridgeUp: false, cablesStopped: false, outsideBlocked: false, updatesOff: false, backupsLocked: false, backupsChecked: false, lostWork: 0, usual: new Map(),
     attackIdleUntil: 2 + Math.floor(roll() * 10), defendIdleUntil: Math.floor(tuning.respond / 2), defendLast: new Map(),
