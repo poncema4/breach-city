@@ -5,6 +5,7 @@ import { plainName } from '../content/names';
 import type { Inside } from '../content/types';
 import { createGame } from '../game';
 import { DEFENSE_BY_ID } from '../game/defenses';
+import { START as START_ID } from '../game/defend-moves';
 import { SCENARIO_BY_ID, SCENARIOS } from '../game/scenarios';
 import type { Alert, Difficulty, Game, GameEvent, GameView, Move, ScenarioId, Side } from '../game/types';
 import type { SimEvent } from '../sim/types';
@@ -149,7 +150,7 @@ export function createApp(city: City, reduced: boolean) {
     if (m.locked || !game || world.busy) return;
     sound.tap(); if (innerWidth < 900) tab = 'story';
     receive(game.play(m.id));
-    if (side === 'defender' && view!.phase === 'live' && level !== 'guided') paused = false;
+    if (side === 'defender' && view!.phase === 'live' && (m.id === START_ID || level !== 'guided')) paused = false;
   }
 
   const insideStatus = (i: number) => { const s = statusOf(i).status; return s === 'suspicious' ? 'healthy' : s; };
@@ -242,11 +243,11 @@ export function createApp(city: City, reduced: boolean) {
       if (prep) out.push(h('h2', {}, `${plural(v.budget, 'point')} to spend`));
       else if (selected < 0) out.push(h('h2', {}, attack ? 'What you can do' : 'Your team'));
       if (v.hint && selected < 0) out.push(h('p', { class: 'hinttext' }, v.hint.text));
-      const start = prep ? moves.find((m) => m.group !== 'prepare') : undefined;
+      const start = prep ? moves.find((m) => m.id === START_ID) : undefined;
       if (v.defenses.length && prep) out.push(h('ul', { class: 'owned' }, ...v.defenses.map((d) => h('li', {}, DEFENSE_BY_ID[d].name))));
       out.push(...moveList(prep ? mine.filter((m) => m !== start) : mine, selected < 0));
       if (selected >= 0 && !mine.length && statusOf(selected).known) out.push(h('p', { class: 'quiet' }, attack ? 'Nothing you can do here right now.' : 'Nothing to do here right now.'));
-      if (start) out.push(h('div', { class: 'stick' }, h('button', { class: 'primary', 'data-key': 'start', onclick: () => { act(start); paused = false; } }, start.label)));
+      if (start) out.push(h('div', { class: 'stick' }, h('button', { class: 'primary', 'data-key': 'start', onclick: () => act(start) }, start.label)));
       return out;
     });
     if (small) regions.get('tabs')!.draw(`${tab}${v.alerts.length}`, () => [h('button', { 'data-key': 't1', 'aria-pressed': String(tab === 'story'), onclick: () => { tab = 'story'; } }, attack ? 'Story' : 'Alerts'), h('button', { 'data-key': 't2', 'aria-pressed': String(tab === 'moves'), onclick: () => { tab = 'moves'; } }, 'Actions')]);
