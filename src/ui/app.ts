@@ -199,11 +199,13 @@ export function createApp(city: City, reduced: boolean) {
   interface Saved { scenario: ScenarioId; side: Side; level: Difficulty; seed: number; did: (string | number)[] }
   let saved: Saved | undefined; const SAVE = 'breach:game';
   const keep = (what: string | number) => { if (!saved) return; const last = saved.did.at(-1); if (typeof what === 'number' && typeof last === 'number') saved.did[saved.did.length - 1] = last + what; else saved.did.push(what); try { sessionStorage.setItem(SAVE, JSON.stringify(saved)); } catch { /* private mode */ } };
-  const unfinished = (): Saved | undefined => { try { const q = JSON.parse(sessionStorage.getItem(SAVE) ?? 'null') as Saved | null; return q && q.did.length ? q : undefined; } catch { return undefined; } };
-  const forget = () => { saved = undefined; sessionStorage.removeItem(SAVE); };
+  /** Only a game this version knows. A tab may stay open across an update, and storage can hold anything. */
+  const valid = (q: Saved | null): q is Saved => !!q && SCENARIOS.some((x) => x.id === q.scenario) && (q.side === 'attacker' || q.side === 'defender') && LEVELS.some(([id]) => id === q.level) && Number.isFinite(q.seed) && Array.isArray(q.did) && q.did.length > 0 && q.did.every((d) => (typeof d === 'number' ? Number.isFinite(d) && d >= 0 : typeof d === 'string'));
+  const unfinished = (): Saved | undefined => { try { const q = JSON.parse(sessionStorage.getItem(SAVE) ?? 'null') as Saved | null; return valid(q) ? q : undefined; } catch { return undefined; } };
+  const forget = () => { saved = undefined; try { sessionStorage.removeItem(SAVE); } catch { /* storage is blocked, so there is nothing to forget */ } };
   function resume(q: Saved) {
-    ({ scenario, side, level } = q); begin(q.seed);
-    try { for (const d of q.did) { if (view!.phase === 'over') break; if (typeof d === 'number') game!.advance(d); else { const [id, skill] = d.split('|'); if (game!.moves().some((m) => m.id === id && !m.locked)) game!.play(id, skill ? { skill: Number(skill) } : undefined); } } } catch { forget(); go('cases'); return; }
+    const before = { scenario, side, level };
+    try { ({ scenario, side, level } = q); begin(q.seed); for (const d of q.did) { if (view!.phase === 'over') break; if (typeof d === 'number') game!.advance(d); else { const [id, skill] = d.split('|'); if (game!.moves().some((m) => m.id === id && !m.locked)) game!.play(id, skill ? { skill: Number(skill) } : undefined); } } } catch (e) { console.warn('That game could not be opened again.', e); forget(); ({ scenario, side, level } = before); go('cases'); return; }
     saved = q; view = game!.view(); moves = game!.moves(); world.reset(statusOf); syncLinks(); log = game!.history().filter((e) => e.seen); story = log.at(-1); if (view.phase === 'over') endAt = 0.5;
   }
 

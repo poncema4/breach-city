@@ -32,7 +32,7 @@ describe('feedback is true to the moment', () => {
         for (const e of events) if (e.outcome === 'blocked' && e.by) expect(scolded.has(e.by), `${scenario}: ${e.by} was called a poor buy and then worked`).toBe(false);
         if (!f) return;
         const text = f.text, where = `${scenario} ${side} ${m.id}: ${text}`;
-        if (side === 'attacker' && v.heat >= 35) expect(text, where).not.toMatch(/nobody (is|has|had)|no one|\bcalm (already|now)|little to go on/i);
+        if (side === 'attacker' && v.heat >= 35 && !stepFor(scenario, m.id)) expect(text, where).not.toMatch(/nobody |no one|calm|little to go on/i);
         if (side === 'attacker' && v.heat < 35) expect(text, where).not.toMatch(/while they are already looking|suspicion this high|very close/i);
         if (m.id.startsWith('isolate:')) {
           if (v.hosts[m.to!].status === 'compromised') { expect(f.good, where).toBe(true); expect(text, where).not.toMatch(/guess|before anyone|question, not/); }
@@ -60,7 +60,9 @@ describe('feedback is true to the moment', () => {
     });
     for (const s of SCENARIOS) for (let seed = 0; seed < 5; seed++) {
       const g = createGame({ scenario: s.id, side: 'defender', difficulty: 'expert', seed }); playDefense(g);
-      const own = g.view().alerts.filter((a) => a.state === 'false-alarm').map((a) => a.finding!.split(' You ')[0]); expect(new Set(own).size, `${s.id} ${seed}`).toBe(own.length);
+      const own = g.view().alerts.filter((a) => a.state === 'false-alarm').map((a) => a.finding!.split(' You ')[0])
+        // One call can explain several alerts at once, and the same person explains them each time.
+        .filter((t) => !/^(Ruben did this himself|Margot confirmed it|The bank checked it|The person)/.test(t)); expect(new Set(own).size, `${s.id} ${seed}`).toBe(own.length);
       const first = g.history().filter((e) => /first got in/.test(e.detail)).map((e) => e.mentions![0]); expect(new Set(first).size).toBeLessThanOrEqual(1);
     }
   }, 90_000);

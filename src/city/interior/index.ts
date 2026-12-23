@@ -230,7 +230,7 @@ export function createInterior(options: InteriorOptions): Interior {
       if (!base) return shot(0, 5, 0, 14, 14, 0.2, 0.17, aspect); const { rooms, top } = base.plan, q = span(rooms), tall = aspect < 0.8; return shot((q.x0 + q.x1) / 2, top * 0.49, 0, q.x1 - q.x0 + (tall ? 2.4 : 4), top * 1.1 + 2, tall ? 0.14 : 0.24, top > 34 ? 0.1 : 0.16, aspect, q.zf);
     },
     rest(aspect) { // close enough that every thing can be tapped on a phone
-      if (!base) return this.camera(aspect); const { rooms, story } = base.plan, q = span(rooms.slice(0, story)), tall = aspect < 0.8, all = this.camera(aspect), near = shot((q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2 - 0.2, q.zf * 0.5, Math.min(18, q.x1 - q.x0 + (tall ? 0.7 : 2.4)), Math.min(tall ? 30 : 26, q.y1 - q.y0 + 1.6), tall ? 0.1 : 0.2, 0.1, aspect, q.zf * 0.5);
+      if (!base) return this.camera(aspect); const { rooms, story } = base.plan, q = span(rooms.slice(0, story)), tall = aspect < 0.8, all = this.camera(aspect), near = shot((q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2 - 0.2, q.zf * 0.5, Math.min(18, q.x1 - q.x0 + (tall ? 0.7 : 2.4)), q.y1 - q.y0 + 1.6, tall ? 0.1 : 0.2, 0.1, aspect, q.zf * 0.5);
       return near.position.distanceTo(near.target) < all.position.distanceTo(all.target) * 0.94 ? near : all;
     },
     focus(floor, item, aspect) { const s = slotOf(floor, item), q = base!.plan.rooms[floor], side = -(s.x - (q.x0 + q.x1) / 2) / 6; return shot(s.x, s.y + 1.32, s.z + s.hz * 0.4, aspect < 0.8 ? 3.1 : 5, 3.75, side * 0.42, 0.13, aspect); },

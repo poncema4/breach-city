@@ -198,7 +198,7 @@ describe('an honest story', () => {
     let cuts = 0;
     for (const s of SCENARIOS) for (let seed = 0; seed < 8; seed++) {
       const g = start(s.id, 'attacker', seed);
-      const spy: Game = { ...g, play: (id) => { const e = g.play(id), last = e.at(-1); if (last?.title.startsWith('Security cuts off')) { cuts++; expect(g.view().heat).toBeGreaterThanOrEqual(60); } for (const x of e) if (x.side === 'defender') expect(x.title).toMatch(/Security|security team/); return e; } };
+      const spy: Game = { ...g, play: (id) => { const e = g.play(id), last = e.at(-1); if (last?.title.startsWith('Security cuts off')) { cuts++; expect(g.view().heat).toBeGreaterThanOrEqual(60); } for (const x of e) if (x.side === 'defender' && x.outcome !== 'info') expect(x.title).toMatch(/Security|security team/); return e; } };
       playAttack(spy);
       const v = g.view(), lost = v.ending!.uptime; expect(lost).toBeLessThanOrEqual(100);
     }

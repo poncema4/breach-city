@@ -14,7 +14,7 @@ const ORDER: Quality[] = ['low', 'medium', 'high'];
 /** A first guess from what the browser tells us. The governor corrects it once frames are being drawn. */
 export function guessQuality(gpu = ''): Quality {
   const forced = new URLSearchParams(location.search).get('quality') ?? prefs.detail;
-  if (forced && forced in SETTINGS) return forced as Quality;
+  if (forced && Object.hasOwn(SETTINGS, forced)) return forced as Quality;
   const cores = navigator.hardwareConcurrency ?? 4, memory = (navigator as { deviceMemory?: number }).deviceMemory ?? 8;
   const phone = matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) < 820;
   if (cores <= 4 || memory <= 3) return 'low';

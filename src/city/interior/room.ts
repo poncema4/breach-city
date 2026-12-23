@@ -80,7 +80,7 @@ export function* buildRooms(k: Kit, root: Part, inside: LiveInside, slots: Slot[
     });
     b.on(slab, -1, () => { // the cut edge of the floor, finished like a picture frame
       b.box(mid, -0.03, OPEN_Z + 0.02, L + 0.1, 0.05, 0.08, BRASS, 0); b.box(mid, CLEAR, OPEN_Z - 0.01, L + 0.1, SLAB, 0.06, CREAM, 0); for (const x of [IN_L - 0.03, IN_R + 0.03]) b.box(x, 0, OPEN_Z, 0.07, CLEAR, 0.06, CREAM, 0);
-      if (q.story) { const w = Math.min(2.3, L * 0.32), h = w * 0.21; b.box(IN_L + w / 2 + 0.05, -0.07 - h, OPEN_Z + 0.08, w, h + 0.08, 0.05, BRASS, 0.018); b.card(IN_L + w / 2 + 0.05, -0.03 - h / 2, OPEN_Z + 0.1065, w - 0.1, h, paint('#ffffff', K.Plate), plateUV(f)); }
+      if (q.story) { const w = Math.min(2.3, L * 0.32), h = w * 0.21, x = IN_L + w / 2 + 0.05, z = Math.max(OPEN_Z, ...rooms.filter((o) => Math.abs(o.y + o.h - q.y) < 0.6 && o.x0 < x + w / 2 && o.x1 > x - w / 2).map((o) => o.zf)); b.box(x, -0.07 - h, z + 0.08, w, h + 0.08, 0.05, BRASS, 0.018); b.card(x, -0.03 - h / 2, z + 0.1065, w - 0.1, h, paint('#ffffff', K.Plate), plateUV(f)); }
     });
     tape.push(k.part(slab, -1, mid, 0, OPEN_Z + 0.06, () => { for (const [ya, yb] of [[0.62, 1.12], [1.12, 0.62]]) { const len = Math.hypot(L, yb - ya); b.at(0, (ya + yb) / 2, 0, () => { b.box(0, -0.05, 0, len, 0.1, 0.012, TAPE, 0); for (let i = 0; i < L * 2; i++) b.box(-len / 2 + 0.25 + i * 0.5, -0.05, 0.008, 0.16, 0.1, 0.004, BLACK, 0); }, 0, 1, 0, Math.atan2(yb - ya, L)); } }));
 

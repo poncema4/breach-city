@@ -247,6 +247,8 @@ export interface Buildings { mesh: Mesh; /** The same city in plain blocks, for 
   update(hosts: HostLook[], hover: number, selected: number, targets?: ReadonlySet<number>, clearView?: boolean): void }
 
 /** One see-through copy per building. They share the corners of the big mesh and only differ in which part they draw. */
+/** A fine even grain over the screen, for one building fading into another state in place. */
+const GRAIN = 'fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))))';
 function createGlass(geo: BufferGeometry, slices: { start: number; count: number }[], state: DataTexture): Group {
   const group = new Group(), material = new ShaderMaterial({
     transparent: true, uniforms: { uState: { value: state } },
@@ -257,7 +259,7 @@ function createGlass(geo: BufferGeometry, slices: { start: number; count: number
     fragmentShader: `varying vec3 vN, vV, vTone, vWin; varying float vCut, vRise, vRed, vHost;
       float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       void main() {
-        if (vRise < 1.0 - vCut * 1.04) discard; // the solid part is still standing here
+        if (${GRAIN} >= vCut * 1.03) discard; // the solid part is still standing here
         float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0), window = step(0.5, vWin.z) * step(vWin.z, 1.5), lit = window * step(h21(floor(vWin.xy) + vHost * 3.17), 0.5);
         vec2 f = abs(fract(vWin.xy) - 0.5); float pane = lit * step(max(f.x, f.y), 0.3);
         vec3 c = mix(vTone * 0.35 + vec3(0.09, 0.15, 0.2), mix(vec3(1.0, 0.6, 0.26), vec3(1.6, 0.16, 0.06), vRed), pane * 0.8);
@@ -317,8 +319,7 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
         varying vec3 vWin, vPlace; varying vec3 vTone; varying float vRise; varying float vHost; varying vec4 vS0; varying vec4 vS1; varying vec4 vS2;
         float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-        float edgeCut = 1.02 - vS2.z * 1.04;
-        if (vRise > edgeCut) discard;
+        if (${GRAIN} < vS2.z * 1.03) discard; // turns to glass where it stands: a building never sinks or shrinks
         float lip = 0.0; // the open building: its front is gone below the curtain, and nothing of the shell is left inside the rooms
         if (abs(vHost - uCutHost) < 0.5) {
           vec3 q = vPlace - uSpot.xyz; int level = int(floor(q.y / uSpot.w)); vec4 cut = texelFetch(uSection, ivec2(0, clamp(level, 0, 127)), 0); float up = uCurtain * (uTall + 1.0) - q.y;
@@ -378,8 +379,7 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
         // The tool in hand can be used here.
         float brim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.0);
         totalEmissiveRadiance += vec3(1.0, 0.66, 0.2) * vS2.w * (0.05 + brim * 0.55) * (0.75 + 0.25 * sin(uTime * 3.0));
-        totalEmissiveRadiance += vec3(1.25, 0.78, 0.4) * lip * 0.55;
-        totalEmissiveRadiance += vec3(1.5, 0.85, 0.3) * smoothstep(0.035, 0.0, edgeCut - vRise) * step(0.02, vS2.z) * step(vS2.z, 0.93);`);
+        totalEmissiveRadiance += vec3(1.25, 0.78, 0.4) * lip * 0.55;`);
   };
 
   const mesh = new Mesh(m.geometry(), material);

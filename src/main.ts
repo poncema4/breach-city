@@ -4,7 +4,7 @@ import './style.css';
 import { createLoader } from './ui/loader';
 import { prefs } from './ui/prefs';
 
-const params = new URLSearchParams(location.search), capture = params.has('capture');
+const params = new URLSearchParams(location.search), capture = (import.meta.env.DEV || import.meta.env.VITE_TOOLS === '1') && params.has('capture'); // for our own test tools, never on the published site
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches || prefs.calm;
 if (prefs.calm) document.documentElement.dataset.calm = '1';
 const canvas = document.querySelector<HTMLCanvasElement>('#city')!;
@@ -15,10 +15,10 @@ async function start() {
   // No 3D on this device? The same game runs on a drawn map.
   const flat = async () => { const fresh = canvas.cloneNode() as HTMLCanvasElement; canvas.replaceWith(fresh); return (await import('./city/flat')).createFlatCity(fresh, loader.set); };
   const city = params.has('flat') ? await flat() : await createCity(canvas, loader.set, reduced).catch((e: unknown) => { console.warn('3D is not available, drawing the map instead.', e); return flat(); }), app = createApp(city, reduced);
-  if (import.meta.env.DEV || capture) Object.assign(window, { __breach: { app, city, step: app.step, hostIndex: (await import('./city/playback')).hostIndex } });
+  if (capture) Object.assign(window, { __breach: { app, city, step: app.step, hostIndex: (await import('./city/playback')).hostIndex } });
   if (capture) { app.step(0.001); await loader.done(); document.documentElement.dataset.ready = '1'; return; }
   let last = performance.now();
-  const loop = (now: number) => { app.step(Math.min(0.1, (now - last) / 1000)); last = now; requestAnimationFrame(loop); };
+  const loop = (now: number) => { requestAnimationFrame(loop); const dt = Math.min(0.1, (now - last) / 1000); last = now; app.step(dt); }; // the next frame is booked first, so one mistake cannot freeze the city
   requestAnimationFrame(loop); await loader.done();
 }
 

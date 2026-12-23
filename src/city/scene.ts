@@ -126,6 +126,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   const cuts = new Float32Array(HOSTS.length), pad = { l: 0, r: 0, t: 0, b: 0 }, padTo = { l: 0, r: 0, t: 0, b: 0 };
   const boxes = HOSTS.map((h, i) => { const l = lotOf(h.id), k = l.size * 0.46; return new Box3(new Vector3(l.cx - k, l.y, l.cz - k), new Vector3(l.cx + k, l.y + buildings.heights[i] * 0.94, l.cz + k)); });
   let targets: ReadonlySet<number> = new Set();
+  const freighter = models.get('container-ship');
   const spot = new Vector3(), sky = ISLAND_BY_ID.cloud, half = islandHalf(sky);
   /** The platform, and the airships that carry it. */
   const platforms = [new Box3(new Vector3(sky.cx - half.hx, sky.y - 8, sky.cz - half.hz), new Vector3(sky.cx + half.hx, sky.y + 6, sky.cz + half.hz)), new Box3(new Vector3(sky.cx - half.hx - 14, sky.y + 14, sky.cz - half.hz * 0.9), new Vector3(sky.cx + half.hx + 14, sky.y + 27, sky.cz + half.hz * 0.9))];
@@ -153,7 +154,8 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
         const lot = lotOf(h.id), dx = target.cx - cam.x, dz = target.cz - cam.z, len2 = dx * dx + dz * dz || 1;
         const f = ((lot.cx - cam.x) * dx + (lot.cz - cam.z) * dz) / len2, side = Math.abs((lot.cx - cam.x) * dz - (lot.cz - cam.z) * dx) / Math.sqrt(len2);
         const sight = cam.y + (target.y + 2 - cam.y) * f;
-        if (f > -0.1 && f < 0.98 && side < lot.size * 0.62 + target.size * 0.62 && lot.y + buildings.heights[i] > sight - 2 && lot.y <= target.y + 1) want = 0.99;
+        if (f > -0.1 && f < 0.98 && side < (lot.size + target.size) * (open ? 0.8 : 0.62) && lot.y + buildings.heights[i] > sight - (open ? 9 : 2) && lot.y <= target.y + 1) want = 0.99;
+        if (open && Math.hypot(lot.cx - cam.x, lot.cz - cam.z) < lot.size && cam.y < lot.y + buildings.heights[i] + 14 && cam.y > lot.y) want = 0.99; // the camera stands inside this one
       }
       cuts[i] += (want - cuts[i]) * k;
     });
@@ -267,6 +269,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
       if (open && opening < 0.02 && rig.flying) opening = Math.min(opening, 0.02);
       if (opening >= 1 && open && !resting && !rig.flying) { resting = true; if (!touched) rig.fly(back(interior.rest(free().w / free().h)), 2.8); } // seen whole first, then near enough to touch
       if (opening > 0 || open) interior.update(opening, time, dt); else if (before > 0) { interior.close(); buildings.slice(-1, null); lastOpen = -1; ground.clearFront(null); bridges.clearFront(null); }
+      if (freighter) freighter.visible = !(open && Math.abs(camera.position.x - 108) < 40 && Math.abs(camera.position.z - 125.5) < 15 && camera.position.y < 26); // never look through its rigging
       clear(dt); v.hosts.forEach((h, i) => { h.cut = cuts[i]; });
 
       // From far away, as on an upright phone, the haze would swallow the city.
