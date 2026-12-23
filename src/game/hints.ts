@@ -21,15 +21,16 @@ const LOGIN: Record<string, string> = {
 };
 
 /** `turn` changes only when something happens, so the same moment always offers the same choices in the same order. */
-export function hintFor(v: GameView, moves: Move[], turn = 0, last?: GameEvent): GameView['hint'] {
+export function hintFor(v: GameView, moves: Move[], turn = 0, last?: GameEvent, tired: (id: string) => boolean = () => false): GameView['hint'] {
   if (v.difficulty !== 'guided' || v.phase === 'over') return undefined;
-  const nudge = tip(v, moves);
+  const nudge = tip(v, moves, tired);
   if (!nudge?.move) return nudge;
   const choices = choicesFor(v, moves, nudge.move, turn);
   return choices ? { ...nudge, question: questionFor(v, moves.find((m) => m.id === nudge.move)!, last), choices } : nudge;
 }
 
-function tip(v: GameView, moves: Move[]): { text: string; move?: string } | undefined {
+/** `tired` rules out what the player did a short while ago, so the same slow job is not suggested over and over. */
+function tip(v: GameView, moves: Move[], tired: (id: string) => boolean): { text: string; move?: string } | undefined {
   if (v.side === 'attacker') {
     const { move } = best(moves, (m) => attackScore(m, v));
     if (!move) return undefined;
@@ -40,7 +41,7 @@ function tip(v: GameView, moves: Move[]): { text: string; move?: string } | unde
     const need = FIRST_BUY[v.scenario.id].find((d) => moves.some((m) => m.id === `buy:${d.id}` && !m.locked));
     return need ? { text: need.text, move: `buy:${need.id}` } : { text: 'You are as ready as your budget allows.', move: START };
   }
-  const { move, score } = best(moves, (m) => defendScore(m, v));
+  const { move, score } = best(moves, (m) => (tired(m.id) ? -1 : defendScore(m, v)));
   if (!move || score < 100) return { text: 'Nothing urgent right now, so let time run and watch for alerts.' };
   return { text: DEFEND[move.id.split(':')[0]] ?? 'This would help right now.', move: move.id };
 }
