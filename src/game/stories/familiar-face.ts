@@ -1,4 +1,5 @@
-import { explain, span as clock, whoLong, type State } from '../state';
+import { explain, span as clock, type State } from '../state';
+import { whoLong } from '../names';
 import type { Story } from '../story';
 import type { GameView } from '../types';
 

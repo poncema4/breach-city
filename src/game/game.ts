@@ -1,4 +1,5 @@
 import { classic, storyOf } from './stories';
+import { READY } from './ready';
 import { deliver, falseAlarm, makeAlert } from './alerts';
 import { attackMoves } from './attack-moves';
 import { beginAttack, finishAttack } from './attack-run';
@@ -11,7 +12,7 @@ import { newsFor, remember, takenAway } from './news';
 import { feedbackFor, Voice } from './verdicts';
 import { hintFor } from './hints';
 import { noteProgress } from './tasks';
-import { surprise } from './surprises';
+import { surprise, plan } from './surprises';
 import { evidenceFor } from './evidence';
 import { habitsOf } from './people';
 import { attackHolds, goals, outage, disruptionOf } from './rules';
@@ -141,6 +142,7 @@ function run(s: State, minutes: number, stop: () => boolean = () => false): void
 
 export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}): Game {
   const s = createState(options, over);
+  if (s.side === 'attacker' && (over.ready ?? READY[options.scenario][options.side][options.difficulty]).surprises) s.ahead = plan(options.scenario, options.seed);
   // The list stays good until something happens, and screens ask for it often.
   let ready: Act[] | undefined;
   const list = (): Act[] => (ready ??= s.side === 'attacker' ? withGhosts(attackMoves(s)) : defendMoves(s));
