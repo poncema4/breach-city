@@ -4,7 +4,7 @@ import type { DefenseId } from '../sim/types';
 import { HOSTS } from '../sim/world';
 import { storyOf } from './stories';
 import { stepHolds } from './steps';
-import { held, host, type Act, type Dataset, type KeyId, type State } from './state';
+import { held, host, listed, plural, the, type Act, type Dataset, type KeyId, type State } from './state';
 
 /**
  * The laws of the city. Each question is asked with a set of defenses: the real ones when a move is carried out,
@@ -161,6 +161,14 @@ function switchedOff(s: State): number {
   for (const id in s.status) if (s.status[id] === 'isolated') sum += importance(id) * by(id) * (s.onPaper && host(id).segment === 'port' ? 0.45 : 1);
   sum += (storyOf(s)?.outage?.(s) ?? 0) * by('story');
   return sum * (s.defenses.has('incident-response') ? 0.7 : 1);
+}
+/** Why work stands still, in one or two sentences. Only what the defender has done or can see. */
+export function tollOf(s: State): string | undefined {
+  const off = Object.keys(s.status).filter((h) => s.status[h] === 'isolated'), dead = Object.keys(s.status).filter((h) => s.status[h] === 'encrypted' || s.status[h] === 'damaged');
+  const why = [s.facts.has('shielded') && 'you shut the partner door, and partners cannot send or fetch files', s.portUp && 'the port bridge is up, and the port waits for its orders', s.paymentsHeld && 'you paused every payment, and suppliers wait for their money', s.bridgeUp && 'the server bridge is up, and most people cannot reach their programs', s.outsideBlocked && 'the outside connection is blocked, and customers cannot get in', s.cablesStopped && 'the cable cars stand still, and nobody reaches the cloud',
+    off.length > 0 && `${off.length < 3 ? listed(off.map(the)) : plural(off.length, 'machine')} ${off.length === 1 ? 'is' : 'are'} cut off from the network`, dead.length > 0 && `${plural(dead.length, 'machine')} ${dead.length === 1 ? 'does' : 'do'} not work any more`].filter(Boolean) as string[];
+  if (!why.length) return undefined;
+  return `Work goes down because ${why[0]}.${why.length > 1 ? ` Also, ${listed(why.slice(1))}.` : ''} The longer it lasts, the more gets lost.`;
 }
 /** Percent of normal work that is stopped at this moment. */
 export const outage = (s: State) => Math.min(100, broken(s) + switchedOff(s));

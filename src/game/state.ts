@@ -9,7 +9,7 @@ import { DAY_BY_ID, dayFor, startHost, type Day } from './day';
 import { READY, type Ready } from './ready';
 import { taskById, taskFor, type Task } from './tasks';
 import type { Now } from './surprises';
-import { COMPANY_DEFENSES, NERVOUS, TUNING, WINDOW, type Tuning, FAIL, LENGTH, RISE, WARN } from './setup';
+import { COMPANY_DEFENSES, NERVOUS, TUNING, WINDOW, TASK_HEAT, type Tuning, FAIL, LENGTH, RISE, WARN } from './setup';
 import type { Alert, Difficulty, Ending, GameEvent, Move, Scenario, ScenarioId, Show, Side } from './types';
 
 /** The truth about one game. Players never see this object, only what view.ts makes of it. */
@@ -60,6 +60,10 @@ export interface State {
   now?: Now; ahead: { at: number; order: string[] }[]; surprised: Set<string>; turnAt: number;
   /** Attacker: the first event of the running turn, and how often clean work was explained. */
   turnFrom: number; cleanTold: number;
+  /** What moved the bar up in the running turn, in points, with a few words that fit after "because". */
+  rose: { n: number; why: string; own?: boolean }[];
+  /** The last order of the plan is under way on the guided level, data leaves in small pieces, or nothing is done at all. */
+  lastOrder?: boolean; trickle?: boolean; still?: boolean;
   /** The laptop where this story begins, when it begins with a letter. */
   lead: string;
   /** Real signs that no tool reported. Careful reading can still turn them up. */
@@ -159,7 +163,7 @@ export function createState(o: Choice, over: Overrides = {}): State {
   for (let i = 0; i < 3; i++) roll();
   const ready = over.ready ?? READY[o.scenario][o.side][o.difficulty];
   const task = taskFor(o.scenario, o.side, o.seed, o.task, o.avoid, ready.tasks), aim = o.side === 'attacker' ? task : taskById(o.scenario, 'attacker', task.foe)!;
-  const day = DAY_BY_ID.get(over.day ?? '') ?? dayFor(o.scenario, o.seed, ready.days), base = TUNING[o.difficulty], tuning = { ...base, heat: o.side === 'attacker' ? base.heat * LENGTH[o.scenario] : base.foeHeat * (o.difficulty === 'guided' ? NERVOUS[o.scenario] : 1), noise: base.noise * (day.noise ?? 1), respond: base.respond * (day.respond ?? 1), effort: base.effort * (day.effort ?? 1) }, attacking = o.side === 'attacker';
+  const day = DAY_BY_ID.get(over.day ?? '') ?? dayFor(o.scenario, o.seed, ready.days), base = TUNING[o.difficulty], tuning = { ...base, heat: o.side === 'attacker' ? base.heat * LENGTH[o.scenario] * (TASK_HEAT[`${o.scenario}/${task.id}`]?.[o.difficulty] ?? 1) : base.foeHeat * (o.difficulty === 'guided' ? NERVOUS[o.scenario] : 1), noise: base.noise * (day.noise ?? 1), respond: base.respond * (day.respond ?? 1), effort: base.effort * (day.effort ?? 1) }, attacking = o.side === 'attacker';
   const every = COMPANY_DEFENSES[o.scenario][o.difficulty], open = every.filter((x) => !aim.not?.some((d) => x.includes(d)));
   // A beginner's first step works, so the company does not already have the one thing that stops what today's advice begins with.
   const early: DefenseId[] = o.difficulty === 'guided' && attacking ? [...(day.reader?.[o.scenario] ? ['email-filtering' as const] : []), ...((day.lean?.['flaw:cloud-app'] ?? 0) > 0 ? ['patching' as const] : [])] : [];
@@ -169,7 +173,7 @@ export function createState(o: Choice, over: Overrides = {}): State {
   const known = new Set(HOSTS.filter((h) => h.segment === 'edge').map((h) => h.id));
   for (const f of prior) (OPENED[f] ?? []).forEach((h) => known.add(h));
   return {
-    task, aim, day, glimpses: new Map(), reached: 0, told: 0, outside: 0, dayHits: 0, ahead: [], surprised: new Set(), turnAt: 0, turnFrom: 0, cleanTold: 0, lead: start,
+    task, aim, day, glimpses: new Map(), reached: 0, told: 0, outside: 0, dayHits: 0, ahead: [], surprised: new Set(), turnAt: 0, turnFrom: 0, cleanTold: 0, rose: [], lead: start,
     scenario: { ...SCENARIO_BY_ID[o.scenario], entry: o.scenario === 'familiar-face' ? SCENARIO_BY_ID[o.scenario].entry : start }, side: o.side, difficulty: o.difficulty, seed: o.seed, skill: 0.5, workSum: 0, workCount: 0, picks: 0, wise: 0, missed: [], weight: new Map(), tuning, roll,
     phase: attacking ? 'live' : 'prepare', minute: 0, fraction: 0, deadline: attacking ? tuning.attackDeadline : tuning.defendDeadline,
     defenses: new Set(over.defenses ?? (attacking ? picked : [])), bought: new Set(), budget: attacking ? 0 : over.budget ?? tuning.budget,
@@ -242,7 +246,7 @@ export const share = (s: State, n: number) => (s.side === 'attacker' && s.skill 
 export const alive = (s: State): string[] => [...s.infected.keys()].filter((id) => s.status[id] === 'compromised');
 
 export interface EventInit {
-  title: string; detail: string; lesson?: LessonId; from?: string; to?: string; by?: DefenseId; effects?: Effect[]; seen?: boolean; show?: Show;
+  title: string; detail: string; lesson?: LessonId; from?: string; to?: string; by?: DefenseId; effects?: Effect[]; seen?: boolean; show?: Show; /** The move did not do what it was meant to do. */ failed?: boolean;
 }
 
 export function emit(s: State, side: Side, outcome: Outcome, e: EventInit): void {
@@ -256,7 +260,7 @@ export function emit(s: State, side: Side, outcome: Outcome, e: EventInit): void
   const t = side === 'attacker' && e.lesson ? technique(e.lesson) : undefined;
   s.events.push({
     index: s.events.length, at: s.minute, title: e.title, detail: e.detail, outcome,
-    ...(t ? { technique: t } : {}), ...(e.from ? { from: e.from } : {}), ...(e.to ? { to: e.to } : {}), ...(e.by ? { by: e.by } : {}), ...(e.show ? { show: e.show } : {}),
+    ...(t ? { technique: t } : {}), ...(e.from ? { from: e.from } : {}), ...(e.to ? { to: e.to } : {}), ...(e.by ? { by: e.by } : {}), ...(e.show ? { show: e.show } : {}), ...(e.failed || outcome === 'blocked' ? { failed: true } : {}),
     effects, side, seen,
   });
 }
@@ -278,14 +282,24 @@ export function luck(s: State, what: string): number {
 export const clamp = (x: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, x));
 /** Good hands are quiet and clumsy ones are loud. Ordinary work changes nothing. */
 export const hush = (skill: number, clumsy: number) => (skill >= 0.5 ? 1 - (skill - 0.5) * 0.5 : 1 + (0.5 - skill) * clumsy);
-/** Suspicion from one step of a player who attacks. `more` is what the day, the place and the defenses add. */
-export function rise(s: State, noise: number, more = 1, label?: string): void {
-  addHeat(s, clamp(RISE[noise] * hush(s.skill, s.tuning.clumsy) * s.tuning.heat * clamp(more, 0.65, 1.35), 1, 26));
+/**
+ * Suspicion from one step of a player who attacks. `more` is what the day, the place and the defenses add.
+ * A silent step outside the company adds nothing, and a silent one inside adds one or two points.
+ */
+export function rise(s: State, noise: number, more = 1, label?: string, outside = false): void {
+  if (!noise && outside) return;
+  const was = s.heat, n = RISE[noise] * hush(s.skill, s.tuning.clumsy) * s.tuning.heat * clamp(more, 0.65, 1.35);
+  // Whatever leaves in small pieces is there to be the cheap way out.
+  addHeat(s, noise ? clamp(s.trickle ? n * 0.6 : n, 1, 26) : clamp(n, 0.5, s.skill >= 0.5 ? 1.6 : 3));
+  s.rose.push({ n: s.heat - was, why: '', own: true });
   if (label) s.blame = label;
 }
 /** Suspicion from something that went wrong, whoever did it. */
 export function alarm(s: State, points: number, label: string): void {
-  addHeat(s, points * (points === FAIL ? Math.sqrt(hush(s.skill, s.tuning.clumsy)) : 1) * Math.sqrt(s.tuning.heat));
+  const was = s.heat;
+  // Nobody connects small pieces with a machine that is found meanwhile, and an attack that stands still is hard to follow.
+  addHeat(s, points * (points === FAIL ? 1 : s.trickle ? 0.4 : s.still ? 0.6 : 1) * (points === FAIL ? Math.sqrt(hush(s.skill, s.tuning.clumsy)) : 1) * Math.sqrt(s.tuning.heat));
+  s.rose.push({ n: s.heat - was, why: points === FAIL ? 'a try that fails gets noticed' : label });
   s.blame = label;
 }
 export function addHeat(s: State, n: number): void {

@@ -5,7 +5,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'invoice', title: 'The invoice', realCase: 'hse-2021', entry: 'fin-03', targets: ['dc', 'backup', 'files'],
     hook: 'One clerk opens one invoice, and by nightfall every screen in the company could be black.',
     briefing: {
-      attacker: 'You work for a ransomware gang. Orlo Freight pays its bills by email, so an email is where you start. One laptop is never the prize. It is the first step toward the server that rules them all.',
+      attacker: 'You work for a ransomware gang. Orlo Freight pays its bills by email, so an email is where you start. One laptop is never the prize. It is the first step toward everything behind it.',
       defender: 'It is Monday at Orlo Freight. A gang that locks companies out of their own computers is sending fake invoices to firms like yours. Someone here will open one. What happens next is up to you.',
     },
     goal: {
@@ -53,7 +53,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'cold-port', title: 'The silent port', realCase: 'nagoya-2023', entry: 'vpn', targets: ['tos', 'scada', 'historian'],
     hook: 'Nobody touches a crane. One computer stops, and a whole harbor stands still.',
     briefing: {
-      attacker: 'Orlo Freight runs its own container port. The cranes are huge, and the computer that tells them what to do is small and old. You work for a gang that sells silence by the hour. Find the way to the port, make sure that they cannot recover quickly, and stop it. Nobody gets hurt, because the safety system listens to nobody.',
+      attacker: 'Orlo Freight runs its own container port. The cranes are huge, and the computer that tells them what to do is small and old. You work for a gang that sells silence by the hour. Find the way to the port. Nobody gets hurt, because the safety system listens to nobody.',
       defender: 'Your port loads ships day and night. Its machines were built before anyone thought of the internet, and they trust whoever reaches them. One bridge leads there. If the port stops, trucks queue to the highway and cold goods start to warm up.',
     },
     goal: {

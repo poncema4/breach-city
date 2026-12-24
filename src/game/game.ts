@@ -4,7 +4,7 @@ import { deliver, falseAlarm, makeAlert } from './alerts';
 import { attackMoves } from './attack-moves';
 import { beginAttack, finishAttack } from './attack-run';
 import { attackScore, best, defendScore, FITS, REPEAT, unclear } from './bots';
-import { DEFENSE_BY_ID } from './defenses';
+import { spokenName } from './defenses';
 import { defendMoves, START } from './defend-moves';
 import { buy, colleagueLooks, finishDefend, finishUnsure, HELP_AFTER, sell } from './defend-run';
 import { finishGame } from './ending';
@@ -17,6 +17,7 @@ import { surprise, plan, settleNow, tipFor } from './surprises';
 import { evidenceFor } from './evidence';
 import { habitsOf } from './people';
 import { attackHolds, goals, outage, disruptionOf } from './rules';
+import { costOf, expected } from './cost';
 import { foeOf, LOCK, LOOK, paceOf, SHUT, WARN } from './setup';
 import { addHeat, alarm, alive, createState, emit, held, listed, mentionsIn, varied, type Act, type Overrides, type State } from './state';
 import type { CreateGame, Game, GameEvent, GameView, Move } from './types';
@@ -70,6 +71,8 @@ function computerAttacks(s: State): void {
 }
 
 function computerDefends(s: State): void {
+  // A beginner who gives the last order gets to see it work. Nothing is raised or cut in those few minutes.
+  if (s.lastOrder) return;
   const job = s.defendJob;
   if (job) {
     if (s.minute < job.doneAt) return;
@@ -114,6 +117,8 @@ const LINES: [at: number, title: string, detail: string][] = [
   [LOOK, 'Somebody looks into it', 'A few odd lines were read twice. From now on they check every alarm that comes in.'],
   [LOCK, 'They are searching for you', 'They know that somebody is here. From now on they lock machines and logins. Lie low or wipe tracks, and they lose the trail.'],
   [WARN, 'This is the last warning', 'They are one step behind you. The next loud thing ends it, so sit still or clean up.']];
+/** The order that ends the plan of a story. */
+const FINAL = /^(encrypt|stop:|lock:)/;
 const lineIn = (s: State) => s.events.slice(s.turnFrom).find((e) => LINES.some(([, title]) => title === e.title));
 /** The bar can come down again within the same turn. Then the announcement says so, because the bar on the screen does. */
 function settleBar(s: State): void {
@@ -223,10 +228,10 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
   const lastDone = new Map<string, number>();
   /** Counts everything that can change the choices, so they hold still while the player thinks. */
   const turn = () => s.seed * 31 + s.events.length * 7 + s.minute + s.alerts.length * 3 + s.budget * 5;
-  const nudge = (v: GameView) => (s.difficulty === 'guided' ? hintFor(v, list().map(publicMove), turn(), s.events.slice(turnStart).filter((e) => e.seen && e.outcome !== 'info').at(-1), (id) => lastDone.get(id), s.side === 'attacker' ? Math.max(s.reached, Math.min(3, s.task.far(s))) : s.reached) : undefined);
+  const nudge = (v: GameView) => (s.difficulty === 'guided' ? hintFor(v, list().map(publicMove), turn(), s.events.slice(turnStart).filter((e) => e.seen && e.outcome !== 'info').at(-1), (id) => lastDone.get(id), s.side === 'attacker' ? Math.max(s.reached, Math.min(3, s.task.far(s))) : s.reached, (id) => expected(s, list().find((m) => m.id === id))) : undefined);
   /** After a guided choice, the first thing the player sees also says how good the choice was. */
   const judged = (events: GameEvent[], act: Act, was: GameView, hint: GameView['hint'], options: Move[]): GameEvent[] => {
-    if (events.length && hint?.choices) events[0].feedback = feedbackFor(voice, was, options, act.id, hint.move!, events, s.miss, viewFor(s, s.side));
+    if (events.length && hint?.choices) events[0].feedback = feedbackFor(voice, was, options, act.id, hint.move!, events, s.miss, viewFor(s, s.side), costOf(s, act, was.heat));
     return events;
   };
 
@@ -269,7 +274,7 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
       if (act.kind === 'buy') {
         buy(s, id.slice(4) as DefenseId);
         // Guided play talks about every choice, and this one would otherwise pass in silence.
-        if (s.difficulty === 'guided') emit(s, 'defender', 'info', { title: `You add ${act.label[0].toLowerCase()}${act.label.slice(1)}`.replace('add aI', 'add AI'), detail: act.why });
+        if (s.difficulty === 'guided') emit(s, 'defender', 'info', { title: `You add ${spokenName(id.slice(4) as DefenseId)}`, detail: act.why });
         return judged(since(n), act, was, hint, options);
       }
       if (act.kind === 'sell') { sell(s, id.slice(5) as DefenseId); return []; }
@@ -278,15 +283,20 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
         noteProgress(s);
         // The replay opens with the finished plan and not with the shopping.
         s.events.length = 0;
-        const owned = [...s.defenses].map((d) => { const t = DEFENSE_BY_ID[d].name; return /^AI/.test(t) ? t : t[0].toLowerCase() + t.slice(1); });
+        const owned = [...s.defenses].map(spokenName);
         emit(s, 'defender', 'info', { title: 'You open the city for business', detail: owned.length ? `You start the day with ${listed(owned)}.` : 'You start the day without a single defense.' });
         before = remember(s, []);
         return [];
       }
       if (s.side === 'attacker') {
+        s.rose = [];
+        s.lastOrder = s.difficulty === 'guided' && FINAL.test(act.id) && goals(s).filter((g) => !g.done).length === 1;
+        s.still = act.kind === 'wait';
+        s.trickle = act.family === 'send-out' && (act.noise ?? 0) <= 1;
         beginAttack(s, act);
         run(s, minutes, () => !attackHolds(s, act));
         if (s.phase === 'live') { finishAttack(s, act); settleNow(s); tellClean(s, was.heat); tellBar(s); }
+        s.lastOrder = s.trickle = s.still = false;
         // Outside, with every door shut: after two hours nothing opens again, and they have the traces.
         s.outside = alive(s).length || attackMoves(s).some((m) => !m.locked && m.kind !== 'wait' && m.kind !== 'settle') ? 0 : s.outside + minutes;
         if (s.phase === 'live' && s.outside >= 120) { s.blame = 'the last way in was closed, and your traces were still there'; addHeat(s, 100); finishGame(s, 'defender', 'locked-out'); }

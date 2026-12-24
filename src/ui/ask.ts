@@ -104,7 +104,9 @@ export function openAsk(now: Now, learn: (id: string) => void, enter: (door: Doo
     out.replaceChildren(h('p', { class: 'q' }, text), ...(lost && now.advice ? [h('div', { class: 'k' }, h('p', {}, now.advice))] : !top ? [h('div', { class: 'k' }, h('p', {}, 'I have nothing on that. I know this game, computer attacks, defenses and real breaches. Try one plain word, such as backups, password or phishing.'), h('button', { class: 'link', onclick: () => enter('howto') }, 'Show me how to play'))]
       : ([!top.sure && h('div', { class: 'k' }, h('p', {}, 'I am not sure I have an answer to that. These pages come closest.')), ...hits.map((f, i) => h('div', { class: 'k' }, h('b', {}, f.page.name), (i === 0 && top.sure) && h('p', {}, f.answer), f.page.go && h('button', { class: 'link', onclick: () => enter(f.page.go![0], f.page.id) }, f.page.go[1]), f.page.learn && h('button', { class: 'link', onclick: () => learn(f.page.learn!) }, i === 0 && top.sure ? 'Read the whole page' : 'Read this')))] as (HTMLElement | false)[]).filter((x) => x !== false)));
   };
-  const form = h('form', { onsubmit: (e: Event) => { e.preventDefault(); void answer(input.value); } }, input, h('button', { class: 'primary' }, 'Ask'));
-  modal('ask', 'Ask the night desk', [h('p', {}, 'Ask how to play, what a word means, or what happened in a real breach. The answers are looked up on your own device, so nothing you type is sent anywhere.'), form, h('div', { class: 'ideas' }, ...now.ideas.map((q) => h('button', { class: 'k-idea', onclick: () => void answer(q) }, q))), out]);
+  /** The answer, not the question, is what has to be in sight. */
+  const reveal = (q: string) => answer(q).then(() => { if (document.activeElement === input && matchMedia('(pointer: coarse)').matches) input.blur(); out.scrollIntoView({ block: 'start' }); });
+  const form = h('form', { onsubmit: (e: Event) => { e.preventDefault(); void reveal(input.value); } }, input, h('button', { class: 'primary' }, 'Ask'));
+  modal('ask', 'Ask the night desk', [h('p', {}, 'Ask how to play, what a word means, or what happened in a real breach. The answers are looked up on your own device, so nothing you type is sent anywhere.'), form, h('div', { class: 'ideas' }, ...now.ideas.map((q) => h('button', { class: 'k-idea', onclick: () => void reveal(q) }, q))), out]);
   input.focus();
 }

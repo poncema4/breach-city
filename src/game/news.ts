@@ -1,5 +1,6 @@
 import type { DefenseId } from '../sim/types';
-import { DEFENSE_BY_ID } from './defenses';
+import { spokenName } from './defenses';
+import { tollOf, uptime } from './rules';
 import { storyOf } from './stories';
 import { cap, held, KEYS, listed, plural, the, type Act, type KeyId, type State } from './state';
 import type { News } from './types';
@@ -8,14 +9,14 @@ import type { News } from './types';
 
 export interface Before {
   minute: number; held: string[]; infected: string[]; keys: KeyId[]; rigged?: string; packed: [string, string][];
-  facts: string[]; paused: boolean; port: boolean; bridge: boolean; cables: boolean; outside: boolean; updates: boolean; moves: Act[]; status: Record<string, string>; alerts: number; events: number;
+  facts: string[]; paused: boolean; port: boolean; bridge: boolean; cables: boolean; outside: boolean; updates: boolean; moves: Act[]; status: Record<string, string>; alerts: number; events: number; uptime: number;
 }
 
 export function remember(s: State, moves: Act[]): Before {
   return {
     minute: s.minute, held: held(s), infected: [...s.infected.keys()].filter((h) => s.status[h] === 'compromised'), keys: [...s.keys], rigged: s.rigged && s.status[s.rigged] === 'compromised' ? s.rigged : undefined,
     packed: [...s.packed].filter(([d, at]) => !s.sent.has(d) && s.status[at] === 'compromised'), facts: [...s.facts], paused: s.paymentsHeld, port: s.portUp, bridge: s.bridgeUp, cables: s.cablesStopped, outside: s.outsideBlocked, updates: s.updatesOff,
-    moves: moves.filter((m) => !m.locked), status: { ...s.status }, alerts: s.alerts.length, events: s.events.length,
+    moves: moves.filter((m) => !m.locked), status: { ...s.status }, alerts: s.alerts.length, events: s.events.length, uptime: uptime(s),
   };
 }
 
@@ -63,10 +64,13 @@ export function newsFor(s: State, b: Before, now: Act[]): News[] {
   if (others.length) out.push({ title: `${plural(others.length, 'machine')} went dark`, text: 'Their files are scrambled, and the people who need them have stopped working.' });
   const held_ = new Map<DefenseId, number>();
   for (const e of s.events.slice(b.events)) if (e.seen && e.outcome === 'blocked' && e.by) held_.set(e.by, (held_.get(e.by) ?? 0) + 1);
-  for (const [d] of held_) out.push({ title: `${DEFENSE_BY_ID[d].name} stopped something`, text: 'Somebody real was behind it. They now know this way is closed, so expect them to try another.' });
+  for (const [d] of held_) out.push({ title: `${cap(spokenName(d))} stopped something`, text: 'Somebody real was behind it. They now know this way is closed, so expect them to try another.' });
   const last = s.events.slice(b.events).find((e) => e.title.startsWith('You are not sure yet about '));
   if (last && !s.events.slice(b.events).some((e) => e.title === 'A colleague looks with you')) out.push({ title: 'The question is still open', text: `Nobody knows yet what is going on with ${last.title.slice(27)}. A second look is quicker than the first.` });
   const fresh = s.alerts.slice(b.alerts).filter((a) => a.state === 'new');
   if (fresh.length) out.push({ title: fresh.length === 1 ? 'A new alert came in' : `${fresh.length} new alerts came in`, text: fresh.length === 1 ? `${fresh[0].title}.` : `They are about ${listed([...new Set(fresh.map((a) => the(a.host)))].slice(0, 4))}. Decide which one comes first.` });
+  // Work that goes down by itself needs a reason, or the number at the top is a riddle.
+  const toll = tollOf(s), lost = b.uptime - uptime(s);
+  if (toll && lost >= 3) out.push({ title: `Work went down by ${lost} percent`, text: toll });
   return out.slice(-6);
 }
