@@ -203,7 +203,7 @@ const MAKE: Record<string, Make> = {
     b.dock('Check my stamps', () => {
       const c = checkStamps(put, seen); bad = c.wrong; repaint(); b.say(c.say); b.tell(c.say);
       if (!c.ok) { const at = root(c.wrong[0] ?? LINES.find((x) => (x.hidden && !seen.has(x.id)) || !put[x.id])!.id); if (at) b.reveal(at); return; }
-      b.out(answer(MORNING.reply, 'This morning the assistant said'), note('You looked at who was speaking. The assistant did not. It took the faint line for an order, just like the one from Nadia.'), insideHead(MORNING.head)); b.done();
+      b.out(answer(MORNING.reply, 'This morning the assistant said'), note('You could tell a fact from an order. The assistant could not. It took the faint line for an order, just like the one from Nadia.'), insideHead(MORNING.head)); b.done();
     });
     const root = (id: string) => letters.map((x) => x.querySelector(`[data-line=${id}]`)).find(Boolean);
     return {

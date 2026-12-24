@@ -6,6 +6,8 @@ import { START } from '../src/game/game';
 import type { Game } from '../src/game/types';
 import { callName, makeCopy } from '../src/tools/red/copycat';
 import { habitsOf } from '../src/game/people';
+import { TRACES } from '../src/game/traces';
+import { Playback } from '../src/city/playback';
 
 /** The game may only say about the player what the player really did, knew and held. */
 function shift(g: Game, wait: number) {
@@ -53,5 +55,51 @@ describe('the report is fair', () => {
   it('writes to a team by its name, never to "The"', () => {
     expect(callName('Nadia Brandt')).toBe('Nadia'); expect(callName('The night shift')).toBe('night shift');
     for (const sender of ['The law firm', 'The drivers', 'Halden Foods', 'Margot Lindgren']) for (let seed = 0; seed < 5; seed++) for (const t of makeCopy(seed, 1, habitsOf('dsp-04')!, sender)) for (const w of t.ways) expect(w).not.toMatch(/\bThe[,.]|\bThe$|^T\.$/);
+  });
+  it('gives nothing to hands that caught nothing, and lets them try again', () => {
+    let seen = 0;
+    for (const s of SCENARIOS) for (let seed = 0; seed < 6; seed++) {
+      const g = newGame({ scenario: s.id, side: 'attacker', difficulty: 'guided', seed });
+      for (let n = 0; n < 60 && g.view().phase !== 'over'; n++) {
+        const v = g.view(), list = g.moves().filter((x) => !x.locked && x.id !== 'settle'), m = list.find((x) => x.family === 'pack-data') ?? best(list, (x) => attackScore(x, v)).move!;
+        if (m.family !== 'pack-data') { g.play(m.id, { skill: 0.95 }); continue; }
+        const done = v.plan.done, e = g.play(m.id, { skill: 0 }); seen++; if (g.view().phase === 'over' || e.some((x) => x.title === 'The connection drops')) break;
+        expect(e.some((x) => x.title === 'You come away with nothing' || x.outcome === 'blocked'), `${s.id} ${seed} ${m.id}: ${e.map((x) => x.title).join(' / ')}`).toBe(true); expect(g.view().plan.done).toBeLessThanOrEqual(done);
+        break;
+      }
+    }
+    expect(seen).toBeGreaterThan(15);
+  });
+  it('never hears that all is well while a stranger is talking to Grace', () => {
+    let rang = 0;
+    for (let seed = 0; seed < 60; seed++) {
+      const g = newGame({ scenario: 'familiar-face', side: 'defender', difficulty: 'standard', seed }); g.play(START);
+      for (let n = 0; n < 80 && g.view().phase !== 'over'; n++) {
+        const m = g.moves().find((x) => x.id === 'ring:margot' && !x.locked); if (!m || !g.view().alerts.some((a) => a.state === 'new')) { g.advance(10); continue; }
+        const before = g.history(), said = g.play(m.id, { skill: 0.9 }).find((e) => /Margot/.test(e.title)); if (!said) continue; rang++;
+        const last = (re: RegExp) => before.map((e) => re.test(e.title)).lastIndexOf(true), inTouch = last(/^Grace (answers the email|saves the new number)/) > last(/no idea|answers the phone|alert is real|bank stops/);
+        if (inTouch) expect(said.title, `seed ${seed}`).not.toBe('Margot is busy, and all is well');
+      }
+    }
+    expect(rang).toBeGreaterThan(60);
+  });
+  it('says about the calls to Margot only what holds in every game', () => {
+    let paid = 0;
+    for (let seed = 0; seed < 40; seed++) {
+      const g = newGame({ scenario: 'familiar-face', side: 'attacker', difficulty: 'standard', seed });
+      for (let n = 0; n < 70 && g.view().phase !== 'over'; n++) { const v = g.view(); g.play(best(g.moves().filter((x) => !x.locked && x.id !== 'settle'), (x) => attackScore(x, v)).move!.id, { skill: 0.9 }); }
+      const e = g.view().ending; if (!e || !g.history().some((x) => x.title === 'Security rings the real Margot')) continue; paid++;
+      expect(JSON.stringify([e.summary, e.turningPoints]), `seed ${seed}`).not.toMatch(/Nobody called the real Margot|One phone call to the real Margot would|never reached a person/);
+    }
+    expect(paid).toBeGreaterThan(8);
+  });
+  it('explains a sign-in from another place with a reason about the place', () => { for (const g of TRACES.login.good) expect(g.from, g.why).toBeDefined(); });
+  it('only says that the money is gone when nothing can be bought', () => {
+    for (const s of SCENARIOS) for (let seed = 0; seed < 8; seed++) { const g = newGame({ scenario: s.id, side: 'defender', difficulty: 'guided', seed }); for (let n = 0; n < 12; n++) { const v = g.view(), h = v.hint; if (!h?.move || h.move === START) { if (/all we can afford/.test(h?.text ?? '')) expect(g.moves().filter((m) => m.id.startsWith('buy:') && !m.locked).map((m) => m.id), `${s.id} ${seed}`).toEqual([]); break; } g.play(h.move); } }
+  });
+  it('shows the minute of the moment in the replay, also right after a jump', () => {
+    const g = newGame({ scenario: 'invoice', side: 'defender', difficulty: 'guided', seed: 3 }); g.play(START); for (let n = 0; n < 40 && g.view().phase !== 'over'; n++) g.advance(20);
+    const film = new Playback({ events: g.history() }); expect(film.beats.length).toBeGreaterThan(4);
+    for (const b of film.beats) expect(film.at(b.start + 0.001).minutes).toBe(b.event.at);
   });
 });

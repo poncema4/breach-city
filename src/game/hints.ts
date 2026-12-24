@@ -127,7 +127,7 @@ function tip(v: GameView, moves: Move[], when: (id: string) => number | undefine
     // The best things to own stay the same, and the day decides which of them comes first.
     const day = DAY_BY_ID.get(v.today.id)?.first ?? [];
     const need = [...FIRST_BUY[v.scenario.id]].sort((a, b) => Number(day.includes(b.id)) - Number(day.includes(a.id))).find((d) => moves.some((m) => m.id === `buy:${d.id}` && !m.locked));
-    return need ? { text: need.text, move: `buy:${need.id}` } : { text: 'That is all we can afford. Open the city and keep your eyes open.', move: START };
+    return need ? { text: need.text, move: `buy:${need.id}` } : { text: moves.some((m) => m.id.startsWith('buy:') && !m.locked) ? 'The most important things are in place. Spend the rest on anything you like, or open the city and keep your eyes open.' : 'That is all we can afford. Open the city and keep your eyes open.', move: START };
   }
   const { move, score } = best(moves, (m) => (resting(v, m.id, when(m.id)) ? -1 : defendScore(m, v)));
   if (!move || score < 100) return { text: v.alerts.some((a) => a.finding?.includes('Someone else controls')) ? 'Everything we found is cut off or clean, and there is nothing left to do right now. Let time run and watch for alerts.' : 'Nothing urgent right now. Let time run and watch for alerts.', wait: true };

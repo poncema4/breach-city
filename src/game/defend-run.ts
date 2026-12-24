@@ -186,7 +186,8 @@ export function carryOut(s: State, a: Act): void {
       const said = !tells ? 'Nothing strange today. The computer works fine.' : first ? 'I opened a document this morning. It was blank, so I closed it. Is that bad?' : 'The mouse moved by itself for a second. I thought it was the battery.';
       s.staffSaid.set(to, said);
       if (tells) confirm(s, to);
-      return say(`${personAt(to) ? whoLong(to) : cap(the(to)).replace(' laptop', '')} answers the phone`, `"${said}"`, mine);
+      const left = !tells && s.alerts.some((x) => x.host === to && x.state === 'new');
+      return say(`${personAt(to) ? whoLong(to) : cap(the(to)).replace(' laptop', '')} answers the phone`, `"${said}"${left ? ' People do not see everything a computer does, so the alert stays open. Check the machine to settle it.' : ''}`, mine);
     }
     case 'hunt': {
       const zone = a.id.slice(5) as SegmentId, p = HUNT[s.difficulty] + (s.defenses.has('logging') ? 0.2 : 0) + (s.defenses.has('edr') ? 0.15 : 0);

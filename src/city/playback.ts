@@ -132,6 +132,8 @@ export class Playback extends Timeline {
     for (const event of result.events) this.append(event, 0);
     this.length = this.end + TAIL;
   }
+  /** In a finished story the clock shows the minute of the moment on the screen, also right after a jump and while it stands still. */
+  override at(t: number, applyEffects = true): CityView { const v = super.at(t, applyEffects); return v.beat < 0 ? v : { ...v, minutes: this.beats[v.beat].event.at }; }
 }
 
 export type LiveStatus = 'healthy' | 'compromised' | 'encrypted' | 'damaged' | 'isolated' | 'suspicious';
