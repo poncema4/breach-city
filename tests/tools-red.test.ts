@@ -86,7 +86,7 @@ describe('every attacker tool can be done well and done badly', () => {
   it('key ring', () => {
     both((seed, level) => { const s = makeRing(seed, level); while (s.door < s.doors.length && s.time < 60) { if (s.inside < 0) insert(s, s.doors[s.door]); turnKey(s, DT, !guard(s)); } expect(s.time).toBeLessThan(35); return ringSkill(s); },
       (seed, level) => { const s = makeRing(seed, level); while (s.door < s.doors.length && s.time < 60) { if (s.inside < 0) { for (let i = 0; i < s.keys.length; i++) if (i !== s.doors[s.door]) insert(s, i); insert(s, s.doors[s.door]); } turnKey(s, DT, true); } return ringSkill(s); });
-    for (const seed of SEEDS) { const s = makeRing(seed, 2); expect(new Set(s.keys.map(String)).size).toBe(s.keys.length); expect(new Set(s.doors).size).toBeLessThan(s.doors.length); }
+    for (const seed of SEEDS) { const s = makeRing(seed, 2); expect(new Set(s.keys.map(String)).size).toBe(s.keys.length); expect(s.doors[1]).not.toBe(s.doors[0]); expect(s.doors[2]).not.toBe(s.doors[1]); expect(makeRing(seed, 1).doors[2], 'a reused password fits again later').toBe(makeRing(seed, 1).doors[0]); }
   });
   it('route table', () => {
     both((seed, level) => { const p = makePlan(seed, level), w = begin(p), way = solve(p)!; for (const to of way.path.slice(1)) expect(step(p, w, to)).toBe(true); expect(w.seen).toBe(0); expect(w.at).toBe(p.goal); return walkSkill(p, w); },

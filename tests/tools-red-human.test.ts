@@ -36,10 +36,14 @@ afterAll(async () => { try { const fs = (await import(/* @vite-ignore */ ['node'
 describe('variety and patience', () => {
   it('every tool has three variants, the seed picks one, and the same never comes twice in a row', () => {
     for (const [name, list] of Object.entries({ tracing: tr.KINDS, scanner: sc.KINDS, sieve: si.KINDS, keyring: ke.KINDS, routes: ro.KINDS, lockbench: lo.KINDS, pen: pe.KINDS, tap: ta.KINDS, eraser: er.KINDS, breakers: br.KINDS, headset: he.KINDS, letterbox: le.KINDS, hiding: hi.KINDS })) {
-      expect(list.length, name).toBeGreaterThanOrEqual(3); const got = SEEDS.map((s) => sh.variant(`test-${name}`, s, list as readonly string[])); expect(new Set(got).size, name).toBe(list.length); got.forEach((v, i) => { if (i) expect(v, `${name} ${i}`).not.toBe(got[i - 1]); });
+      expect(list.length, name).toBeGreaterThanOrEqual(3); const got = SEEDS.map((s) => sh.variant(`test-${name}`, s, list as readonly string[])); expect(new Set(got).size, name).toBe(list.length); got.forEach((v, i) => { if (i) expect(v, `${name} ${i}`).not.toBe(got[i - 1]); if (i % list.length === 0 && i + list.length <= got.length) expect(new Set(got.slice(i, i + list.length)).size, 'all of them come before one returns').toBe(list.length); });
       const same = Array.from({ length: 20 }, () => sh.variant(`again-${name}`, 42, list as readonly string[])); same.forEach((v, i) => { if (i) expect(v).not.toBe(same[i - 1]); });
     }
   });
+  it('the copied hand of a person agrees with what the game says about them', () => {
+    for (const name of ['Margot Lindgren', 'Margot']) for (const style of ['letter', 'chat'] as const) for (const seed of SEEDS.slice(0, 30)) { const t = cc.makeCopy(seed, 1, truth('fin-01')!, name, style), says = (id: string) => { const x = t.find((q) => q.id === id)!; return x.ways[x.real]; }; expect(says('bye')).toBe('M.'); expect(says('hello')).toBe('Grace,'); }
+  });
+  it('what the pen copies fits the job', () => { for (const k of pe.FITS.voice) expect(['wave', 'lips', 'steps']).toContain(k); for (const list of Object.values(pe.FITS)) { expect(list.length).toBe(3); expect(new Set(list).size).toBe(3); } });
   it('help comes after 15 and 30 seconds on guided, and later on the harder levels', () => { expect(sh.PATIENCE[0]).toEqual([15, 30]); expect(sh.PATIENCE[1][0]).toBeGreaterThan(15); expect(sh.PATIENCE[2][0]).toBeGreaterThan(sh.PATIENCE[1][0]); });
   it('on guided nothing runs out: no clock, no last try, nobody hangs up, and missed pieces come back', () => {
     for (const seed of SEEDS.slice(0, 60)) {
@@ -82,7 +86,7 @@ describe('a person can finish every tool well', () => {
     for (let k = 0; !si.spent(s) && s.time < 90; k++) {
       busy -= DT; const bits = s.bits.filter((b) => !b.done && b.lands - s.time < (kind === 'pool' ? s.stay : s.fall) - REACT - 0.4).sort((a, b) => a.lands - b.lands);
       if (kind === 'fall') { const n = bits[0]; if (n) { if (n !== last) { last = n; err = q.miss()[0] / wide; } const to = n.good ? n.x + err : n.x > 0.5 ? n.x - 0.42 : n.x + 0.42; s.x += Math.max(-2.2 * DT, Math.min(2.2 * DT, Math.max(0, Math.min(1, to)) - s.x)); } }
-      else if (kind === 'belt') { const n = bits.find((b) => b.good); if (n && n !== last) { last = n; aimed = n.lands + (q.r() - 0.5) * 0.3; } if (n && s.time >= aimed && busy <= 0) { const u = si.under(s); if (u) si.take(s, u, true); busy = 0.35; } }
+      else if (kind === 'belt') { const n = bits.find((b) => b.good); if (n && n !== last) { last = n; aimed = n.lands + (q.r() - 0.5) * 0.7; } if (n && s.time >= aimed && busy <= 0) { const u = si.under(s); if (u) si.take(s, u, true); busy = 0.35; } }
       else if (busy <= 0) { const n = si.afloat(s).filter((b) => b.good && s.time - (b.lands - s.stay) > REACT + 0.4)[0]; if (n) { si.take(s, n, true); busy = 0.7; } }
       si.flow(s, DT);
     }
@@ -95,7 +99,7 @@ describe('a person can finish every tool well', () => {
       watch.push(ke.guard(s)); const was = watch[Math.max(0, watch.length - 1 - Math.round(REACT / DT))];
       if (s.inside < 0) { think -= DT; ke.turnKey(s, DT, false); if (think <= 0) { const fit = s.keys.flatMap((k, i) => (String(k) === String(s.keys[s.doors[s.door]]) ? [i] : [])); expect(fit).toHaveLength(1); ke.insert(s, fit[0]); think = 1.2 * s.keys.length * 0.5; } } else ke.turnKey(s, DT, !was);
     }
-    return ke.ringSkill(s);
+    s.doors.forEach((d, i) => { if (i) expect(d, 'the next door has another lock').not.toBe(s.doors[i - 1]); }); return ke.ringSkill(s);
   }));
 
   for (const kind of ro.KINDS) it(`route table, ${kind}`, () => play(`Route table, ${kind}`, (seed, level) => {
@@ -115,7 +119,7 @@ describe('a person can finish every tool well', () => {
 
   for (const kind of pe.KINDS) it(`forger's pen, ${kind}`, () => play(`Forger's pen, ${kind}`, (seed, level, q) => {
     const l = pe.makeLine(seed, level, kind), t = pe.beginTrace(l), k = Math.min(PX - 24, (PY - 32) * 2) / pe.PW, [a, b, c, d] = [q.r(), q.r(), q.r(), q.r()].map((x) => x * 6.283); let time = READ, u = 0;
-    for (const p of l.pts) { expect(p.x).toBeGreaterThan(5); expect(p.x).toBeLessThan(295); expect(p.y).toBeGreaterThan(3); expect(p.y).toBeLessThan(147); }
+    const xs = l.pts.map((p) => p.x), ys = l.pts.map((p) => p.y); expect(Math.min(...xs), `${seed}`).toBeGreaterThan(5); expect(Math.max(...xs)).toBeLessThan(295); expect(Math.min(...ys), `${seed}`).toBeGreaterThan(3); expect(Math.max(...ys)).toBeLessThan(147);
     // A hand wanders slowly off the line and back again, by up to 12 pixels.
     while (!pe.drawn(l, t) && time < 120) { time += DT; u = Math.min(l.pts.length - 1, t.i + 10, u + (62 * DT * l.pts.length) / l.length); /* the hand sees where the ink stops and does not run ahead */ const p = l.pts[Math.round(u)], e = FINGER / k; pe.trace(l, t, { x: p.x + e * (0.6 * Math.sin(time * 2.1 + a) + 0.4 * Math.sin(time * 5.3 + b)) * 0.75, y: p.y + e * (0.6 * Math.sin(time * 2.4 + c) + 0.4 * Math.sin(time * 4.7 + d)) * 0.75 }); if (u >= l.pts.length - 1 && !pe.drawn(l, t)) pe.trace(l, t, l.pts[l.pts.length - 1]); }
     expect(pe.drawn(l, t)).toBe(true); return level > 0 && time > l.limit ? 0 : pe.penSkill(l, t, 1);

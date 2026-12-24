@@ -15,15 +15,19 @@ export interface Thing { shape: number; name: string; stamp: Stamp; note?: strin
 const NAMES: [string, string[]][] = [
   ['pump', ['Mail pump', 'Print pump', 'Sync pump']], ['clock', ['Time clock', 'Alarm clock']], ['lamp', ['Screen lamp', 'Status lamp']], ['crate', ['Photo crate', 'Font crate', 'Map crate']],
   ['gear', ['Orders gear', 'Warehouse gear', 'Update gear', 'Route gear']], ['barrel', ['Copy barrel', 'Cache barrel']], ['horn', ['Call horn', 'Sound horn']], ['valve', ['Network valve', 'Paper valve']],
+  ['phone', ['Phone program', 'Phone list']], ['shield', ['Door shield', 'Mail shield']], ['printer', ['Label printer', 'Spare printer']], ['paper', ['Handbook', 'Price list', 'Holiday form']], ['key', ['Locker key', 'Printer key']], ['letter', ['Newsletter', 'Saved letter']], ['laptop', ['Spare laptop', 'Old laptop']], ['door', ['Door to the printer', 'Door to the intranet']], ['copies', ['Copy of the photos', 'Copy of the mail']],
 ];
 export function room(seed: number, level: 0 | 1 | 2, owner = ''): { things: Thing[]; odd: number } {
   const r = dice(seed), count = [10, 15, 15][level], odd = [2, 2 + Math.floor(r() * 2), 3][level], bad = new Set(shuffle([...Array(count).keys()], r).slice(0, odd));
   return { odd, things: Array.from({ length: count }, (_, i) => { const shape = Math.floor(r() * NAMES.length); return { shape, name: `${owner && [2, 3, 5].includes(shape) ? `${owner}'s ` : ''}${pick(NAMES[shape][1], r)}`.replace(/'s ([A-Z])/, (_, c: string) => `'s ${c.toLowerCase()}`), stamp: !bad.has(i) ? 'anchor' : level === 0 || r() < 0.4 ? 'none' : level === 1 || r() < 0.5 ? 'star' : 'other' }; }) };
 }
+/** The picture that goes with what the rules call a thing. */
+const LOOKS: [RegExp, string][] = [[/letter/, 'letter'], [/key|highest role/, 'key'], [/phone|approve/, 'phone'], [/^the antivirus/, 'shield'], [/backup/, 'copies'], [/clock/, 'clock'], [/printer/, 'printer'], [/container/, 'crate'], [/document|\bpages?\b|files|question|order|payment|account/, 'paper'], [/door|way out|let in/, 'door'], [/program|update|assistant/, 'gear'], [/^(called|asked|sent)/, 'horn'], [/laptop|signed in|entered|steered|machine|session|address/, 'laptop']];
+export const looks = (what: string) => { const kind = LOOKS.find(([x]) => x.test(what))?.[1] ?? 'crate'; return NAMES.findIndex(([k]) => k === kind); };
 /** The same shelves, with what the rules say is really there. Everything else is stamped. */
 export function realRoom(seed: number, level: 0 | 1 | 2, owner: string | undefined, ev: Evidence): { things: Thing[]; odd: number } {
   const base = room(seed, level, owner), r = dice(seed ^ 303), things = base.things.map((t): Thing => ({ ...t, stamp: 'anchor' })), spots = shuffle([...things.keys()], r);
-  ev.lines.slice(0, things.length).forEach((l, i) => { const t = things[spots[i]]; things[spots[i]] = { ...t, name: l.what[0].toUpperCase() + l.what.slice(1), note: spoken(l, ev.kind), stamp: !l.odd ? 'anchor' : level === 0 || r() < 0.4 ? 'none' : level === 1 || r() < 0.5 ? 'star' : 'other' }; });
+  ev.lines.slice(0, things.length).forEach((l, i) => { const t = things[spots[i]]; things[spots[i]] = { ...t, shape: looks(l.what), name: l.what[0].toUpperCase() + l.what.slice(1), note: spoken(l, ev.kind), stamp: !l.odd ? 'anchor' : level === 0 || r() < 0.4 ? 'none' : level === 1 || r() < 0.5 ? 'star' : 'other' }; });
   return { things, odd: things.filter((t) => t.stamp !== 'anchor').length };
 }
 export const torchSkill = (misses: number) => clamp(1 - misses * 0.2, 0.2);
@@ -33,6 +37,10 @@ const SHAPES = [
   '<path d="M18 44h20v-5h-7V28h-6v11h-7z"/><path class="l" d="M14 28 21 9h14l7 19z"/>', '<path d="M8 14h40v31H8z"/><path class="d" d="M8 24h40M22 14v31M34 14v31"/>',
   '<path d="m24 8 8 0 1 5 5 2 4-3 5 6-3 4 1 4 5 2-1 8-5 1-2 4 2 4-6 4-4-3h-7l-4 3-6-5 2-4-2-4-5-2v-7l5-2 2-4-3-4 6-6 4 3 3-1z"/><circle class="k" cx="28" cy="27" r="7"/>', '<path d="M14 10c8-4 20-4 28 0 4 11 4 24 0 34-8 3-20 3-28 0-4-10-4-23 0-34z"/><path class="d" d="M11 20h34M11 34h34"/>',
   '<path d="M10 24h10l20-13v32L20 32H10z"/><path class="d" d="M44 20c4 4 4 10 0 14M15 32v12h7V33"/>', '<path d="M6 30h44v12H6z"/><path d="M25 18h6v12h-6z"/><circle class="l" cx="28" cy="15" r="9"/><path class="d" d="M28 6v18M19 15h18"/>',
+  '<path d="M19 6h18a3 3 0 0 1 3 3v34a3 3 0 0 1-3 3H19a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3z"/><path class="l" d="M19.5 11h17v24h-17z"/><circle class="k" cx="28" cy="40.5" r="2.5"/>', '<path d="M28 5c6 4 11 5 17 5 0 17-5 29-17 36C16 39 11 27 11 10c6 0 11-1 17-5z"/><path class="d" d="m20 25 6 6 11-12"/>',
+  '<path d="M8 20h40v18H8z"/><path class="l" d="M16 6h24v14H16zM16 32h24v13H16z"/><path class="d" d="M20 37h16M20 41h12"/>', '<path d="M13 5h22l9 9v32H13z"/><path class="d" d="M20 20h17M20 27h17M20 34h11"/>',
+  '<circle cx="17" cy="26" r="11"/><path d="M26 22h24v7h-4v7h-6v-7H26z"/><circle class="k" cx="17" cy="26" r="4"/>', '<path d="M7 12h42v28H7z"/><path class="d" d="m7 13 21 16 21-16"/>',
+  '<path d="M12 9h32v24H12z"/><path class="l" d="M16 13h24v16H16z"/><path d="M6 36h44l-4 7H10z"/>', '<path d="M15 5h26v41H15z"/><path class="l" d="M20 10h16v13H20z"/><circle class="k" cx="35" cy="29" r="2.5"/>', '<path d="M18 5h28v28H18z"/><path class="l" d="M10 15h28v30H10z"/><path class="d" d="M16 25h16M16 32h16"/>',
 ];
 const ANCHOR = '<path d="M9 5.5v8M6 8h6M4.5 10.5c.5 3 2.3 4 4.5 4s4-1 4.5-4"/><circle cx="9" cy="4" r="1.5"/>', STAR = '<path d="m9 3 1.8 4 4.4.5-3.2 3 .9 4.3L9 12.6 5.1 14.8l.9-4.3-3.2-3L7.2 7z"/>', OTHER = '<path d="M9 14.5v-8M6 12h6M4.5 9.5c.5-3 2.3-4 4.5-4s4 1 4.5 4"/><circle cx="9" cy="16" r="1.5"/>';
 
@@ -41,11 +49,11 @@ export const torch: Tool = {
   fits: covers(['search-machine'], /^look:/),
   open(job, stage, done) {
     const id = job.to?.id ?? job.move.to, ev = job.evidence, owner = STAFF.find((x) => x.id === id)?.first, p = ev ? realRoom(job.seed, LEVELS[job.level], owner, ev) : room(job.seed, LEVELS[job.level], owner), face = FACES[turn('torch', job.seed, 3)], n = p.things.length;
-    const how = { beam: 'Shine on everything', corridor: 'Walk past everything', lockers: 'Open every locker' }[face], b = bench(job, stage, done, `torch b-${face}`, ev ? `${how} in ${the(id)}. Tag what has no anchor stamp. When all is seen and nothing is strange, say so.` : `${how} in ${the(id)}. Tag the ${p.odd} things without the anchor stamp.`);
+    const how = { beam: 'Shine on everything', corridor: 'Walk past everything', lockers: 'Open every locker' }[face], b = bench(job, stage, done, `torch b-${face}`, ev ? `${how} in ${the(id)}. Tap a thing to tag it when it has no anchor stamp. If all have one, say so.` : `${how} in ${the(id)}. Tap the ${p.odd} things without an anchor stamp to tag them.`);
     const tagged = new Set<number>(), seen = new Set<number>(); let misses = 0, lit = -1, armed = true, touched = false;
     const mark = (s: Stamp) => (s === 'none' ? false : draw('0 0 18 18', s === 'anchor' ? ANCHOR : s === 'star' ? STAR : OTHER)), said = (s: Stamp) => (s === 'anchor' ? 'Anchor stamp' : s === 'none' ? 'No stamp' : s === 'star' ? 'A star instead of an anchor' : 'An anchor upside down');
     const things = p.things.map((t, i) => h('button', { class: 't-thing', 'aria-label': face === 'lockers' ? `Locker ${i + 1}, closed` : `${t.name}. ${said(t.stamp)}.`, ...(face === 'corridor' ? { 'data-raw': true } : {}), onclick: (e: MouseEvent) => { if (face !== 'corridor' || e.detail === 0) tag(i); } }, draw('0 0 56 50', SHAPES[t.shape], 't-shape'), h('span', { class: 't-plate', 'data-stamp': t.stamp }, mark(t.stamp)), face === 'lockers' && h('i', { class: 't-door' }, String(i + 1))));
-    const read = h('p', { class: 't-read' }, 'The company stamps everything with an anchor.'), big = h('span', { class: 't-big', 'data-stamp': 'anchor', 'aria-hidden': 'true' }, mark('anchor')), stop = h('button', { class: 'k-key', disabled: true, onclick: () => finish() });
+    const read = h('p', { class: 't-read' }, 'The anchor is the stamp of the company.'), big = h('span', { class: 't-big', 'data-stamp': 'anchor', 'aria-hidden': 'true' }, mark('anchor')), stop = h('button', { class: 'k-key', disabled: true, onclick: () => finish() });
     const track = h('div', { class: 't-track' }, ...things), cave = h('div', { class: 't-cave b-drag', ...(face === 'beam' ? { 'data-hover': true } : {}), style: '--n:5' }, ...(face === 'corridor' ? [track, h('i', { class: 't-lamp', 'aria-hidden': 'true' })] : things), face === 'beam' && h('div', { class: 't-dark' }));
     b.root.append(cave, h('div', { class: 'k-row b-foot' }, h('div', { class: 't-glass k-screen' }, big, read), stop));
     const label = () => { const all = seen.size === n; stop.disabled = !all || (!ev && tagged.size < p.odd); stop.textContent = !ev ? `${tagged.size} of ${p.odd} tagged` : all ? 'Nothing more is strange' : `${seen.size} of ${n} seen`; };
@@ -58,7 +66,7 @@ export const torch: Tool = {
     const tag = (i: number) => {
       if (b.over || tagged.has(i)) return; const t = p.things[i];
       if (face === 'lockers' && !things[i].classList.contains('open')) { things[i].classList.add('open'); things[i].setAttribute('aria-label', `${t.name}. ${said(t.stamp)}.`); job.sound.tap(); lit = -1; light(i); return; }
-      if (face === 'corridor' && lit !== i) { walk(i); return; } if (!armed) { armed = true; read.textContent = `${t.name}. ${said(t.stamp)}. Touch again to tag it.`; return; }
+      if (face === 'corridor' && lit !== i) { walk(i); return; } if (!armed) { armed = true; read.textContent = `${t.name}. ${said(t.stamp)}. Tap again to tag it.`; return; }
       if (t.stamp === 'anchor') { misses++; shake(b, things[i]); job.sound.bad(); lit = -1; light(i); b.say(`${t.name} has the anchor. It belongs here.`); if (misses >= 3) b.after(900, () => b.stuck()); return; }
       tagged.add(i); things[i].classList.add('hit'); job.sound.tap(); b.progress(); read.textContent = `${t.name}. Tagged.`; label(); if (tagged.size === p.odd) { stop.disabled = false; finish(); }
     };

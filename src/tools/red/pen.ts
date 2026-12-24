@@ -3,19 +3,30 @@ import { dice } from '../kit';
 import { family, kindOf, redTool } from './match';
 import { bench, clamp, drag, holdKeys, INK, rank, stopper, surface, variant, type Open, type Spot, type Tool } from './shared';
 
-/** Copy a signature by hand. The line has to stay close, and the hand has to stay even. */
+/**
+ * Copy something by hand. The line has to stay close, and the hand has to stay even.
+ * What there is to copy fits the job: papers have signatures, seals and the company ship, voices have waves, lips and a melody, and traffic has its own rhythm.
+ */
 
 export interface Line { pts: Spot[]; length: number; tol: number; limit: number }
 export interface Trace { at: Spot; i: number; miss: number; ink: Spot[]; time: number; off: number; pace: number }
 export const PW = 300, PH = 150;
 
-export const KINDS = ['name', 'steps', 'seal'] as const;
+export const KINDS = ['name', 'seal', 'ship', 'steps', 'wave', 'lips', 'beats'] as const;
 export type Kind = (typeof KINDS)[number];
-/** Three drawings to copy: a signature with loops, a line that climbs and falls in steps, and a round seal. */
+export const FITS = { paper: ['name', 'seal', 'ship'], voice: ['wave', 'lips', 'steps'], traffic: ['steps', 'wave', 'beats'] } as const satisfies Record<string, readonly Kind[]>;
+export type Subject = keyof typeof FITS;
+const CALLED: Record<Subject, Partial<Record<Kind, string>>> = { paper: { name: 'signature', seal: 'seal', ship: 'company ship' }, voice: { wave: 'wave of the voice', lips: 'lips as they speak', steps: 'melody of the voice' }, traffic: { steps: 'busy and quiet hours', wave: 'daily wave', beats: 'beat of the traffic' } };
+/** Goes through the corners of a drawing in straight strokes with round ends. */
+const strokes = (corners: [number, number][], N: number): Spot[] => { const run = [0]; for (let k = 1; k < corners.length; k++) run.push(run[k - 1] + Math.hypot(corners[k][0] - corners[k - 1][0], corners[k][1] - corners[k - 1][1])); let q = 0; return Array.from({ length: N + 1 }, (_, i) => { const at = (run.at(-1)! * i) / N; while (q < corners.length - 2 && run[q + 1] < at) q++; const f = clamp((at - run[q]) / (run[q + 1] - run[q] || 1)); return { x: corners[q][0] + (corners[q + 1][0] - corners[q][0]) * f, y: corners[q][1] + (corners[q + 1][1] - corners[q][1]) * f }; }); };
 export function makeLine(seed: number, level: 0 | 1 | 2, kind: Kind = 'name'): Line {
   const r = dice(seed), N = 320, pts: Spot[] = []; let length = 0;
   if (kind === 'name') { const loops = [3, 4, 5][level], size = [20, 16, 13.5][level] + r() * 3, tall = 15 + r() * 9, wave = 1 + r() * 0.8, phase = r() * 6.283, second = r() * 6.283; for (let k = 0; k <= N; k++) { const t = k / N, a = t * loops * 6.283, env = Math.min(1, t * 6, (1 - t) * 6); pts.push({ x: 30 + t * 240 + Math.sin(a) * size * env * 1.15, y: 75 + Math.sin(t * wave * 6.283 + phase) * tall * (0.55 + 0.45 * env) - (Math.cos(a) - 1) * size * env * (0.75 + 0.35 * Math.sin(t * 9 + second)) - size * 0.6 + Math.sin(t * 13 + second) * 3 }); } }
   else if (kind === 'steps') { const n = [5, 6, 7][level], hs: number[] = []; for (let i = 0; i < n; i++) { let y = 0; do y = 34 + r() * 78; while (i && Math.abs(y - hs[i - 1]) < 24); hs.push(y); } const wide = 244 / n; for (let k = 0; k <= N; k++) { const u = (k / N) * n, i = Math.min(n - 1, Math.floor(u)), f = u - i, y0 = hs[i], y1 = hs[Math.min(n - 1, i + 1)], s = clamp((f - 0.62) / 0.38); pts.push({ x: 28 + (k / N) * n * wide, y: y0 + (y1 - y0) * s * s * (3 - 2 * s) }); } }
+  else if (kind === 'wave') { const n = [3, 4, 5][level], tall = 27 + r() * 6, swell = r() * 6.283; for (let k = 0; k <= N; k++) { const t = k / N, env = Math.min(1, t * 7, (1 - t) * 7) * (0.72 + 0.28 * Math.sin(t * 7 + swell)); pts.push({ x: 28 + t * 244, y: 75 + Math.sin(t * n * 6.283) * tall * env }); } }
+  else if (kind === 'beats') { const n = [3, 3, 4][level], corners: [number, number][] = [[26, 92]], wide = 248 / n; for (let i = 0; i < n; i++) { const x = 26 + i * wide, up = 40 + r() * 22; corners.push([x + wide * 0.3, 92], [x + wide * 0.5, 92 - up], [x + wide * 0.72, 92 + 10 + r() * 12], [x + wide * 0.86, 92], [x + wide, 92]); } pts.push(...strokes(corners, N)); }
+  else if (kind === 'lips') { const open2 = 0.75 + r() * 0.4, dip = 0.2 + r() * 0.12, wide = 82 + r() * 12; for (let k = 0; k <= N; k++) { const a = (k / N) * 6.12, up = Math.sin(a) > 0, c = Math.cos(a), bow = up ? 1 - dip * Math.exp(-((c / 0.2) ** 2)) : 1; pts.push({ x: 150 - c * wide, y: 75 - Math.sin(a) * (up ? 36 * bow : 40 * open2) * (0.6 + 0.4 * Math.abs(Math.sin(a))) }); } }
+  else if (kind === 'ship') { const mast = 140 + r() * 26, top = 20 + r() * 8, bow2 = 238 + r() * 14; pts.push(...strokes([[52, 92], [76, 124], [218, 124], [bow2, 92], [mast + 4, 92], [mast + 4, top], [mast + 62, 78], [mast + 4, 78]].map(([x, y]): [number, number] => [x, y]), N)); if (level > 0) pts.splice(0, pts.length, ...strokes([[52, 92], [76, 124], [218, 124], [bow2, 92], [mast + 4, 92], [mast + 4, top], [mast + 62, 78], [mast + 4, 78], [mast - 10, 78], [mast - 54, 78], [mast - 10, top + 12]], N)); }
   else { const points = [4, 5, 6][level] + Math.floor(r() * 2), deep = 0.13 + r() * 0.06, turn = r() * 6.283; for (let k = 0; k <= N; k++) { const a = (k / N) * 6.1, d = 50 * (1 + deep * Math.cos(points * a + turn)); pts.push({ x: 150 - Math.cos(a) * d * 1.25, y: 75 - Math.sin(a) * d }); } }
   const run = [0]; for (let k = 1; k < pts.length; k++) run.push(length += Math.hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y));
   // The same distance between all points, so the hand moves evenly even in the tight turns.
@@ -54,7 +65,7 @@ const TEXT: Record<string, { top: string; good: string; bad: string }> = {
 /** The paper that is signed, for a second way in. */
 const TOPS: Record<string, string> = { 'own-phone': 'New sign-in phone, confirmed', raise: 'Highest role, approved', page: 'Ordinary web page, checked' };
 const open: Open = (job, stage, done) => {
-  const id = kindOf(job.move), words = { ...(TEXT[id] ?? TEXT[family(job.move) ?? ''] ?? TEXT['forge-pass']), ...(TOPS[id] ? { top: TOPS[id] } : {}) }, kind = variant('pen', job.seed, KINDS), l = makeLine(job.seed, rank(job.level), kind), t = beginTrace(l), ask = `Trace the ${{ name: 'signature', steps: 'line', seal: 'seal' }[kind]} from the red dot to its very end. Stay inside the pale band.`, b = bench('pen', job, stage, done, ask), { life } = b; let lifts = 0, down = false, sec = 0, warned = false;
+  const id = kindOf(job.move), subject: Subject = id === 'voice' ? 'voice' : family(job.move) === 'open-way-out' ? 'traffic' : 'paper', words = { ...(TEXT[id] ?? TEXT[family(job.move) ?? ''] ?? TEXT['forge-pass']), ...(TOPS[id] ? { top: TOPS[id] } : {}) }, kind = variant(`pen-${subject}`, job.seed, FITS[subject]), l = makeLine(job.seed, rank(job.level), kind), t = beginTrace(l), ask = `Trace the ${CALLED[subject][kind]} from the red dot to its very end. Stay inside the pale band.`, b = bench('pen', job, stage, done, ask), { life } = b; let lifts = 0, down = false, sec = 0, warned = false;
   const box = h('div', { class: 'r-sign', tabindex: 0, role: 'group', 'aria-label': 'Signature. Hold the arrow keys that point along the line and the pen follows it.' }), info = h('p', { class: 'r-you' }, 'Start at the dot'), steady = h('div', { class: 'r-steady' }, h('i')); b.root.append(h('div', { class: 'r-work k-paper' }, h('b', {}, words.top), box), h('div', { class: 'r-foot' }, info, steady, h('button', { class: 'k-key', type: 'button', onclick: () => end() }, 'Hand it in')));
   const c = surface(life, box), fit = () => { const k = Math.min(c.w / PW, c.h / PH); return { k, x: (c.w - PW * k) / 2, y: (c.h - PH * k) / 2 }; }, at = (p: Spot): Spot => { const f = fit(); return { x: clamp((p.x - f.x) / f.k, 0, PW), y: clamp((p.y - f.y) / f.k, 0, PH) }; };
   const put = (p0: Spot) => { let p = p0; if (aid === 2) { const q = l.pts.slice(t.i, t.i + 14).reduce((m, v) => (Math.hypot(v.x - p0.x, v.y - p0.y) < Math.hypot(m.x - p0.x, m.y - p0.y) ? v : m)); if (Math.hypot(q.x - p0.x, q.y - p0.y) < l.tol * 2.2) p = { x: p0.x * 0.15 + q.x * 0.85, y: p0.y * 0.15 + q.y * 0.85 }; } trace(l, t, p); if (t.i > far + 12) { far = t.i; if (aid < 2) { b.progress(); aid = 0; } } if (t.off > l.tol && !warned) { warned = true; b.say('Too far from the line. Let go, and the pen returns to the ink.'); } if (t.off < l.tol * 0.6 && warned) { warned = false; b.say(ask); } if (drawn(l, t)) end(); };

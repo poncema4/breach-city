@@ -52,7 +52,7 @@ describe('every puzzle can be solved from what the player sees, whatever the see
     }
   }));
   it('phone: the number stands beside the name, and answers are told from small talk', () => each((seed, level) => {
-    for (const bank of [false, true]) { const p = call(seed, level, bank ? 'The bank' : 'Omar', bank), all = [...p.list.map((x) => x.number), ...(p.note ? [p.note] : [])]; expect(new Set(all).size).toBe(all.length); for (const n of all) expect(n).toMatch(/^\d{3}$/); expect(p.list.filter((x) => x.name === (bank ? 'The bank' : 'Omar'))).toHaveLength(1); expect(new Set(p.list.map((x) => x.name)).size).toBe(3); expect(p.said.filter((x) => x.fact !== undefined).map((x) => x.fact).sort()).toEqual([0, 1, 2]); expect(p.said[0].fact).toBeUndefined(); for (const x of p.said) expect(/kettle|parking|busy this|other line|far away|ferry|chair|glasses|heating|lunch|window|hold for|right screen|slow this|ninth|\bpen\b|raining|waiting|slowly|waves|second, please/i.test(x.text)).toBe(x.fact === undefined); }
+    for (const bank of [false, true]) { const p = call(seed, level, bank ? 'The bank' : 'Omar', bank), all = [...p.list.map((x) => x.number), ...(p.note ? [p.note] : [])]; expect(new Set(all).size).toBe(all.length); for (const n of all) expect(n).toMatch(/^\d{3}$/); expect(p.list.filter((x) => x.name === (bank ? 'The bank' : 'Omar'))).toHaveLength(1); expect(new Set(p.list.map((x) => x.name)).size).toBe(3); expect(p.said.filter((x) => x.fact !== undefined).map((x) => x.fact).sort()).toEqual([0, 1, 2]); expect(p.said[0].fact).toBeUndefined(); for (const x of p.said) expect(/kettle|other line|far away|glasses|window first|speak up|coffee|find a chair|say that again|hear you|mouth was|hold for|right screen|music|ninth|\bpen\b|raining|waiting|slowly|waves|second, please/i.test(x.text)).toBe(x.fact === undefined); }
     expect(phoneSkill(0, 0, false, 0)).toBe(1); score(phoneSkill(9, 9, true, 99));
   }));
   it('card index: every tag has one hook or none', () => each((seed, level) => {
@@ -89,5 +89,5 @@ describe('every puzzle can be solved from what the player sees, whatever the see
 });
 
 describe('never the same twice', () => {
-  it('shows every face, and none twice in a row', () => { forget(); const seen = new Set<number>(); let was = -1; for (let i = 0; i < 600; i++) { const v = turn('x', i * 7919, 3); expect(v).not.toBe(was); was = v; seen.add(v); } expect(seen.size).toBe(3); for (let i = 0; i < 50; i++) turn('y', 5, 3); expect(turn('y', 5, 3)).not.toBe(turn('y', 5, 3)); forget(); });
+  it('shows every face, and none twice in a row', () => { forget(); const seen = new Set<number>(); let was = -1; for (let i = 0; i < 600; i++) { const v = turn('x', i * 7919, 3); expect(v).not.toBe(was); was = v; seen.add(v); } expect(seen.size).toBe(3); forget(); for (let game = 0; game < 200; game++) { const four = [0, 1, 2, 3].map((i) => turn('z', game * 31 + i * 7, 4)); expect(new Set(four).size).toBe(4); } for (let i = 0; i < 50; i++) turn('y', 5, 3); expect(turn('y', 5, 3)).not.toBe(turn('y', 5, 3)); forget(); });
 });

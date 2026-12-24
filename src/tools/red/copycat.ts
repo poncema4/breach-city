@@ -11,13 +11,15 @@ export interface Trait { id: 'seal' | 'name' | 'date' | 'hello' | 'ask' | 'bye';
 const NEAR = (name: string) => { const i = Math.max(1, name.length - 4), a = name.slice(0, i) + name[i] + name.slice(i), b = name.length > 6 ? name.slice(0, i) + name.slice(i + 1) : `${name}s`; return [name, a, b]; };
 const ASK: Record<string, string> = { none: 'No hurry at all.', today: 'Today, please.', hour: 'Within the hour, please.' };
 
+/** People whose hand is known from the case file. Margot writes short and signs with one letter. */
+const HANDS: Record<string, Partial<Record<Trait['id'], number>>> = { Margot: { seal: 0, date: 2, hello: 2, bye: 0 } };
 export type Style = 'letter' | 'chat';
 export function makeCopy(seed: number, level: 0 | 1 | 2, q: Habits, sender: string, style: Style = 'letter'): Trait[] {
   const r = dice(seed), first = q.name.split(' ')[0], short = sender.split(' ')[0], raw: [Trait['id'], string, string[]][] = [
     ['seal', style === 'chat' ? 'Picture' : 'Seal', ['wave', 'ring', 'star']], ['name', 'Name on top', NEAR(sender)], style === 'chat' ? ['date', 'Time', ['14:05', '2:05 pm', '14.05 h']] : ['date', 'Date', ['3 May', 'May 3rd', '03/05']], ['hello', 'Greeting', [`Hi ${first},`, `Dear ${first},`, `${first},`]],
-    ['ask', 'Request', [ASK[q.hurry] ?? ASK.today, ...Object.values(ASK).filter((t) => t !== ASK[q.hurry]).slice(0, 1), 'NOW, or else!']], ['bye', 'Goodbye', style === 'chat' ? ['Thanks!', 'thx', `Thank you, ${short}`] : [short.length < 4 ? sender : `${short[0]}.`, `Best, ${short}`, `Yours, ${sender}`]]];
+    ['ask', 'Request', [ASK[q.hurry] ?? ASK.today, ...Object.values(ASK).filter((t) => t !== ASK[q.hurry]).slice(0, 1), 'NOW, or else!']], ['bye', 'Goodbye', style === 'chat' ? [short.length < 4 ? 'Thx' : `${short[0]}.`, 'Thanks!', `Thank you, ${short}`] : [short.length < 4 ? sender : `${short[0]}.`, `Best, ${short}`, `Yours, ${sender}`]]];
   // How this sender writes belongs to the sender, so it is the same in every letter.
-  const own = [...sender].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) >>> 0, traits = raw.map(([id, label, ways], i): Trait => ({ id, label, ways, real: id === 'name' || id === 'ask' ? 0 : Math.floor(own / 3 ** i) % 3, mine: 0 })), wrong = new Set(shuffle(traits.map((_, i) => i), r).slice(0, [3, 4, 5][level]));
+  const known = HANDS[short] ?? {}, own = [...sender].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) >>> 0, traits = raw.map(([id, label, ways], i): Trait => ({ id, label, ways, real: known[id] ?? (id === 'name' || id === 'ask' ? 0 : Math.floor(own / 3 ** i) % 3), mine: 0 })), wrong = new Set(shuffle(traits.map((_, i) => i), r).slice(0, [3, 4, 5][level]));
   traits.forEach((t, i) => { t.mine = wrong.has(i) ? (t.real + 1 + Math.floor(r() * 2)) % 3 : t.real; }); return traits;
 }
 export const same = (t: Trait) => t.mine === t.real;

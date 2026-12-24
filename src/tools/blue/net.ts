@@ -62,7 +62,7 @@ export const net: Tool = {
   fits: covers(['hunt'], /^hunt:/),
   open(job, stage, done) {
     const face = FACES[turn('net', job.seed, 3)], p = plan(job.seed, LEVELS[job.level], face), isle = job.move.id.split(':')[1], zone = ZONE[isle] ?? 'the island', [ways, goals] = ENDS[isle] ?? ENDS.office, all = p.walks.length;
-    const b = bench(job, stage, done, `net b-${face}`, `Place 2 posts on ${zone}, so that at least ${p.best} of ${all} people pass one. Wide ${face === 'streams' ? 'streams' : 'roads'} carry more people.`); let placed = 0;
+    const b = bench(job, stage, done, `net b-${face}`, `Place 2 posts on ${zone}, so that ${p.best === all ? `all ${all}` : `at least ${p.best} of ${all}`} people pass one. Wide ${face === 'streams' ? 'streams' : 'roads'} carry more people.`); let placed = 0;
     const roads = draw('0 0 100 100', '', 'n-roads'), wide = new Map<string, number>(); roads.setAttribute('preserveAspectRatio', 'none'); p.walks.forEach((w) => w.slice(1).forEach((z, k) => { const key = `${w[k]},${z}`; wide.set(key, (wide.get(key) ?? 0) + 1); }));
     const way = (a: Spot, z: Spot) => (face === 'streams' ? `M${a.x} ${a.y}C${a.x} ${(a.y + z.y) / 2} ${z.x} ${(a.y + z.y) / 2} ${z.x} ${z.y}` : `M${a.x} ${a.y}L${z.x} ${z.y}`);
     for (const inside of [false, true]) for (const [key, n] of wide) { const [a, z] = key.split(',').map(Number); paint(roads, 'path', { d: way(p.spots[a], p.spots[z]), class: inside ? 'in' : 'out', 'stroke-width': 4 + n * 3.4 - (inside ? 3 : 0) }); }
@@ -74,10 +74,10 @@ export const net: Tool = {
     });
     const left = h('p', { class: 'n-left', role: 'status' }), go = h('button', { class: 'k-key b-main', disabled: true, onclick: () => listen() }, 'Listen for a night'), ends = face === 'streams' ? ['In from the top', 'What thieves want is below'] : face === 'rings' ? ['In from outside', `${goals[0]} is inside`] : ['Ways in', 'What thieves want'];
     b.root.append(h('div', { class: 'n-paper k-paper' }, h('p', { class: 'n-ends', 'aria-hidden': 'true' }, ...ends.map((x) => h('span', {}, x))), map), h('div', { class: 'k-row b-foot' }, left, go));
-    const tell = () => { const got = caught(p, posts), ok = got >= p.best; go.disabled = !ok; left.textContent = !posts.length ? 'Touch a corner to put a post there' : ok ? `${got} people pass your posts. That is enough.` : posts.length < 2 ? `${got} pass this post. One more to place.` : `${got} pass your posts. Move one and get to ${p.best}.`; };
+    const tell = () => { const got = caught(p, posts), ok = got >= p.best; go.disabled = !ok; left.textContent = !posts.length ? 'Touch a corner to put a post there' : ok ? `${got} people pass your posts. That is enough.` : posts.length < 2 ? `${got} pass this post. One more to place.` : `${got} pass your posts. Move one and get to ${p.best === all ? `all ${all}` : p.best}.`; };
     const toggle = (id: number, el: HTMLElement) => {
       if (b.over) return; const before = caught(p, posts), i = posts.indexOf(id); if (i >= 0) posts.splice(i, 1); else { placed++; if (posts.length === 2) node(posts.shift()!)?.setAttribute('aria-pressed', 'false'); posts.push(id); }
-      el.setAttribute('aria-pressed', String(i < 0)); job.sound.tap(); if (caught(p, posts) > before && placed < 7) b.progress(); tell();
+      el.setAttribute('aria-pressed', String(i < 0)); job.sound.tap(); if (caught(p, posts) > before && placed < 7 && !b.root.hasAttribute('data-help')) b.progress(); tell();
     };
     const listen = () => {
       const got = caught(p, posts); if (b.over || got < p.best) return; const k = b.grade(netSkill(placed)); go.disabled = true; nodes.forEach((x) => x.setAttribute('disabled', '')); b.progress();
