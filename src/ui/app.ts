@@ -129,7 +129,7 @@ export function createApp(city: City, reduced: boolean) {
   function learnToPlay() {
     sound.open(); teach('attacker'); turned = zoomed = 0; const glow = (i: number) => { city.setTargets(i < 0 ? [] : [i]); aimed = ''; };
     tutorial.start({
-      probe: () => ({ turned, zoomed, phase: view?.phase ?? 'over', busy: world.busy, bench: !!document.querySelector('#bench'), told: log.length, room: !!room, item: !!item, defenses: view?.defenses.length ?? 0, alerts: view?.alerts.length ?? 0, settled: view?.alerts.filter((a) => a.state !== 'new').length ?? 0 }),
+      probe: () => ({ turned, zoomed, phase: view?.phase ?? 'over', busy: world.busy, bench: !!document.querySelector('#bench'), told: log.length, room: !!room, item: !!item, defenses: view?.defenses.length ?? 0, alerts: view?.alerts.length ?? 0, settled: view?.alerts.filter((a) => a.state !== 'new').length ?? 0, plan: view?.plan.steps ?? [], done: view?.plan.done ?? 0, over: screen === 'debrief', won: view?.ending?.winner === side }),
       overview: () => { glow(-1); if (city.inside) { leave(); errand = -2; return; } if (selected >= 0) choose(-1, false); if (root.hasAttribute('data-bare') || !log.length) city.inset(0, 0, 0, 230); else insets(); city.overview(1.6); }, look: (what) => { const i = hostIndex(what === 'want' ? view!.want : view!.start); glow(i); city.inset(0, 0, 30, innerWidth < 900 ? 270 : 200); city.visit(i); },
       open: () => { const held = Object.entries(view!.hosts).find(([, x]) => x.access !== 'none')?.[0] ?? view!.start; choose(hostIndex(held)); }, begin: (which) => teach(which), tab: (t) => { tab = t; },
       end: (next) => { store.add('toured', 'tutorial'); if (next === 'attack' || next === 'defend') { side = next === 'attack' ? 'attacker' : 'defender'; scenario = 'invoice'; level = 'guided'; begin(); } else go(next === 'look' ? 'explore' : 'title'); },
@@ -159,7 +159,7 @@ export function createApp(city: City, reduced: boolean) {
   };
 
   function go(next: Screen) {
-    setMap(false); if (!teaching) tutorial.stop(); intro.stop(); coach.stop(); tool = undefined; city.setTargets([]);
+    setMap(false); if (!teaching && !(tutorial.on && next === 'debrief')) tutorial.stop(); intro.stop(); coach.stop(); tool = undefined; city.setTargets([]);
     if (city.inside) city.leave(); if (screen === 'play' && next !== 'debrief' && next !== 'play') notice.classList.remove('on');
     screen = next; delete root.dataset.phase; delete root.dataset.tab; delete root.dataset.busy; root.removeAttribute('data-belt'); selected = -1; root.removeAttribute('data-picked'); city.setSelected(-1); room = undefined; item = null; regions.clear(); root.dataset.screen = next; root.dataset.side = next === 'play' || next === 'cases' || next === 'debrief' ? side : '';
     if (next === 'title' || next === 'explore') { game = undefined; view = undefined; world = new LiveCity(); film = undefined; }
@@ -295,7 +295,7 @@ export function createApp(city: City, reduced: boolean) {
   const spotOf = (m: Move) => [m.to, m.from].find((id): id is string => !!id && HOST_BY_ID.has(id)); // the list names it anyway, so it may glow before it was explored
   /** Does a move by hand: opens the right tool, and plays the move with how well it went. */
   function work(m: Move) {
-    if (m.locked || !game || world.busy || bench) return; if (arriving) { const g = game; void arriving.then(() => { if (game === g) work(m); }); return; } const t = toolOf(m); if (!t) { act(m); return; }
+    if (!m.locked && game && !bench && world.busy) say('One moment. Your last step is still on its way.'); if (m.locked || !game || world.busy || bench) return; if (arriving) { const g = game; void arriving.then(() => { if (game === g) work(m); }); return; } const t = toolOf(m); if (!t) { act(m); return; }
     bench = true; sound.open(); let evidence: ToolJob['evidence'], habits: ToolJob['habits']; try { evidence = game.evidence(m.id); habits = [m.to, m.from].map((id) => (id && id !== 'internet' ? game!.habits(id) : undefined)).find(Boolean); } catch (e) { console.error(e); } const host = (id?: string) => (id ? HOST_BY_ID.get(id) : undefined);
     let seed = (saved?.seed ?? 1) + (saved?.did.length ?? 0) * 7919; for (const c of m.id) seed = (seed * 31 + c.charCodeAt(0)) >>> 0;
     openBench(t, { move: m, side, level, view: view!, to: host(m.to), from: host(m.from), toName: hostName(m.to), fromName: hostName(m.from), seed, calm: reduced, evidence, habits, learn: (id) => openGuide(id), sound: { tap: () => sound.tap(), good: () => sound.blocked(), bad: () => sound.spread() } }, (r) => { bench = false; if (r) act(m, r); });
@@ -461,7 +461,7 @@ export function createApp(city: City, reduced: boolean) {
         return out;
       }
       const mine = selected >= 0 ? list.filter((m) => m.to === id || m.from === id) : list, idle = !attack && paused && !busy && (hint ? hint.wait || !best : v.alerts.every((a) => a.state !== 'new' && a.state !== 'confirmed'));
-      if (v.now) out.push(h('div', { class: 'today', 'data-fresh': !!v.now.fresh }, h('b', {}, v.now.title), h('p', {}, ...rich(v.now.text)), v.now.tip && h('p', { class: 'tip' }, ...rich(v.now.tip)))); if (!busy && !(small && log.length <= readTo)) out.push(result(v));
+      if (v.now) out.push(h('div', { class: 'today', 'data-fresh': !!v.now.fresh }, h('b', {}, v.now.title), h('p', {}, ...rich(v.now.text)), v.now.tip && !v.hint?.text.includes(v.now.tip) && h('p', { class: 'tip' }, ...rich(v.now.tip)))); if (!busy && !(small && log.length <= readTo)) out.push(result(v));
       if (idle) out.push(h('button', { class: 'primary wide run', 'data-key': 'run', onclick: () => { paused = false; skipping = true; } }, icon('next'), 'Let time run'));
       if (tool && !busy) { // a tool in hand: where can it be used?
         const t = tool, fits = list.filter((m) => t.fits(m) && (selected < 0 || spotOf(m) === id || !spotOf(m))), can = fits.filter((m) => !m.locked).sort((a, b) => Number(b === best) - Number(a === best)), shut = fits.filter((m) => m.locked), glow = can.some(spotOf);
@@ -474,8 +474,8 @@ export function createApp(city: City, reduced: boolean) {
         const rest = tools.length ? list.filter((m) => !toolOf(m)) : list; out.push(advice() ?? h('div', {}, h('h2', {}, attack ? 'Your move' : 'Your watch'), h('p', { class: 'quiet' }, `Pick a tool from the belt and point it at a building. You can also ${touch() ? 'tap' : 'click'} a building first to see what you can do there.`)));
         out.push(h('button', { class: 'plain asklink', 'data-key': 'ask', onclick: ask }, icon('ask'), 'Ask a question')); if (rest.length) out.push(...rest1(moveList(rest, true, v), 'Other things you could do')); return out;
       }
-      const top = best && mine.includes(best) ? best : undefined; if (!top && !busy && best) out.push(advice()); if (top) out.push(moveRow(top, 'hint', false));
-      const others = mine.filter((m) => m !== top); out.push(...(room && others.length > 3 ? [h('details', { class: 'others' }, h('summary', {}, `${others.length} more things you could do here`), ...moveList(others, false, v))] : rest1(moveList(others, false, v), 'Other things you could do here')));
+      const top = best && mine.includes(best) && !busy ? best : undefined; if (!top && (busy || best)) out.push(advice()); /* a step that is on its way is not offered again */ if (top) out.push(moveRow(top, 'hint', false));
+      const others = mine.filter((m) => m !== top && !(busy && m === best)); out.push(...(room && others.length > 3 ? [h('details', { class: 'others' }, h('summary', {}, `${others.length} more things you could do here`), ...moveList(others, false, v))] : rest1(moveList(others, false, v), 'Other things you could do here')));
       if (!mine.length) out.push(h('p', { class: 'quiet' }, attack ? 'Nothing you can do here right now.' : 'Nothing to do here right now.'));
       if (split) out.push(...hostHead(selected, 'rest')); out.push(floorList()); return out;
     });
