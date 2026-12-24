@@ -42,6 +42,8 @@ const NOISE = ['Silent', 'Quiet', 'Noticeable', 'Loud'], BREAKS = ['', 'Slows so
 const LEVELS: [Difficulty, string, string][] = [['guided', 'Guided', 'Hints at every step'], ['standard', 'Standard', 'No hints'], ['expert', 'Expert', 'A sharper opponent']];
 const STATUS: Record<LiveStatus, string> = { healthy: 'Working normally', compromised: 'The attacker is inside', encrypted: 'Encrypted and not working', damaged: 'Some of its files are locked', isolated: 'Cut off from the network', suspicious: 'Something looks wrong here' };
 
+/** What the other side does about it. The player reads the result of the own move first, and this below it. */
+const ALARMS = new Set(['Somebody looks into it', 'They are searching for you', 'This is the last warning', 'Three hours left', 'One hour left']);
 const scoreKey = (s: ScenarioId, side: Side) => `best:${s}:${side}`;
 const best = (s: ScenarioId, side: Side) => store.get(scoreKey(s, side));
 const TOOLSETS = import.meta.glob<{ RED_TOOLS?: Tool[]; BLUE_TOOLS?: Tool[] }>('../tools/{red,blue}/index.ts');
@@ -58,13 +60,13 @@ export function createApp(city: City, reduced: boolean) {
   let game: Game | undefined, view: GameView | undefined, moves: Move[] = [], world = new LiveCity(), film: Playback | undefined, filmTime = 0, filmOn = false;
   let selected = -1, hovered = -1, room: Inside | undefined, item: Item | null = null, hoverItem: Item | null = null;
   let tools: Tool[] = [], tool: Tool | undefined, bench = false, mapOn = false, workNote = '', /** On phones: how much of the story the player has already gone past. */ readTo = 0, /** Where to go once the building we are in has closed again. */ errand = -1, beltAt = '', inUse: string[] = [], /** What the last move did to the bar at the top, shown for a moment. */ bump: { text: string; bad: boolean } | undefined, bumpOff = 0, /** The idea may be right and the hands clumsy: then the card is not green. */ slipped = false, /** The tools of this side while they are still loading. */ arriving: Promise<void> | undefined;
-  let speed = 1, paused = true, owed = 0, skipping = false, stale: { view: GameView; moves: Move[] } | undefined, verdict: { good: boolean; text: string; held?: boolean } | undefined, flash = 0, story: SimEvent | undefined, log: SimEvent[] = [], follow = false, tab: 'story' | 'moves' = 'moves', endAt = 0;
+  let speed = 1, paused = true, owed = 0, skipping = false, stale: { view: GameView; moves: Move[] } | undefined, verdict: { good: boolean; text: string; held?: boolean } | undefined, flash = 0, story: SimEvent | undefined, alarm: SimEvent | undefined, log: SimEvent[] = [], follow = false, tab: 'story' | 'moves' = 'moves', endAt = 0;
   const calm: CityView = { hosts: HOSTS.map(blankLook), trails: [], lift: {}, beat: -1, minutes: 0 };
   let shown: CityView = calm;
 
   /** A short message in the city itself, for things that need no panel. */
   const notice = h('div', { id: 'notice', role: 'status' }); root.append(notice); let noticeOff = 0;
-  function say(text: string, action?: { label: string; run: () => void }) { notice.replaceChildren(text, ...(action ? [h('button', { onclick: () => { notice.classList.remove('on'); action.run(); } }, action.label)] : [])); notice.classList.add('on'); clearTimeout(noticeOff); noticeOff = window.setTimeout(() => notice.classList.remove('on'), action ? 7000 : 2600); }
+  function say(text: string, action?: { label: string; run: () => void }) { const born = performance.now(); notice.replaceChildren(text, ...(action ? [h('button', { onclick: () => { if (performance.now() - born < 500) return; /* it slid under a finger that meant something else */ notice.classList.remove('on'); action.run(); } }, action.label)] : [])); notice.classList.add('on'); clearTimeout(noticeOff); noticeOff = window.setTimeout(() => notice.classList.remove('on'), action ? 7000 : 2600); }
 
   /** Text with the names of buildings turned into links that fly there. */
   const NAMES = HOSTS.map((x, i) => ({ i, name: x.name })).sort((a, b) => b.name.length - a.name.length), NAME = new RegExp(`(${NAMES.map((n) => n.name).join('|')})`, 'gi');
@@ -94,7 +96,7 @@ export function createApp(city: City, reduced: boolean) {
     corner.replaceChildren(...[
       screen !== 'title' && round('Back to the start', 'home', () => { setMap(false); go('title'); }),
       screen !== 'title' && h('button', { class: 'round wide', 'aria-pressed': String(mapOn), title: 'Hide the panels and see the whole city', 'data-key': 'map', onclick: () => setMap(!mapOn) }, icon('map'), 'Map'),
-      inCity && round('Find a building', 'find', () => openFinder((i) => statusOf(i).known, (i) => (statusOf(i).status === 'healthy' ? '' : STATUS[statusOf(i).status]), (i) => { setMap(false); if (city.inside) { leave(); errand = i; return; } selected = -1; choose(i); })),
+      inCity && round('Find a building', 'find', () => openFinder((i) => statusOf(i).known, (i) => (statusOf(i).status === 'healthy' ? '' : side === 'attacker' && screen === 'play' && statusOf(i).status === 'compromised' ? 'You hold this machine' : STATUS[statusOf(i).status]), (i) => { setMap(false); if (city.inside) { leave(); errand = i; return; } selected = -1; choose(i); })),
       round('How to play', 'help', () => help()), screen !== 'title' && round('Field guide', 'book', () => openGuide()), round(sound.on ? 'Turn the sound off' : 'Turn the sound on', sound.on ? 'sound' : 'mute', () => { sound.toggle(); paintCorner(); }), round('Settings', 'gear', () => openSettings(paintCorner)),
     ].filter((x): x is HTMLButtonElement => !!x));
   }
@@ -172,7 +174,7 @@ export function createApp(city: City, reduced: boolean) {
 
   // ------------------------------------------------------------ title
   const LAB = import.meta.glob<{ openLab(o?: { learn(id: string): void }): void }>('./lab.ts')['./lab.ts'] as (() => Promise<{ openLab(o?: { learn(id: string): void }): void }>) | undefined;
-  async function openLab() { try { (await LAB!()).openLab({ learn: (id) => openGuide(id) }); } catch (e) { console.error(e); say('The assistant did not load. Check your connection and try again.'); } }
+  async function openLab() { say('One moment, the assistant is waking up.'); try { (await LAB!()).openLab({ learn: (id) => openGuide(id) }); } catch (e) { console.error(e); say('The assistant did not load. Check your connection and try again.'); } }
   const regions = new Map<string, Region>();
   const region = (name: string, el: HTMLElement) => { regions.set(name, new Region(el)); return el; };
 
@@ -234,7 +236,7 @@ export function createApp(city: City, reduced: boolean) {
   }
   async function share() {
     const e = view!.ending!, text = side === 'attacker' ? `I ${e.winner === 'attacker' ? 'broke into' : 'got caught breaking into'} Breach City in "${view!.scenario.title}". Grade ${e.grade}.` : `I ${e.winner === 'defender' ? 'held' : 'lost'} Breach City in "${view!.scenario.title}". Grade ${e.grade}, ${Math.round(e.uptime)}% of work kept running.`, url = 'https://breach-city.vercel.app';
-    try { if (navigator.share && touch()) await navigator.share({ title: 'Breach City', text, url }); else { await navigator.clipboard.writeText(`${text} ${url}`); say('Copied. Paste it anywhere.'); } } catch (err) { if ((err as Error).name !== 'AbortError') say('Your browser did not allow that.'); }
+    try { if (navigator.share && touch()) await navigator.share({ title: 'Breach City', text, url }); else { await navigator.clipboard.writeText(`${text} ${url}`); say('Copied. Paste it anywhere.'); } } catch (err) { if ((err as Error).name !== 'AbortError') { say(`Copy this link: ${url.replace(/^https?:\/\//, '').replace(/\/$/, '')}`); } }
   }
 
   // ------------------------------------------------------------ saved game: closing the page should not cost anyone their city
@@ -256,7 +258,7 @@ export function createApp(city: City, reduced: boolean) {
   function begin(given?: unknown, dealt?: string) {
     const seed = typeof given === 'number' ? given : Number(new URLSearchParams(location.search).get('seed')) || Math.floor(Math.random() * 1e9);
     const last = `task:${scenario}:${side}`, first = level === 'guided' && !best(scenario, side) && !store.get(last), fresh = createGame({ scenario, side, difficulty: level, seed, task: dealt ?? (first ? 'classic' : undefined), avoid: dealt ? undefined : store.get(last) ?? undefined }); if (typeof given !== 'number') store.set(last, fresh.view().task.id); game = fresh; view = fresh.view(); moves = fresh.moves(); world = new LiveCity(); world.reset(statusOf);
-    story = undefined; stale = undefined; verdict = undefined; bump = undefined; skipping = false; log = []; owed = 0; paused = true; speed = 1; endAt = 0; tab = 'moves'; go('play'); city.overview(1.6); syncLinks(); saved = teaching ? undefined : { task: view.task.id, scenario, side, level, seed, did: [] }; if (saved) try { localStorage.setItem(SAVE, JSON.stringify(saved)); } catch { /* storage is blocked */ } workNote = ''; readTo = 0; tools = []; const mine = side; arriving = loadTools(mine).then((t) => { if (side === mine && game === fresh) tools = t; }).catch((e: unknown) => { console.error(e); }).finally(() => { if (game === fresh) arriving = undefined; }); if (history.state !== 'play') history.pushState('play', ''); if (typeof given !== 'number') opening();
+    story = undefined; alarm = undefined; stale = undefined; verdict = undefined; bump = undefined; skipping = false; log = []; owed = 0; paused = true; speed = 1; endAt = 0; tab = 'moves'; go('play'); city.overview(1.6); syncLinks(); saved = teaching ? undefined : { task: view.task.id, scenario, side, level, seed, did: [] }; if (saved) try { localStorage.setItem(SAVE, JSON.stringify(saved)); } catch { /* storage is blocked */ } workNote = ''; readTo = 0; tools = []; const mine = side; arriving = loadTools(mine).then((t) => { if (side === mine && game === fresh) tools = t; }).catch((e: unknown) => { console.error(e); }).finally(() => { if (game === fresh) arriving = undefined; }); if (history.state !== 'play') history.pushState('play', ''); if (typeof given !== 'number') opening();
   }
 
   function syncLinks() {
@@ -270,7 +272,7 @@ export function createApp(city: City, reduced: boolean) {
     const told = seen.find((e) => e.feedback)?.feedback; if (told) verdict = told; else if (seen.length) verdict = undefined;
     if (before.phase === 'prepare') { for (const e of seen) { story = e; log.push(e); live.textContent = `${e.title}. ${e.detail}`; } stale = undefined; if (view.phase === 'prepare') return; } // shopping happens at once
     else world.push(seen, statusOf, side === 'attacker' ? 0.72 : 0.6, (e) => {
-      story = e; log.push(e); if (e.by) flash = world.time; live.textContent = `${e.title}. ${e.detail}`;
+      if (ALARMS.has(e.title) && story && seen.length > 1) alarm = e; else { story = e; alarm = undefined; } log.push(e); if (e.by) flash = world.time; live.textContent = `${e.title}. ${e.detail}`;
       if (e.effects.some((f) => f.status === 'encrypted')) sound.dark(); else if (e.outcome === 'blocked') sound.blocked(); else if (e.outcome === 'success' && e.effects.length) sound.spread(); else sound.tap();
     });
     const fresh = view.alerts.filter((a) => !before.alerts.some((b) => b.id === a.id));
@@ -421,7 +423,7 @@ export function createApp(city: City, reduced: boolean) {
     const v = busy && stale ? { ...stale.view, minute: attack ? stale.view.minute : view!.minute } : view!, list = busy && stale ? stale.moves : moves, prep = v.phase === 'prepare';
     root.dataset.tab = small ? tab : ''; root.dataset.busy = String(busy); root.dataset.phase = view!.phase;
     regions.get('top')!.draw(JSON.stringify([v.heat, Math.round(v.uptime), Math.round(v.minute), paused, speed, skipping, prep, v.goals, v.timeLeft, v.meters, bump]), () => [
-      h('div', { class: 'mission' }, h('b', {}, v.scenario.title), h('span', {}, v.task.text)),
+      h('div', { class: 'mission' }, h('b', {}, v.scenario.title, h('small', {}, LEVELS.find(([id]) => id === level)?.[1] ?? '')), h('span', {}, v.task.text)),
       attack ? h('div', { class: 'meter', 'data-hot': v.heat >= 60, 'data-bump': !!bump?.bad }, tag('heat', heatWord(v.heat)), bump && h('b', { class: 'bump', 'data-bad': bump.bad }, bump.text), h('div', { class: 'track2', role: 'meter', 'aria-label': 'How close security is to catching you', 'aria-valuenow': Math.round(v.heat), 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: `transform:scaleX(${v.heat / 100})` })))
         : h('div', { class: 'meter good', 'data-hot': v.uptime < 70, 'data-bump': !!bump?.bad }, tag('uptime', `${Math.round(v.uptime)}% of work is running`), bump && h('b', { class: 'bump', 'data-bad': bump.bad }, bump.text), h('div', { class: 'track2', role: 'meter', 'aria-label': 'Work still running', 'aria-valuenow': Math.round(v.uptime), 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: `transform:scaleX(${v.uptime / 100})` }))),
       h('div', { class: 'num when' }, clock(v.minute)),
@@ -430,9 +432,9 @@ export function createApp(city: City, reduced: boolean) {
     ]);
 
     const lit = world.time - flash < 3.5 ? story?.by : undefined;
-    regions.get('story')!.draw(JSON.stringify([story?.index, story?.title, log.length, v.alerts, v.keys, v.goals, prep, selected, busy, verdict, lit, v.defenses, v.meters, small, readTo, workNote, v.news]), () => {
-      const now = story, plan = h('ol', { class: 'plan', 'aria-label': 'Your plan' }, ...v.plan.steps.map((t, k) => h('li', { 'data-now': k === v.plan.done, 'data-done': k < v.plan.done }, t))), unread = small && !busy && !prep && v.phase === 'live' && log.length > readTo, told = unread ? result(v) : null, out: (Node | null)[] = [level !== 'guided' || small && unread && !tutorial.on ? null : plan, meters(v)], open = v.alerts.filter((a) => a.state === 'new' || a.state === 'confirmed').reverse(), done = v.alerts.filter((a) => a.state === 'closed' || a.state === 'false-alarm').reverse();
-      const latest = now && h('div', { class: 'now', 'data-o': now.outcome }, h('h2', {}, now.title), h('p', {}, ...rich(now.detail)), now.by && DEFENSE_BY_ID[now.by] ? h('p', { class: 'by' }, DEFENSE_BY_ID[now.by].name) : null, now.technique ? learn(now.technique.id, `Learn: ${plainName(now.technique.id)}`) : now.by ? learn(now.by, 'Learn how this works') : null);
+    regions.get('story')!.draw(JSON.stringify([story?.index, story?.title, alarm?.index, alarm?.title, log.length, v.alerts, v.keys, v.goals, prep, selected, busy, verdict, lit, v.defenses, v.meters, small, readTo, workNote, v.news]), () => {
+      const now = story, plan = h('ol', { class: 'plan', 'aria-label': 'Your plan' }, ...v.plan.steps.map((t, k) => h('li', { 'data-now': k === v.plan.done, 'data-done': k < v.plan.done }, t))), unread = small && !busy && !prep && v.phase === 'live' && log.length > readTo, told = unread ? result(v) : null, out: (Node | null)[] = [level !== 'guided' || small && unread && !tutorial.on ? null : plan, meters(v)], open = v.alerts.filter((a) => a.state === 'new' || a.state === 'confirmed').reverse().sort((a, b) => Number(b.state === 'confirmed') - Number(a.state === 'confirmed')), done = v.alerts.filter((a) => a.state === 'closed' || a.state === 'false-alarm').reverse();
+      const latest = now && h('div', { class: 'now', 'data-o': now.outcome }, h('h2', {}, now.title), h('p', {}, ...rich(now.detail)), now.by && DEFENSE_BY_ID[now.by] ? h('p', { class: 'by' }, DEFENSE_BY_ID[now.by].name) : null, now.technique ? learn(now.technique.id, `Learn: ${plainName(now.technique.id)}`) : now.by ? learn(now.by, 'Learn how this works') : null, alarm && h('div', { class: 'alarm' }, h('b', {}, alarm.title), h('p', {}, ...rich(alarm.detail))));
       if (!attack && !prep) {
         if (told && latest) out.push(latest, told); out.push(h('h2', {}, open.length ? plural(open.length, 'open alert') : 'No open alerts'), open.length ? null : h('p', { class: 'quiet' }, v.alerts.length ? 'Everything here has been checked. Quiet does not always mean safe.' : 'Nothing yet. Quiet does not always mean safe.'), ...open.map((a) => alertCard(a, busy)));
         if (latest && !told) out.push(latest); if (done.length) out.push(h('details', {}, h('summary', {}, `${done.length} already checked`), ...done.map((a) => alertCard(a, busy))));
@@ -532,7 +534,7 @@ export function createApp(city: City, reduced: boolean) {
     if (Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6 || (screen !== 'play' && screen !== 'explore')) return;
     if (city.inside) { const i = city.pickItem(e.clientX, e.clientY); if (i) showItem(i); return; }
     const car = city.pickCar(e.clientX, e.clientY); if (car && !tool) { sound.tap(); say(traffic(car.from, car.to)); return; }
-    const i = city.pick(e.clientX, e.clientY); if (i < 0) return; if (tool && !aims.includes(i) && screen === 'play' && !mapOn) { say(`The ${tool.name.toLowerCase()} is no use there. Aim at a glowing building.`); return; } if (!mapOn && screen === 'play' && useOn(i)) return; if (mapOn && i === selected) { setMap(false); return; } choose(i);
+    const tagged = city.inside ? -1 : labels.at(e.clientX, e.clientY), i = tagged >= 0 ? tagged : city.pick(e.clientX, e.clientY); if (i < 0) return; if (tool && !aims.includes(i) && screen === 'play' && !mapOn) { say(`The ${tool.name.toLowerCase()} is no use there. Aim at a glowing building.`); return; } if (!mapOn && screen === 'play' && useOn(i)) return; if (mapOn && i === selected) { setMap(false); return; } choose(i);
   });
   addEventListener('keydown', (e) => {
     if (document.querySelector('dialog[open]') || coach.on || intro.on || e.ctrlKey || e.metaKey || e.altKey) return; const typing = e.target instanceof HTMLInputElement;

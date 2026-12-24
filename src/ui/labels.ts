@@ -19,6 +19,8 @@ export function createLabels(root: HTMLElement, panels: () => Iterable<Element>)
       const w = itemTag.offsetWidth, x = Math.min(innerWidth - w - 8, Math.max(8, at.x - w / 2)), y = Math.max(8, at.y - 44);
       itemTag.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`; itemTag.classList.add('on'); void city;
     },
+    /** The building whose plate lies under this point, or -1. A thumb gets a little more room than a mouse. */
+    at(x: number, y: number): number { const m = matchMedia('(pointer: coarse)').matches ? 9 : 2; return tags.findIndex((t) => { if (!t.el.classList.contains('on')) return false; const r = t.el.getBoundingClientRect(); return x > r.left - m && x < r.right + m && y > r.top - m && y < r.bottom + m; }); },
     draw(city: City, view: CityView, first: number[], few: boolean, always: readonly number[] = []) {
       if (tick++ % 20 === 0) boxes = [...panels()].map((p) => p.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => [r.left - 8, r.top - 8, r.right + 8, r.bottom + 8]);
       const taken = [...boxes], on = new Set<number>(), small = innerWidth < 900, hot = view.hosts.map((l, i) => ({ i, hot: l.beacon * 3 + l.infected * 2 + l.suspicious * 2 + l.isolated })).filter((q) => q.hot > 0.6).sort((a, b) => b.hot - a.hot).slice(0, 8).map((q) => q.i);

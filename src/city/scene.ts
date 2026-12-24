@@ -137,7 +137,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   /** The platform, and the airships that carry it. */
   const platforms = [new Box3(new Vector3(sky.cx - half.hx, sky.y - 8, sky.cz - half.hz), new Vector3(sky.cx + half.hx, sky.y + 6, sky.cz + half.hz)), new Box3(new Vector3(sky.cx - half.hx - 14, sky.y + 14, sky.cz - half.hz * 0.9), new Vector3(sky.cx + half.hx + 14, sky.y + 27, sky.cz + half.hz * 0.9))];
   let manual = () => {}, timeline: Timeline | undefined, loaded = -1, time = 0, hover = -1, selected = -1, shadowed = '-', at = -1, mode: CameraMode = 'orbit';
-  let refit = false, lastOpen = -1, resting = false, touched = false, dusk = 1, open = false, opening = 0, squeeze = 1, room: HostStatus = 'healthy';
+  let refit = false, lastOpen = -1, resting = false, touched = false, turned = false, dusk = 1, open = false, opening = 0, squeeze = 1, room: HostStatus = 'healthy';
 
   const wide = () => Math.max(1, 1.5 / (free().w / free().h));
   const free = () => ({ w: Math.max(200, view.w - padTo.l - padTo.r), h: Math.max(200, view.h - padTo.t - padTo.b) });
@@ -162,7 +162,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
 
   /** Lowers whatever stands between the camera and the building being visited. */
   const clear = (dt: number) => {
-    const k = 1 - Math.exp(-dt * 7), target = at >= 0 ? lotOf(HOSTS[at].id) : undefined;
+    const k = 1 - Math.exp(-dt * 7), target = at >= 0 && (open || !turned) ? lotOf(HOSTS[at].id) : undefined; // whoever turns the city by hand sees all of it
     const cam = camera.position;
     HOSTS.forEach((h, i) => {
       let want = 0; // the building being visited is opened by its section, never lowered
@@ -253,7 +253,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
     },
     look(x, y, z, dist, yaw, pitch) { open = false; at = -1; mode = 'free'; rig.fly({ target: new Vector3(x, y, z), dist, yaw, pitch }, 0.05); },
     overview(seconds) { open = false; at = -1; mode = 'free'; rig.fly(homePose(), seconds); },
-    visit(i) { asked = i; open = false; at = i; mode = 'free'; rig.fly(clearest(i)); },
+    visit(i) { asked = i; open = false; turned = false; at = i; mode = 'free'; rig.fly(clearest(i)); },
     enter(i, inside, status) {
       const lot = lotOf(HOSTS[i].id); at = i; mode = 'free'; open = true; resting = touched = refit = false; room = status; build(i, inside);
       ground.clearFront({ x: lot.cx, z: lot.cz, size: lot.size }); bridges.clearFront({ x: lot.cx, z: lot.cz });
@@ -316,7 +316,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   };
   let last = 0;
   const tick = city.frame; city.frame = (v, dt) => { const now = performance.now(); if (last && !document.hidden && !rig.flying && (open ? opening >= 1 : opening <= 0)) governor.frame(now - last); /* only judged at rest: a new resolution takes 70 ms, and that shows while a building opens */ last = now; tick(v, dt); };
-  controls.addEventListener('start', () => { touched = true; if (mode !== 'free') { mode = 'free'; settle(); manual(); } });
+  controls.addEventListener('start', () => { touched = turned = true; if (mode !== 'free') { mode = 'free'; settle(); manual(); } });
   canvas.addEventListener('wheel', () => { touched = true; if (rig.flying) rig.stop(); }, { passive: true });
   city.resize(); progress(0.86); await pause();
   // Prepare everything that will be needed later, so nothing freezes the first time it appears.
