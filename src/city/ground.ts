@@ -65,6 +65,7 @@ function paint(i: Island, lamps: Spot[]): { map: CanvasTexture; light: CanvasTex
     rect(lot.cx - s / 2, lot.cz - s / 2, s, s, green ? '#3d5243' : '#625f59');
     g.save(); g.filter = `blur(${PX * 0.8}px)`; g.fillStyle = 'rgba(8,10,14,.6)'; // contact shadow
     g.fillRect(X(lot.cx - s / 2), Z(lot.cz - s / 2), s * PX, s * PX); g.restore();
+    const n = s - 1.5; rect(lot.cx - n / 2, lot.cz - n / 2, n, n, green ? '#4a5f4e' : '#6a665e'); g.strokeStyle = 'rgba(20,22,26,.3)'; for (let d = 1.5; d < n; d += 1.5) { g.beginPath(); g.moveTo(X(lot.cx - n / 2 + d), Z(lot.cz - n / 2)); g.lineTo(X(lot.cx - n / 2 + d), Z(lot.cz + n / 2)); g.moveTo(X(lot.cx - n / 2), Z(lot.cz - n / 2 + d)); g.lineTo(X(lot.cx + n / 2), Z(lot.cz - n / 2 + d)); g.stroke(); } // a paved yard, for the moments in which the building steps aside
   }
 
   l.fillStyle = '#000'; l.fillRect(0, 0, w, h); l.globalCompositeOperation = 'lighter';
