@@ -14,9 +14,10 @@ await Promise.all(sizes.map(async ([w, h]) => {
     attack2: () => { const a = window.__breach.app; for (let k = 0; k < 5; k++) { a.settle(); a.step(0.1, false); const t = a.state(), m = t.moves.find((x) => x.id === t.view.hint?.move); if (m) a.act(m); } a.settle(); },
     prepare: () => { const a = window.__breach.app; a.set({ side: 'defender', scenario: 'invoice' }); a.begin(); },
     defend: () => { const a = window.__breach.app; for (let k = 0; k < 40; k++) { a.settle(); a.step(0.1, false); const t = a.state(), m = t.moves.find((x) => x.id === t.view.hint?.move); if (t.view.alerts.length > 1) break; if (m) a.act(m); else { a.resume(); for (let q = 0; q < 30; q++) a.step(0.1, false); } } },
+    report: () => { const a = window.__breach.app; for (let k = 0; k < 900 && document.querySelector('[data-screen]').dataset.screen !== 'debrief'; k++) { a.settle(); const s = a.state(), m = s.view?.phase === 'live' && k % 3 === 0 && s.moves.find((x) => x.id === s.view.hint?.move && !x.locked); if (m) a.act(m); else { a.resume(); a.step(0.5, false); } } },
   };
   for (const [name, go] of Object.entries(visit)) {
-    await page.evaluate(go); await page.evaluate(() => { for (let k = 0; k < 3; k++) window.__breach.app.step(0.1); });
+    await page.evaluate((n) => { window.__want = n === 'report' ? 'debrief' : ''; }, name); await page.evaluate(go); if (process.env.SHOTS) { await page.waitForTimeout(500); await page.screenshot({ path: `${process.env.SHOTS}/${w}x${h}-${name}.png` }); } await page.evaluate(() => { for (let k = 0; k < 3; k++) window.__breach.app.step(0.1); });
     const found = await page.evaluate(() => {
       const out = [], shown = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 1 && r.height > 1 && s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity > 0.1; }, name = (e) => `${e.tagName.toLowerCase()}.${String(e.className).split(' ')[0]} "${(e.textContent ?? '').trim().slice(0, 26)}"`;
       const blocks = [...document.querySelectorAll('#ui > .panel, #ui > .brand, #ui > .sides, #ui > .extras, #corner, #mapbar')].filter(shown);
@@ -24,6 +25,9 @@ await Promise.all(sizes.map(async ([w, h]) => {
       for (const b of document.querySelectorAll('button, a, summary, input')) { if (!shown(b) || b.matches('.place')) continue; const r = b.getBoundingClientRect(); if (r.height < 30 || r.width < 30) out.push(`small ${Math.round(r.width)}x${Math.round(r.height)}: ${name(b)}`); }
       for (const e of document.querySelectorAll('#ui *')) if (shown(e) && !e.matches('.case-detail') && e.scrollWidth > e.clientWidth + 2 && !['auto', 'scroll', 'hidden'].includes(getComputedStyle(e).overflowX) && e.clientWidth && getComputedStyle(e).display !== 'inline') out.push(`text spills: ${name(e)}`);
       const kids = [...document.querySelectorAll('.move')].filter(shown); for (const m of kids) { const t = m.querySelector('b'), l = m.querySelector('.link'); if (!t || !l) continue; const range = document.createRange(); range.selectNodeContents(t); const L = l.getBoundingClientRect(); for (const p of range.getClientRects()) if (Math.min(p.right, L.right) - Math.max(p.left, L.left) > 0 && Math.min(p.bottom, L.bottom) - Math.max(p.top, L.top) > 0) out.push(`Why touches: ${name(m)}`); }
+      // Held sideways, a new player still has to see that there is more than one story.
+      const list = document.querySelector('.case-list'), foot = document.querySelector('.cases .go')?.getBoundingClientRect().top; if (list && innerHeight < 500) for (const b of list.children) if (b.getBoundingClientRect().bottom > foot + 1) out.push(`story out of sight: ${name(b)}`);
+      if (window.__want && document.documentElement.dataset.screen !== window.__want && !document.querySelector(`#app[data-screen=${window.__want}]`)) out.push(`never reached ${window.__want}`);
       return [...new Set(out)];
     });
     if (found.length) { bad += found.length; console.log(`${w}x${h} ${name}\n   ${found.slice(0, 5).join('\n   ')}`); }

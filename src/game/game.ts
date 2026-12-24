@@ -44,7 +44,7 @@ function judge(s: State): void {
 }
 
 function computerAttacks(s: State): void {
-  const job = s.attackJob, think = () => Math.round(s.tuning.think * (0.6 + s.roll() * 0.8));
+  const job = s.attackJob, think = () => Math.round(s.tuning.think * (foeOf(s).think ?? 1) * (0.6 + s.roll() * 0.8));
   if (job) {
     if (s.minute < job.doneAt && attackHolds(s, job.act)) return;
     s.attackJob = undefined;
@@ -55,8 +55,8 @@ function computerAttacks(s: State): void {
   if (s.minute < s.attackIdleUntil) return;
   const v = viewFor(s, 'attacker');
   v.heat = Math.round(v.heat * s.tuning.nerves);
-  const emergency = s.facts.has('shielded') || s.portUp || s.paymentsHeld || s.bridgeUp || s.cablesStopped || s.outsideBlocked;
-  const story = storyOf(s), waiting = !!story && (s.facts.has('shielded') || s.portUp || s.paymentsHeld || s.phonesFrozen);
+  const emergency = storyOf(s)?.held?.(s) || s.portUp || s.paymentsHeld || s.bridgeUp || s.cablesStopped || s.outsideBlocked;
+  const story = storyOf(s), waiting = !!story && (story.held?.(s) || s.portUp || s.paymentsHeld || s.phonesFrozen);
   if (!held(s).length && !story?.foothold?.(s) && !s.outsideBlocked && !waiting && s.entriesUsed >= foeOf(s).entries) return finishGame(s, 'defender', 'gave-up');
   const pick = best(attackMoves(s), (m) => { const x = attackScore(m, v, true); return x > 60 ? x + s.roll() * 70 : x; });
   const act = pick.move as Act;
@@ -149,7 +149,9 @@ function tellBar(s: State): void {
     s.events.splice(s.events.indexOf(old), 1);
     s.events.forEach((e, i) => { e.index = i; });
   }
-  emit(s, 'defender', 'info', { title: LINES[now - 1][1], detail: LINES[now - 1][2], from: 'soc', to: 'soc', seen: true });
+  // Lying low is good advice, except when time itself is what gives the player away.
+  const risk = storyOf(s)?.waiting?.(s), detail = risk ? LINES[now - 1][2].replace(/ (Lie low|The next loud).*$/, ` ${risk}`) : LINES[now - 1][2];
+  emit(s, 'defender', 'info', { title: LINES[now - 1][1], detail, from: 'soc', to: 'soc', seen: true });
 }
 
 /** Some stories have news of their own. */
@@ -172,7 +174,7 @@ function run(s: State, minutes: number, stop: () => boolean = () => false): void
     s.minute++;
     s.lostWork += outage(s) / 240;
     // Holding everything shut does not make an attacker go home, it only makes them wait.
-    if (s.side === 'defender' && (s.bridgeUp || s.outsideBlocked || s.portUp || s.paymentsHeld || s.facts.has('shielded'))) s.deadline++;
+    if (s.side === 'defender' && (s.bridgeUp || s.outsideBlocked || s.portUp || s.paymentsHeld || storyOf(s)?.held?.(s))) s.deadline++;
     tellTime(s);
     surprise(s);
     // Cold goods forgive an hour without orders, and not much more.

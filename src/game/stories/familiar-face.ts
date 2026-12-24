@@ -1,4 +1,4 @@
-import { explain, span as clock, type State } from '../state';
+import { clock as at, explain, moment, span as clock, type State } from '../state';
 import { whoLong } from '../names';
 import type { Story } from '../story';
 import type { GameView } from '../types';
@@ -16,6 +16,7 @@ const FAKE = 'Someone is pretending to be Margot.';
 function expose(s: State): void {
   s.tries.set('exposed', (s.tries.get('exposed') ?? 0) + 1);
   s.facts.add('known-fake');
+  if (s.side === 'attacker' && inTouch(s)) moment(s, { title: 'Grace found out', learn: 'call-back', good: false, weight: 10, tag: 'exposed', lesson: `At ${at(s.minute)} security looked into an odd message, and the real Margot knew nothing about it. All of Grace\'s trust was gone. An open question on their desk does not go away while you wait.` });
   for (const f of ['contact', 'favor', 'believes', 'number', 'second']) s.facts.delete(f);
   for (const id of ['write:grace', 'text:grace', 'favor:grace', 'hurry:grace', 'face:grace', 'voicenote:grace', 'number:grace', 'second:yusuf']) if ((s.tries.get(id) ?? 0) > 0) s.tries.set(id, s.tries.get(id)! - 1);
 }
@@ -30,6 +31,7 @@ export const familiarFace: Story = {
   id: 'familiar-face', classic: false, cast: ['fin-01', 'fin-02', 'fin-04', 'fin-05', 'exe-01', 'itd-01'],
   tools: ['check', 'call', 'review'],
   foothold: inTouch,
+  waiting: (s) => (watched(s) ? 'Waiting is risky now. Security has an odd message on its desk and may soon ring the real Margot.' : undefined),
   steps: [
     { id: 'chain:website', family: 'research', group: 'look-around', from: 'internet', to: 'website', label: 'Find out who pays the bills', why: 'You need one name: the person who presses the button. Job pages and company news give it away.', lesson: 'T1591', minutes: 20, noise: 0,
       title: '{They} find the person who pays', detail: 'Grace handles supplier payments, and Margot runs finance. Grace follows Margot\'s orders, and both names are public.', gives: ['chain'], outcome: 'info', maps: ['fin-01', 'fin-05', 'fin-04', 'exe-01'], spot: ['website', 'door'], want: 700,
@@ -141,6 +143,7 @@ export const familiarFace: Story = {
   tied: {},
   losses: {
     contact: { title: 'Grace knows', text: 'They found out that Margot is not Margot, so Grace no longer trusts you. That happens when security looks into a message of yours that seemed odd. Clean work leaves fewer of those, and Margot is hard to ask while she travels.' },
+    number: { title: 'The phone list is correct again', text: 'They found your number in it and took it out. A call-back reaches the real Margot now, until you get a number in there again.' },
     paid: { title: 'The money went home', text: 'The bank called the payment back before you could move it. You have to begin again with someone who believes you.' },
   },
   report: (s, work) => [

@@ -15,7 +15,9 @@ export const between = (r: () => number, lo: number, hi: number) => lo + r() * (
 export const covers = (families: string[], ids: RegExp) => (m: Move) => m.side === 'defender' && (m.family ? families.includes(m.family) : ids.test(m.id));
 
 export interface Bench {
-  root: HTMLElement; say(text: string): void; readonly over: boolean;
+  root: HTMLElement; say(text: string): void;
+  /** A new part of the job begins, and from here on its words are the ones to come back to. */
+  now(text: string): void; readonly over: boolean;
   on(target: EventTarget, type: string, fn: (e: never) => void): void;
   after(ms: number, fn: () => void): void;
   /** Calls `tick` every frame until the job ends. The result stops it earlier. */
@@ -55,7 +57,7 @@ export function bench(job: ToolJob, stage: HTMLElement, done: (r: ToolResult) =>
     settle() { if (over || line.el.textContent === first) return; shown = 0; dim(); root.toggleAttribute('data-help', false); line.say(first); },
     stuck() { quiet = PATIENCE[job.level][1]; aid(1); },
     grade: (skill) => clamp(skill - Math.min(0.15, bigs * 0.05), 0.05),
-    root, say: line.say, get over() { return over || dead; }, get begun() { return begun; }, first(fn) { if (begun) fn(); else waiting.push(fn); }, after,
+    root, say: line.say, now(t) { first = t; line.say(t); }, get over() { return over || dead; }, get begun() { return begun; }, first(fn) { if (begun) fn(); else waiting.push(fn); }, after,
     on(target, type, fn) { target.addEventListener(type, fn as EventListener); offs.add(() => target.removeEventListener(type, fn as EventListener)); },
     frames(tick) { const off = loop(tick), end = () => { off(); offs.delete(end); }; offs.add(end); return end; },
     end(skill, note, wait = 800) {

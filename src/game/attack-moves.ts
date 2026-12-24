@@ -61,7 +61,7 @@ export function attackMoves(s: State): Act[] {
   list.push(...stepMoves(s));
   const story = storyOf(s);
   if (story && !story.classic) {
-    add({ kind: 'wait', id: 'lay-low', group: 'wait', minutes: 45, noise: 0, lesson: 'threat-hunting', label: 'Lay low', why: 'Suspicion fades while you do nothing. The clock keeps running.' });
+    add({ kind: 'wait', id: 'lay-low', group: 'wait', minutes: 45, noise: 0, lesson: 'threat-hunting', label: 'Lay low', why: story.waiting?.(s) ?? 'Suspicion fades while you do nothing. The clock keeps running.' });
     return dressed(s, list);
   }
   const port = s.scenario.id === 'cold-port';

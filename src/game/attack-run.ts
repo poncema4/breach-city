@@ -183,7 +183,8 @@ function whyNot(s: State, a: Act): string {
     if (s.status[from] !== 'compromised') return `${the(from)} stopped working`;
     if (s.now?.id === 'restart' && s.now.host === from) return `${the(from)} restarted in the middle of it`;
   }
-  if (to && s.status[to] === 'isolated') return `${sec} took ${the(to)} off the network`;
+  const off = [to, step?.host?.[0] ?? ''].find((h) => h && s.status[h] === 'isolated');
+  if (off) return `${sec} took ${the(off)} off the network`;
   const cut = from && to && from !== to ? cutOff(s, from, to) : undefined;
   if (cut === 'bridge' || a.kind === 'encrypt' && s.bridgeUp) return `${sec} raised the server bridge, and nothing crosses it until they lower it again`;
   if (cut === 'port' || s.portUp && from && from !== 'internet' && host(from).segment === 'port') return `${sec} raised the port bridge, and nothing crosses it until they lower it again`;

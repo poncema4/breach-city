@@ -84,7 +84,7 @@ export const phone: Tool = {
     const talk = () => {
       if (ev && !p.said.length) { b.say('It rings and rings. Nobody picks up.'); b.end(b.grade(phoneSkill(0, misdialed, trap, 0)), told(ev, true), 1200); return; }
       const got = new Set<number>(), blanks = p.heads.map((k) => h('p', {}, h('span', {}, k), h('strong', {}, ''))), pad = h('div', { class: 'p-notes k-paper' }, ...blanks), ask = ev ? 'We saw something odd. What do you know about it?' : bank ? 'Can you still stop a payment?' : 'What do you know about your computer?';
-      const start = `You ask: "${ask}" ${face === 'keypad' ? 'Catch' : 'Mark'} all that ${bank ? 'the bank' : name} knows. Talk about the call itself does not count.`; b.say(start);
+      const start = `You ask: "${ask}" ${face === 'keypad' ? 'Catch' : 'Mark'} all that ${bank ? 'the bank' : name} knows. Talk about the call itself does not count.`; b.now(start);
       const hello = h('button', { class: 'k-key b-main p-hello', onclick: () => { hello.remove(); begin(); } }, 'Say hello'), air = h('div', { class: 'p-air', tabindex: '-1' }, hello);
       desk.replaceWith(air, pad); hello.focus({ preventScroll: true });
       const finish = () => { const k = b.grade(phoneSkill(wrong, misdialed, trap, again)); b.end(k, ev ? told(ev, k >= SURE) : trap ? 'You first dialed the number from the message. A call only proves something when you choose the number yourself.' : wrong ? 'You have the facts, and you broke in a few times. People who are interrupted tend to leave things out.' : bank ? 'You wrote down who decides and until when. With money on its way, the right desk and a case number save precious minutes.' : 'You let them talk and wrote down the facts. People at ease remember more than people who feel blamed.', 1000); };
