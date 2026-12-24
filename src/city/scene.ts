@@ -302,7 +302,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
     },
   };
   let last = 0;
-  const tick = city.frame; city.frame = (v, dt) => { const now = performance.now(); if (last && !document.hidden) governor.frame(now - last); last = now; tick(v, dt); };
+  const tick = city.frame; city.frame = (v, dt) => { const now = performance.now(); if (last && !document.hidden && !rig.flying && (open ? opening >= 1 : opening <= 0)) governor.frame(now - last); /* only judged at rest: a new resolution takes 70 ms, and that shows while a building opens */ last = now; tick(v, dt); };
   controls.addEventListener('start', () => { touched = true; if (mode !== 'free') { mode = 'free'; settle(); manual(); } });
   canvas.addEventListener('wheel', () => { touched = true; if (rig.flying) rig.stop(); }, { passive: true });
   city.resize(); progress(0.86); await pause();

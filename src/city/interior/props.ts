@@ -22,8 +22,13 @@ export interface Moment {
 }
 export type Anim = (m: Moment) => void;
 
+/** Where somebody is. A person from people.ts stands here; `shape`, a simpler figure of the same size, only shows if that person cannot be loaded. */
+export interface Figure { stand: Part; shape: Part; floor: number; /** A name or a role. Empty for somebody of the staff. */ who: string; figure?: 'she' | 'he'; seed: number; does: 'type' | 'drive' | 'hold' | 'side' | 'cup' | 'lurk'; sit: boolean }
+
 export class Kit {
-  readonly anims: Anim[] = [];
+  readonly anims: Anim[] = []; readonly figures: Figure[] = [];
+  /** Who the next person is, when the game has a name for them. */
+  who = ''; figure: 'she' | 'he' | undefined = undefined;
   constructor(readonly b: Builder, readonly glass: Builder, readonly glow: Builder) {}
 
   /** A small piece that moves on its own. */
@@ -93,10 +98,10 @@ export class Kit {
   }
 
   /** A person, 1.65 tall. Returns the moving parts. */
-  person(parent: Part, floor: number, x: number, y: number, z: number, turn: number, r: () => number, o: { sit?: boolean; hands: 'type' | 'hold' | 'side' | 'cup'; badge?: boolean }): Part {
+  person(parent: Part, floor: number, x: number, y: number, z: number, turn: number, r: () => number, o: { sit?: boolean; hands: 'type' | 'hold' | 'side' | 'cup'; /** Two hands on levers instead of keys. */ drive?: boolean; badge?: boolean }): Part {
     const b = this.b, skin = paint(pick(r, ['#e3ac85', '#c98d63', '#8c5a3c', '#f0c4a2', '#6d452f', '#b87b54']), K.Matte), hair = fabric(pick(r, ['#2a1c15', '#5b3521', '#15161a', '#a0672f', '#b9b2a6', '#7c3420']));
     const look = pick(r, [['#2f6d6a', '#27303a', '#f1e7d2'], ['#eadcc0', '#3a4a5c', '#a8402c'], ['#27435c', '#7b6a55', '#f1e7d2'], ['#b4553a', '#2a343e', '#f1e7d2'], ['#cf943b', '#33434d', '#22394f'], ['#6b7f6b', '#40332b', '#f1e7d2']]), top = fabric(look[0]), legs = fabric(look[1]), collar = fabric(look[2]), shoe = paint('#2a1a13', K.Gloss), style = Math.floor(r() * 5), hip = o.sit ? 0.52 : 0.74, beat = r() * 9;
-    const body = this.b.newPart(parent, x, y, z); body.node.rotation.y = turn;
+    const stand = this.b.newPart(parent, x, y, z), body = this.b.newPart(stand); stand.node.rotation.y = turn; this.figures.push({ stand, shape: body, floor, who: this.who, figure: this.figure, seed: this.figures.length, does: o.drive ? 'drive' : o.hands, sit: !!o.sit });
     b.on(body, floor, () => {
       for (const s of [-1, 1]) {
         if (o.sit) { b.rod([s * 0.09, hip + 0.02, 0], [s * 0.1, hip + 0.01, 0.36], 0.082, legs, 0.07); b.rod([s * 0.1, hip, 0.36], [s * 0.1, 0.1, 0.34], 0.066, legs, 0.052); b.box(s * 0.1, 0, 0.39, 0.1, 0.085, 0.24, shoe, 0.03); }
@@ -133,6 +138,6 @@ export class Kit {
       if (o.hands === 'type') { const busy = Math.max(0, Math.sin(t * 0.6)) * (1 - m.dead); L.node.rotation.x = Math.sin(t * 11) * 0.03 * busy; Rr.node.rotation.x = Math.cos(t * 12.7) * 0.03 * busy; }
       else if (o.hands === 'cup') { const s = Math.max(0, Math.sin(t * 0.42) - 0.75) * 4; Rr.node.rotation.x = -s * s * 0.5; L.node.rotation.x = w * 0.05; } else { L.node.rotation.x = w * 0.035; Rr.node.rotation.x = -w * 0.035; }
     });
-    return body;
+    return stand;
   }
 }

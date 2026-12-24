@@ -98,6 +98,22 @@ export function artSheet(): Texture {
   return texture(cv);
 }
 
+// ---------------------------------------------------------------- the evening outside the windows
+
+/** A dusk sky over the city, painted once. Windows show a piece of it each, so no two look alike. */
+export function skySheet(): Texture {
+  const cv = canvas(1024, 512); if (!cv) return texture(null);
+  const g = cv.g, r = rng(23), sky = g.createLinearGradient(0, 0, 0, 512); for (const [t, c] of [[0, '#2b3a63'], [0.3, '#5a5583'], [0.52, '#a8697b'], [0.68, '#e08a63'], [0.8, '#f3b077']] as const) sky.addColorStop(t, c); g.fillStyle = sky; g.fillRect(0, 0, 1024, 512);
+  g.filter = 'blur(9px)'; for (let i = 0; i < 13; i++) { g.fillStyle = `rgba(255,${176 + Math.floor(r() * 40)},150,${0.1 + r() * 0.13})`; g.beginPath(); g.ellipse(r() * 1024, 70 + r() * 220, 70 + r() * 120, 7 + r() * 11, 0, 0, 7); g.fill(); } g.filter = 'none';
+  const row = (base: number, low: number, high: number, wide: number, color: string, lit: number, pane: number) => { // one line of roofs, near ones darker and with larger windows
+    for (let x = -20; x < 1034;) { const w = wide * (0.7 + r() * 0.8), h = low + r() * (high - low), y = base - h, top = Math.floor(r() * 4); g.fillStyle = color; g.fillRect(x, y, w + 1, 512 - y);
+      if (top === 0) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + w / 2, y - w * 0.42); g.lineTo(x + w, y); g.fill(); } else if (top === 1) g.fillRect(x + w * 0.22, y - 15, w * 0.56, 16); else if (top === 2) { g.fillRect(x + w * 0.18, y - 10, w * 0.64, 11); g.fillRect(x + w * 0.47, y - 40, 4, 34); }
+      if (pane) for (let q = y + 18; q < base - 6; q += pane * 2.3) for (let u = x + pane * 0.9; u < x + w - pane * 1.4; u += pane * 2) if (r() < lit) { g.fillStyle = ['#ffc470', '#ffab57', '#ffd896'][Math.floor(r() * 3)]; g.fillRect(u, q, pane, pane * 1.3); }
+      x += w; } };
+  row(400, 40, 120, 46, '#7d5a72', 0, 0); row(440, 60, 190, 74, '#4a4263', 0.16, 11); row(500, 40, 150, 104, '#232a45', 0.24, 16);
+  return texture(cv);
+}
+
 // ---------------------------------------------------------------- made fresh for each building: contact shadows and nameplates
 
 export const plateUV = (f: number): Rect => inset((f % 2) * 256, 384 + Math.floor(f / 2) * 64, 256, 64, 512, 576), signUV: Rect = inset(0, 512, 512, 64, 512, 576);

@@ -7,7 +7,8 @@ export interface Moves { clips: Map<string, AnimationClip>; /** How far somebody
 export async function readClips(file: ArrayBuffer): Promise<Moves> {
   await MeshoptDecoder.ready; const n = new DataView(file).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, n))) as Head, clips = new Map<string, AnimationClip>();
   const q = new Uint8Array(h.turns * 8), s = new Uint8Array(h.shifts * 8); MeshoptDecoder.decodeGltfBuffer(q, h.turns, 8, new Uint8Array(file, 4 + n, h.q), 'ATTRIBUTES', 'QUATERNION'); MeshoptDecoder.decodeGltfBuffer(s, h.shifts, 8, new Uint8Array(file, 4 + n + h.q, h.s), 'ATTRIBUTES'); const Q = new Int16Array(q.buffer), S = new Int16Array(s.buffer); let i = 0, k = 0;
-  for (const c of h.clips) {
+  let t0 = performance.now(); for (const c of h.clips) {
+    if (performance.now() - t0 > 5) { await new Promise((r) => setTimeout(r)); t0 = performance.now(); } // a few milliseconds at a time
     const tracks: KeyframeTrack[] = [], all = Float32Array.from({ length: c.frames }, (_, f) => (f / (c.frames - 1)) * c.end), one = new Float32Array([0]), last = new Float32Array(4);
     for (const [bone, keys] of c.turn) { // neighbors on the short way round, so a turn never takes the long one
       const v = new Float32Array(keys * 4); for (let f = 0; f < keys; f++, i++) { let d = 0; for (let e = 0; e < 4; e++) d += Q[i * 4 + e] * last[e]; const g = f && d < 0 ? -1 : 1; for (let e = 0; e < 4; e++) v[f * 4 + e] = last[e] = (g * Q[i * 4 + e]) / 32767; } tracks.push(new QuaternionKeyframeTrack(`${bone}.quaternion`, (keys === 1 ? one : all) as unknown as number[], v as unknown as number[]));
