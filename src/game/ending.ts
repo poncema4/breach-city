@@ -23,7 +23,10 @@ export function finishGame(s: State, winner: Side, reason: Reason): void {
   const said = tale(s, winner === s.side, how, work);
   if (said.title) e.title = said.title;
   // The day gets a word when it really changed something.
-  e.summary = [e.summary, said.text, s.dayHits > 1 ? s.day.after : ''].filter(Boolean).join(' ');
+  // The first words after an attack that worked say so, and say what it was all for.
+  const won = s.side === 'attacker' && winner === 'attacker' ? `You won. This is what you came for: ${s.aim.prize}.` : '';
+  const caught = s.side === 'attacker' && (reason === 'caught' || reason === 'locked-out') ? `They caught you.${s.blame ? ` The last thing that gave you away: ${s.blame[0].toLowerCase()}${s.blame.slice(1)}.` : ''}` : '';
+  e.summary = [won || caught, e.summary, said.text, s.dayHits > 1 ? s.day.after : ''].filter(Boolean).join(' ');
   if (s.side === 'defender') defenderMoments(s, winner, work, reason); else attackerMoments(s, winner, reason);
   e.turningPoints = choose(s.moments, winner === s.side).map(({ minute, title, lesson, learn, good }) => ({ minute, title, lesson: untimed(lesson), learn, good }));
   s.ending = e;
@@ -89,8 +92,10 @@ const sense = (s: State) => (s.picks ? s.wise / s.picks : 1);
 /** What the same work is worth in each story, so that ordinary work with good choices is a B everywhere. */
 const PAR: Record<State['scenario']['id'], Record<Side, number>> = {
   invoice: { attacker: 0, defender: -23 }, 'forgotten-login': { attacker: 1, defender: -23 }, 'trusted-update': { attacker: 1, defender: -24 }, 'helpful-assistant': { attacker: -11, defender: -26 },
-  'cold-port': { attacker: -6, defender: -25 }, 'help-desk-call': { attacker: 1, defender: -28 }, 'familiar-face': { attacker: -11, defender: -9 }, 'unlocked-window': { attacker: -14, defender: -23 },
+  'cold-port': { attacker: -1, defender: -25 }, 'help-desk-call': { attacker: 1, defender: -28 }, 'familiar-face': { attacker: -11, defender: -12 }, 'unlocked-window': { attacker: -5, defender: -23 },
 };
+/** Defending gets much harder with the level, so the same result is worth more there. A win by ordinary work is a C, and clean work makes it an A or a B. */
+const HARDER: Record<State['difficulty'], number> = { guided: 0, standard: 16, expert: 20 };
 /** Alerts nobody answered and machines nobody cleaned, when the day ends. */
 export const leftOpen = (s: State) => ({ alerts: s.alerts.filter((a) => a.state === 'new').length, machines: Object.entries(s.status).filter(([, x]) => x === 'isolated').map(([h]) => h) });
 
@@ -104,7 +109,7 @@ function grade(s: State, winner: Side, encrypted: number, work: number): Ending[
   } else {
     if (!won) return !s.backupsDead && s.sent.size === 0 && !s.facts.has('gone') && !s.facts.has('out') && work > 60 ? 'C' : 'D';
     const open = leftOpen(s);
-    x = 100 - s.everInfected.size * 2.5 - encrypted * 2 - s.sent.size * 20 - (storyOf(s)?.harm?.(s) ?? 0) - (100 - work) * 0.9 - Math.min(12, (open.alerts + open.machines.length) * 2) - (broken(s) ? 14 : 0) + own;
+    x = 100 - s.everInfected.size * 2.5 - encrypted * 2 - s.sent.size * 20 - (storyOf(s)?.harm?.(s) ?? 0) - (100 - work) * 0.9 - Math.min(12, (open.alerts + open.machines.length) * 2) - (broken(s) ? 14 : 0) + own + HARDER[s.difficulty];
   }
   // The best grade asks for all of it: a good result, clean hands and good choices.
   if (x >= 85 && hands(s) >= 0.7 && sense(s) >= 0.75) return 'S';

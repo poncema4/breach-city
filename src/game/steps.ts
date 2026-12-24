@@ -1,10 +1,10 @@
 import type { DefenseId } from '../sim/types';
 import { makeAlert, deliver } from './alerts';
-import { blocked, dayHeat, gain, infect, noticed, worked } from './attack-run';
+import { blocked, dayHeat, gain, infect, noticed, worked, wrong } from './attack-run';
 import type { Step, StepAct, Story } from './story';
 import { foeOf } from './setup';
 import { classic, storyOf } from './stories';
-import { addHeat, cap, convinced, emit, held, They, them, their, they, type Act, type State } from './state';
+import { addHeat, rise, cap, convinced, emit, held, They, them, their, they, type Act, type State } from './state';
 import { cutOff } from './rules';
 
 /** Plays the stories that are told in steps. One set of rules for every one of them. */
@@ -64,7 +64,7 @@ export function finishStep(s: State, a: Act): void {
   if (x.odds && !convinced(s, odds)) {
     const m = x.miss!;
     emit(s, 'attacker', 'info', { title: say(s, m.title), detail: say(s, m.detail), from: a.from, to: a.to, lesson: x.lesson });
-    addHeat(s, 9 * s.tuning.heat);
+    wrong(s, a, 9);
     if (m.alert) deliver(s, makeAlert(s, m.alert, m.at ?? a.to!, true, a.from, true));
     return;
   }
@@ -78,7 +78,7 @@ export function finishStep(s: State, a: Act): void {
   if (x.missing) worked(s, x.missing.by, x.missing.title, say(s, x.missing.what), x.missing.weight);
   if (x.heat) addHeat(s, x.heat);
   // Beginners get a sign of every step that counts. What they make of it is up to them.
-  if (x.alert) noticed(s, a, x.alert.kind, x.alert.at, s.side === 'defender' && s.difficulty === 'guided' && x.noise > 0); else addHeat(s, [0.5, 3, 7, 14][x.noise] * s.tuning.heat * loudness(s) * dayHeat(s, a));
+  if (x.alert) noticed(s, a, x.alert.kind, x.alert.at, s.side === 'defender' && s.difficulty === 'guided' && x.noise > 0); else if (s.side === 'attacker') rise(s, x.noise, dayHeat(s, a), a.label); else addHeat(s, [0.5, 3, 7, 14][x.noise] * s.tuning.heat * dayHeat(s, a));
 }
 
 /** Clean work makes less noise, clumsy work makes a lot more. At 0.5 nothing changes. */

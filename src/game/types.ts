@@ -47,7 +47,9 @@ export interface Clue {
 }
 
 /** How well the hands-on part of a move was done. 0 clumsy, 0.5 ordinary, 1 clean. In a talk, 0.4 or less means that the other side hung up. */
-export interface Work { skill: number }
+export interface Work { skill: number;
+  /** Scanner only: the part of the machines that was really caught, from 0 to 1. With it, the tool and the story name the same number. */
+  found?: number }
 
 /** One thing a side can do right now. */
 export interface Move {
@@ -116,7 +118,7 @@ export interface GameEvent extends SimEvent {
   /** Host ids named in the text. */
   mentions?: string[];
   /** On the first event after a guided choice: why it was a strong or weak one. */
-  feedback?: { good: boolean; text: string };
+  feedback?: { good: boolean; text: string; /** The work was fine and a defense stopped it. Neither praise nor blame. */ held?: boolean };
   /** What the city should act out. */
   show?: Show;
   /** False when it happened out of the player's sight. Shown in the debrief replay. */

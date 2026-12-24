@@ -9,7 +9,7 @@ import type { ScenarioId } from './types';
  * last a while, and make another move the wise one until they are over.
  */
 
-export interface Now { id: string; title: string; text: string; tip: string; since: number; until: number; host?: string }
+export interface Now { id: string; title: string; text: string; tip: string; since: number; until: number; host?: string; /** The player has made a move since it came up, so the advice does not say it again. */ heard?: boolean }
 interface Surprise {
   id: string; lasts: number;
   /** Where it happens, or false when it cannot happen right now. */

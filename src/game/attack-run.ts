@@ -4,19 +4,19 @@ import { deliver, makeAlert, type AlertKind } from './alerts';
 import { READERS } from './attack-moves';
 import { DEFENSE_BY_ID } from './defenses';
 import { beginStep, finishStep, loudness } from './steps';
-import { classic } from './stories';
-import { foeOf } from './setup';
+import { FAIL, foeOf } from './setup';
 import { heatToday, oddsToday } from './day';
 import { heatNow, oddsNow } from './surprises';
 import type { StepAct } from './story';
 import type { LessonId } from './lessons';
 import { attackHolds, DATASETS, memoryOf, neighbours, opens, pathAllowed, portWall, protocolFor, writtenOn } from './rules';
 import { personAt } from '../content/inside';
-import { convinced, share, addHeat, cap, clock, emit, held, host, KEYS, listed, moment, plural, the, them, their, They, they, whoLong, type Act, type Dataset, type KeyId, type State } from './state';
+import { alarm, rise, convinced, share, addHeat, cap, clock, emit, held, host, KEYS, listed, moment, plural, the, them, their, They, they, whoLong, type Act, type Dataset, type KeyId, type State } from './state';
 
 /** Carries out attack moves against the real city. The player's moves and the computer's go through here alike. */
 
-const NOISE_HEAT = [0.5, 3, 7, 14], STORY_HEAT = 3;
+/** The computer attacker is nervous on a scale of its own. */
+const NOISE_HEAT = [0.5, 3, 7, 14];
 const NOISE_SEEN = [0.05, 0.3, 0.55, 0.9];
 
 export function beginAttack(s: State, act: Act): void {
@@ -44,11 +44,10 @@ export function noticed(s: State, a: Act, kind: AlertKind, at: string, sure = fa
   const edr = s.defenses.has('edr') && endpoint, logs = s.defenses.has('logging');
   const spy = s.scenario.id === 'trusted-update' ? 1.15 : 1;
   // A clumsy sign-in or a clumsy exit is something people really notice.
-  if (s.side === 'attacker' && s.skill < 0.4 && ['log-in', 'take-over-laptop', 'become-admin', 'send-out'].includes(a.family ?? '')) { sure = true; addHeat(s, (0.5 - s.skill) * 25 * s.tuning.heat); }
-  // The short stories have few steps, so each loud one has to weigh more.
-  const short = s.side === 'attacker' && n >= 2 && !classic(s) ? STORY_HEAT : 1;
+  if (s.side === 'attacker' && s.skill < 0.4 && ['log-in', 'take-over-laptop', 'become-admin', 'send-out'].includes(a.family ?? '')) sure = true;
   const today = dayHeat(s, a);
-  addHeat(s, NOISE_HEAT[n] * short * today * s.tuning.heat * spy * (near ? 1.2 : host(at).segment === 'cloud' ? 1.25 : 1) * (edr ? 1.3 : 1) * (logs ? 1.2 : 1) * loudness(s));
+  if (s.side === 'attacker') rise(s, n, today * (near ? 1.1 : 1) * (edr ? 1.15 : 1) * (logs ? 1.1 : 1), a.label);
+  else addHeat(s, NOISE_HEAT[n] * today * s.tuning.heat * spy * (near ? 1.2 : host(at).segment === 'cloud' ? 1.25 : 1) * (edr ? 1.3 : 1) * (logs ? 1.2 : 1));
   const chance = Math.min(0.97, (NOISE_SEEN[n] * (s.side === 'attacker' ? s.tuning.watch : s.tuning.detect) + (n && edr ? 0.3 : 0) + (n && logs ? 0.2 : 0) + (n && near ? 0.08 : 0)) * loudness(s) * today);
   const loud = s.side === 'defender' ? foeOf(s).loud : 1;
   const hit = s.roll() < (chance + (kind === 'memory' && edr ? 0.35 : 0)) * loud;
@@ -82,11 +81,20 @@ const PREFER: Partial<Record<DefenseId, string>> = {
   'two-approvers': 'Fooling one person was possible. The second one had not been part of the story.',
 };
 
+/** What the player made with their hands, and what stopped it. Good work is called good before the story says why it was not enough. */
+const MADE: Record<string, string> = { 'send-document': 'letter', 'write-message': 'letter', 'fake-page': 'page', 'phone-call': 'call', 'push-sign-in': 'request', 'fake-face': 'act', 'log-in': 'way in', 'take-over-laptop': 'way in', 'become-admin': 'way in', 'use-hole': 'break-in', 'plant-update': 'update', 'set-trap': 'trap', 'wipe-tracks': 'cleaning', 'hidden-orders': 'hidden note', 'ask-assistant': 'question' };
+const STOP: Partial<Record<DefenseId, string>> = {
+  'email-filtering': 'their mail filter caught it', mfa: 'the door asks for a second proof', segmentation: 'a wall inside their network stopped it', 'least-privilege': 'that login opens very little', patching: 'they had closed the hole already', 'app-allowlisting': 'only approved programs run there',
+  'immutable-backups': 'nobody can delete those copies', 'vendor-risk': 'they test every update first', 'ai-guardrails': 'the assistant has to ask a person first', 'cloud-permissions': 'the assistant may open very little', logging: 'a copy of the records lies somewhere safe', 'incident-response': 'they have practiced this and called back',
+  'ot-segmentation': 'the port bridge has a guard', 'emergency-patching': 'they shut the hole within the hour', 'data-cleanup': 'there is hardly anything left to take', 'desk-checks': 'the help desk checks who is calling', 'phishing-resistant': 'their sign-in keys cannot be fooled', 'call-back': 'they call back before they pay', 'two-approvers': 'a second person has to agree',
+};
+const credit = (s: State, a: Act, by: DefenseId) => (s.side === 'attacker' && s.skill >= 0.5 && STOP[by] ? `Your ${MADE[a.family ?? ''] ?? 'work'} was ${s.skill >= 0.8 ? 'perfect' : 'good'}, but ${STOP[by]}. ` : '');
+
 export function blocked(s: State, a: Act, by: DefenseId, title: string, detail: string, o: { from?: string; to?: string; at?: string; kind?: AlertKind } = {}): void {
   const from = o.from ?? a.from, to = o.to ?? a.to;
   s.knownDefenses.add(by);
-  emit(s, 'attacker', 'blocked', { title, detail, by, from, to, lesson: a.lesson as LessonId, seen: true });
-  addHeat(s, 6 * s.tuning.heat);
+  emit(s, 'attacker', 'blocked', { title, detail: credit(s, a, by) + detail, by, from, to, lesson: a.lesson as LessonId, seen: true });
+  wrong(s, a, 6);
   const at = o.at ?? (from && from !== 'internet' ? from : to!), outside = !s.infected.has(at);
   deliver(s, makeAlert(s, o.kind ?? 'blocked', at, true, from, outside));
   const mine = s.side === 'defender';
@@ -136,11 +144,20 @@ function hangUp(s: State, a: Act): void {
   if (a.kind === 'desk') s.done.add('desk');
   s.miss = 'hands';
   emit(s, 'attacker', 'info', { title: robot ? 'The assistant refuses to help' : `${who} hangs up`, detail: robot ? 'It falls back on its rules and reports the chat. You learned nothing.' : '"I will call you back on the number we have." You did not sound like the person you claimed to be.', from: a.from, to: to || a.from, lesson: a.lesson as LessonId });
-  addHeat(s, 9 * s.tuning.heat);
+  wrong(s, a, 9);
   deliver(s, makeAlert(s, robot ? 'assistant' : a.kind === 'desk' || to === 'itd-01' || to === 'partner' ? 'desk' : 'odd-request', robot ? 'assistant' : to || 'soc', true, a.from, true));
 }
 
+/** A step that failed or met a defense. Somebody has seen it, whoever tried. */
+export function wrong(s: State, a: Act, foe: number): void { if (s.side === 'attacker') alarm(s, FAIL, a.label); else addHeat(s, foe * s.tuning.heat); }
+
 export function finishAttack(s: State, a: Act): void {
+  const heat = s.heat;
+  carryAttack(s, a);
+  // Even the quietest step leaves something behind.
+  if (s.side === 'attacker' && s.heat === heat && s.phase === 'live' && a.kind !== 'wait' && a.group !== 'wait') rise(s, 0, 0.65, a.label);
+}
+function carryAttack(s: State, a: Act): void {
   const D = s.defenses, to = a.to ?? '', from = a.from;
   if (!attackHolds(s, a)) {
     emit(s, 'attacker', 'info', { title: 'The connection drops', detail: `${They(s)} were cut off before this could finish. A machine went offline, a password changed, or a way across was closed.` });
@@ -158,7 +175,7 @@ export function finishAttack(s: State, a: Act): void {
       const trust = READERS[to].trust + (s.done.has('research') ? 0.25 : 0);
       if (!convinced(s, (skill) => Math.min(1, trust + (skill < 0.5 ? (skill - 0.5) * 0.8 : 0)))) {
         emit(s, 'attacker', 'info', { title: `${reader} does not fall for it`, detail: 'The document gets read twice, looks wrong and goes to the security team.', from: 'mail', to, lesson: 'T1566.001' });
-        addHeat(s, 9 * s.tuning.heat);
+        wrong(s, a, 9);
         const r = makeAlert(s, 'report', to, true, undefined, true);
         return deliver(s, r);
       }
@@ -220,7 +237,7 @@ export function finishAttack(s: State, a: Act): void {
     }
     case 'look': {
       s.done.add(a.id);
-      const all = [...new Set(neighbours(s, from!).filter((h) => !s.known.has(h)))], fresh = all.slice(0, share(s, all.length)), rest = all.length - fresh.length;
+      const all = [...new Set(neighbours(s, from!).filter((h) => !s.known.has(h)))], fresh = all.slice(0, s.found === undefined ? share(s, all.length) : Math.round(all.length * s.found)), rest = all.length - fresh.length;
       // Whatever was overlooked is still there for a second try.
       if (rest) s.done.delete(a.id);
       fresh.forEach((h) => s.known.add(h));
@@ -303,7 +320,7 @@ export function finishAttack(s: State, a: Act): void {
       if (D.has('incident-response')) return blocked(s, a, 'incident-response', 'The help desk calls back', 'They hang up and ring the number on file. The real administrator picks up, very surprised.', { from: 'internet', to, at: to, kind: 'desk' });
       if (!convinced(s, (skill) => 0.6 + (skill - 0.5) * 0.6)) {
         emit(s, 'attacker', 'info', { title: 'The help desk gets suspicious', detail: 'They ask one question too many, and the caller hangs up.', from: 'internet', to, lesson: 'T1566.004' });
-        addHeat(s, 10 * s.tuning.heat);
+        wrong(s, a, 10);
         return deliver(s, makeAlert(s, 'desk', to, true, undefined, true));
       }
       s.deskFooled = true;
@@ -362,12 +379,12 @@ export function finishAttack(s: State, a: Act): void {
       if (D.has('logging')) return blocked(s, a, 'logging', 'The records are already somewhere else', 'The diary on this machine is erased, but a copy was sent to the security watch as it was written.', { from, to: from, kind: 'wiped' });
       s.wiped.add(from!);
       s.arriving = s.arriving.filter((x) => x.host !== from);
-      addHeat(s, -9);
+      addHeat(s, s.side === 'attacker' ? -s.tuning.tidy * (0.5 + s.skill) : -9);
       emit(s, 'attacker', 'success', { title: `${They(s)} wipe the tracks on ${the(from!)}`, detail: 'The diary of this machine now has missing pages.', from, to: from, lesson: 'T1070.001' });
       worked(s, 'logging', 'The evidence was erased', `the records on ${the(from!)} were wiped, and there was no second copy.`, 6);
       return;
     case 'wait':
-      addHeat(s, -13);
+      addHeat(s, s.side === 'attacker' ? -s.tuning.rest : -13);
       emit(s, 'attacker', 'info', { title: 'Nothing happens', detail: 'No new alarms, no new traces. People go back to their work.' });
       return;
   }

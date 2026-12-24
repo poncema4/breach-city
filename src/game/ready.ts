@@ -19,37 +19,39 @@ const only = (...tasks: string[]): Ready => ({ ...FULL, tasks: ['classic', ...ta
 /** Every assignment and surprise, on these days. */
 const on = (...days: string[]): Ready => ({ ...FULL, days });
 
+// Two assignments for attackers, "guest" and "number", are so short that a careless player is through before the bar is full.
+// They are dealt on guided only.
 export const READY: Record<ScenarioId, Record<Side, Record<Difficulty, Ready>>> = {
   invoice: {
-    attacker: { guided: FULL, standard: only('payroll'), expert: CLASSIC },
+    attacker: { guided: FULL, standard: FULL, expert: FULL },
     defender: { guided: FULL, standard: FULL, expert: FULL },
   },
   'forgotten-login': {
-    attacker: { guided: FULL, standard: CLASSIC, expert: CLASSIC },
+    attacker: { guided: FULL, standard: FULL, expert: FULL },
     defender: { guided: FULL, standard: FULL, expert: FULL },
   },
   'trusted-update': {
-    attacker: { guided: FULL, standard: only('mail'), expert: only() },
+    attacker: { guided: FULL, standard: FULL, expert: FULL },
     defender: { guided: FULL, standard: FULL, expert: FULL },
   },
   'helpful-assistant': {
-    attacker: { guided: on('analyst', 'updates', 'flu', 'customer'), standard: CLASSIC, expert: CLASSIC },
+    attacker: { guided: on('analyst', 'updates', 'flu', 'customer'), standard: only('history'), expert: only('history') },
     defender: { guided: FULL, standard: FULL, expert: FULL },
   },
   'cold-port': {
-    attacker: { guided: FULL, standard: CLASSIC, expert: CLASSIC },
-    defender: { guided: FULL, standard: CLASSIC, expert: FULL },
+    attacker: { guided: FULL, standard: FULL, expert: FULL },
+    defender: { guided: FULL, standard: FULL, expert: FULL },
   },
   'help-desk-call': {
-    attacker: { guided: FULL, standard: CLASSIC, expert: CLASSIC },
-    defender: { guided: FULL, standard: CLASSIC, expert: CLASSIC },
+    attacker: { guided: FULL, standard: FULL, expert: FULL },
+    defender: { guided: FULL, standard: FULL, expert: FULL },
   },
   'familiar-face': {
     attacker: { guided: FULL, standard: only('small'), expert: only('small') },
     defender: { guided: on('payday', 'analyst', 'storm', 'open-day', 'new-phones', 'flu', 'holiday'), standard: only('book'), expert: FULL },
   },
   'unlocked-window': {
-    attacker: { guided: FULL, standard: FULL, expert: only('payslips') },
+    attacker: { guided: FULL, standard: only('payslips'), expert: only('payslips') },
     defender: { guided: FULL, standard: FULL, expert: FULL },
   },
 };

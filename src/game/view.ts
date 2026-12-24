@@ -24,9 +24,10 @@ export function viewFor(s: State, side: Side, rooms = false): GameView {
     want: mine.want, start: s.lead,
     plan: { steps: [...mine.plan], done: attacker === (s.side === 'attacker') ? progress(s) : 0 },
     today: { id: s.day.id, title: s.day.title, text: s.day.text },
-    ...(attacker && s.now && s.phase === 'live' ? { now: { id: s.now.id, title: s.now.title, text: s.now.text, tip: s.now.tip, until: s.now.until, ...(s.now.host ? { host: s.now.host } : {}), ...(s.now.since >= s.turnAt ? { fresh: true } : {}) } } : {}),
+    ...(attacker && s.now && s.phase === 'live' ? { now: { id: s.now.id, title: s.now.title, text: s.now.text, tip: s.now.tip, until: s.now.until, ...(s.now.host ? { host: s.now.host } : {}), ...(!s.now.heard ? { fresh: true } : {}) } } : {}),
     keys: attacker ? [...s.keys].map((id) => ({ id, ...KEYS[id] })) : [],
-    heat: attacker ? Math.round(s.heat) : 0,
+    // A full bar means caught, so it never looks full a moment too early.
+    heat: attacker ? Math.min(Math.round(s.heat), over || s.heat >= 100 ? 100 : 99) : 0,
     alerts: attacker ? [] : s.alerts.map((a) => ({
       id: a.id, minute: a.minute, host: a.host, title: a.title, raw: a.raw, plain: a.plain, severity: a.severity, state: a.state, ...(a.urgent ? { urgent: true } : {}), ...(a.ask ? { ask: true } : {}), ...(a.finding ? { finding: a.finding } : {}), ...(rooms ? { mentions: mentionsIn(a.title, a.raw, a.plain, a.finding) } : {}) })),
     budget: attacker ? 0 : s.budget,

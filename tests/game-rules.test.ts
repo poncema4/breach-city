@@ -198,12 +198,14 @@ describe('what the game teaches is true', () => {
       const g = attack(s.id, seed % 3 ? [] : ['mfa'], seed), spy: Game = { ...g, play: (id) => { const m = has(g, id)!, k = id.startsWith('copy') ? (m.lesson === 'T1560' ? 'copy' : 'copy-other') : id; const e = g.play(id); for (const x of e) if (x.side === 'attacker' && x.technique) { if (!seen.has(k)) seen.set(k, new Set()); seen.get(k)!.add(x.technique.id); } return e; } };
       playAttack(spy);
     }
+    // A careful player rarely needs the help desk any more, so this one is asked for directly.
+    const door = attack('invoice', ['mfa']); reach(door, 'go:helpdesk:jump'); seen.set('desk:itd-01', new Set(door.play('desk:itd-01', { skill: 0.9 }).filter((e) => e.side === 'attacker' && e.technique).map((e) => e.technique!.id)));
     expect(reach(attack('invoice'), 'spare').find((e) => e.side === 'attacker')!.technique!.id).toBe('T1136.002');
     const want: Record<string, string> = { 'forge:dc': 'T1606.002', copy: 'T1560', 'rig:dc': 'T1484.001', 'desk:itd-01': 'T1566.004' };
     for (const [id, t] of Object.entries(want)) expect([...(seen.get(id) ?? [])], id).toEqual([t]);
     // Talking to an assistant is not an attachment and not a network scan.
     for (const id of ['note:mail', 'ask-where:assistant']) expect(seen.has(id), id).toBe(false);
-    const g = attack('invoice'); expect(reach(g, 'rig:patch').find((e) => e.side === 'attacker')!.technique!.id).toBe('T1072');
+    const g = attack('invoice'); reach(g, 'flaw:patch'); expect(reach(g, 'rig:patch').find((e) => e.side === 'attacker')!.technique!.id).toBe('T1072');
   });
 
   it('does not blame least privilege for a login that belongs on the machine', () => {

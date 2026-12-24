@@ -20,15 +20,17 @@ const varied = (v: GameView) => v.task.id !== 'classic' || v.today.id !== 'ordin
 const kindOf = (id: string) => { const i = id.indexOf(':'); return i < 0 ? id : id.slice(0, i); };
 
 /** How much the attacker wants a move. Below 60 means there is nothing useful left to do. */
-export function attackScore(m: Move, v: GameView): number {
-  const base = plainScore(m, v);
+export function attackScore(m: Move, v: GameView, foe = false): number {
+  const base = plainScore(m, v, foe);
   const aim = taskLean(v.scenario.id, v.task.id, m.id), start = aim >= 200 && base > 0 ? Math.max(base, 500) : base;
   // The day and the moment only weigh moves that make sense at all.
   if (start < 60 && m.id !== 'lay-low') return base;
   const more = aim + leanOf(v.today.id, m.id) + leanNow(v.now && { ...v.now, since: 0 }, m, v.heat);
   return m.id === 'lay-low' ? base + more : more ? Math.max(aim <= -500 ? 6 : 61, start + more) : base;
 }
-function plainScore(m: Move, v: GameView): number {
+/** When to lie low: well before the point where machines get locked. The computer attacker has a scale of its own. */
+function plainScore(m: Move, v: GameView, foe: boolean): number {
+  const [story, stop, soon, tidy] = foe ? [56, 77, 68, 66] : [50, 60, 52, 48];
   if (m.locked) return -1;
   const kind = kindOf(m.id), at = m.to ?? '', key = m.id.split(':')[1], has = (k: string) => v.keys.some((x) => x.id === k), mine = (h: string) => v.hosts[h].access !== 'none';
   const sc: ScenarioId = v.scenario.id, heat = v.heat, left = v.timeLeft ?? 999, todo = (v.goals ?? []).filter((g) => !g.done).map((g) => g.id);
@@ -46,8 +48,9 @@ function plainScore(m: Move, v: GameView): number {
     case 'rig': return !ransom ? 5 : key === 'patch' && mine('dc') ? 5 : 860;
     case 'wreck': return todo.includes('leverage') ? 850 : todo.includes('backups') ? 890 : 5;
     case 'forge': return stealing ? (sc === 'trusted-update' ? 890 : 700) : 5;
-    case 'lay-low': return !STORIES[sc]?.classic && STORIES[sc] && heat > 56 && left > 150 ? 915 : left < 150 ? 58 : heat > 77 ? 915 : heat > 68 ? 660 : 59;
-    case 'clean': return heat > 66 ? 905 : 20;
+    // One more ordinary step would end it now, so even a packed bundle can wait a little.
+    case 'lay-low': return !foe && heat >= 80 && left > 100 ? 942 : !STORIES[sc]?.classic && STORIES[sc] && heat > story && left > 150 ? 915 : left < 150 ? 58 : heat > stop ? 915 : heat > soon ? 660 : 59;
+    case 'clean': return heat > tidy ? 905 : 20;
     case 'spare': return heat < 55 ? 610 : 300;
     case 'settle': return 1;
     case 'study': return v.defenses.length ? 100 : v.difficulty === 'expert' ? 695 : 400;
@@ -188,9 +191,8 @@ export function defendScore(m: Move, v: GameView): number {
   // The person at the desk can explain an odd login faster than any search.
   if (kind === 'call') { const a = waiting.find((x) => x.ask); return a ? alertScore(a, v) + 30 : 1; }
   if (kind === 'isolate') return v.hosts[m.to!].status === 'compromised' ? 1000 - (m.disruption ?? 0) : waiting.some((a) => a.urgent) ? 995 : -1;
-  const arg = m.id.split(':')[1] ?? '', at = m.to ?? '', { proven, hot, cut, findings, latest } = readRoom(v);
+  const arg = m.id.split(':')[1] ?? '', at = m.to ?? '', { proven, hot, cut, findings } = readRoom(v);
   const trouble = proven.length > 0 || hot.length > 0;
-  const checkedAt = (id: string) => { const f = v.hosts[id].facts.find((x) => x.label.startsWith('Checked at ')), t = f?.label.match(/(\d+)h (\d+)m/); return t ? Number(t[1]) * 60 + Number(t[2]) : -1; };
   const named = (id: string) => findings.includes(CALLED.get(id)!);
   switch (kind) {
     case 'disable': return 980;
@@ -200,7 +202,8 @@ export function defendScore(m: Move, v: GameView): number {
       const plain = alertScore(a, v) + (named(a.host) ? 60 : 0);
       return a.host === v.want && v.task.id !== 'classic' ? Math.max(plain, Math.min(plain + 45, 960)) : plain;
     }
-    case 'look': return trouble && named(at) && v.hosts[at].status !== 'compromised' && checkedAt(at) < latest ? 910 : v.hosts[at].status === 'suspicious' ? 80 : 5;
+    // Only what happened there after the last cleaning or search is a reason to go back.
+    case 'look': return trouble && v.hosts[at].facts.some((f) => f.label === 'Evidence') && v.hosts[at].status !== 'compromised' ? 910 : v.hosts[at].status === 'suspicious' ? 80 : 5;
     case 'reset': {
       if (hot.length) return 10;
       if (arg === 'admins') return /Administrator passwords|records were erased/.test(findings) ? 760 : 10;
@@ -238,7 +241,7 @@ export function playDefense(g: Game): number {
   let n = 0;
   const last = new Map<string, number>();
   for (; n < 600 && g.view().phase !== 'over'; n++) {
-    const v = g.view(), pick = best(g.moves(), (m) => (v.minute - (last.get(m.id) ?? -999) < REPEAT(m.id) ? -1 : defendScore(m, v)));
+    const v = g.view(), pick = best(g.moves(), (m) => (resting(v, m.id, last.get(m.id)) ? -1 : defendScore(m, v)));
     if (pick.score < 85) { g.advance(5); continue; }
     if (!stillOpen(g.play(pick.move!.id))) last.set(pick.move!.id, v.minute);
   }
@@ -248,5 +251,13 @@ export function playDefense(g: Game): number {
 export const unclear = (e: { title: string }) => /^(You are not sure|That did not work)/.test(e.title);
 /** Unless a colleague has settled it in the meantime. */
 export const stillOpen = (events: { title: string }[]) => events.some(unclear) && !events.some((e) => e.title === 'A colleague looks with you');
+/** Whether a job was done so recently that doing it again needs a new reason. A new alert is one for a call, and a new proof is one for a hunt. */
+export function resting(v: GameView, id: string, last: number | undefined): boolean {
+  if (last === undefined) return false;
+  const gone = v.minute - last;
+  if (/^(ring|recall):/.test(id) && v.alerts.some((a) => a.state === 'new' && a.minute > last)) return false;
+  if (id.startsWith('hunt') && readRoom(v).latest <= last) return gone < 200;
+  return gone < REPEAT(id);
+}
 /** Minutes before doing the same slow thing again is worth it. */
 export const REPEAT = (id: string) => (/^(ring|recall|warn|hold|release|signout):/.test(id) ? 45 : id.startsWith('hunt') ? 80 : id.startsWith('reset') ? 240 : id.startsWith('look') ? 60 : 0);

@@ -7,9 +7,9 @@ import type { StepAct } from './story';
 import { untie } from './steps';
 import type { Show } from './types';
 import type { Evidence } from '../tools/types';
-import { HUNT } from './setup';
+import { FOUND, HUNT, LOST, SHUT } from './setup';
 import { personAt } from '../content/inside';
-import { addHeat, alive, cap, clock, luck, emit, host, KEYS, listed, moment, plural, span, the, whoLong, type Act, type KeyId, type State, type TrueAlert } from './state';
+import { addHeat, alarm, alive, cap, clock, luck, emit, host, KEYS, listed, moment, plural, span, the, whoLong, type Act, type KeyId, type State, type TrueAlert } from './state';
 
 /** Carries out defender moves against the real city. */
 
@@ -26,14 +26,12 @@ export function buy(s: State, id: DefenseId): void {
 
 /** A machine is proven to be in the wrong hands. */
 function confirm(s: State, h: string): void {
-  if (!s.confirmed.has(h)) addHeat(s, 9 * s.tuning.heat);
+  if (!s.confirmed.has(h)) { if (s.side === 'attacker') alarm(s, FOUND, `security found you on ${the(h)}`); else addHeat(s, 9 * s.tuning.heat); }
   s.confirmed.add(h);
   s.suspected.delete(h);
   if (!s.knewAt.has(h)) s.knewAt.set(h, s.minute);
   s.cutAt.delete(h);
   if (!hidden(s, h)) s.proven.set(h, [...(s.stolen.get(h) ?? [])]);
-  // The attacker cannot see the search, but it can feel that people have started to ask questions.
-  if (s.side === 'attacker') addHeat(s, Math.max(0, 35 - s.heat));
   for (const a of s.alerts) if (a.host === h && a.state === 'new' && a.real) { a.state = 'confirmed'; a.handled ??= s.minute; a.finding ??= story(s, h); }
 }
 
@@ -141,7 +139,7 @@ export function carryOut(s: State, a: Act): void {
     if (a.group === 'investigate') s.roll = () => luck(s, `${a.id}${n++}`);
     (a as StepAct).care!.run(s, show);
     s.roll = roll;
-    if (!mine && [...kept].some((f) => !s.facts.has(f))) addHeat(s, Math.max(6, 62 - s.heat));
+    if (!mine && [...kept].some((f) => !s.facts.has(f))) alarm(s, LOST, `security acted and closed your way: ${a.label[0].toLowerCase()}${a.label.slice(1)}`);
     return;
   }
   switch (a.kind) {
@@ -163,10 +161,15 @@ export function carryOut(s: State, a: Act): void {
       s.suspected.delete(to);
       note(s, to, missed ? 'Nothing found, but the records have holes' : 'Clean', !missed);
       s.alerts.filter((x) => x.host === to && x.state === 'new' && !infected).forEach((x) => { x.state = x.real ? 'closed' : 'false-alarm'; x.handled = s.minute; x.finding = x.real ? stoppedText(s, x) : innocentReason(s, x); });
+      if (!mine) return say(`Security searches ${the(to)} and misses you`, 'They went through every corner that they could think of. Your traces were not in any of them.', visible(s, to));
       return say(`${cap(the(to))} looks clean`, missed ? 'Nothing found. Part of the diary on this machine is missing, which is strange.' : 'Every corner was searched. Nobody is hiding here.', visible(s, to));
     }
     case 'call': {
-      for (const x of s.alerts) if (x.host === to && x.state === 'new') { const v = storyOf(s)?.verdict?.(s, x); if (v?.said) { s.staffSaid.set(to, v.said); prove(s, x, v); return say(`${personAt(to) ? whoLong(to) : cap(the(to))} answers the phone`, `"${v.said}"`, mine); } }
+      for (const x of s.alerts) if (x.host === to && x.state === 'new') { const v = storyOf(s)?.verdict?.(s, x); if (v?.said) {
+        s.staffSaid.set(to, v.said); prove(s, x, v);
+        // One call is enough for everything this person was asked about.
+        for (const y of s.alerts) if (y !== x && y.host === to && y.state === 'new' && y.ask) { const w = storyOf(s)?.verdict?.(s, y); if (w) prove(s, y, w); else { y.state = y.real ? 'closed' : 'false-alarm'; y.handled = s.minute; y.finding = y.real ? stoppedText(s, y) : innocentReason(s, y); } }
+        return say(`${personAt(to) ? whoLong(to) : cap(the(to))} answers the phone`, `"${v.said}"`, mine); } }
       const odd = s.alerts.filter((x) => x.host === to && x.state === 'new' && x.ask);
       if (odd.length) {
         // The alarm is about something this person did or saw, so the answer is worth more than a guess.
@@ -207,7 +210,7 @@ export function carryOut(s: State, a: Act): void {
       s.suspected.delete(to);
       settleAlerts(s, to, `${mine ? 'You' : 'Security'} cut this machine off at ${clock(s.minute)}.`);
       // Losing a machine means they are certain, and the meter should say so.
-      if (!mine && bad) addHeat(s, Math.max(6, 62 - s.heat));
+      if (!mine && bad) alarm(s, LOST, `security cut off ${the(to)}`);
       const knew = s.knewAt.get(to), late = knew === undefined ? 0 : s.minute - knew, since = knew === undefined ? 0 : new Set(s.hops.filter((x) => x.from === to && x.minute > knew).map((x) => x.to)).size;
       if (mine && bad && late >= 20) moment(s, { minute: knew, title: `You knew about ${the(to)}, and waited`, learn: 'network-isolation', good: false, weight: 8 + since, tag: `late:${to}`,
         lesson: `At ${clock(knew!)} you had proof of an intruder on ${the(to)}. You cut it off ${span(late)} later. ${since ? `In that time they reached ${plural(since, 'more machine')} from there.` : 'They could have used every one of those minutes.'}` });
@@ -271,7 +274,7 @@ const stoppedText = (s: State, a: TrueAlert) => (s.side === 'attacker' ? 'They f
 function prove(s: State, a: TrueAlert, v: { finding: string; then?: () => void }): void {
   a.state = 'confirmed'; a.handled = s.minute; a.finding = v.finding;
   for (const x of s.alerts) if (x !== a && x.host === a.host && x.kind === a.kind && x.state === 'new' && x.real) { x.state = 'confirmed'; x.handled = s.minute; x.finding = v.finding; }
-  if (s.side === 'attacker') addHeat(s, Math.max(6, 48 - s.heat));
+  if (s.side === 'attacker') alarm(s, FOUND, `security understood an alert about ${the(a.host)}`);
   if (s.side === 'defender' && a.kind !== 'notice') moment(s, { title: 'You asked the right question', learn: 'incident-response', good: true, weight: 7, tag: 'asked', lesson: `At ${clock(s.minute)} you found out that an alert about ${the(a.host)} was real. ${v.finding}` });
   v.then?.();
 }
@@ -303,6 +306,7 @@ function killKeys(s: State, keys: KeyId[], say: Say, title: string, detail: stri
   // New logins get used on the same machines, so a machine the intruder still holds can give them up again.
   if (dead.length) for (const k of [...s.done]) if (k.startsWith('memory:')) s.done.delete(k);
   if (dead.length) moment(s, { title: 'Stolen passwords stopped working', learn: 'password-reset', good: s.side === 'defender', weight: 6, tag: 'reset', lesson: `At ${clock(s.minute)} ${dead.map((k) => KEYS[k].name[0].toLowerCase() + KEYS[k].name.slice(1)).join(' and ')} stopped working when the locks were changed.` });
+  if (dead.length && s.side === 'attacker') alarm(s, SHUT, 'security changed a password that you were using');
   say(title, detail, s.side === 'defender' || dead.length > 0);
 }
 
@@ -329,6 +333,6 @@ function verdict(s: State, alert: TrueAlert, say: Say): void {
   alert.state = 'closed';
   alert.finding = stoppedText(s, alert);
   if (!alert.stopped) alert.finding = 'It was real, but the machine has been dealt with since.';
-  addHeat(s, 3 * s.tuning.heat);
+  if (s.side === 'attacker') alarm(s, 2, `security followed an alert about ${the(h)}`); else addHeat(s, 3 * s.tuning.heat);
   return say(`Someone tried ${the(h)}`, alert.finding, s.side === 'defender');
 }

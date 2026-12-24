@@ -9,7 +9,7 @@ import { DAY_BY_ID, dayFor, startHost, type Day } from './day';
 import { READY, type Ready } from './ready';
 import { taskById, taskFor, type Task } from './tasks';
 import type { Now } from './surprises';
-import { COMPANY_DEFENSES, NERVOUS, TUNING, WINDOW, type Tuning } from './setup';
+import { COMPANY_DEFENSES, NERVOUS, TUNING, WINDOW, type Tuning, FAIL, LENGTH, RISE, WARN } from './setup';
 import type { Alert, Difficulty, Ending, GameEvent, Move, Scenario, ScenarioId, Show, Side } from './types';
 
 /** The truth about one game. Players never see this object, only what view.ts makes of it. */
@@ -43,6 +43,8 @@ export interface State {
   /** What the day and the moment add to the chance of the move that is being finished. */
   oddsShift?: number;
   /** Set when the last job failed: by the player's own hands, or by bad luck. */
+  /** The part of the machines that the scanner really caught, from 0 to 1, when the tool says so. */
+  found?: number;
   miss?: 'hands' | 'luck';
   /** Defender: jobs that ended with an open question, how often, and the small things that were seen anyway. */
   glimpses: Map<string, { times: number; seen: string[] }>;
@@ -79,6 +81,12 @@ export interface State {
   packed: Map<Dataset, string>;
   sent: Set<Dataset>;
   heat: number; peakHeat: number;
+  /** Attacker: the last thing that raised suspicion, and whether the last way in was closed. */
+  blame?: string;
+  /** Attacker: the line on the bar that was announced last. */
+  told: number;
+  /** Attacker: minutes spent outside with no open way in. */
+  outside: number;
   /** The machine the help desk repaired last week, with its login still in memory. */
   repaired: string;
   deskFooled: boolean;
@@ -149,7 +157,7 @@ export function createState(o: Choice, over: Overrides = {}): State {
   for (let i = 0; i < 3; i++) roll();
   const ready = over.ready ?? READY[o.scenario][o.side][o.difficulty];
   const task = taskFor(o.scenario, o.side, o.seed, o.task, o.avoid, ready.tasks), aim = o.side === 'attacker' ? task : taskById(o.scenario, 'attacker', task.foe)!;
-  const day = DAY_BY_ID.get(over.day ?? '') ?? dayFor(o.scenario, o.seed, ready.days), base = TUNING[o.difficulty], tuning = { ...base, heat: base.heat * (o.difficulty === 'guided' ? NERVOUS[o.scenario] : 1), noise: base.noise * (day.noise ?? 1), respond: base.respond * (day.respond ?? 1), effort: base.effort * (day.effort ?? 1) }, attacking = o.side === 'attacker';
+  const day = DAY_BY_ID.get(over.day ?? '') ?? dayFor(o.scenario, o.seed, ready.days), base = TUNING[o.difficulty], tuning = { ...base, heat: o.side === 'attacker' ? base.heat * LENGTH[o.scenario] : base.foeHeat * (o.difficulty === 'guided' ? NERVOUS[o.scenario] : 1), noise: base.noise * (day.noise ?? 1), respond: base.respond * (day.respond ?? 1), effort: base.effort * (day.effort ?? 1) }, attacking = o.side === 'attacker';
   const every = COMPANY_DEFENSES[o.scenario][o.difficulty], open = every.filter((x) => !aim.not?.some((d) => x.includes(d)));
   // A beginner's first step works, so the company does not already have the one thing that stops what today's advice begins with.
   const early: DefenseId[] = o.difficulty === 'guided' && attacking ? [...(day.reader?.[o.scenario] ? ['email-filtering' as const] : []), ...((day.lean?.['flaw:cloud-app'] ?? 0) > 0 ? ['patching' as const] : [])] : [];
@@ -159,7 +167,7 @@ export function createState(o: Choice, over: Overrides = {}): State {
   const known = new Set(HOSTS.filter((h) => h.segment === 'edge').map((h) => h.id));
   for (const f of prior) (OPENED[f] ?? []).forEach((h) => known.add(h));
   return {
-    task, aim, day, glimpses: new Map(), reached: 0, dayHits: 0, ahead: [], surprised: new Set(), turnAt: 0, lead: start,
+    task, aim, day, glimpses: new Map(), reached: 0, told: 0, outside: 0, dayHits: 0, ahead: [], surprised: new Set(), turnAt: 0, lead: start,
     scenario: { ...SCENARIO_BY_ID[o.scenario], entry: o.scenario === 'familiar-face' ? SCENARIO_BY_ID[o.scenario].entry : start }, side: o.side, difficulty: o.difficulty, seed: o.seed, skill: 0.5, workSum: 0, workCount: 0, picks: 0, wise: 0, missed: [], weight: new Map(), tuning, roll,
     phase: attacking ? 'live' : 'prepare', minute: 0, fraction: 0, deadline: attacking ? tuning.attackDeadline : tuning.defendDeadline,
     defenses: new Set(over.defenses ?? (attacking ? picked : [])), bought: new Set(), budget: attacking ? 0 : over.budget ?? tuning.budget,
@@ -226,7 +234,7 @@ export function convinced(s: State, odds: (skill: number) => number): boolean {
   return false;
 }
 /** How much of what is there somebody gets: all of it for ordinary work, less for hasty work. */
-export const share = (s: State, n: number) => (s.side === 'attacker' && s.skill < 0.5 ? Math.max(Math.min(n, 1), Math.ceil(n * (s.skill / 0.5) * 0.9)) : n);
+export const share = (s: State, n: number) => (s.side === 'attacker' && s.skill < 0.5 ? Math.max(Math.min(n, 1), Math.ceil(n * Math.min(0.9, 0.3 + s.skill * 1.2))) : n);
 
 /** Machines with the intruder still inside and connected, reachable or not. */
 export const alive = (s: State): string[] => [...s.infected.keys()].filter((id) => s.status[id] === 'compromised');
@@ -266,8 +274,21 @@ export function luck(s: State, what: string): number {
 }
 
 export const clamp = (x: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, x));
+/** Good hands are quiet and clumsy ones are loud. Ordinary work changes nothing. */
+export const hush = (skill: number, clumsy: number) => (skill >= 0.5 ? 1 - (skill - 0.5) * 0.5 : 1 + (0.5 - skill) * clumsy);
+/** Suspicion from one step of a player who attacks. `more` is what the day, the place and the defenses add. */
+export function rise(s: State, noise: number, more = 1, label?: string): void {
+  addHeat(s, clamp(RISE[noise] * hush(s.skill, s.tuning.clumsy) * s.tuning.heat * clamp(more, 0.65, 1.35), 1, 26));
+  if (label) s.blame = label;
+}
+/** Suspicion from something that went wrong, whoever did it. */
+export function alarm(s: State, points: number, label: string): void {
+  addHeat(s, points * (points === FAIL ? Math.sqrt(hush(s.skill, s.tuning.clumsy)) : 1) * Math.sqrt(s.tuning.heat));
+  s.blame = label;
+}
 export function addHeat(s: State, n: number): void {
-  s.heat = clamp(s.heat + n);
+  // Nobody is caught out of the blue. Before the end there is always one last warning, and time to do something about it.
+  s.heat = clamp(s.side === 'attacker' && n < 90 && s.told < 3 ? Math.min(s.heat + n, WARN + 10) : s.heat + n);
   s.peakHeat = Math.max(s.peakHeat, s.heat);
 }
 

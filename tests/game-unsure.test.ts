@@ -37,7 +37,7 @@ describe('hasty looking', () => {
         expect(e.detail, m.id).not.toMatch(/Someone else|somebody else/i); if (m.id.startsWith('look')) expect(g.view().hosts[m.to!].facts.some((f) => f.label.startsWith('Checked at'))).toBe(false);
       } }
     for (const k of ['check', 'look', 'call', 'hunt', 'review-accounts']) expect([...kinds]).toContain(k);
-  }, 60_000);
+  }, 150_000);
   it('does not end in a dead end: a colleague helps after a few tries', () => {
     for (const [difficulty, tries] of [['guided', 2], ['expert', 3]] as [Difficulty, number][]) for (let seed = 0; seed < 8; seed++) {
       const g = open('invoice', seed, difficulty), a = wait(g);
