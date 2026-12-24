@@ -1,4 +1,4 @@
-import { Color, BufferGeometry, BufferAttribute, DataArrayTexture, DataTexture, FloatType, Group, Mesh, MeshStandardMaterial, NearestFilter, RedFormat, RGBAFormat, ShaderMaterial, type IUniform, type Object3D, Sphere, Vector3, Vector4 } from 'three';
+import { Color, BufferGeometry, BufferAttribute, DataArrayTexture, DataTexture, FloatType, Group, Mesh, MeshDepthMaterial, MeshStandardMaterial, NearestFilter, RedFormat, RGBADepthPacking, RGBAFormat, ShaderMaterial, type IUniform, type Object3D, Sphere, Vector3, Vector4 } from 'three';
 import type { Host } from '../sim/types';
 import { HOSTS } from '../sim/world';
 import { lotOf } from './layout';
@@ -395,6 +395,14 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
   const loose = new Uint8Array(mesh.geometry.getAttribute('position').count), looseAt = new BufferAttribute(loose, 1); mesh.geometry.setAttribute('aLoose', looseAt); // what the forecourt of the open building is made of
   const glass = createGlass(mesh.geometry, m.slices, tex);
   mesh.castShadow = mesh.receiveShadow = true;
+  // A building that has stepped aside takes its shadow with it, or an empty lot would lie in the shade of nothing.
+  const shade = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
+  shade.onBeforeCompile = (shader) => {
+    shader.uniforms.uState = { value: tex };
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aMeta; uniform sampler2D uState;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (texelFetch(uState, ivec2(int(aMeta.x + 0.5), 2), 0).z > 0.5) transformed *= 0.0;');
+  };
+  mesh.customDepthMaterial = shade;
   const twin = new Mesh(plain.geometry(), material); twin.visible = false;
   return {
     mesh, twin, glass, heights: m.heights, slices: m.slices, time,

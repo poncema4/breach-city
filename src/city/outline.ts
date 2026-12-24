@@ -11,11 +11,12 @@ export interface Outline {
   solid: Uint8Array;
 }
 
-export function measure(pos: ArrayLike<number>, index: ArrayLike<number>, start: number, count: number, cx: number, cy: number, cz: number): Outline {
+/** @param like the grid of another outline to measure on. */
+export function measure(pos: ArrayLike<number>, index: ArrayLike<number>, start: number, count: number, cx: number, cy: number, cz: number, like?: Outline): Outline {
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, top = 0;
   for (let i = start; i < start + count; i++) { const v = index[i] * 3, x = pos[v] - cx, y = pos[v + 1] - cy, z = pos[v + 2] - cz; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; if (y > top) top = y; }
-  const size = 80, span = Math.max(x1 - x0, z1 - z0) + 0.4, cell = span / (size - 4), levels = Math.min(120, Math.max(12, Math.ceil(top / 0.3))), step = top / levels, N = size * size, m = new Uint8Array(levels * N);
-  x0 = (x0 + x1) / 2 - (cell * size) / 2; z0 = (z0 + z1) / 2 - (cell * size) / 2;
+  const size = 80, span = Math.max(x1 - x0, z1 - z0) + 0.4, cell = like?.cell ?? span / (size - 4), levels = like?.levels ?? Math.min(120, Math.max(12, Math.ceil(top / 0.3))), step = like?.step ?? top / levels, N = size * size, m = new Uint8Array(levels * N);
+  x0 = like?.x0 ?? (x0 + x1) / 2 - (cell * size) / 2; z0 = like?.z0 ?? (z0 + z1) / 2 - (cell * size) / 2;
   const a = [0, 0, 0], b = [0, 0, 0], c = [0, 0, 0], T = [a, b, c], hit = [0, 0, 0, 0];
   for (let t = start; t < start + count; t += 3) {
     for (let k = 0; k < 3; k++) { const v = index[t + k] * 3; T[k][0] = pos[v] - cx - x0; T[k][1] = pos[v + 1] - cy; T[k][2] = pos[v + 2] - cz - z0; }
@@ -63,6 +64,8 @@ export interface Section {
   cheeks: number[][];
   /** Legs, masts and small things in front of the rooms that are left standing, on the grid of the outline, or null. Bit i of byte (level * size + row) * size / 8. */
   keep: { size: number; x0: number; z0: number; cell: number; at: Uint8Array; /** Pieces that hung on the front, and are gone with it. */ drop: Uint8Array } | null;
+  /** Loose things on the forecourt, a number per triangle: 1 stays whole, 2 goes completely, 0 is the building itself. Null when the cut meets none. */
+  pieces: Uint8Array | null;
 }
 /** A building's triangles, in the city's own arrays. */
 export interface Shape { pos: ArrayLike<number>; index: ArrayLike<number>; start: number; count: number; cx: number; cy: number; cz: number }
@@ -118,17 +121,57 @@ export function section(shape: Shape, need: number, rooms: number, storey = 3.12
   const best = stacked ?? spread ?? last;
 
   const spare = (above: number) => { const axis = axisOf(best.cells), own = new Set(best.cells.filter((q) => q.x1 - q.x0 >= need * best.s && q.zf - q.zb >= 3.3 * best.s && q.x0 - 0.3 < axis && q.x1 + 0.3 > axis && q.y > above).map((q) => q.y.toFixed(2))); return own.size >= rooms; };
-  const { faces, lids, cheeks, keep } = close(o, shape, best.cells, best.cut, spare, best.s * 0.06);
-  return { cells: best.cells, scale: best.s, top: o.top, step: o.step, cut: best.cut, faces, lids, cheeks, keep };
+  const { faces, lids, cheeks, keep, pieces } = close(o, shape, best.cells, best.cut, spare, best.s * 0.06);
+  return { cells: best.cells, scale: best.s, top: o.top, step: o.step, cut: best.cut, faces, lids, cheeks, keep, pieces };
 }
 
 type Span = [number, number];
 const minus = (a: Span[], b: Span[]): Span[] => { let out = a; for (const [p, q] of b) out = out.flatMap(([x, y]) => (q <= x || p >= y ? [[x, y] as Span] : [[x, p] as Span, [q, y] as Span].filter(([u, v]) => v - u > 1e-4))); return out; };
 const cross = (a: Span[], b: Span[]): Span[] => a.flatMap(([x, y]) => b.map(([p, q]) => [Math.max(x, p), Math.min(y, q)] as Span)).filter(([x, y]) => y - x > 1e-3);
 
+/** The building without the loose things on its forecourt that a tag points at. */
+export function without(shape: Shape, pieces: Uint8Array | null, ...tags: number[]): Shape {
+  if (!pieces) return shape; const index: number[] = []; for (let t = 0; t < pieces.length; t++) if (!tags.includes(pieces[t])) for (let k = 0; k < 3; k++) index.push(shape.index[shape.start + t * 3 + k]); return { ...shape, index, start: 0, count: index.length };
+}
+
+/** Lower than this, a thing on the forecourt hides nothing of the rooms. */
+const LOW = 0.8, /** Higher than this it is a column or a porch, and belongs to the house. */ TALL = 3.4;
+/** One loose thing: left, right, bottom, top, back and front. */
+export interface Piece { box: [number, number, number, number, number, number]; id: number }
+/** What a building is glued together from: every group of triangles that share corners, and which triangle belongs to which. */
+export function partsOf(shape: Shape): { parts: Piece[]; of: Int32Array } {
+  const { pos, index, start, count, cx, cy, cz } = shape, ids = new Map<string, number>(), up: number[] = [], root = (a: number): number => { while (up[a] !== a) { up[a] = up[up[a]]; a = up[a]; } return a; }, at = new Int32Array(count);
+  for (let t = 0; t < count; t++) { const v = index[start + t] * 3, key = `${Math.round((pos[v] - cx) * 200)},${Math.round((pos[v + 1] - cy) * 200)},${Math.round((pos[v + 2] - cz) * 200)}`; let n = ids.get(key); if (n === undefined) { n = up.length; up.push(n); ids.set(key, n); } at[t] = n; }
+  for (let t = 0; t < count; t += 3) { up[root(at[t])] = root(at[t + 1]); up[root(at[t + 2])] = root(at[t + 1]); }
+  const known = new Map<number, Piece>(), parts: Piece[] = [], of = new Int32Array(count / 3); for (let t = 0; t < count; t++) { const g = root(at[t]); let p = known.get(g); if (!p) { p = { box: [Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity], id: parts.length }; parts.push(p); known.set(g, p); } const v = index[start + t] * 3, b = p.box, x = pos[v] - cx, y = pos[v + 1] - cy, z = pos[v + 2] - cz; b[0] = Math.min(b[0], x); b[1] = Math.max(b[1], x); b[2] = Math.min(b[2], y); b[3] = Math.max(b[3], y); b[4] = Math.min(b[4], z); b[5] = Math.max(b[5], z); of[(t / 3) | 0] = p.id; }
+  return { parts, of };
+}
+/** Whether the section takes something off this box. */
+export const sliced = ([x0, x1, y0, y1, , z1]: Piece['box'], cut: Section['cut'], step: number): boolean => { for (let k = Math.max(0, Math.floor((y0 + 0.02) / step)); k < cut.length && k * step < y1 - 0.02; k++) { const c = cut[k]; if (c && z1 > c.zf + 0.02 && c.fronts.some(([a, b]) => x1 > a && x0 < b)) return true; } return false; };
+
+/** Tells whether a part stands out from the house, seen from the street. A plinth, a window or a door that lies against the wall does not: its foot reads as the foot of the wall. */
+export function apart(shape: Shape, { parts, of }: ReturnType<typeof partsOf>, o: Outline, cut: Section['cut']): (p: Piece) => boolean {
+  const { size } = o, N = size * size, zf = cut.find(Boolean)?.zf ?? 0, own = parts.map(({ box: [x0, x1, y0, y1, z0] }) => (y1 >= TALL && z0 < zf + 0.35) || (x1 - x0 > 5.5 && y1 - y0 > 1.2 && z0 < zf + 1.1)), house = without(shape, Uint8Array.from(of, (id) => (own[id] ? 0 : 1)), 1), { solid } = measure(house.pos, house.index, house.start, house.count, house.cx, house.cy, house.cz, o), wall = new Float32Array(size).fill(-Infinity);
+  for (let k = Math.ceil(0.5 / o.step); k * o.step < 2; k++) for (let i = 0; i < size; i++) for (let j = size - 1; j >= 0; j--) if (solid[k * N + j * size + i]) { wall[i] = Math.max(wall[i], o.z0 + (j + 1) * o.cell); break; }
+  const at = (x: number) => wall[Math.max(0, Math.min(size - 1, Math.floor((x - o.x0) / o.cell)))]; return ({ box: [x0, x1, , y1, z0, z1], id }) => { const front = Math.max(at(x0 - 0.8), at(x0), at((x0 + x1) / 2), at(x1), at(x1 + 0.8)); return !own[id] && z1 > front + 0.45 && (y1 < TALL || (z0 > Math.max(front, zf) + 0.5 && Math.max(x1 - x0, z1 - z0) < 3.5)); };
+}
+
+/** Steps, planters, fences and posts in front of the house. Cut at the height of the floor they would leave a row of stumps, so each is left whole or taken away whole. */
+function forecourt({ parts }: ReturnType<typeof partsOf>, out: (p: Piece) => boolean, cut: Section['cut'], step: number): Uint8Array {
+  const fate = new Uint8Array(parts.length), first = cut.find(Boolean); if (!first) return fate; const free = parts.filter((p) => out(p) && p.box[5] > first.zf);
+  const touch = (p: Piece, q: Piece) => { const a = p.box, b = q.box, g = 0.05; return a[0] < b[1] + g && b[0] < a[1] + g && a[2] < b[3] + g && b[2] < a[3] + g && a[4] < b[5] + g && b[4] < a[5] + g; };
+  const on = (p: Piece, q: Piece) => { const a = p.box, b = q.box; return a[0] > b[0] - 0.1 && a[1] < b[1] + 0.1 && a[4] > b[4] - 0.1 && a[5] < b[5] + 0.1; };
+  const small = parts.filter((p) => { const [x0, x1, , , z0, z1] = p.box; return z1 > first.zf + 0.02 && (z0 > first.zf - 0.05 || (Math.min(x1 - x0, z1 - z0) < 1.3 && z1 - first.zf > (z1 - z0) * 0.3)) && (out(p) || (p.box[3] < TALL && Math.max(x1 - x0, z1 - z0) < 1.3 && free.some((q) => on(p, q) && touch(p, q)))); }); // the legs of a bench go with its seat, even those close to the wall
+  const flat = (p: Piece) => p.box[3] - p.box[2] < 0.22, joins = (thin: Piece, thick: Piece) => on(thin, thick) || (thin.box[2] > 0.35 && on(thick, thin)); // a slab only holds together what stands in it or carries it, not everything on the pavement
+  const group = small.map((_, i) => i), lead = (i: number): number => { while (group[i] !== i) i = group[i] = group[group[i]]; return i; }; small.forEach((p, i) => { for (let j = 0; j < i; j++) if (touch(p, small[j]) && (flat(p) === flat(small[j]) || (flat(p) ? joins(p, small[j]) : joins(small[j], p)))) group[lead(i)] = lead(j); }); // a bush goes where its planter goes
+  const all = new Map<number, Piece[]>(); small.forEach((p, i) => { const g = lead(i), list = all.get(g); if (list) list.push(p); else all.set(g, [p]); });
+  for (const list of all.values()) { if (Math.min(...list.map((p) => p.box[2])) > 0.6 || !list.some((p) => sliced(p.box, cut, step))) continue; const top = Math.max(...list.map((p) => p.box[3])), low = Math.min(...list.map((p) => p.box[2])); if (list.some(({ box: [x0, x1, , y1] }) => { const c = cut[Math.min(cut.length - 1, Math.floor((y1 - 0.05) / step))]; return y1 > TALL && !(c && c.fronts.some(([a, b]) => x1 > a && x0 < b)); })) continue; /* it carries something that stays */ for (const p of list) fate[p.id] = top <= LOW && low < 0.32 && (top < 0.55 || Math.min(...list.map((o) => o.box[4])) > first.zf + 0.35) ? 1 : 2; } // right at the opening even a knee-high block is in the way
+  return fate;
+}
+
 /** What is really taken away in front of the rooms, and the surfaces that close the hollow model there. */
-function close(o: Outline, shape: Shape, cells: Cell[], cut: Section['cut'], spare: (above: number) => boolean, under: number): Pick<Section, 'faces' | 'lids' | 'cheeks' | 'keep'> {
-  const { size, cell, levels, step } = o, N = size * size, X = (i: number) => o.x0 + i * cell, Z = (j: number) => o.z0 + j * cell, { pos, index, start, count, cx, cy, cz } = shape;
+function close(o: Outline, shape: Shape, cells: Cell[], cut: Section['cut'], spare: (above: number) => boolean, under: number): Pick<Section, 'faces' | 'lids' | 'cheeks' | 'keep' | 'pieces'> {
+  const { size, cell, levels, step } = o, N = size * size, X = (i: number) => o.x0 + i * cell, Z = (j: number) => o.z0 + j * cell, { pos, cx, cy, cz } = shape; let { index, start, count } = shape;
   const row = (z: number) => Math.max(0, Math.min(size - 1, Math.floor((z - o.z0) / cell))), column = (x: number) => Math.max(0, Math.min(size - 1, Math.floor((x - o.x0) / cell)));
   /** The outline at one height, as loose line pieces. */
   const seen = new Map<number, Float64Array>(), outline = (k: number) => {
@@ -166,8 +209,11 @@ function close(o: Outline, shape: Shape, cells: Cell[], cut: Section['cut'], spa
   const HANG = 1.1; for (let k = 1; k < levels; k++) { const c = cut[k - 1]; if (cut[k] || !c) continue; const jz = row(c.zf); mark.fill(0); const seeds: number[] = []; for (const [a, b] of c.fronts) for (let i = column(a); i <= column(b); i++) seeds.push(jz * size + i); flood(o.solid, k * N, jz, seeds, 1);
     let far = 0; for (let q = N - 1; q >= jz * size && !far; q--) { const x = X((q % size) + 0.5); if (mark[q] && c.fronts.some(([a, b]) => x > a && x < b)) far = Z(((q / size) | 0) + 1) - c.zf; } if (far <= HANG) continue; let on = c; if (c.runs.length) { on = { zf: c.zf, zb: c.zf, runs: [], fronts: c.fronts }; groups.set(on, []); limited.set(on, limited.get(c)!); } cut[k] = on; groups.get(on)!.push(k); }
 
+  // ---- loose things on the forecourt are no part of the walls: from here on the building is looked at without them
+  const whole = standing(o, () => false), made = partsOf(shape), out = apart(shape, made, o, cut), fate = forecourt(made, out, cut, step), tags = () => (fate.some(Boolean) ? Uint8Array.from(made.of, (id) => fate[id]) : null); let pieces = tags(); if (pieces) { ({ index, start, count } = without(shape, pieces, 1, 2)); o = measure(pos, index, start, count, cx, cy, cz, o); seen.clear(); }
+
   // ---- what stays in front: legs, masts, low things on the ground, and whatever carries a part that would hang in the air
-  const bits = new Uint8Array(levels * N), drops = new Uint8Array(levels * N), whole = standing(o, () => false); let kept = false; const goes = (k: number, q: number) => { if (drops[k * N + q]) return true; const c = cut[k]; if (!c || !o.solid[k * N + q] || bits[k * N + q]) return false; const i = q % size, j = (q / size) | 0, x = X(i + 0.5); return Z(j + 0.5) > c.zf && c.fronts.some(([a, b]) => x > a && x < b); };
+  const bits = new Uint8Array(levels * N), drops = new Uint8Array(levels * N); let kept = false; const goes = (k: number, q: number) => { if (drops[k * N + q]) return true; const c = cut[k]; if (!c || !o.solid[k * N + q] || bits[k * N + q]) return false; const i = q % size, j = (q / size) | 0, x = X(i + 0.5); return Z(j + 0.5) > c.zf && c.fronts.some(([a, b]) => x > a && x < b); };
   for (let k = 0; k < levels; k++) { const c = cut[k]; if (!c) continue; const jz = row(c.zf); mark.fill(0); const seeds: number[] = []; for (const [a, b] of c.fronts) for (let i = column(a); i <= column(b); i++) seeds.push(jz * size + i, Math.min(size - 1, jz + 1) * size + i); flood(o.solid, k * N, jz, seeds, 1);
     for (let q = (jz + 2) * size; q < N; q++) { if (mark[q] || !o.solid[k * N + q]) continue; flood(o.solid, k * N, jz, [q], 2); let n = 0; const mine: number[] = []; for (let g = jz * size; g < N; g++) if (mark[g] === 2) { mark[g] = 3; n++; mine.push(g); }
       let up = k; while (up + 1 < levels && mine.reduce((sum, g) => sum + o.solid[(up + 1) * N + g], 0) > n * 0.3) up++; if ((up + 1) * step < 0.8) for (const g of mine) { bits[k * N + g] = 1; kept = true; } } }
@@ -184,6 +230,9 @@ function close(o: Outline, shape: Shape, cells: Cell[], cut: Section['cut'], spa
     }
     if (!more) break;
   }
+  // What hung on the front may have taken the upper half of something with it: the lower half goes as well.
+  for (const p of made.parts) { const { box: [x0, x1, y0, y1, z0, z1], id } = p; if (fate[id] || !out(p) || y0 > 0.6 || z0 < (cut.find(Boolean)?.zf ?? Infinity) - 0.05 || Math.max(x1 - x0, z1 - z0) > 6.5) continue; const q = row((z0 + z1) / 2) * size + column((x0 + x1) / 2); let left = 0; for (let n = 0; n < 40; n++) if (!goes(Math.min(levels - 1, Math.floor((y0 + ((y1 - y0) * (n + 0.5)) / 40) / step)), q)) left++; if (left && left < 25) fate[id] = y1 <= LOW && y0 < 0.32 ? 1 : 2; }
+  pieces = tags();
   let keep: Section['keep'] = null;
   if (kept) {
     const pack = (m: Uint8Array, solid: boolean) => { const at = new Uint8Array(levels * size * (size / 8)); for (let k = 0; k < levels; k++) for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) { if (!m[k * N + j * size + i]) continue; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const a = i + di, b = j + dj, t = k * N + b * size + a; if (a >= 0 && a < size && b >= 0 && b < size && (solid || !o.solid[t] || m[t])) at[((k * size + b) * size) / 8 + (a >> 3)] |= 1 << (a & 7); } } return at; };
@@ -226,7 +275,7 @@ function close(o: Outline, shape: Shape, cells: Cell[], cut: Section['cut'], spa
   const sides: number[][] = [];
   for (const [c, ks] of groups) for (const [n, e] of pairs(limited.get(c)!)) { const face = -n; if (c.fronts.some(([a, b]) => e + n * 0.05 > a && e + n * 0.05 < b)) continue; for (const k of ks) for (const [z0, z1] of cross(chord(k, e - face * 0.01, 1), [[c.zf, 1e3]])) { const p = sides.find((q) => q[0] === e && q[7] === face && near(q[6], k * step) && Math.abs(q[3] - z0) < 0.02 && Math.abs(q[4] - z1) < 0.02); if (p) { p[6] = (k + 1) * step; } else sides.push([e, z0, z1, z0, z1, k * step, (k + 1) * step, face]); } }
   cheeks.push(...sides);
-  return { faces: joined, lids, cheeks, keep };
+  return { faces: joined, lids, cheeks, keep, pieces };
 }
 const pairs = (list: number[]): Span[] => Array.from({ length: list.length / 2 }, (_, i) => [list[i * 2], list[i * 2 + 1]]);
 
