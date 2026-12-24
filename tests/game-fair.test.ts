@@ -47,8 +47,8 @@ describe('the report is fair', () => {
     }
     expect(seen).toBeGreaterThan(20); expect(part).toBeGreaterThan(8);
   });
-  it('does not talk about lost work while all of it runs', () => {
-    for (const s of SCENARIOS) for (let seed = 0; seed < 6; seed++) { const g = newGame({ scenario: s.id, side: 'defender', difficulty: 'guided', seed }); g.play(START); for (let n = 0; n < 60 && g.view().phase !== 'over'; n++) { const v = g.view(); if (v.toll) expect(v.uptime, `${s.id} ${seed} ${v.toll}`).toBeLessThan(100); if (v.hint?.move) g.play(v.hint.move, { skill: 0.7 }); else g.advance(10); } }
+  it('does not say that work goes down while all of it runs', () => {
+    for (const s of SCENARIOS) for (let seed = 0; seed < 6; seed++) { const g = newGame({ scenario: s.id, side: 'defender', difficulty: 'guided', seed }); g.play(START); for (let n = 0; n < 60 && g.view().phase !== 'over'; n++) { const v = g.view(); if (v.toll) expect(v.toll.startsWith('Work goes down'), `${s.id} ${seed} ${v.uptime} ${v.toll}`).toBe(v.uptime < 100); if (v.hint?.move) g.play(v.hint.move, { skill: 0.7 }); else g.advance(10); } }
   });
   it('writes to a team by its name, never to "The"', () => {
     expect(callName('Nadia Brandt')).toBe('Nadia'); expect(callName('The night shift')).toBe('night shift');

@@ -14,7 +14,7 @@ import type { GameView, HostView, Side } from './types';
 export function viewFor(s: State, side: Side, rooms = false): GameView {
   const attacker = side === 'attacker', over = s.phase === 'over', open = new Map<string, number>();
   if (!attacker) for (const a of s.alerts) if (a.state === 'new') open.set(a.host, (open.get(a.host) ?? 0) + 1);
-  const mine = attacker ? s.aim : s.task, text = mine.later?.(s) ?? mine.text, toll = attacker || s.phase !== 'live' || uptime(s) >= 100 ? undefined : tollOf(s);
+  const mine = attacker ? s.aim : s.task, text = mine.later?.(s) ?? mine.text, toll = attacker || s.phase !== 'live' ? undefined : tollOf(s);
   return {
     // The goal is the one of this game, and not the usual one of the story.
     scenario: { ...s.scenario, briefing: { ...s.scenario.briefing }, goal: { ...s.scenario.goal, [side]: text }, targets: [...s.scenario.targets] },

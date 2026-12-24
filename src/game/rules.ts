@@ -168,7 +168,10 @@ export function tollOf(s: State): string | undefined {
   const why = [s.facts.has('shielded') && 'you shut the partner door, and partners cannot send or fetch files', s.portUp && 'the port bridge is up, and the port waits for its orders', s.paymentsHeld && 'you paused every payment, and suppliers wait for their money', s.bridgeUp && 'the server bridge is up, and most people cannot reach their programs', s.outsideBlocked && 'the outside connection is blocked, and customers cannot get in', s.cablesStopped && 'the cable cars stand still, and nobody reaches the cloud',
     off.length > 0 && `${off.length < 3 ? listed(off.map(the)) : plural(off.length, 'machine')} ${off.length === 1 ? 'is' : 'are'} cut off from the network`, dead.length > 0 && `${plural(dead.length, 'machine')} ${dead.length === 1 ? 'does' : 'do'} not work any more`].filter(Boolean) as string[];
   if (!why.length) return undefined;
-  return `Work goes down because ${why[0]}.${why.length > 1 ? ` Also, ${listed(why.slice(1))}.` : ''} The longer it lasts, the more gets lost.`;
+  const also = why.length > 1 ? ` Also, ${listed(why.slice(1))}.` : '';
+  // The bar still says 100, so nothing has gone down yet.
+  if (uptime(s) >= 100) return `Work will go down if this lasts, because ${why[0]}.${also}`;
+  return `Work goes down because ${why[0]}.${also} The longer it lasts, the more gets lost.`;
 }
 /** Percent of normal work that is stopped at this moment. */
 export const outage = (s: State) => Math.min(100, broken(s) + switchedOff(s));
