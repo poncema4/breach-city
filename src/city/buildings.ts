@@ -1,4 +1,4 @@
-import { Color, BufferGeometry, BufferAttribute, DataArrayTexture, DataTexture, FloatType, Group, Mesh, MeshStandardMaterial, NearestFilter, RedFormat, RGBAFormat, ShaderMaterial, type IUniform, type Object3D, Sphere, Vector3, Vector4 } from 'three';
+import { Color, BufferGeometry, DataArrayTexture, DataTexture, FloatType, Group, Mesh, MeshStandardMaterial, NearestFilter, RedFormat, RGBAFormat, ShaderMaterial, type IUniform, type Object3D, Sphere, Vector3, Vector4 } from 'three';
 import type { Host } from '../sim/types';
 import { HOSTS } from '../sim/world';
 import { lotOf } from './layout';
@@ -309,25 +309,24 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
     Object.assign(shader.uniforms, { uTime: time, uCurtain: curtain, uCutHost: which, uSpot: spot, uTall: tall, uSection: { value: cutTex }, uKeep: { value: keepTex }, uGrid: grid });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec2 aWin; attribute vec4 aMeta; attribute vec4 aCol; attribute float aLoose; varying float vLoose;
+        attribute vec2 aWin; attribute vec4 aMeta; attribute vec4 aCol;
         uniform sampler2D uState;
         varying vec3 vWin, vPlace; varying vec3 vTone; varying float vRise; flat varying float vHost; flat varying vec2 vPane; /* flat: exactly the value of the corner. Some graphics cards blend equal values with a tiny error, and a window would flip between lit and dark from pixel to pixel */ varying vec4 vS0; varying vec4 vS1; varying vec4 vS2;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vPlace = position; vLoose = aLoose;
+        vPlace = position;
         vWin = vec3(aWin, aMeta.y); vRise = aMeta.z / 255.0; vHost = aMeta.x; vPane = floor(aWin); vTone = aCol.rgb; float aHost = aMeta.x;
         vS0 = texelFetch(uState, ivec2(int(aHost + 0.5), 0), 0);
         vS1 = texelFetch(uState, ivec2(int(aHost + 0.5), 1), 0);
         vS2 = texelFetch(uState, ivec2(int(aHost + 0.5), 2), 0);`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform float uTime, uCurtain, uCutHost, uTall; uniform vec4 uSpot; uniform highp sampler2D uSection; uniform mediump sampler2DArray uKeep; uniform vec4 uGrid; varying float vLoose;
+        uniform float uTime, uCurtain, uCutHost, uTall; uniform vec4 uSpot; uniform highp sampler2D uSection; uniform mediump sampler2DArray uKeep; uniform vec4 uGrid;
         varying vec3 vWin, vPlace; varying vec3 vTone; varying float vRise; flat varying float vHost; flat varying vec2 vPane; /* flat: exactly the value of the corner. Some graphics cards blend equal values with a tiny error, and a window would flip between lit and dark from pixel to pixel */ varying vec4 vS0; varying vec4 vS1; varying vec4 vS2;
         float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         if (vS2.z > ${HANDOVER}) discard; // fades where it stands: a building never sinks or shrinks
         float lip = 0.0; // the open building: its front is gone below the curtain, and nothing of the shell is left inside the rooms
-        if (abs(vHost - uCutHost) < 0.5 && vLoose > 0.5) { if (vLoose > 1.5 && uCurtain * (uTall + 1.0) > vPlace.y - uSpot.y) discard; } // a planter or a bollard on the forecourt: whole, or not at all
-        else if (abs(vHost - uCutHost) < 0.5) {
+        if (abs(vHost - uCutHost) < 0.5) {
           vec3 q = vPlace - uSpot.xyz; int level = int(floor(q.y / uSpot.w)); vec4 cut = texelFetch(uSection, ivec2(0, clamp(level, 0, 127)), 0); float up = uCurtain * (uTall + 1.0) - q.y;
           float keep = uGrid.w < 0.5 ? 0.0 : texelFetch(uKeep, ivec3(ivec2(clamp((q.xz - uGrid.xy) / uGrid.z, vec2(0.0), vec2(79.0))), clamp(level, 0, 127)), 0).r; if (keep > 0.25 && keep < 0.75 && up > 0.0) discard; // 1 stays, a half goes
           if (cut.z > 0.5 && q.y > 0.0 && q.z > cut.y) {
@@ -392,7 +391,6 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
   };
 
   const mesh = new Mesh(m.geometry(), material);
-  const loose = new Uint8Array(mesh.geometry.getAttribute('position').count), looseAt = new BufferAttribute(loose, 1); mesh.geometry.setAttribute('aLoose', looseAt); // what the forecourt of the open building is made of
   const glass = createGlass(mesh.geometry, m.slices, tex);
   mesh.castShadow = mesh.receiveShadow = true;
   const twin = new Mesh(plain.geometry(), material); twin.visible = false;
@@ -406,7 +404,7 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
       const top = [...sum.values()].sort((p, q) => q.area - p.area)[0] ?? { r: 0.6, g: 0.55, b: 0.45 }, pattern = top.r > top.g * 1.75 ? 3 : top.b > top.r * 1.12 ? 5 : top.r > 0.62 ? 0 : 4; return { color: '#' + new Color(top.r, top.g, top.b).lerp(new Color(0.86, 0.8, 0.7), 0.22).multiplyScalar(top.g > 0.6 ? 0.82 : 1).getHexString(), pattern };
     },
     slice(i, s) {
-      which.value = i; cutData.fill(0); grid.value.w = 0; if (s) { const { start, count } = m.slices[i], ix = mesh.geometry.index!.array; loose.fill(0); if (s.pieces) for (let t = 0; t < count; t++) loose[ix[start + t]] = s.pieces[(t / 3) | 0]; looseAt.needsUpdate = true; }
+      which.value = i; cutData.fill(0); grid.value.w = 0;
       if (s?.keep) { const { at, drop, x0, z0, cell } = s.keep; grid.value.set(x0, z0, cell, 1); keepData.fill(0); for (let n = 0; n < at.length; n++) if (at[n] | drop[n]) for (let b = 0; b < 8; b++) keepData[n * 8 + b] = at[n] & (1 << b) ? 255 : drop[n] & (1 << b) ? 128 : 0; keepTex.needsUpdate = true; }
       if (s) { const l = lotOf(HOSTS[i].id); spot.value.set(l.cx, l.y, l.cz, s.step); tall.value = s.top; s.cut.forEach((c, k) => { if (!c || k >= LEVELS) return; cutData.set([c.zf, c.zb, 1, 0], k * 16); c.fronts.slice(0, 3).forEach(([a, b], j) => cutData.set([c.runs[j]?.[0] ?? 0, c.runs[j]?.[1] ?? 0, a, b], k * 16 + 4 + j * 4)); }); } cutTex.needsUpdate = true;
     },
