@@ -27,7 +27,7 @@ const BUTTONS: Page[] = ([
   ['Do it the quick way', 'skip tool ordinary result', 'It does the job for you with an ordinary result. Doing it by hand can be cleaner and quieter, or clumsier.'],
   ['Let time run', 'pause speed play fast 1x 3x', 'Time stands still while you think as the defender. Let it run with the play button, 3x is faster, and the last button skips ahead until something happens.'],
   ['Points and defenses', 'budget buy shop spend', 'Before the day starts you spend points on defenses. You can give one back until you open the city.'],
-  ['Continue your game', 'save saved resume later progress', 'Your game is saved in this browser after every move. Continue your game on the first screen takes you back to it.'],
+  ['Continue your game', 'save saved resume later progress', 'Your game is saved in this browser after every move. The Continue button on the first screen takes you back to it.'],
   ['Your record', 'grades scores progress wins', 'Your record on the first screen shows your best grade for every story and side, and what you have read.'],
   ['Grades', 'grade best s a b c d win', 'Every finished game gets a grade from D to S. It counts how much was lost, how wisely you chose and how cleanly you worked with your tools. For an S you need clean hands and good choices from start to end.'],
   ['Settings', 'sound music volume mute detail slow lag graphics motion', 'The settings button at the top right holds the music and effects volume, the picture detail for slower devices, and calmer motion.'],

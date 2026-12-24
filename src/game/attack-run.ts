@@ -63,7 +63,7 @@ const PREFER: Partial<Record<DefenseId, string>> = {
   mfa: 'The password was right, but a password was not enough.',
   segmentation: 'Walls inside the network turned one lost machine into just one lost machine.',
   'least-privilege': 'There was nothing left lying around that opened another door.',
-  'email-filtering': 'The document never reached a person, so nobody had to judge it on a busy day.',
+  'email-filtering': 'The filter had judged it already, so nobody had to do that alone on a busy day.',
   patching: 'The hole had been fixed long before anyone tried to use it.',
   'app-allowlisting': 'Someone did open the document. It did not matter, because the program inside was not on the list.',
   'immutable-backups': 'Even the strongest login in the company could not delete the safety copies.',
@@ -112,6 +112,7 @@ export function worked(s: State, missing: DefenseId, title: string, what: string
 
 /** A person who had doubts and went along anyway. The tool shows the doubts, so the story has to join the two. */
 export function doubt(s: State, a: Act): string {
+  if (s.side === 'attacker' && s.skill < 0.1 && s.done.has(`empty:${a.id}`)) return 'A colleague picks up what you missed. ';
   if (s.side !== 'attacker' || s.skill >= 0.45 || !TO_PEOPLE.has(a.family ?? '')) return '';
   return `${personAt(a.to ?? '') ?? (a.to === 'dsp-04' ? 'The night shift' : 'The person there')} had doubts and ${a.kind === 'mail' || a.kind === 'thread' ? 'opened it' : a.family === 'push-sign-in' ? 'pressed yes' : 'went along'} anyway, so this raised more suspicion than usual. `;
 }
@@ -154,6 +155,16 @@ function hangUp(s: State, a: Act): void {
 }
 
 /** A step that failed or met a defense. Somebody has seen it, whoever tried. */
+/** Hands that caught nothing bring nothing home. The time is gone, the noise was made, and the step can be tried again. */
+export function emptyHanded(s: State, a: Act): boolean {
+  if (s.side !== 'attacker' || s.skill >= 0.1 || !['pack-data', 'search-notes'].includes(a.family ?? (a.kind === 'copy' ? 'pack-data' : ''))) return false;
+  if (s.side === 'attacker' && s.difficulty === 'guided' && s.done.has(`empty:${a.id}`)) return false; // a beginner is never stuck: the second time a colleague helps
+  s.done.add(`empty:${a.id}`);
+  emit(s, 'attacker', 'info', { title: 'You come away with nothing', detail: a.group === 'look-around' ? 'Everything useful slipped by. You know no more than before, and you can try again.' : 'Everything worth taking slipped by. The bundle is empty, and you can try again.', from: a.from, to: a.to || a.from, lesson: a.lesson as LessonId, failed: true });
+  noticed(s, a, 'copy', a.from && a.from !== 'internet' ? a.from : a.to!);
+  return true;
+}
+
 export function wrong(s: State, a: Act, foe: number): void { if (s.side === 'attacker') alarm(s, FAIL, a.label); else addHeat(s, foe * s.tuning.heat); }
 
 export function finishAttack(s: State, a: Act): void {
@@ -182,6 +193,7 @@ function whyNot(s: State, a: Act): string {
   if (s.facts.has('fixed') && step?.closed?.(s)) return `${sec} installed the fix`;
   if (s.paymentsHeld && step?.closed?.(s)) return `${sec} paused every payment`;
   if (a.kind === 'wake' && s.updatesOff) return `${sec} switched off the supplier's program`;
+  if (s.facts.has('known-fake') && step?.after?.includes('contact') && !s.facts.has('contact')) return `${sec} found out in the meantime that Margot is not Margot, and told Grace`;
   return `${sec} closed this way while ${they(s)} were at it`;
 }
 function carryAttack(s: State, a: Act): void {
@@ -323,7 +335,7 @@ function carryAttack(s: State, a: Act): void {
       if (from === 'assistant' && D.has('ai-guardrails')) return blocked(s, a, 'ai-guardrails', 'The assistant asks a person first', 'Anything that points outside needs a yes from a human. Nobody says yes.', { at: 'assistant', kind: 'assistant' });
       s.done.add(a.id);
       emit(s, 'attacker', 'success', { title: `${They(s)} prepare a ${quiet ? 'quiet' : 'wide'} way out`, from, to, lesson: a.lesson as LessonId,
-        detail: spy ? (quiet ? `From now on ${their(s)} messages look like the supplier's daily calls.` : 'A plain line to an unknown address on the internet.') : quiet ? 'Each picture in the chat can now carry a few words of stolen text in its address.' : 'One link, open to anyone who has it.' });
+        detail: spy ? (quiet ? `From now on ${their(s)} messages look like the supplier's daily calls.` : 'A plain line to an unknown address on the internet.') : (quiet ? `Each picture ${from === 'assistant' ? 'in the chat' : 'that is shared from here'} can now carry a few words of stolen text in its address.` : 'One link, open to anyone who has it.') + (D.has('ai-guardrails') ? ` It starts at ${the(from!)}, so the AI assistant and its guardrails are never asked.` : '') });
       return noticed(s, a, host(from!).segment === 'cloud' ? 'share' : 'web', from!);
     }
     case 'ask-wide':
@@ -368,8 +380,9 @@ function carryAttack(s: State, a: Act): void {
       return noticed(s, a, 'account', from!);
     case 'copy': {
       const d = a.id.split(':')[1] as Dataset;
+      if (emptyHanded(s, a)) return;
       s.packed.set(d, from!);
-      emit(s, 'attacker', 'success', { title: `${They(s)} pack up ${DATASETS[d]}`, detail: 'Copied, squeezed and ready to go. It has not left yet.', from, to: to || from, lesson: a.lesson as LessonId });
+      emit(s, 'attacker', 'success', { title: `${They(s)} pack up ${DATASETS[d]}`, detail: `${doubt(s, a)}Copied, squeezed and ready to go. It has not left yet.`, from, to: to || from, lesson: a.lesson as LessonId });
       return noticed(s, a, 'copy', from!);
     }
     case 'send': case 'drip': {

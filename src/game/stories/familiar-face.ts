@@ -20,6 +20,8 @@ function expose(s: State): void {
   for (const id of ['write:grace', 'text:grace', 'favor:grace', 'hurry:grace', 'face:grace', 'voicenote:grace', 'number:grace', 'second:yusuf']) if ((s.tries.get(id) ?? 0) > 0) s.tries.set(id, s.tries.get(id)! - 1);
 }
 
+/** Security holds an open question about the player's own messages. While it does, somebody may ring the real Margot. */
+const watched = (s: State) => inTouch(s) && s.alerts.some((a) => a.real && a.state === 'new' && ['odd-request', 'new-number', 'big-pay', 'split-pay'].includes(a.kind));
 const MONEY = /large payment|below the limit/;
 /** A trick that came to light within the last three quarters of an hour. */
 const fresh = (v: GameView) => v.alerts.some((a) => a.state === 'confirmed' && v.minute - a.minute < 45 && a.finding?.includes(FAKE));
@@ -81,13 +83,13 @@ export const familiarFace: Story = {
         { by: 'two-approvers', when: (s) => !s.facts.has('second'), title: 'A second person has to say yes', detail: 'Yusuf wants to see a contract before he signs. There is no contract.', known: 'A payment this large needs a second approver.', alert: 'big-pay', at: 'fin-04' }],
       title: 'The money leaves the company', detail: 'Grace presses the button and feels that she did a good job. The bank needs a little while to pass it on.', gives: ['paid', 'big'], alert: { kind: 'big-pay', at: 'fin-01' }, spot: ['fin-01', 'person'],
       want: (v) => (v.defenses.includes('two-approvers') ? 780 : 850),
-      missing: { by: 'call-back', title: 'Nobody called the real Margot', what: 'a payment was made on the word of a face on a screen.', weight: 10 },
+      missing: { by: 'call-back', title: 'Grace never called Margot back', what: 'a payment was made on the word of a face on a screen.', weight: 10 },
       words: { ask: 'Grace believes you. How do you ask for the money?', hint: 'She believes you now. One large payment is quick, and a large sum also draws eyes.', good: ['You asked at the moment she believed most.', 'One yes, and it was done.'], weak: ['A big number wakes people up.', 'It is one shot, and everyone sees it.'], because: 'she believes you now, and that will not last' } },
     { id: 'pay-parts:grace', family: 'write-message', group: 'finish', from: 'internet', to: 'fin-01', label: 'Ask for fifteen smaller payments', why: 'Each one stays below the limit where a second person looks. It takes longer to send.', lesson: 'T1657', minutes: 45, noise: 2, after: ['contact'], needs: [['believes', 'Grace would not send this on a message alone. She has to believe it is Margot.']], until: ['paid'], tries: 2, show: 'money', closed: (s) => (s.paymentsHeld ? 'They paused every payment. Nothing leaves until they open it again.' : undefined),
       walls: [{ by: 'call-back', when: (s) => !s.facts.has('number'), title: 'Grace calls Margot back', detail: 'New bank details mean one phone call, however small the sum. The real Margot answers.', known: 'They call back on a known number before paying. The real Margot would answer.', alert: 'split-pay', at: 'fin-01' }],
       title: 'Fifteen payments go out', detail: 'None of them is large enough to ring a bell. Together they are a fortune.', gives: ['paid', 'parts'], alert: { kind: 'split-pay', at: 'fin-01' }, spot: ['fin-01', 'person'],
       want: (v) => (v.defenses.includes('two-approvers') ? 860 : 845),
-      missing: { by: 'call-back', title: 'Nobody called the real Margot', what: 'fifteen payments were made on the word of a face on a screen.', weight: 10 },
+      missing: { by: 'call-back', title: 'Grace never called Margot back', what: 'fifteen payments were made on the word of a face on a screen.', weight: 10 },
       words: { ask: 'Grace believes you. How do you ask for the money?', hint: 'Payments below the limit need only one signature. Fifteen of them add up.', good: ['You stayed under the line where people start to ask.', 'Small sums do not wake anyone.'], weak: ['It keeps Grace busy for a long time, and each payment is one more chance to doubt.', 'Slow, when one payment would have done it.'], because: 'small payments do not need a second signature' } },
     { id: 'calm:grace', family: 'write-message', group: 'hide', from: 'internet', to: 'fin-01', label: 'Thank Grace and ask her to keep it quiet', why: 'A happy person does not ring the bank. Every quiet hour is worth money to you.', lesson: 'T1656', minutes: 15, noise: 0, after: ['paid'], until: ['gone'], heat: -14, show: 'message',
       title: 'Grace keeps the secret', detail: 'She is proud and says nothing. The silence is worth more than the lie.', gives: ['calm'], outcome: 'info', spot: ['fin-01', 'mail'], want: (v) => (v.heat > 40 ? 935 : 500),
@@ -100,8 +102,10 @@ export const familiarFace: Story = {
     { id: 'ring:margot', family: 'call-person', group: 'investigate', to: 'fin-05', label: 'Ring the real Margot on the number you know', why: 'One call to a trusted number settles it. Never use the number in the message.', lesson: 'call-back', minutes: 10, disruption: 0, spot: ['fin-05', 'person'],
       shown: (s) => s.alerts.some((a) => ['odd-request', 'new-number', 'new-payee', 'big-pay', 'split-pay'].includes(a.kind)),
       run: (s, say) => {
-        if (inTouch(s) && !(s.facts.has('away') && s.roll() < 0.6)) { expose(s); for (const a of s.alerts) if (a.real && a.state === 'new') { a.state = 'confirmed'; a.handled = s.minute; a.finding = `${FAKE} The real Margot has never heard of any secret deal.`; } say('The real Margot has no idea', `"What secret deal? I have not written to Grace all week." ${FAKE}`, 'call'); }
-        else if (s.facts.has('away') && inTouch(s) && s.roll() < 0.6) say('Margot does not pick up', 'She is on a plane until evening. Somebody chose this day well. Ask Grace instead, or stop the payments.', 'call');
+        // Whoever found out when Margot travels has bought something that lasts: most calls do not reach her.
+        const flying = inTouch(s) && s.facts.has('away') && s.roll() < (s.side === 'attacker' ? 0.85 : 0.6);
+        if (inTouch(s) && !flying) { expose(s); for (const a of s.alerts) if (a.real && a.state === 'new') { a.state = 'confirmed'; a.handled = s.minute; a.finding = `${FAKE} The real Margot has never heard of any secret deal.`; } say('The real Margot has no idea', `"What secret deal? I have not written to Grace all week." ${FAKE}`, 'call'); }
+        else if (flying) say('Margot does not pick up', 'She is on a plane until evening. Somebody chose this day well. Ask Grace instead, or stop the payments.', 'call');
         else { explain(s, ['odd-request', 'new-number'], 'Margot confirmed the message from {t} herself. Everything was as it should be.', 'Margot never wrote that. Your people did not fall for it.'); say('Margot is busy, and all is well', '"No, nothing unusual from my side. Thank you for asking." She means it.', 'call'); }
       },
       want: (v) => { const odd = v.alerts.filter((a) => a.state === 'new' && /request|new number|payment|bank account/i.test(a.title)); return odd.length ? 930 : 20; },
@@ -136,7 +140,7 @@ export const familiarFace: Story = {
   harm: (s) => (s.facts.has('gone') ? 60 : s.facts.has('paid') ? 30 : (s.tries.get('exposed') ?? 0) * 6 + (s.facts.has('saved') ? 6 : 0) + (s.facts.has('contact') ? 6 : 0)),
   tied: {},
   losses: {
-    contact: { title: 'Grace knows', text: 'They found out that Margot is not Margot. Everything you built with Grace is worth nothing now.' },
+    contact: { title: 'Grace knows', text: 'They found out that Margot is not Margot, so Grace no longer trusts you. That happens when security looks into a message of yours that seemed odd. Clean work leaves fewer of those, and Margot is hard to ask while she travels.' },
     paid: { title: 'The money went home', text: 'The bank called the payment back before you could move it. You have to begin again with someone who believes you.' },
   },
   report: (s, work) => [
@@ -145,8 +149,8 @@ export const familiarFace: Story = {
     { value: '0', label: 'computers broken into' }, { value: `${work}%`, label: 'work kept running' }],
   ending: (s, won, reason) => {
     if (reason === 'goal') return s.side === 'attacker'
-      ? { title: 'The money is gone', summary: `It took ${clock(s.minute)} and not one broken lock. ${s.facts.has('parts') ? 'Fifteen small payments' : 'One large payment'} left on the word of a face that was never there. One phone call to the real Margot would have ended it.` }
-      : { title: 'The money is gone', summary: 'No computer was broken into. Someone wore a familiar face, asked nicely, and money left the company. One call to a known number would have ended it.' };
+      ? { title: 'The money is gone', summary: `It took ${clock(s.minute)} and not one broken lock. ${s.facts.has('parts') ? 'Fifteen small payments' : 'One large payment'} left on the word of a face that was never there. If Grace had rung the real Margot before she paid, it would have ended there.` }
+      : { title: 'The money is gone', summary: 'No computer was broken into. Someone wore a familiar face, asked nicely, and money left the company. One call to a known number before the payment would have stopped it.' };
     if (won && s.side === 'defender') return { title: s.facts.has('saved') || s.facts.has('paid') ? 'The money stays home' : 'Nobody fell for it', summary: s.facts.has('paid') ? 'Money had already left. The experts who arrived in the morning had the bank stop it on its way.' : s.facts.has('saved') ? 'Money had already left, and you got it back in time. The strangers went looking for an easier company.' : 'The strangers had a voice, a face and a good story. Your people had a habit of checking, and that was enough.' };
     if (reason === 'locked-out' || reason === 'gave-up') return { title: 'Nobody believes you any more', summary: 'Finance knows the trick, and everyone asks one more question. You leave with nothing.' };
     if (reason === 'time' && s.side === 'attacker') return { title: 'The night is over', summary: `The real Margot is back at her desk, and she has never heard of a quiet deal. ${s.facts.has('paid') ? 'The bank stops the money on its way.' : 'No money is on its way to you.'}` };
@@ -154,7 +158,7 @@ export const familiarFace: Story = {
     return undefined;
   },
   meters: (s, attacker) => attacker
-    ? [{ id: 'trust', label: 'How much Grace trusts you', value: Math.min(100, (s.facts.has('contact') ? 30 : 0) + (s.facts.has('favor') ? 25 : 0) + (s.facts.has('believes') ? 45 : 0)), text: s.facts.has('believes') ? 'She is sure that you are Margot' : s.facts.has('favor') ? 'She likes to help you' : s.facts.has('contact') ? 'She answers you' : 'You are a stranger', good: true },
+    ? [{ id: 'trust', label: 'How much Grace trusts you', value: Math.min(100, (s.facts.has('contact') ? 30 : 0) + (s.facts.has('favor') ? 25 : 0) + (s.facts.has('believes') ? 45 : 0)), text: (s.facts.has('believes') ? 'She is sure that you are Margot' : s.facts.has('favor') ? 'She likes to help you' : s.facts.has('contact') ? 'She answers you' : 'You are a stranger') + (watched(s) ? '. Security has an odd message on its desk and may ask Margot' : ''), good: true },
       ...(s.facts.has('paid') ? [{ id: 'money', label: 'Money', value: s.facts.has('gone') ? 100 : 55, text: s.facts.has('gone') ? 'Out of reach' : 'On its way, and the bank can still stop it', good: true }] : [])]
     : [{ id: 'payments', label: 'Outgoing payments', value: s.paymentsHeld ? 0 : 100, text: s.paymentsHeld ? 'Paused by you' : 'Running normally', good: !s.paymentsHeld }],
   shop: ['call-back', 'two-approvers', 'email-filtering', 'desk-checks', 'incident-response', 'mfa', 'edr', 'segmentation', 'immutable-backups', 'logging'],

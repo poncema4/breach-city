@@ -185,7 +185,7 @@ export function createApp(city: City, reduced: boolean) {
       h('div', { class: 'sides' },
         h('button', { class: 'side attack', onclick: () => { side = 'attacker'; sound.open(); go('cases'); } }, h('span', { class: 'pic boat' }), h('b', {}, 'Break in'), h('span', {}, 'Play the red team. Pick up the tools, find a way in, and stay unnoticed.')),
         h('button', { class: 'side defend', onclick: () => { side = 'defender'; sound.open(); go('cases'); } }, h('span', { class: 'pic tower' }), h('b', {}, 'Hold the city'), h('span', {}, 'Play the blue team. Spend wisely, chase the alerts, and stop the attack.'))),
-      h('nav', { class: 'extras' }, unfinished() && h('button', { class: 'now', onclick: () => { sound.open(); resume(unfinished()!); } }, 'Continue your game'), h('button', { class: 'how', onclick: () => help() }, icon('help'), 'How to play'), h('button', { onclick: () => { sound.tap(); go('explore'); } }, 'Walk around the city'), h('button', { onclick: () => openGuide() }, 'Field guide'), LAB && h('button', { onclick: () => void openLab() }, 'Test the AI assistant'), h('button', { onclick: () => openRecord((s, d) => { scenario = s; side = d; go('cases'); }) }, 'Your record')),
+      h('nav', { class: 'extras' }, unfinished() && h('button', { class: 'now', onclick: () => { sound.open(); resume(unfinished()!); } }, `Continue "${SCENARIO_BY_ID[unfinished()!.scenario].title}"`), h('button', { class: 'how', onclick: () => help() }, icon('help'), 'How to play'), h('button', { onclick: () => { sound.tap(); go('explore'); } }, 'Walk around the city'), h('button', { onclick: () => openGuide() }, 'Field guide'), LAB && h('button', { onclick: () => void openLab() }, 'Test the AI assistant'), h('button', { onclick: () => openRecord((s, d) => { scenario = s; side = d; go('cases'); }) }, 'Your record')),
     ],
 
     cases: () => {
@@ -261,7 +261,7 @@ export function createApp(city: City, reduced: boolean) {
   function begin(given?: unknown, dealt?: string) {
     const seed = typeof given === 'number' ? given : Number(new URLSearchParams(location.search).get('seed')) || Math.floor(Math.random() * 1e9);
     const last = `task:${scenario}:${side}`, first = level === 'guided' && !best(scenario, side) && !store.get(last), fresh = createGame({ scenario, side, difficulty: level, seed, task: dealt ?? (first ? 'classic' : undefined), avoid: dealt ? undefined : store.get(last) ?? undefined }); if (typeof given !== 'number') store.set(last, fresh.view().task.id); game = fresh; view = fresh.view(); moves = fresh.moves(); world = new LiveCity(); world.reset(statusOf);
-    story = undefined; alarm = undefined; stale = undefined; verdict = undefined; bump = undefined; skipping = false; log = []; owed = 0; paused = true; speed = 1; endAt = 0; tab = 'moves'; go('play'); city.overview(1.6); syncLinks(); saved = teaching ? undefined : { task: view.task.id, scenario, side, level, seed, did: [] }; if (saved) try { localStorage.setItem(SAVE, JSON.stringify(saved)); } catch { /* storage is blocked */ } workNote = ''; readTo = 0; tools = []; const mine = side; arriving = loadTools(mine).then((t) => { if (side === mine && game === fresh) tools = t; }).catch((e: unknown) => { console.error(e); }).finally(() => { if (game === fresh) arriving = undefined; }); if (history.state !== 'play') history.pushState('play', ''); if (typeof given !== 'number') opening();
+    story = undefined; alarm = undefined; stale = undefined; verdict = undefined; bump = undefined; justDid = false; skipping = false; log = []; owed = 0; paused = true; speed = 1; endAt = 0; tab = 'moves'; go('play'); city.overview(1.6); syncLinks(); saved = teaching ? undefined : { task: view.task.id, scenario, side, level, seed, did: [] }; if (saved) try { localStorage.setItem(SAVE, JSON.stringify(saved)); } catch { /* storage is blocked */ } workNote = ''; readTo = 0; tools = []; const mine = side; arriving = loadTools(mine).then((t) => { if (side === mine && game === fresh) tools = t; }).catch((e: unknown) => { console.error(e); }).finally(() => { if (game === fresh) arriving = undefined; }); if (history.state !== 'play') history.pushState('play', ''); if (typeof given !== 'number') opening();
   }
 
   function syncLinks() {
@@ -280,7 +280,7 @@ export function createApp(city: City, reduced: boolean) {
     });
     const fresh = view.alerts.filter((a) => !before.alerts.some((b) => b.id === a.id));
     if (fresh.length) {
-      if (side === 'defender' && !seen.length) { verdict = undefined; workNote = ''; slipped = false; readTo = log.length; } // the alert is the news now, not the last job
+      if (side === 'defender' && !seen.length) { verdict = undefined; workNote = ''; slipped = false; justDid = false; readTo = log.length; } // the alert is the news now, not the last job
       sound.alert(); skipping = false; setMap(false); const aim = moves.find((m) => m.id === view!.hint?.move)?.to, a = fresh.find((q) => q.host === aim) ?? fresh[0], at = hostIndex(view.alerts.some((q) => q.host === aim && q.state === 'new') ? aim! : a.host); live.textContent = `New alert. ${a.title}`;
       if (side === 'defender') {
         if (level === 'guided' || fresh.some((q) => q.severity === 'high')) paused = true;
@@ -311,7 +311,7 @@ export function createApp(city: City, reduced: boolean) {
   function pickTool(t: Tool | undefined) {
     const next = t && t === tool ? undefined : t; if (city.inside) leave(); if (selected >= 0) choose(-1, false); tool = next; sound.tap(); if (!tool) return;
     const can = moves.filter((m) => !m.locked && tool!.fits(m)); if (innerWidth < 900) tab = 'moves';
-    if (can.length === 1) work(can[0]); else if (can.length) { follow = false; city.gather([...new Set(can.map(spotOf).filter((x): x is string => !!x).map(hostIndex))]); }
+    if (can.length === 1 && level === 'guided') work(can[0]); /* without help, the price is shown before the work begins */ else if (can.length) { follow = false; city.gather([...new Set(can.map(spotOf).filter((x): x is string => !!x).map(hostIndex))]); }
   }
   /** The tool in hand meets a building. */
   function useOn(i: number): boolean {
@@ -319,8 +319,10 @@ export function createApp(city: City, reduced: boolean) {
     if (can.length === 1) work(can[0]); else { const t = tool; choose(i); tool = t; } return true;
   }
 
+  /** The newest thing on the desk is what the player just did, and not an alert that came in. */
+  let justDid = false;
   function act(m: Move, r?: ToolResult) {
-    if (m.locked || !game || world.busy || !moves.some((x) => x.id === m.id && !x.locked)) return; tool = undefined; workNote = r?.note ?? ''; slipped = !!r && r.skill < 0.45;
+    if (m.locked || !game || world.busy || !moves.some((x) => x.id === m.id && !x.locked)) return; tool = undefined; workNote = r?.note ?? ''; justDid = true; slipped = !!r && r.skill < 0.45;
     if (room && m.to && m.to !== 'internet' && m.to !== HOSTS[selected]?.id) { leave(); selected = -1; city.setSelected(-1); root.removeAttribute('data-picked'); insets(); } // walk along to where it happens
     sound.tap(); if (innerWidth < 900 && view?.phase !== 'prepare') tab = 'story';
     if (m.item && room && m.item.room === HOSTS[selected]?.id && room.floors[m.item.floor]?.items[m.item.item]) { item = { floor: m.item.floor, item: m.item.item }; city.showItem(item, true); }
@@ -435,12 +437,12 @@ export function createApp(city: City, reduced: boolean) {
     ]);
 
     const lit = world.time - flash < 3.5 ? story?.by : undefined;
-    regions.get('story')!.draw(JSON.stringify([story?.index, story?.title, alarm?.index, alarm?.title, log.length, v.alerts, v.keys, v.goals, prep, selected, busy, verdict, lit, v.defenses, v.meters, small, readTo, workNote, v.news, v.toll]), () => {
+    regions.get('story')!.draw(JSON.stringify([story?.index, story?.title, alarm?.index, alarm?.title, log.length, v.alerts, v.keys, v.goals, prep, selected, busy, verdict, lit, v.defenses, v.meters, small, readTo, workNote, v.news, v.toll, justDid]), () => {
       const now = story, plan = h('ol', { class: 'plan', 'aria-label': 'Your plan' }, ...v.plan.steps.map((t, k) => h('li', { 'data-now': k === v.plan.done, 'data-done': k < v.plan.done }, t))), unread = small && !busy && !prep && v.phase === 'live' && log.length > readTo, told = unread ? result(v) : null, out: (Node | null)[] = [level !== 'guided' || small && unread && !tutorial.on ? null : plan, meters(v), v.toll && !v.news?.some((n) => n.text.includes(v.toll!)) ? h('p', { class: 'toll' }, v.toll) : null], open = v.alerts.filter((a) => a.state === 'new' || a.state === 'confirmed').reverse().sort((a, b) => Number(b.state === 'confirmed') - Number(a.state === 'confirmed')), done = v.alerts.filter((a) => a.state === 'closed' || a.state === 'false-alarm').reverse();
       const latest = now && h('div', { class: 'now', 'data-o': now.outcome }, h('h2', {}, now.title), h('p', {}, ...rich(now.detail)), now.by && DEFENSE_BY_ID[now.by] ? h('p', { class: 'by' }, DEFENSE_BY_ID[now.by].name) : null, now.technique ? learn(now.technique.id, `Learn: ${plainName(now.technique.id)}`) : now.by ? learn(now.by, 'Learn how this works') : null, alarm && h('div', { class: 'alarm' }, h('b', {}, alarm.title), h('p', {}, ...rich(alarm.detail))));
       if (!attack && !prep) {
-        if (told && latest) out.push(latest, told); out.push(h('h2', {}, open.length ? plural(open.length, 'open alert') : 'No open alerts'), open.length ? null : h('p', { class: 'quiet' }, v.alerts.length ? 'Everything here has been checked. Quiet does not always mean safe.' : 'Nothing yet. Quiet does not always mean safe.'), ...open.map((a) => alertCard(a, busy)));
-        if (latest && !told) out.push(latest); if (done.length) out.push(h('details', {}, h('summary', {}, `${done.length} already checked`), ...done.map((a) => alertCard(a, busy))));
+        const onTop = !told && justDid && latest; if (told && latest) out.push(latest, told); else if (onTop) out.push(latest); out.push(h('h2', {}, open.length ? plural(open.length, 'open alert') : 'No open alerts'), open.length ? null : h('p', { class: 'quiet' }, v.alerts.length ? 'Everything here has been checked. Quiet does not always mean safe.' : 'Nothing yet. Quiet does not always mean safe.'), ...open.map((a) => alertCard(a, busy)));
+        if (latest && !told && !onTop) out.push(latest); if (done.length) out.push(h('details', {}, h('summary', {}, `${done.length} already checked`), ...done.map((a) => alertCard(a, busy))));
         if (v.defenses.length) out.push(h('h3', {}, 'What you paid for'), h('ul', { class: 'owned' }, ...v.defenses.map((d) => h('li', { class: d === lit ? 'lit' : '' }, tag(`defense:${d}`, DEFENSE_BY_ID[d].name)))));
       } else if (latest) out.push(latest, told);
       else out.push(h('div', { class: 'now' }, h('h2', {}, v.task.title), h('p', {}, v.scenario.briefing[side]), v.today.id !== 'ordinary' && v.today.text ? h('p', { class: 'daynote' }, h('b', {}, `${v.today.title}. `), v.today.text) : null, attack ? null : h('p', {}, 'You cannot afford everything. Real companies cannot either. Think about how this attack would travel, and spend where it hurts.')), h('details', {}, h('summary', {}, 'What the colors mean'), legend()));

@@ -235,7 +235,7 @@ export function attackMoves(s: State): Act[] {
     if (!s.done.has('door:quiet')) add({
       kind: 'door', id: 'door:quiet', group: 'hide', from: packedAt, to: out, minutes: 30, noise: 1, lesson: spy ? 'T1071.001' : 'T1567',
       label: spy ? 'Dress your traffic up as supplier traffic' : 'Hide the data in picture links',
-      why: spy ? 'The supplier\'s program calls home every day. Messages that look like it raise no questions.' : 'Each picture in a chat can carry a little data in its address. Slow and hard to see.', ...guard });
+      why: spy ? 'The supplier\'s program calls home every day. Messages that look like it raise no questions.' : packedAt === 'assistant' ? 'Each picture in a chat can carry a little data in its address. Slow and hard to see.' : 'A shared picture can carry a little data in its address. Slow and hard to see.', ...guard });
     if (!s.done.has('door:quick')) add({
       kind: 'door', id: 'door:quick', group: 'hide', from: packedAt, to: out, minutes: 10, noise: 2, lesson: spy ? 'T1071.001' : 'T1567',
       label: spy ? 'Open a plain connection to the web' : 'Make a public sharing link',

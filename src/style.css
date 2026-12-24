@@ -292,3 +292,10 @@ details { margin-top: 16px; } summary { cursor: pointer; font-size: 14.5px; font
 @media (max-width: 899px) { .cases .level-what { display: block; order: -1; margin: -6px 0 14px; color: var(--soft, #a9bfc0); font-size: 14.5px; } }
 /* Bright ships and roofs pass behind this line. */
 .brand:not(.big) p { width: fit-content; padding: 5px 10px; margin-left: -10px; border-radius: 8px; background: rgba(9, 19, 27, .78); }
+/* a phone on its side: the tools lie under the city, and the panel beside it keeps its full height */
+@media (max-width: 960px) and (max-height: 500px) and (orientation: landscape) { .belt { right: auto; bottom: 0; width: 54%; height: 76px; padding: 4px 8px; } [data-screen=play][data-belt] .right { bottom: 48px; max-height: none; } [data-screen=play][data-belt] #notice { bottom: 88px; } }
+@media (max-width: 960px) and (max-height: 500px) and (orientation: landscape) { .extras { gap: 0 14px; } .extras button { font-size: 14.5px; } [data-screen=title]:has(.extras .now) .sides { bottom: 113px; } [data-screen=title]:has(.extras .now) .side { min-height: 0; padding-top: 8px; padding-bottom: 8px; } }
+@media (max-width: 760px) and (max-height: 500px) and (orientation: landscape) { #corner { gap: 4px; } .round { width: 40px; } .round.wide { font-size: 0; gap: 0; padding: 0 10px; } .extras { gap: 0 11px; } .extras button { font-size: 14px; } .extras .how, .extras .now { padding: 0 9px; } .side span:last-child { font-size: 14px; line-height: 1.25; } }
+@media (max-width: 960px) and (max-height: 500px) and (orientation: landscape) { [data-screen=title] .brand.big { right: auto; max-width: calc(100% - 190px); } }
+/* With a game to continue there is one more line of links, so the two big buttons sit a little higher. */
+@media (max-width: 899px) and (orientation: portrait) { [data-screen=title]:has(.extras .now) .sides { bottom: 203px; } }

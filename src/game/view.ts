@@ -62,7 +62,7 @@ function defenderHost(s: State, id: string, open: number): HostView {
   const status: HostView['status'] = st === 'encrypted' || st === 'isolated' || st === 'damaged' ? st : s.confirmed.has(id) ? 'compromised' : open || s.suspected.has(id) ? 'suspicious' : 'healthy';
   const facts: HostView['facts'] = [
     { label: h.kind === 'workstation' ? 'Who works here' : 'What it does', value: h.about },
-    ...(st === 'isolated' ? [] : [{ label: 'If you cut it off', value: ['Nobody notices', 'A small corner stops', 'Several teams feel it', 'Much of the company stops'][disruptionOf(id)] + `, about ${Math.max(1, Math.round(importance(id)))}% of normal work` }]),
+    ...(st === 'isolated' ? [] : [{ label: 'If you cut it off', value: ['Nobody notices', 'A small corner stops', 'Several teams feel it', 'Much of the company stops'][disruptionOf(id)] + `, about ${Math.max(1, Math.round(importance(id)))}% of normal work. The bar drops by a quarter of that at once, and more the longer it stays off` }]),
   ];
   const shut = id === 'partner' && s.facts.has('shielded') ? 'You shut this door, and partners are waiting' : h.segment === 'port' && s.portUp ? 'The port bridge is up' : id === 'fin-01' && s.paymentsHeld ? 'You paused every payment' : h.segment === 'core' && s.bridgeUp ? 'The server bridge is up' : undefined;
   if (shut) facts.push({ label: 'Closed for now', value: shut, good: false });

@@ -1,6 +1,6 @@
 import type { DefenseId } from '../sim/types';
 import { makeAlert, deliver } from './alerts';
-import { blocked, dayHeat, doubt, gain, infect, noticed, worked, wrong } from './attack-run';
+import { blocked, dayHeat, doubt, emptyHanded, gain, infect, noticed, worked, wrong } from './attack-run';
 import type { Step, StepAct, Story } from './story';
 import { foeOf } from './setup';
 import { classic, storyOf } from './stories';
@@ -59,6 +59,7 @@ export function finishStep(s: State, a: Act): void {
   if (x.entry) s.entriesUsed++;
   const wall = x.walls?.find((w) => s.defenses.has(w.by) && (!w.when || w.when(s)));
   if (wall) return blocked(s, a, wall.by as DefenseId, say(s, wall.title), say(s, wall.detail), { at: wall.at, kind: wall.alert });
+  if (emptyHanded(s, a)) { s.tries.set(x.id, s.tries.get(x.id)! - 1); return; }
   // Careful preparation tilts the odds, and it never decides them alone.
   const base = (x.odds?.(s) ?? 1) + (s.side === 'defender' ? foeOf(s).charm ?? 0 : 0), odds = (skill: number) => Math.min(0.97, base + (s.side === 'attacker' ? (skill - 0.5) * (skill < 0.5 ? 0.6 : 0.5) : 0));
   if (x.odds && !convinced(s, odds)) {

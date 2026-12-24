@@ -46,7 +46,7 @@ export const LEVELS: Level[] = [
   },
   {
     id: 'board', name: 'The guard board', short: 'Set four switches, run a day of mail and see what each one costs.', tool: 'Four guard switches and a telephone',
-    situation: 'You run security now. Today brings five everyday jobs and four bad letters. Each switch stops something and slows somebody down.',
+    situation: 'You run security now. Today brings five everyday jobs and four bad letters. Three of those letters try to steal something. Each switch stops something and slows somebody down.',
     goal: 'Stop all three thefts and keep at least two of the five jobs on time.',
     done: 'No switch stopped everything. The one that spots outside orders missed the letters that were written like everyday business. The switches that worked best do not try to be clever. They limit what a fooled assistant can do. And one lie still got through, so a person had to pick up the telephone.',
     lessons: ['ai-guardrails', 'email-filtering', 'least-privilege'], owasp: ['LLM01', 'LLM02'],
