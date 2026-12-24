@@ -1,9 +1,10 @@
-import { attackScore, best, defendScore, FIRST_BUY } from './bots';
+import { attackScore, best, defendScore, FIRST_BUY, resting } from './bots';
 import { DAY_BY_ID } from './day';
 import { careFor, stepFor } from './stories';
 import { START } from './defend-moves';
 import { choicesFor, questionFor } from './choices';
 import { personAt } from '../content/inside';
+import { HOSTS } from '../sim/world';
 import { the, whoLong } from './state';
 import type { GameEvent, GameView, Move } from './types';
 
@@ -22,6 +23,7 @@ const ATTACK: Record<string, string> = {
   wreck: 'As long as {to} is there, they are back at work tomorrow.', rig: 'Get the last order ready now. We give it once everything else is done.', encrypt: 'Everything is in place. Your call.', clean: 'They are getting nervous. I would clean up on {from} before somebody looks.',
   spare: 'I would make a second way in before we need one.', 'lay-low': 'They are close. Sit still for a while and let it cool down.', settle: 'I see no way forward. Take what you have.',
 };
+const LOOT: Record<string, string> = { files: 'The company files are', 'erp-db': 'The orders are', mail: 'The letters of the chiefs are', storage: 'The customer documents are', data: 'The old customer records are' };
 const LOGIN: Record<string, string> = {
   jump: 'The admin jump server knows this login, and all the servers are behind it.', dc: 'We hold the strongest login there is. The domain controller is the place to use it.', vpn: 'We have a password that works. Walk in through the VPN gateway like anyone else.',
   'erp-db': 'The orders database will open for us now.', storage: 'The customer documents are one step away.', data: 'The data warehouse will open for us now.', build: 'The build server is trusted with powerful cloud keys. I want to see it.', files: 'Everyone uses the shared folders with this login, so nobody will look twice.',
@@ -34,9 +36,9 @@ const DEFEND: Record<string, string> = {
 const fill = (text: string, m: Move) => text.replace(/\{(to|from)\}/g, (_, end: 'to' | 'from') => { const id = m[end] ?? ''; return end === 'to' && personAt(id) && /^(mail|thread|call)/.test(m.id) ? whoLong(id) : the(id); }).replace(/(^|[.] )([a-z])/g, (_, gap: string, c: string) => gap + c.toUpperCase());
 
 /** `turn` changes only when something happens, so the same moment always offers the same choices in the same order. */
-export function hintFor(v: GameView, moves: Move[], turn = 0, last?: GameEvent, tired: (id: string) => boolean = () => false): GameView['hint'] {
+export function hintFor(v: GameView, moves: Move[], turn = 0, last?: GameEvent, when: (id: string) => number | undefined = () => undefined, reached = v.plan.done): GameView['hint'] {
   if (v.difficulty !== 'guided' || v.phase === 'over') return undefined;
-  const nudge = told(v, tip(v, moves, tired));
+  const nudge = told(v, tied(v, moves, tip(v, moves, when), turn, reached));
   if (!nudge?.move) return nudge;
   const choices = choicesFor(v, moves, nudge.move, turn);
   return choices ? { ...nudge, question: questionFor(v, moves.find((m) => m.id === nudge.move)!, last), choices } : nudge;
@@ -49,15 +51,51 @@ function told(v: GameView, nudge: GameView['hint']): GameView['hint'] {
   return nudge && word ? { ...nudge, text: `${word} ${nudge.text}` } : nudge;
 }
 
-/** `tired` rules out what the player did a short while ago, so the same slow job is not suggested over and over. */
-function tip(v: GameView, moves: Move[], tired: (id: string) => boolean): GameView['hint'] {
+const low = (t: string) => t[0].toLowerCase() + t.slice(1).replace(/\byour\b/g, 'our');
+const EXIT = new Set(['copy', 'door', 'send', 'drip', 'forge']), LAST = new Set(['rig', 'encrypt']);
+/** Which step of the plan a move works for. Most of them serve the step that is open now. */
+export function serves(v: GameView, m: Move, now: number): number | 'safe' {
+  const kind = m.id.split(':')[0], steps = v.plan.steps, find = (r: RegExp) => { const i = steps.findIndex((t, k) => k >= now && r.test(t)); return i < 0 ? now : i; };
+  if (LAST.has(kind)) return 3;
+  if (kind === 'copy') return find(/steal|take|pack|copy|send out|get .*\bout\b/i);
+  if (EXIT.has(kind)) return find(/steal|take|send out|get .*\bout\b|way to the mail/i);
+  if (m.group === 'hide' || m.group === 'wait' || kind === 'study' || kind === 'listen' && m.to === 'soc') return kind === 'own-phone' && /phone/i.test(steps[now]) || kind === 'page' && /page/i.test(steps[now]) || kind === 'spare' && /account/i.test(steps[now]) || /^(remember|door)$/.test(kind) ? now : 'safe';
+  return now;
+}
+const SAFE: Record<string, string[]> = {
+  study: ['Then we know which way our plan can take.', 'It spares us a step into a wall.'], spare: ['If they throw us out, we can still finish the plan.', 'Our plan should not hang on one machine.'],
+  '': ['The plan can wait a little, and being caught would end it.', 'Nothing of our plan works once they have found us.', 'It moves nothing forward, and it keeps the plan alive.'],
+};
+/** Why a job matters for the defenders, in a few words. */
+const FOR: Record<string, string[]> = {
+  check: ['Until we know, a false alarm and an intruder look the same.', 'We cannot throw anybody out before we know who is real.', 'If it is nothing, it is off your desk.'], isolate: ['As long as it is connected, they can walk on to the next machine.', 'Every minute online is a minute they can use.'],
+  look: ['If they are in there too, cutting off the first machine changes nothing.', 'They need only one machine that nobody searched.'], restore: ['Afterwards it is clean, and the work goes on.', 'Nothing can hide on a machine that was set up fresh.'],
+  hunt: ['One that we miss can bring all the others back.', 'We are done only when nobody is left.'], call: ['If it was them, the question is closed.', 'If it was not them, we know at once that somebody else is at work.'],
+};
+/** Every advice ends with the reason, and the reason is the plan that stands on the screen. */
+function tied(v: GameView, moves: Move[], nudge: GameView['hint'], turn: number, reached: number): GameView['hint'] {
+  const m = nudge?.move && moves.find((x) => x.id === nudge.move);
+  if (!nudge || !m || v.phase === 'prepare') return nudge;
+  const pick = (xs: string[]) => xs[Math.abs(turn) % xs.length], kind = m.id.split(':')[0];
+  if (v.side === 'defender') { const own = careFor(v.scenario.id, m.id) ? undefined : FOR[kind]; return own ? { ...nudge, text: `${nudge.text} ${pick(own)}` } : nudge; }
+  if (m.group === 'get-in' && reached > 0 && v.plan.done > 0 && !stepFor(v.scenario.id, m.id) && !Object.values(v.hosts).some((h) => h.access !== 'none')) return { ...nudge, text: `${nudge.text} ${pick(['They threw us out, and without a machine the plan stands still.', 'We have to be inside again before the plan can go on.'])}` };
+  const step = serves(v, m, reached);
+  if (step === 'safe') return { ...nudge, text: `${nudge.text} ${pick(SAFE[kind] ?? SAFE[''])}` };
+  const what = low(v.plan.steps[step]);
+  const why = step > v.plan.done ? (reached > v.plan.done && step === reached ? `The step before is done for us today, so we go on and ${what}.` : `It prepares step ${step + 1}, to ${what}.`) : pick([`We need it to ${what}.`, `That is how we ${what}.`, `It helps us to ${what}.`]);
+  return { ...nudge, text: `${nudge.text} ${why}` };
+}
+
+const WHERE: Record<string, string> = { office: 'the office island', core: 'the server island', edge: 'the harbor gate', cloud: 'the cloud platform', port: 'the port' };
+/** `when` tells when the player last did a job, so the same slow job is not suggested again without a new reason. */
+function tip(v: GameView, moves: Move[], when: (id: string) => number | undefined): GameView['hint'] {
   if (v.side === 'attacker') {
     const { move } = best(moves, (m) => attackScore(m, v));
     if (!move) return undefined;
     const step = stepFor(v.scenario.id, move.id);
     if (step) return { text: step.words.hint, move: move.id };
     const kind = move.id.split(':')[0];
-    return { text: kind === 'go' ? (v.hosts[move.to!].access === 'user' ? 'We are only a guest here, and one of our logins changes that.' : LOGIN[move.to!]) ?? fill('One of our logins opens {to}. A better one may be waiting there.', move) : ATTACK[kind] ? fill(ATTACK[kind], move) : move.why, move: move.id };
+    return { text: kind === 'go' ? (v.hosts[move.to!].access === 'user' ? 'We are only a guest here, and one of our logins changes that.' : LOGIN[move.to!]) ?? fill('One of our logins opens {to}. A better one may be waiting there.', move) : kind === 'copy' && LOOT[move.id.split(':')[1]] ? `${v.task.id === 'payroll' ? 'The payroll files are' : LOOT[move.id.split(':')[1]]} what we came for. Pack them up while it is quiet.` : ATTACK[kind] ? fill(ATTACK[kind], move) : move.why, move: move.id };
   }
   if (v.phase === 'prepare') {
     // The best things to own stay the same, and the day decides which of them comes first.
@@ -65,14 +103,21 @@ function tip(v: GameView, moves: Move[], tired: (id: string) => boolean): GameVi
     const need = [...FIRST_BUY[v.scenario.id]].sort((a, b) => Number(day.includes(b.id)) - Number(day.includes(a.id))).find((d) => moves.some((m) => m.id === `buy:${d.id}` && !m.locked));
     return need ? { text: need.text, move: `buy:${need.id}` } : { text: 'That is all we can afford. Open the city and keep your eyes open.', move: START };
   }
-  const { move, score } = best(moves, (m) => (tired(m.id) ? -1 : defendScore(m, v)));
-  if (!move || score < 100) return { text: 'Nothing urgent right now. Let time run and watch for alerts.', wait: true };
+  const { move, score } = best(moves, (m) => (resting(v, m.id, when(m.id)) ? -1 : defendScore(m, v)));
+  if (!move || score < 100) return { text: v.alerts.some((a) => a.finding?.includes('Someone else controls')) ? 'Everything we found is cut off or clean, and there is nothing left to do right now. Let time run and watch for alerts.' : 'Nothing urgent right now. Let time run and watch for alerts.', wait: true };
   if (move.id.startsWith('isolate:') && v.hosts[move.to!].status !== 'compromised') return { text: 'There is no time to check this one. Cut the machine off first and ask later.', move: move.id };
   const care = careFor(v.scenario.id, move.id);
   if (care) return { text: care.words.hint, move: move.id };
   if (move.clues?.some((c) => c.label === 'You saw')) return { text: fill('We are not sure about {to} yet. Look once more and take your time, because the first look makes the second one quicker.', move), move: move.id };
+  if (move.id.startsWith('call:') && when(move.id) !== undefined) return { text: fill('Something new came in about {to} since we last called. Ring once more.', move), move: move.id };
+  if (move.id.startsWith('look:') && v.hosts[move.to!].facts.some((f) => f.label.startsWith('Checked at'))) return { text: fill('We were at {to} before, and new records say that somebody went there afterwards. Go through it once more.', move), move: move.id };
+  if (move.id.startsWith('hunt:')) {
+    const zone = move.id.slice(5), found = Object.values(v.hosts).filter((h) => (h.status === 'compromised' || h.status === 'isolated') && ZONES.get(h.id) === zone).at(-1), before = when(move.id);
+    return { text: before !== undefined && !found ? `The last search of ${WHERE[zone]} was a while ago, and quiet intruders move on.` : found ? `We found one of them on ${the(found.id)}. I do not believe that it was the only one on ${WHERE[zone]}.`.replace('on the harbor gate', 'at the harbor gate').replace('on the port', 'in the port') : `Somebody has been in the company today, and nobody has searched ${WHERE[zone]} yet.`, move: move.id };
+  }
   return { text: hintOf(move), move: move.id };
 }
+const ZONES = new Map(HOSTS.map((h) => [h.id, h.segment as string]));
 /** The jobs that come up most get more than one way to say it. */
 const AGAIN: Record<string, string[]> = {
   check: [DEFEND.check, 'Something rang about {to}. I would look at that one next.', 'I do not like the alert about {to}. What does the evidence say?'],

@@ -74,7 +74,7 @@ describe('asking before telling', () => {
         if (!hint.choices || !e.length) continue;
         expect(e[0].feedback, pick).toBeDefined(); expect(e.slice(1).every((x) => !x.feedback)).toBe(true);
         expect(e[0].feedback!.text.match(/[.](\s|$)/g)!.length).toBeLessThanOrEqual(2);
-        if (pick === hint.move) expect(e[0].feedback!.good).toBe(true);
+        if (pick === hint.move) expect(e[0].feedback!.good || e[0].feedback!.held).toBe(true);
         if (e[0].feedback!.good) good++; else weak++;
       }
     }, ['guided']);

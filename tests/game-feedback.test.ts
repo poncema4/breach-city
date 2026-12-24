@@ -39,6 +39,8 @@ describe('feedback is true to the moment', () => {
           if (v.alerts.some((a) => a.host === m.to && a.urgent && a.state === 'new')) { urgent++; expect(f.good, where).toBe(true); }
         }
         if (m.id.startsWith('buy:') && !f.good) { expect(FITS[scenario]).not.toContain(m.id.slice(4)); expect(text).not.toMatch(/protects you more/); }
+        // Good work that met a defense is neither a success nor a mistake, and the verdict says so.
+        if (f.held) { expect(f.good, where).toBe(false); expect(events.some((e) => e.outcome === 'blocked'), where).toBe(true); return; }
         if (m.id === v.hint!.move) expect(f.good, where).toBe(true);
         if (!f.good) {
           weak++;

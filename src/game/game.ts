@@ -11,13 +11,14 @@ import { finishGame } from './ending';
 import { newsFor, remember, takenAway } from './news';
 import { feedbackFor, Voice } from './verdicts';
 import { hintFor } from './hints';
+import { Words } from './words';
 import { noteProgress } from './tasks';
 import { surprise, plan } from './surprises';
 import { evidenceFor } from './evidence';
 import { habitsOf } from './people';
 import { attackHolds, goals, outage, disruptionOf } from './rules';
-import { foeOf, paceOf } from './setup';
-import { addHeat, alive, createState, emit, held, listed, mentionsIn, varied, type Act, type Overrides, type State } from './state';
+import { foeOf, LOCK, LOOK, paceOf, SHUT, WARN } from './setup';
+import { addHeat, alarm, alive, createState, emit, held, listed, mentionsIn, varied, type Act, type Overrides, type State } from './state';
 import type { CreateGame, Game, GameEvent, GameView, Move } from './types';
 import type { DefenseId } from '../sim/types';
 import { canContinue, viewFor } from './view';
@@ -31,11 +32,12 @@ function judge(s: State): void {
   if (s.phase !== 'live') return;
   noteProgress(s);
   if (goals(s).every((g) => g.done)) return finishGame(s, 'attacker', 'goal');
-  if (s.done.has('encrypted')) return finishGame(s, 'defender', 'lights-out');
+  if (s.done.has('encrypted')) { if (s.side === 'attacker') addHeat(s, 100); return finishGame(s, 'defender', 'lights-out'); }
   if (s.done.has('settled')) return finishGame(s, 'defender', 'settled');
   if (s.side === 'attacker') {
     if (s.heat >= 100) return finishGame(s, 'defender', 'caught');
-    if (!alive(s).length && !canContinue(s)) return finishGame(s, 'defender', 'locked-out');
+    // Whoever has been thrown out for good has been caught, and the bar says the same.
+    if (!alive(s).length && !canContinue(s)) { addHeat(s, 100); return finishGame(s, 'defender', 'locked-out'); }
   } else if (100 - s.lostWork <= WORK_FLOOR) return finishGame(s, 'attacker', 'stopped-work');
   if (s.minute >= s.deadline) finishGame(s, 'defender', 'time');
 }
@@ -55,7 +57,7 @@ function computerAttacks(s: State): void {
   const emergency = s.facts.has('shielded') || s.portUp || s.paymentsHeld || s.bridgeUp || s.cablesStopped || s.outsideBlocked;
   const story = storyOf(s), waiting = !!story && (s.facts.has('shielded') || s.portUp || s.paymentsHeld || s.phonesFrozen);
   if (!held(s).length && !story?.foothold?.(s) && !s.outsideBlocked && !waiting && s.entriesUsed >= foeOf(s).entries) return finishGame(s, 'defender', 'gave-up');
-  const pick = best(attackMoves(s), (m) => { const x = attackScore(m, v); return x > 60 ? x + s.roll() * 70 : x; });
+  const pick = best(attackMoves(s), (m) => { const x = attackScore(m, v, true); return x > 60 ? x + s.roll() * 70 : x; });
   const act = pick.move as Act;
   if (act.kind === 'wait' && pick.score < 60 && !emergency && ++s.waits > 2) {
     const settle = attackMoves(s).find((m) => m.kind === 'settle');
@@ -94,15 +96,31 @@ function computerDefends(s: State): void {
     return;
   }
   if (s.minute < s.defendIdleUntil) return;
+  // The bar says what they do. Nobody searches while nobody worries, and nobody locks anything before they are sure that somebody is here.
+  const may = (m: Act) => m.group === 'recover' || (m.group === 'investigate' ? s.heat >= LOOK || s.facts.has('public') : s.heat >= LOCK || s.facts.has('public') && m.id === 'shield:partner' || s.alerts.some((a) => a.urgent && a.state === 'new' && a.host === m.to));
   const calm = !s.confirmed.size && !s.alerts.some((a) => a.state === 'new' || a.finding?.includes('Someone else controls')) && !Object.values(s.status).includes('isolated')
     && !s.facts.has('shielded') && !s.paymentsHeld && !s.portUp && !s.onPaper && !(s.facts.has('fix-out') && !s.facts.has('fixed'));
   if (calm) return;
   const v = viewFor(s, 'defender');
-  const pick = best(defendMoves(s, true), (m) => (s.minute - (s.defendLast.get(m.id) ?? -999) < REPEAT(m.id) * 1.5 ? -1 : defendScore(m, v)));
+  const pick = best(defendMoves(s, true).filter(may), (m) => (s.minute - (s.defendLast.get(m.id) ?? -999) < REPEAT(m.id) * 1.5 ? -1 : defendScore(m, v)));
   if (pick.score < 100) { s.defendIdleUntil = s.minute + 5; return; }
   const act = pick.move as Act;
   s.defendLast.set(act.id, s.minute);
   s.defendJob = { act, doneAt: s.minute + act.minutes };
+}
+
+/** The bar crosses a line, and the other side does something about it. The player hears what that means. */
+const LINES: [at: number, title: string, detail: string][] = [
+  [LOOK, 'Somebody looks into it', 'A few odd lines were read twice. From now on they check alarms, and nobody is sure of anything yet.'],
+  [LOCK, 'They are searching for you', 'They know that somebody is here. From now on they lock machines and logins. Lie low or wipe tracks, and they lose the trail.'],
+  [WARN, 'This is the last warning', 'They are one step behind you. The next loud thing ends it, so sit still or clean up.']];
+function tellBar(s: State): void {
+  if (s.side !== 'attacker' || s.phase !== 'live') return;
+  while (s.told && s.heat < LINES[s.told - 1][0] - 10) s.told--;
+  const now = LINES.filter(([at]) => s.heat >= at).length;
+  if (now <= s.told || s.heat >= 100) return;
+  s.told = now;
+  emit(s, 'defender', 'info', { title: LINES[now - 1][1], detail: LINES[now - 1][2], from: 'soc', to: 'soc', seen: true });
 }
 
 /** Some stories have news of their own. */
@@ -113,6 +131,7 @@ function tellTime(s: State): void {
   story.tick(s);
   if (s.facts.has('public') && !before.has('public')) {
     emit(s, 'defender', 'info', { title: 'A new hole is in the news', detail: 'The maker of the file transfer program warns everyone. Strangers can get in without a login, and there is no fix yet.', from: 'internet', to: 'partner', show: 'message', seen: true });
+    if (s.side === 'attacker') alarm(s, SHUT, 'the hole that you use is in the news');
     deliver(s, makeAlert(s, 'notice', 'partner', true));
   }
   if (s.facts.has('fix-out') && !before.has('fix-out')) emit(s, 'defender', 'info', { title: 'The supplier publishes a fix', detail: 'It closes the hole for everyone who installs it. It does not throw anyone out.', from: 'internet', to: 'partner', show: 'fix-arrives', seen: true });
@@ -129,13 +148,14 @@ function run(s: State, minutes: number, stop: () => boolean = () => false): void
     surprise(s);
     // Cold goods forgive an hour without orders, and not much more.
     if (s.portUp || s.status.tos === 'isolated') { if (++s.coldMinutes === 90 && !s.onPaper) { s.lostWork += 4; emit(s, 'defender', 'info', { title: 'The first containers get warm', detail: 'Food and medicine wait for a truck that nobody can call. The paper plan or the bridge would help.', from: 'reefer', to: 'reefer', show: 'cold-alarm', seen: true }); } } else s.coldMinutes = 0;
-    if (s.minute % 12 === 0) addHeat(s, -1);
+    if (s.minute % (s.side === 'attacker' ? s.tuning.fade : 12) === 0) addHeat(s, -1);
+    for (const left of s.side === 'attacker' ? [180, 60] : []) if (s.deadline - s.minute === left) emit(s, 'defender', 'info', { title: `${left / 60 === 1 ? 'One hour' : `${['', '', 'Two', 'Three'][left / 60]} hours`} left`, detail: 'After that, a full check of every machine begins, and it will find what you left behind.', from: 'soc', to: 'soc', seen: true });
     // Alarms like company, so a real one sometimes arrives beside one that means nothing.
     for (const a of s.arriving.filter((x) => x.minute <= s.minute)) { deliver(s, a); if (s.side === 'defender' && s.roll() < 0.3) falseAlarm(s); }
     s.arriving = s.arriving.filter((x) => x.minute > s.minute);
     const quiet = s.defenses.has('logging') ? 0.45 : 1;
     if (s.roll() < (s.tuning.noise * quiet) / 60) { falseAlarm(s); if (s.side === 'defender' && s.roll() < 0.15) falseAlarm(s); }
-    if (s.side === 'defender') computerAttacks(s); else computerDefends(s);
+    if (s.side === 'defender') computerAttacks(s); else { computerDefends(s); tellBar(s); }
     judge(s);
   }
 }
@@ -168,7 +188,8 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
     if (own >= top * 0.86 || (s.side === 'defender' && top < 100 && act.group === 'investigate')) s.wise++;
   };
   const voice = new Voice();
-  const since = (n: number): GameEvent[] => s.events.slice(n).filter((e) => e.seen).map(asSeen);
+  const words = new Words(), plain = s.difficulty === 'guided';
+  const since = (n: number): GameEvent[] => s.events.slice(n).filter((e) => e.seen).map(asSeen).map((e) => (plain ? { ...e, detail: words.explain(e.detail, true) } : e));
   /** A defender who plugs a machine back in sees it come back, not that someone is still inside. History keeps the truth. */
   const asSeen = (e: GameEvent): GameEvent => { const c = copy(e); if (s.side === 'defender') for (const f of c.effects) if (f.status === 'compromised') f.status = 'healthy'; return c; };
 
@@ -176,23 +197,26 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
   let turnStart = 0;
   /** When the player last finished each move. */
   const lastDone = new Map<string, number>();
-  const tired = (id: string) => s.minute - (lastDone.get(id) ?? -999) < REPEAT(id);
   /** Counts everything that can change the choices, so they hold still while the player thinks. */
   const turn = () => s.seed * 31 + s.events.length * 7 + s.minute + s.alerts.length * 3 + s.budget * 5;
-  const nudge = (v: GameView) => (s.difficulty === 'guided' ? hintFor(v, list().map(publicMove), turn(), s.events.slice(turnStart).filter((e) => e.seen && e.outcome !== 'info').at(-1), tired) : undefined);
+  const nudge = (v: GameView) => (s.difficulty === 'guided' ? hintFor(v, list().map(publicMove), turn(), s.events.slice(turnStart).filter((e) => e.seen && e.outcome !== 'info').at(-1), (id) => lastDone.get(id), s.side === 'attacker' ? Math.max(s.reached, Math.min(3, s.task.far(s))) : s.reached) : undefined);
   /** After a guided choice, the first thing the player sees also says how good the choice was. */
   const judged = (events: GameEvent[], act: Act, was: GameView, hint: GameView['hint'], options: Move[]): GameEvent[] => {
-    if (events.length && hint?.choices) events[0].feedback = feedbackFor(voice, was, options, act.id, hint.move!, events, s.miss);
+    if (events.length && hint?.choices) events[0].feedback = feedbackFor(voice, was, options, act.id, hint.move!, events, s.miss, viewFor(s, s.side));
     return events;
   };
 
   return {
     view(): GameView {
       const v = viewFor(s, s.side, true), hint = nudge(v);
-      return { ...v, news: s.phase === 'prepare' ? [] : newsFor(s, before, list()), ...(hint ? { hint } : {}) };
+      return { ...v, news: s.phase === 'prepare' ? [] : newsFor(s, before, list()), ...(hint ? { hint: { ...hint, text: words.explain(hint.text, false) } } : {}) };
     },
     moves: () => list().map(publicMove),
-    evidence(id) { const act = list().find((m) => m.id === id); return act && evidenceFor(s, act); },
+    evidence(id) {
+      const act = list().find((m) => m.id === id), ev = act && evidenceFor(s, act);
+      // The tool and the story use the same words, explained ones included.
+      return ev?.says && plain ? { ...ev, says: words.explain(ev.says, false, nudge(viewFor(s, s.side))?.text) } : ev;
+    },
     habits: habitsOf,
     play(id, work) {
       const act = list().find((m) => m.id === id), n = s.events.length;
@@ -201,14 +225,17 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
       if (!act) throw new Error(`No such move right now: ${id}`);
       if (act.locked) throw new Error(`That move is locked: ${act.locked}`);
       const was = viewFor(s, s.side), options = s.difficulty === 'guided' ? list().map(publicMove) : [], hint = nudge(was);
+      if (hint) words.explain(hint.text, true);
       choose(act, was, list());
       s.miss = undefined;
       before = remember(s, list());
       ready = undefined;
       turnStart = n;
       s.turnAt = s.minute;
+      if (s.now) s.now = { ...s.now, heard: true };
       const skill = Number.isFinite(work?.skill) ? Math.max(0, Math.min(1, work!.skill)) : 0.5;
       s.skill = skill;
+      s.found = Number.isFinite(work?.found) ? Math.max(0, Math.min(1, work!.found!)) : undefined;
       // Clean work saves a few minutes and clumsy work costs some. Waiting is waiting, however well it is done.
       const minutes = act.minutes < 5 || act.kind === 'wait' ? act.minutes : Math.max(1, Math.round(act.minutes * (1 + (0.5 - skill) * (s.side === 'defender' ? (skill < 0.5 ? 0.6 : 0.4) : classic(s) === skill < 0.5 ? 0.6 : 0.3))));
       if (act.minutes && act.kind !== 'wait') { s.workSum += skill; s.workCount++; }
@@ -232,7 +259,10 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
       if (s.side === 'attacker') {
         beginAttack(s, act);
         run(s, minutes, () => !attackHolds(s, act));
-        if (s.phase === 'live') finishAttack(s, act);
+        if (s.phase === 'live') { finishAttack(s, act); tellBar(s); }
+        // Outside, with every door shut: after two hours nothing opens again, and they have the traces.
+        s.outside = alive(s).length || attackMoves(s).some((m) => !m.locked && m.kind !== 'wait' && m.kind !== 'settle') ? 0 : s.outside + minutes;
+        if (s.phase === 'live' && s.outside >= 120) { s.blame = 'the last way in was closed, and your traces were still there'; addHeat(s, 100); finishGame(s, 'defender', 'locked-out'); }
       } else {
         // Looking tells how things are at the moment you look, which is also what the tool has just shown. The minutes pass while you write it down.
         const open = act.group === 'investigate' && skill < 0.5 ? evidenceFor(s, act) : undefined;

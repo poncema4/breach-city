@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createGame, newGame } from '../src/game/game';
 import { DAYS, daysOf, startOf } from '../src/game/day';
 import { SCENARIOS } from '../src/game/scenarios';
+import { Words } from '../src/game/words';
 import { HOSTS } from '../src/sim/world';
 import type { ScenarioId } from '../src/game/types';
 import { at, follow, PLAIN, SIDES } from './shared/variety';
@@ -37,7 +38,9 @@ describe('the situation of the day', () => {
     for (const s of SCENARIOS) for (const side of SIDES) for (const d of daysOf(s.id)) {
       const v = newGame(at(s.id, side, 1), { day: d.id }).view();
       expect(v.today).toEqual({ id: d.id, title: d.title, text: d.text });
-      expect(v.hint!.text.startsWith(d.tip[side === 'attacker' ? 0 : 1]), `${s.id} ${d.id}`).toBe(true);
+      // Hard words in it get a few plain ones, so the comparison leaves the explained part out.
+      const tip = new Words().explain(d.tip[side === 'attacker' ? 0 : 1], false);
+      expect(v.hint!.text.startsWith(tip), `${s.id} ${d.id}`).toBe(true);
       expect(HOSTS.some((h) => h.id === v.start)).toBe(true); expect(HOSTS.some((h) => h.id === v.want)).toBe(true);
     }
   });

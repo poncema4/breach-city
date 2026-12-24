@@ -30,7 +30,7 @@ const PLAY: Tag[] = [
   tag('noise:2', 'Noticeable', 'This move looks unusual to security tools. Expect an alarm about half of the time, and more often in a well-guarded company.', 'It is often faster, so ask yourself whether the time you save is worth the attention.', 'edr'),
   tag('noise:3', 'Loud', 'This move is very likely to raise an alarm. Sending out large amounts of data and locking files are examples.', 'Attackers keep loud steps for the end, so a defender wants to catch them before that.', 'T1486'),
 
-  tag('heat', 'The suspicion meter', 'It shows how close the security team is to catching the attacker, from 0 to 100. Loud moves push it up, and quiet time slowly brings it down.', 'At 100 they cut every line at once, and the attack is over.', 'edr'),
+  tag('heat', 'The suspicion meter', 'It shows how close the security team is to catching the attacker, from 0 to 100. Every move adds to it, loud and clumsy ones the most, and lying low brings it down.', 'From 35 somebody looks into it, from 60 they lock machines, and at 100 you are caught.', 'edr'),
   tag('time-left', 'Time left', 'The minutes until the attack is certain to be found. Waiting lowers suspicion, but it uses up this time.', 'Every extra hour inside is another hour in which somebody might look.', 'threat-hunting'),
   tag('uptime', 'Work running', 'The share of normal company work that still gets done. It drops when machines are locked by an attacker or switched off by you.', 'A company that switches everything off is safe from the attacker, but it is also closed.', 'network-isolation'),
   tag('disruption:0', 'Stops no work', 'Nobody in the company notices this move. Looking and asking questions belong here.', 'Checking first is cheap when nothing urgent is happening.'),

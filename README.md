@@ -6,10 +6,10 @@ A company network is invisible, so this turns one into a city you can walk throu
 
 You pick a side and do the work by hand.
 
-- **Break in (red team).** Sweep the network with a scanner, write a letter somebody will believe, work out a password from the notes on a desk, talk your way past the help desk, carry data out below the alarm line. Clean work is quiet. Clumsy work gets you caught.
+- **Break in (red team).** Sweep the network with a scanner, write a letter somebody will believe, work out a password from the notes on a desk, talk your way past the help desk, carry data out below the alarm line. Every step moves the suspicion bar: clean work a little, loud or clumsy work a lot. Lie low and it sinks. When it is full, you are caught.
 - **Hold the city (blue team).** Spend a small budget, then read the records, search machines with a torch, call people back, pull the right cable, raise a bridge without stranding the trucks on it. Too little and the city falls. Too much and nobody can work.
 
-New to this? **Start here** on the first screen plays a guided break-in. The city shows what the company is, which building somebody wants and where it begins, and from then on there is always one clear next step.
+New to this? **Start here** on the first screen plays one whole beginner level with you, from the first click to the win, and says why each part matters. Get caught and you learn why, then try again. After that you can take the other side and stop the same kind of attack.
 
 The company, Orlo Freight, is made up. The ways in are not.
 

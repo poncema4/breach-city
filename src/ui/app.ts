@@ -58,7 +58,7 @@ export function createApp(city: City, reduced: boolean) {
   let game: Game | undefined, view: GameView | undefined, moves: Move[] = [], world = new LiveCity(), film: Playback | undefined, filmTime = 0, filmOn = false;
   let selected = -1, hovered = -1, room: Inside | undefined, item: Item | null = null, hoverItem: Item | null = null;
   let tools: Tool[] = [], tool: Tool | undefined, bench = false, mapOn = false, workNote = '', /** On phones: how much of the story the player has already gone past. */ readTo = 0, /** Where to go once the building we are in has closed again. */ errand = -1, beltAt = '', inUse: string[] = [], /** What the last move did to the bar at the top, shown for a moment. */ bump: { text: string; bad: boolean } | undefined, bumpOff = 0, /** The idea may be right and the hands clumsy: then the card is not green. */ slipped = false, /** The tools of this side while they are still loading. */ arriving: Promise<void> | undefined;
-  let speed = 1, paused = true, owed = 0, skipping = false, stale: { view: GameView; moves: Move[] } | undefined, verdict: { good: boolean; text: string } | undefined, flash = 0, story: SimEvent | undefined, log: SimEvent[] = [], follow = false, tab: 'story' | 'moves' = 'moves', endAt = 0;
+  let speed = 1, paused = true, owed = 0, skipping = false, stale: { view: GameView; moves: Move[] } | undefined, verdict: { good: boolean; text: string; held?: boolean } | undefined, flash = 0, story: SimEvent | undefined, log: SimEvent[] = [], follow = false, tab: 'story' | 'moves' = 'moves', endAt = 0;
   const calm: CityView = { hosts: HOSTS.map(blankLook), trails: [], lift: {}, beat: -1, minutes: 0 };
   let shown: CityView = calm;
 
@@ -84,7 +84,7 @@ export function createApp(city: City, reduced: boolean) {
     const attack = side === 'attacker', by = Math.round(attack ? now.heat - before.heat : now.uptime - before.uptime); if (!by || now.phase !== 'live' || before.phase !== 'live') return;
     const bad = attack ? by > 0 : by < 0; bump = { text: `${by > 0 ? '+' : ''}${by}`, bad }; clearTimeout(bumpOff); bumpOff = window.setTimeout(() => { bump = undefined; }, 2600);
     const line = attack ? [12, 35, 60, 85].filter((x) => before.heat < x && now.heat >= x).at(-1) : [85, 70, 50].filter((x) => before.uptime >= x && now.uptime < x).at(-1); if (line === undefined) return;
-    if (attack) { say(line === 12 ? 'Somebody saw something odd. Work quietly for a while.' : line === 35 ? 'They are looking for you now. Quiet moves, or lay low.' : line === 60 ? 'They know that someone is here. Every loud move can be the last.' : 'One more loud move and they have you.'); if (line >= 35) sound.alert(); else sound.tap(); }
+    if (attack) { say(line === 12 ? 'Somebody saw something odd. Work quietly for a while.' : line === 35 ? 'Somebody looks into it. Quiet moves now, or lie low.' : line === 60 ? 'They are searching for you, and they lock what they find.' : 'One more loud move and they have you.'); if (line >= 35) sound.alert(); else sound.tap(); }
     else say(line === 85 ? 'Parts of the company have stopped working.' : line === 70 ? 'A third of the work stands still. Bring something back if you can.' : 'Half of the company stands still.');
   }
 
@@ -125,7 +125,7 @@ export function createApp(city: City, reduced: boolean) {
   { const down = new Map<number, [number, number]>(); city.canvas.addEventListener('pointerdown', (e) => { down.set(e.pointerId, [e.clientX, e.clientY]); });
     addEventListener('pointermove', (e) => { const p = down.get(e.pointerId); if (!p) return; const d = Math.hypot(e.clientX - p[0], e.clientY - p[1]); if (down.size > 1) zoomed += d > 1 ? 0.2 : 0; else turned += d; down.set(e.pointerId, [e.clientX, e.clientY]); });
     for (const n of ['pointerup', 'pointercancel'] as const) addEventListener(n, (e) => { down.delete(e.pointerId); }); city.canvas.addEventListener('wheel', () => { zoomed++; }, { passive: true }); }
-  function teach(which: 'attacker' | 'defender') { teaching = true; scenario = 'invoice'; level = 'guided'; side = which; try { begin(which === 'attacker' ? 7 : 11, 'classic'); } finally { teaching = false; } }
+  function teach(which: 'attacker' | 'defender') { teaching = true; scenario = 'invoice'; level = 'guided'; side = which; try { begin(which === 'attacker' ? 85 : 11, 'classic'); } finally { teaching = false; } }
   function learnToPlay() {
     sound.open(); teach('attacker'); turned = zoomed = 0; const glow = (i: number) => { city.setTargets(i < 0 ? [] : [i]); aimed = ''; };
     tutorial.start({
@@ -294,7 +294,8 @@ export function createApp(city: City, reduced: boolean) {
   const toolOf = (m: Move) => tools.find((t) => t.fits(m));
   const spotOf = (m: Move) => [m.to, m.from].find((id): id is string => !!id && HOST_BY_ID.has(id)); // the list names it anyway, so it may glow before it was explored
   /** Does a move by hand: opens the right tool, and plays the move with how well it went. */
-  function work(m: Move) {
+  function work(m: Move, sure = false) {
+    if (m.id === 'settle' && !m.locked && !sure && !world.busy && view?.phase === 'live') { sound.tap(); say('This ends your attack before you reach the goal.', { label: 'End it anyway', run: () => work(m, true) }); return; } // giving up is never one slip of the finger
     if (!m.locked && game && !bench && world.busy) say('One moment. Your last step is still on its way.'); if (m.locked || !game || world.busy || bench) return; if (arriving) { const g = game; void arriving.then(() => { if (game === g) work(m); }); return; } const t = toolOf(m); if (!t) { act(m); return; }
     bench = true; sound.open(); let evidence: ToolJob['evidence'], habits: ToolJob['habits']; try { evidence = game.evidence(m.id); habits = [m.to, m.from].map((id) => (id && id !== 'internet' ? game!.habits(id) : undefined)).find(Boolean); } catch (e) { console.error(e); } const host = (id?: string) => (id ? HOST_BY_ID.get(id) : undefined);
     let seed = (saved?.seed ?? 1) + (saved?.did.length ?? 0) * 7919; for (const c of m.id) seed = (seed * 31 + c.charCodeAt(0)) >>> 0;
@@ -366,7 +367,7 @@ export function createApp(city: City, reduced: boolean) {
     return out;
   }
 
-  const heatWord = (x: number) => (x < 12 ? 'Nobody has noticed you' : x < 35 ? 'Someone saw something odd' : x < 60 ? 'They are looking for you' : x < 85 ? 'They know someone is here' : 'They are about to catch you');
+  const heatWord = (x: number) => (x < 12 ? 'Nobody has noticed you' : x < 35 ? 'Someone saw something odd' : x < 60 ? 'Somebody looks into it' : x < 85 ? 'They are searching for you' : 'They are about to catch you');
 
   /** One alert, with everything you can do about it right on the card. */
   function alertCard(a: Alert, busy: boolean): Node {
@@ -400,7 +401,7 @@ export function createApp(city: City, reduced: boolean) {
   function showItem(i: { floor: number; item: number }) { item = i; sound.tap(); city.showItem(i, true); }
 
   /** What your last move did, whether it was wise, and what the other side did meanwhile. Always right above the next decision. */
-  const result = (v: GameView): Node | null => !story || (!verdict && !v.news?.length && !workNote) ? null : h('div', { class: `result ${verdict ? (verdict.good ? (slipped || (side === 'attacker' && story.outcome === 'blocked') ? 'slip' : 'good') : 'bad') : slipped ? 'slip' : ''}` },
+  const result = (v: GameView): Node | null => !story || (!verdict && !v.news?.length && !workNote) ? null : h('div', { class: `result ${verdict ? (verdict.held ? 'held' : verdict.good ? (slipped || (side === 'attacker' && story.outcome === 'blocked') ? 'slip' : 'good') : 'bad') : slipped ? 'slip' : ''}` },
     h('b', { class: 'what' }, story.title), workNote && h('p', {}, workNote), verdict && h('p', {}, ...rich(verdict.text)),
     ...(v.news ?? []).map((n) => h('div', { class: 'news' }, h('b', {}, n.title), h('p', {}, ...rich(n.text)))));
 
