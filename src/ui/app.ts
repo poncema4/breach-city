@@ -160,7 +160,7 @@ export function createApp(city: City, reduced: boolean) {
 
   function go(next: Screen) {
     setMap(false); if (!teaching && !(tutorial.on && next === 'debrief')) tutorial.stop(); intro.stop(); coach.stop(); tool = undefined; city.setTargets([]);
-    if (city.inside) city.leave(); if (screen === 'play' && next !== 'debrief' && next !== 'play') notice.classList.remove('on');
+    if (city.inside) city.leave(); if (screen === 'play') notice.classList.remove('on'); // what was said in one game is not true in the next
     screen = next; delete root.dataset.phase; delete root.dataset.tab; delete root.dataset.busy; root.removeAttribute('data-belt'); selected = -1; root.removeAttribute('data-picked'); city.setSelected(-1); room = undefined; item = null; regions.clear(); root.dataset.screen = next; root.dataset.side = next === 'play' || next === 'cases' || next === 'debrief' ? side : '';
     if (next === 'title' || next === 'explore') { game = undefined; view = undefined; world = new LiveCity(); film = undefined; }
     city.load(film && next === 'replay' ? film : world.timeline);
@@ -255,7 +255,7 @@ export function createApp(city: City, reduced: boolean) {
   function begin(given?: unknown, dealt?: string) {
     const seed = typeof given === 'number' ? given : Number(new URLSearchParams(location.search).get('seed')) || Math.floor(Math.random() * 1e9);
     const last = `task:${scenario}:${side}`, first = level === 'guided' && !best(scenario, side) && !store.get(last), fresh = createGame({ scenario, side, difficulty: level, seed, task: dealt ?? (first ? 'classic' : undefined), avoid: dealt ? undefined : store.get(last) ?? undefined }); if (typeof given !== 'number') store.set(last, fresh.view().task.id); game = fresh; view = fresh.view(); moves = fresh.moves(); world = new LiveCity(); world.reset(statusOf);
-    story = undefined; stale = undefined; verdict = undefined; skipping = false; log = []; owed = 0; paused = true; speed = 1; endAt = 0; tab = 'moves'; go('play'); city.overview(1.6); syncLinks(); saved = teaching ? undefined : { task: view.task.id, scenario, side, level, seed, did: [] }; if (saved) try { localStorage.setItem(SAVE, JSON.stringify(saved)); } catch { /* storage is blocked */ } workNote = ''; readTo = 0; tools = []; const mine = side; arriving = loadTools(mine).then((t) => { if (side === mine && game === fresh) tools = t; }).catch((e: unknown) => { console.error(e); }).finally(() => { if (game === fresh) arriving = undefined; }); if (history.state !== 'play') history.pushState('play', ''); if (typeof given !== 'number') opening();
+    story = undefined; stale = undefined; verdict = undefined; bump = undefined; skipping = false; log = []; owed = 0; paused = true; speed = 1; endAt = 0; tab = 'moves'; go('play'); city.overview(1.6); syncLinks(); saved = teaching ? undefined : { task: view.task.id, scenario, side, level, seed, did: [] }; if (saved) try { localStorage.setItem(SAVE, JSON.stringify(saved)); } catch { /* storage is blocked */ } workNote = ''; readTo = 0; tools = []; const mine = side; arriving = loadTools(mine).then((t) => { if (side === mine && game === fresh) tools = t; }).catch((e: unknown) => { console.error(e); }).finally(() => { if (game === fresh) arriving = undefined; }); if (history.state !== 'play') history.pushState('play', ''); if (typeof given !== 'number') opening();
   }
 
   function syncLinks() {

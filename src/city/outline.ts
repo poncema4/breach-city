@@ -210,7 +210,7 @@ function close(o: Outline, shape: Shape, cells: Cell[], cut: Section['cut'], spa
     let far = 0; for (let q = N - 1; q >= jz * size && !far; q--) { const x = X((q % size) + 0.5); if (mark[q] && c.fronts.some(([a, b]) => x > a && x < b)) far = Z(((q / size) | 0) + 1) - c.zf; } if (far <= HANG) continue; let on = c; if (c.runs.length) { on = { zf: c.zf, zb: c.zf, runs: [], fronts: c.fronts }; groups.set(on, []); limited.set(on, limited.get(c)!); } cut[k] = on; groups.get(on)!.push(k); }
 
   // ---- loose things on the forecourt are no part of the walls: from here on the building is looked at without them
-  const whole = standing(o, () => false), made = partsOf(shape), out = apart(shape, made, o, cut), fate = forecourt(made, out, cut, step), tags = () => (fate.some(Boolean) ? Uint8Array.from(made.of, (id) => fate[id]) : null); let pieces = tags(); if (pieces) { ({ index, start, count } = without(shape, pieces, 1, 2)); o = measure(pos, index, start, count, cx, cy, cz, o); seen.clear(); }
+  const before = o.solid, whole = standing(o, () => false), made = partsOf(shape), out = apart(shape, made, o, cut), fate = forecourt(made, out, cut, step), tags = () => (fate.some(Boolean) ? Uint8Array.from(made.of, (id) => fate[id]) : null); let pieces = tags(); if (pieces) { ({ index, start, count } = without(shape, pieces, 1, 2)); o = measure(pos, index, start, count, cx, cy, cz, o); seen.clear(); }
 
   // ---- what stays in front: legs, masts, low things on the ground, and whatever carries a part that would hang in the air
   const bits = new Uint8Array(levels * N), drops = new Uint8Array(levels * N); let kept = false; const goes = (k: number, q: number) => { if (drops[k * N + q]) return true; const c = cut[k]; if (!c || !o.solid[k * N + q] || bits[k * N + q]) return false; const i = q % size, j = (q / size) | 0, x = X(i + 0.5); return Z(j + 0.5) > c.zf && c.fronts.some(([a, b]) => x > a && x < b); };
@@ -232,6 +232,10 @@ function close(o: Outline, shape: Shape, cells: Cell[], cut: Section['cut'], spa
   }
   // What hung on the front may have taken the upper half of something with it: the lower half goes as well.
   for (const p of made.parts) { const { box: [x0, x1, y0, y1, z0, z1], id } = p; if (fate[id] || !out(p) || y0 > 0.6 || z0 < (cut.find(Boolean)?.zf ?? Infinity) - 0.05 || Math.max(x1 - x0, z1 - z0) > 6.5) continue; const q = row((z0 + z1) / 2) * size + column((x0 + x1) / 2); let left = 0; for (let n = 0; n < 40; n++) if (!goes(Math.min(levels - 1, Math.floor((y0 + ((y1 - y0) * (n + 0.5)) / 40) / step)), q)) left++; if (left && left < 25) fate[id] = y1 <= LOW && y0 < 0.32 ? 1 : 2; }
+  // A foot is nothing without its leg: whatever carried something that is gone goes too, and so does the rail it ran on. Door steps and painted lines stay.
+  const line = cut.find(Boolean)?.zf ?? Infinity, low = made.parts.filter(({ box: [x0, x1, y0, y1, z0, z1], id }) => fate[id] !== 2 && y1 <= LOW + 0.1 && y0 < 0.32 && y1 - y0 > 0.05 && z0 > line - 0.05 && !(x1 - x0 > 1.5 && x1 - x0 > z1 - z0) && ((x1 - x0) * (z1 - z0) < 9 || Math.min(x1 - x0, z1 - z0) < 0.7)), feet: Piece[] = [];
+  for (const p of low) { const [x0, x1, , y1, z0, z1] = p.box; let all = 0, had = 0, lost = 0; for (let k = Math.ceil(y1 / step), top = Math.min(levels, k + 2); k < top; k++) for (let j = row(z0); j <= row(z1); j++) for (let i = column(x0); i <= column(x1); i++) { const q = j * size + i; all++; if (before[k * N + q]) { had++; if (!o.solid[k * N + q] || goes(k, q)) lost++; } } if (had > all * 0.15 && lost > had * 0.6) { fate[p.id] = 2; feet.push(p); } }
+  for (let n = 0; n < feet.length; n++) for (const p of low) { const a = p.box, b = feet[n].box, g = 0.06; if (fate[p.id] !== 2 && Math.min(a[1] - a[0], a[5] - a[4]) < 0.7 && a[0] < b[1] + g && b[0] < a[1] + g && a[2] < b[3] + g && b[2] < a[3] + g && a[4] < b[5] + g && b[4] < a[5] + g) { fate[p.id] = 2; feet.push(p); } }
   pieces = tags();
   let keep: Section['keep'] = null;
   if (kept) {
