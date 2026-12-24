@@ -15,6 +15,7 @@ export const CLASSIC: Ready = { tasks: ['classic'], days: [], surprises: false }
 export const FULL: Ready = { tasks: 'all', days: 'all', surprises: true };
 
 /** Every situation and surprise, with the classic assignment and these. */
+/** Tasks that good luck can finish in six moves are not dealt on expert. The other tasks of the story take twice as long. */
 const only = (...tasks: string[]): Ready => ({ ...FULL, tasks: ['classic', ...tasks] });
 /** Every assignment and surprise, on these days. */
 const on = (...days: string[]): Ready => ({ ...FULL, days });
@@ -23,7 +24,7 @@ const on = (...days: string[]): Ready => ({ ...FULL, days });
 // They are dealt on guided only.
 export const READY: Record<ScenarioId, Record<Side, Record<Difficulty, Ready>>> = {
   invoice: {
-    attacker: { guided: FULL, standard: FULL, expert: FULL },
+    attacker: { guided: FULL, standard: FULL, expert: only('backups') },
     defender: { guided: FULL, standard: FULL, expert: FULL },
   },
   'forgotten-login': {
@@ -31,7 +32,7 @@ export const READY: Record<ScenarioId, Record<Side, Record<Difficulty, Ready>>> 
     defender: { guided: FULL, standard: FULL, expert: FULL },
   },
   'trusted-update': {
-    attacker: { guided: FULL, standard: FULL, expert: FULL },
+    attacker: { guided: FULL, standard: FULL, expert: only('stay') },
     defender: { guided: FULL, standard: FULL, expert: FULL },
   },
   'helpful-assistant': {
@@ -43,7 +44,7 @@ export const READY: Record<ScenarioId, Record<Side, Record<Difficulty, Ready>>> 
     defender: { guided: FULL, standard: FULL, expert: FULL },
   },
   'help-desk-call': {
-    attacker: { guided: FULL, standard: FULL, expert: FULL },
+    attacker: { guided: FULL, standard: FULL, expert: only('lights') },
     defender: { guided: FULL, standard: FULL, expert: FULL },
   },
   'familiar-face': {

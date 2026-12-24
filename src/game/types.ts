@@ -121,6 +121,8 @@ export interface GameEvent extends SimEvent {
   feedback?: { good: boolean; text: string; /** The work was fine and a defense stopped it. Neither praise nor blame. */ held?: boolean };
   /** What the city should act out. */
   show?: Show;
+  /** The move of the player did not work. The title and the text say why, and nothing on the screen may sound like success. */
+  failed?: boolean;
   /** False when it happened out of the player's sight. Shown in the debrief replay. */
   seen: boolean;
 }
@@ -178,6 +180,8 @@ export interface Ending {
   turningPoints: TurningPoint[];
   /** How it went: clean, with a price, almost, over early, or simply over. */
   outcome?: 'clean' | 'price' | 'near' | 'early' | 'over';
+  /** One sentence for grades A, B and C: what stood between this game and a better grade. */
+  missed?: string;
   /** What counts in this story, in the order to show it. Shown in place of machines, data, backups and work. */
   facts?: { value: string; label: string }[];
 }
@@ -216,6 +220,8 @@ export interface GameView {
   /** Defender, prepare phase. */
   budget: number;
   uptime: number;
+  /** Defender: why work stands still right now, in plain words. Missing while nothing is switched off or broken. */
+  toll?: string;
   /** Attacker only: what is left to do. */
   goals?: { id: string; text: string; done: boolean }[];
   /** Attacker only: minutes until the attack is certain to be found. */

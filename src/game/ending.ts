@@ -1,5 +1,5 @@
 import { alive, cap, clock, emit, listed, moment, plural, span, the, type Moment, type State } from './state';
-import { DEFENSE_BY_ID } from './defenses';
+import { spokenName } from './defenses';
 import { storyOf } from './stories';
 import { goals, uptime } from './rules';
 import type { Ending, Side } from './types';
@@ -13,8 +13,9 @@ export function finishGame(s: State, winner: Side, reason: Reason): void {
   const stillIn = alive(s).length, stolen = s.sent.size > 0, work = uptime(s);
   const lost = encrypted + stillIn;
   const how = outcome(s, winner === s.side, reason, work);
+  const mark = grade(s, winner, encrypted, work, how), missed = missedBy(s, winner, encrypted, work, mark);
   const e: Ending = {
-    winner, ...core(s, winner, reason), grade: grade(s, winner, encrypted, work, how),
+    winner, ...core(s, winner, reason), grade: mark, ...(missed ? { missed } : {}),
     machinesLost: lost, dataStolen: stolen || s.facts.has('out'), recoverable: !s.backupsDead, uptime: work, turningPoints: [],
   };
   const facts = storyOf(s)?.report?.(s, work, lost);
@@ -102,6 +103,27 @@ const HARDER: Record<State['difficulty'], number> = { guided: 0, standard: 16, e
 /** Alerts nobody answered and machines nobody cleaned, when the day ends. */
 export const leftOpen = (s: State) => ({ alerts: s.alerts.filter((a) => a.state === 'new').length, machines: Object.entries(s.status).filter(([, x]) => x === 'isolated').map(([h]) => h) });
 
+/** The one thing that cost the most points, in one sentence. It counts with the same numbers as the grade. */
+function missedBy(s: State, winner: Side, encrypted: number, work: number, mark: Ending['grade']): string | undefined {
+  if (mark === 'S' || mark === 'D') return undefined;
+  if (winner !== s.side) return 'You lost this one, and only a win earns more than a C.';
+  const next = mark === 'A' ? 'an S' : mark === 'B' ? 'an A' : 'a B', cost: [number, string][] = [
+    [(0.9 - hands(s)) * 36, `Steadier hands with the tools were missing for ${next}.`],
+    [(1 - sense(s)) * 30, `Better choices were missing for ${next}, because a stronger move was often on offer.`]];
+  // The very best grade has two gates of its own, and points alone do not open them.
+  if (mark === 'A' && hands(s) < 0.7) return cost[0][1];
+  if (mark === 'A' && sense(s) < 0.75) return cost[1][1];
+  if (s.side === 'attacker') {
+    const cut = s.moments.filter((m) => m.tag?.startsWith('cut:')).length, walls = s.moments.filter((m) => m.tag?.startsWith('block:')).length;
+    cost.push([(s.peakHeat - 25) * 0.5, `Suspicion climbed to ${Math.round(s.peakHeat)} of 100, and that kept you from ${next}.`], [(s.minute / s.deadline - 0.2) * 12, `It took ${span(s.minute)}, and a quicker attack would have come closer to ${next}.`], [cut * 2, `They cut you off on the way, and that kept you from ${next}.`], [walls * 2, `You ran into ${plural(walls, 'defense')}, and that kept you from ${next}.`]);
+  } else {
+    const open = leftOpen(s), left = open.alerts + open.machines.length, n = s.everInfected.size;
+    cost.push([n * 2.5 + encrypted * 2, `They got into ${plural(n, 'machine')}, and that kept you from ${next}.`], [(100 - work) * 0.9, `Only ${work}% of the work got done, and that kept you from ${next}.`], [Math.min(12, left * 2), `${left === 1 ? 'One alert or machine was' : `${left} alerts and machines were`} still open at the end, and that kept you from ${next}.`], [broken(s) ? 14 : 0, `You had promised something and could not keep it, and that kept you from ${next}.`],
+      [s.sent.size * 20 + (storyOf(s)?.harm?.(s) ?? 0), `Something got lost that you cannot get back, and that kept you from ${next}.`]);
+  }
+  return cost.sort((a, b) => b[0] - a[0])[0][1];
+}
+
 function grade(s: State, winner: Side, encrypted: number, work: number, how: Ending['outcome']): Ending['grade'] {
   // A game that was lost before it really began is the one thing that always gets the lowest grade, and a win never does.
   if (winner !== s.side && how === 'early') return 'D';
@@ -173,7 +195,7 @@ function defenderMoments(s: State, winner: Side, work: number, reason: Reason): 
   else if (winner === 'defender') moment(s, { title: 'Work went on', learn: 'incident-response', good: true, weight: 3, tag: 'work', lesson: `${work}% of normal work got done during an attack. Most people went home without knowing how close it was.` });
   if (!s.defenses.has('logging')) fill(s, { title: 'Too many alarms, too little detail', learn: 'logging', good: false, weight: 1, lesson: 'Without central logging every tool tells its own small story, and false alarms eat the time you need for real ones.' });
   fill(s, { title: 'Alarms are not the only eyes', learn: 'threat-hunting', good: winner === 'defender', weight: 0.5, lesson: 'Some steps of this attack never raised an alarm. Searching without waiting for one is how quiet intruders are found.' });
-  fill(s, { title: 'What you bought set the stage', learn: s.defenses.size ? [...s.defenses][0] : 'least-privilege', good: s.defenses.size > 0, weight: 0.4, lesson: s.defenses.size ? `Before the day began you chose ${DEFENSE_BY_ID[[...s.defenses][0]].name.toLowerCase()}. Good preparation makes the attacker slower, and slow attackers get caught.` : 'You opened the city with no defenses at all. Even one of them would have forced the attackers to find another way.' });
+  fill(s, { title: 'What you bought set the stage', learn: s.defenses.size ? [...s.defenses][0] : 'least-privilege', good: s.defenses.size > 0, weight: 0.4, lesson: s.defenses.size ? `Before the day began you chose ${spokenName([...s.defenses][0])}. Good preparation makes the attacker slower, and slow attackers get caught.` : 'You opened the city with no defenses at all. Even one of them would have forced the attackers to find another way.' });
 }
 
 function attackerMoments(s: State, winner: Side, r: Reason): void {

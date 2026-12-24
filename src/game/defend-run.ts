@@ -68,7 +68,7 @@ const price = (s: State) => 1 - (s.skill - 0.5) * 1.4;
 export function finishDefend(s: State, a: Act): void {
   const n = s.events.length, mine = s.side === 'defender', d = mine ? s.skill - 0.5 : 0, looks = a.group === 'investigate';
   if (d < 0 && !looks && FIDDLY.has(a.kind) && s.roll() < -d * (s.difficulty === 'guided' ? 0.3 : 0.5)) {
-    emit(s, 'defender', 'defender', { title: 'That did not work', detail: `${a.kind === 'isolate' ? `The wrong cable. ${cap(the(a.to!))} is still online.` : 'One step was skipped, so nothing has changed.'} The time is gone. Try again, and take it slowly.`, seen: true, from: 'soc', to: a.to || 'soc' });
+    emit(s, 'defender', 'defender', { title: 'That did not work', detail: `${a.kind === 'isolate' ? `The wrong cable. ${cap(the(a.to!))} is still online.` : 'One step was skipped, so nothing has changed.'} The time is gone. Try again, and take it slowly.`, seen: true, failed: true, from: 'soc', to: a.to || 'soc' });
     return;
   }
   if (d) for (const k of [a.kind === 'isolate' ? a.to! : a.kind === 'care' ? 'story' : a.kind]) if (['isolate', 'care', 'bridge', 'cables', 'outside'].includes(a.kind) && !looks) s.weight.set(k, price(s));

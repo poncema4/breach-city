@@ -285,3 +285,4 @@ details { margin-top: 16px; } summary { cursor: pointer; font-size: 14.5px; font
   .right > .purse { position: sticky; top: -14px; z-index: 2; margin: -14px -18px 8px; padding: 10px 18px 6px; background: var(--panel); } .purse b { font-size: 26px; }
   .cases .case-split { display: flex !important; flex-direction: column; gap: 0; } .cases .levels { order: -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0 0 14px; } .cases .levels button { display: grid; place-items: center; min-height: 44px; padding: 7px 4px; text-align: center; } .cases .levels button b { width: 100%; text-align: center; } .cases .levels span { display: none; }
 }
+.toll { margin: 0 0 14px; padding: 9px 12px; border-radius: 8px; background: #3a3013; font-size: 14.5px; } .verdict .missed { margin-top: 8px; font-size: 15.5px; color: var(--soft); }

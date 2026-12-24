@@ -15,6 +15,8 @@ export interface Task {
   id: string; title: string;
   /** What to do and why, in one or two short sentences. */
   text: string;
+  /** Another text once things have changed, so that the line on the screen never tells old news. */
+  later?: (s: State) => string | undefined;
   /** The building that matters. */
   want: string;
   plan: Steps;
@@ -94,7 +96,7 @@ const ATTACK: Record<ScenarioId, Task[]> = {
     { id: 'lights', prize: 'one very bad day for this company', won: ['One very bad day', 'The servers are dark. You took nothing, and still nobody can work today.', 'The servers are dark. Nothing was stolen, and still nobody can work today.'], title: 'Turn off the servers', text: 'A rival pays for one bad day. Forget the data. Put your own phone on a borrowed account, reach the servers, and lock them.', want: 'dc', plan: ['Learn who works here', 'Get an administrator\'s login', 'Add your own phone', 'Lock the servers'],
       far: (s) => count(fact(s, 'people', 'password'), fact(s, 'admin', 'device', 'servers'), fact(s, 'device')), goals: (s) => [g('device', 'Put your own phone on the account', fact(s, 'device')), g('locked', 'Lock the servers', fact(s, 'locked'))], waive: ['out'], lean: { 'own-phone': 260, 'servers:': 210, 'copy:': -800, 'send:': -800, 'dump:': -800, 'raise:': -90 } }],
   'familiar-face': [
-    { id: 'classic', prize: 'a large payment that nobody can call back', title: 'Get the money and move it on', text: 'Win Grace\'s trust, get the money sent, and pass it on before the bank can call it back.', want: 'fin-01', plan: ['Learn how payments work', 'Build a face they trust', 'Get the money sent', 'Move it on'],
+    { id: 'classic', prize: 'money that nobody can call back', title: 'Get the money and move it on', text: 'Win Grace\'s trust, get the money sent, and pass it on before the bank can call it back.', want: 'fin-01', plan: ['Learn how payments work', 'Build a face they trust', 'Get the money sent', 'Move it on'],
       far: (s) => count(fact(s, 'chain'), fact(s, 'believes', 'paid'), fact(s, 'paid')), goals: (s) => [g('paid', 'Get the company to send the money', fact(s, 'paid')), g('gone', 'Move it on before the bank can call it back', fact(s, 'gone'))] },
     { id: 'small', prize: 'fifteen payments that nobody can call back', won: ['Fifteen small signatures', 'Fifteen payments left, each too small for a second look. Together they are a fortune.', 'Fifteen payments left, each too small for a second look. Together they were a fortune.'], title: 'Many small sums', text: 'One large payment draws eyes. Have the money sent in small parts that need one signature each, and move them on.', want: 'fin-01', plan: ['Learn how payments work', 'Build a face they trust', 'Get fifteen small payments', 'Move them on'],
       far: (s) => count(fact(s, 'chain'), fact(s, 'believes', 'paid'), fact(s, 'parts')), goals: (s) => [g('parts', 'Get the money sent in small parts', fact(s, 'parts')), g('gone', 'Move it on before the bank can call it back', fact(s, 'gone'))], lean: { 'pay-big': -900, 'pay-parts': 60 } },
@@ -110,6 +112,8 @@ const ATTACK: Record<ScenarioId, Task[]> = {
 };
 
 const watched = (s: State): number => count(s.phase !== 'prepare', s.alerts.some((a) => a.state !== 'new'), s.alerts.some((a) => a.state === 'confirmed' || a.finding?.includes('Someone else controls')) || s.confirmed.size > 0);
+/** The day without a fix does not stay one. */
+const fixed = (s: State) => (s.facts.has('fixed') ? `The hole in your program is closed. ${s.facts.has('shielded') ? 'Open the partner door again, and make' : 'Make'} sure that nobody got in earlier.` : s.facts.has('fix-out') ? 'A program you use has a hole, and the fix is out now. Install it, and keep the files inside.' : undefined);
 const D = (id: string, title: string, text: string, want: string, last: string, foe: string, kept: Task['kept'], proud: string, sorry: string): Task => ({ id, title, text, want, plan: ['Spend your points', 'Check what looks odd', 'Find the intruder', last], far: watched, foe, kept, proud, sorry });
 const calm = (floor: number) => (s: State) => 100 - s.lostWork >= floor;
 /** Whether the first machine they took was found by a person and closed for good. */
@@ -136,7 +140,7 @@ const DEFEND: Record<ScenarioId, Task[]> = {
   'familiar-face': [D('classic', 'Keep the money home', 'Somebody wears the face of the finance chief. Find out who is real before the money is gone.', 'fin-01', 'Keep the money home', 'classic', undefined, '', ''),
     D('clean', 'Not one false payment', 'The auditors will read every line of this day. Not a single false payment may leave, even if it comes back later.', 'fin-01', 'No false payment', 'classic', (s) => !fact(s, 'paid', 'saved', 'gone'), 'Not one false payment left the company.', 'A false payment did leave, and the auditors will ask about it.'),
     D('book', 'Keep the phone book honest', 'People here trust the phone list. Make sure that no stranger gets a number into it.', 'fin-05', 'Keep the list honest', 'classic', (s) => !fact(s, 'number'), 'Every number in the phone list belongs to who it says.', 'A stranger\'s number stood in the phone list for a while.')],
-  'unlocked-window': [D('classic', 'Get through the day without a fix', 'A program you use has a hole, and there is no repair yet. Keep the files inside until there is one.', 'partner', 'Close the hole', 'classic', undefined, '', ''),
+  'unlocked-window': [{ ...D('classic', 'Get through the day without a fix', 'A program you use has a hole, and there is no repair yet. Keep the files inside until there is one.', 'partner', 'Close the hole', 'classic', undefined, '', ''), later: fixed },
     D('payslips', 'Protect the payslips', 'The payslips of 640 people lie on the gateway. Whatever else happens, nobody may copy them.', 'partner', 'Keep the payslips safe', 'classic', (s) => !fact(s, 'got-pay'), 'Nobody ever touched the payslips.', 'Somebody copied the payslips of 640 people before you were done.'),
     D('open', 'Keep the partners happy', 'Customs and partners need the gateway today. Fix the hole, and keep at least 88 percent of the work going.', 'partner', 'Keep the gateway open', 'classic', calm(88), 'Partners hardly noticed that anything had happened.', 'The files are safe, and the partners waited half a day for theirs.')],
 };

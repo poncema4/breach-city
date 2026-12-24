@@ -63,7 +63,7 @@ export function finishStep(s: State, a: Act): void {
   const base = (x.odds?.(s) ?? 1) + (s.side === 'defender' ? foeOf(s).charm ?? 0 : 0), odds = (skill: number) => Math.min(0.97, base + (s.side === 'attacker' ? (skill - 0.5) * (skill < 0.5 ? 0.6 : 0.5) : 0));
   if (x.odds && !convinced(s, odds)) {
     const m = x.miss!;
-    emit(s, 'attacker', 'info', { title: say(s, m.title), detail: say(s, m.detail), from: a.from, to: a.to, lesson: x.lesson });
+    emit(s, 'attacker', 'info', { title: say(s, m.title), detail: say(s, m.detail), from: a.from, to: a.to, lesson: x.lesson, failed: true });
     wrong(s, a, 9);
     if (m.alert) deliver(s, makeAlert(s, m.alert, m.at ?? a.to!, true, a.from, true));
     return;
@@ -78,7 +78,7 @@ export function finishStep(s: State, a: Act): void {
   if (x.missing) worked(s, x.missing.by, x.missing.title, say(s, x.missing.what), x.missing.weight);
   if (x.heat) addHeat(s, x.heat);
   // Beginners get a sign of every step that counts. What they make of it is up to them.
-  if (x.alert) noticed(s, a, x.alert.kind, x.alert.at, s.side === 'defender' && s.difficulty === 'guided' && x.noise > 0); else if (s.side === 'attacker') rise(s, x.noise, dayHeat(s, a), a.label); else addHeat(s, [0.5, 3, 7, 14][x.noise] * s.tuning.heat * dayHeat(s, a));
+  if (x.alert) noticed(s, a, x.alert.kind, x.alert.at, s.side === 'defender' && s.difficulty === 'guided' && x.noise > 0); else if (s.side === 'attacker') rise(s, x.noise, dayHeat(s, a), a.label, a.from === 'internet'); else addHeat(s, [0.5, 3, 7, 14][x.noise] * s.tuning.heat * dayHeat(s, a));
 }
 
 /** Clean work makes less noise, clumsy work makes a lot more. At 0.5 nothing changes. */

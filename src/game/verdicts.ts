@@ -152,7 +152,21 @@ function weakness(m: Move, v: GameView): string[] {
 
 const severity = (a?: Alert) => (a ? { low: 0, medium: 1, high: 2 }[a.severity] + (a.urgent ? 3 : 0) : 0);
 
-export function feedbackFor(voice: Voice, v: GameView, moves: Move[], id: string, bestId: string, events: GameEvent[], miss?: 'hands' | 'luck', after?: GameView): { good: boolean; text: string; held?: boolean } {
+/** Words that would make a liar of the bar when it has just jumped. */
+const UNSEEN = /hard to (spot|see|tell|miss)|blends? in|silen|quiet|nobody|no one|no noise|small noise|do not wake|like any other|ordinary|normal login|little to go on|looked like work|before anyone|no questions|surprises|reads as real|costs little|calm|loud/i;
+/** Praise and the bar agree. When a move was expensive, the feedback says why, and nothing in it claims that nobody noticed. */
+export function feedbackFor(voice: Voice, v: GameView, moves: Move[], id: string, bestId: string, events: GameEvent[], miss?: 'hands' | 'luck', after?: GameView, cost?: string): { good: boolean; text: string; held?: boolean } {
+  const f = judge(voice, v, moves, id, bestId, events, miss, after);
+  if (!cost) return f;
+  const said = f.text.split(/(?<=\.) /);
+  // A weak choice keeps the sentence that names the stronger move.
+  if (!f.good && !f.held) return { ...f, text: `${cost} ${said.at(-1)}` };
+  const kept = said.filter((t, i) => (i === 0 && YES.includes(t) ? false : !UNSEEN.test(t)));
+  // Two sentences are enough: what it was good for, and what it cost.
+  const first = kept.at(-1) ?? (f.good && !miss && !events.some((e) => e.failed) ? voice.pick(['It worked, and it had a price.', 'A useful step, and not a free one.', 'It was worth doing, and it was noticed.', 'That got you further, and they felt it.']) : 'It was worth a try.');
+  return { ...f, text: `${first} ${cost}` };
+}
+function judge(voice: Voice, v: GameView, moves: Move[], id: string, bestId: string, events: GameEvent[], miss?: 'hands' | 'luck', after?: GameView): { good: boolean; text: string; held?: boolean } {
   const m = moves.find((x) => x.id === id)!, top = moves.find((x) => x.id === bestId)!, kind = kindOf(id);
 
   if (v.phase === 'prepare') {
@@ -178,7 +192,7 @@ export function feedbackFor(voice: Voice, v: GameView, moves: Move[], id: string
   if (!miss && v.side === 'attacker') { const e = events.find((x) => x.outcome === 'blocked' && x.side === 'attacker'); if (e) return { good: false, held: true, text: voice.pick(['This was not your mistake.', 'You could not know that.', 'A fair try, and it did not work.', 'It was worth trying, and the way is shut.'], ['A defense stood in the way, and now it is on your map.', 'Now you know what protects them here, so take another way.', 'You learned where their wall stands.', 'They were prepared for this, so look for a door they forgot.']) }; }
   // What was on offer and worked is never scolded. There may still have been a quicker way.
   const proved = !!after && !!m.to && (after.hosts[m.to].status === 'compromised' && host?.status !== 'compromised' || fresh.length > 0 && fresh.every((a) => after.alerts.find((x) => x.id === a.id)?.state !== 'new')), took = events.some((e) => e.side === 'attacker' && e.outcome === 'success');
-  if (!good && (v.side === 'attacker' ? took : ['check', 'call', 'look', 'hunt'].includes(kind) && (proved || events.some((e) => /hunt finds an? ?intruder|hunt finds intruders/.test(e.title))))) return { good: true, text: voice.pick(['That worked.', 'It worked out.', 'That brought you something.', 'It did the job.'], [`Even stronger was to ${small(top.label)}, because ${because(top, v)}.`]) };
+  if (!good && (v.side === 'attacker' ? took : ['check', 'call', 'look', 'hunt'].includes(kind) && (proved || events.some((e) => /hunt finds an? ?intruder|hunt finds intruders/.test(e.title))))) return { good: true, text: voice.pick(['That worked.', 'It worked out.', 'That brought you something.', 'It did the job.'], ['Even stronger was', 'The strongest move was', 'Better still was'].map((t) => `${t} to ${small(top.label)}, because ${because(top, v)}.`)) };
   if (good) {
     // Nobody is praised for something that did not work. The choice and the result are two things.
     if (miss) return { good, text: voice.pick(['The choice was sound.', 'The idea was right.', 'It was worth a try.'], miss === 'hands' ? ['Your hands let you down, and steadier work would have passed.', 'It failed because the work was hasty.', 'The rushed work gave you away.'] : ['It did not work this time, because people are not machines.', 'This person was careful today, and that can happen.', 'Even good work fails now and then.']) };

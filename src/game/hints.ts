@@ -5,6 +5,7 @@ import { START } from './defend-moves';
 import { choicesFor, questionFor } from './choices';
 import { personAt } from '../content/inside';
 import { HOSTS } from '../sim/world';
+import { PRICEY } from './cost';
 import { LOOK } from './setup';
 import { the, whoLong } from './state';
 import { tipFor } from './surprises';
@@ -52,9 +53,9 @@ const DEFEND: Record<string, string> = {
 const fill = (text: string, m: Move) => text.replace(/\{(to|from)\}/g, (_, end: 'to' | 'from') => { const id = m[end] ?? ''; return end === 'to' && personAt(id) && /^(mail|thread|call)/.test(m.id) ? whoLong(id) : the(id); }).replace(/(^|[.] )([a-z])/g, (_, gap: string, c: string) => gap + c.toUpperCase());
 
 /** `turn` changes only when something happens, so the same moment always offers the same choices in the same order. */
-export function hintFor(v: GameView, moves: Move[], turn = 0, last?: GameEvent, when: (id: string) => number | undefined = () => undefined, reached = v.plan.done): GameView['hint'] {
+export function hintFor(v: GameView, moves: Move[], turn = 0, last?: GameEvent, when: (id: string) => number | undefined = () => undefined, reached = v.plan.done, cost: (id: string) => number = () => 0): GameView['hint'] {
   if (v.difficulty !== 'guided' || v.phase === 'over') return undefined;
-  const plain = tied(v, moves, tip(v, moves, when), turn, reached), nudge = told(v, plain, moves.find((m) => m.id === plain?.move));
+  const plain = priced(v, moves, tied(v, moves, tip(v, moves, when), turn, reached), cost), nudge = told(v, plain, moves.find((m) => m.id === plain?.move));
   if (!nudge?.move) return nudge;
   const choices = choicesFor(v, moves, nudge.move, turn);
   return choices ? { ...nudge, question: questionFor(v, moves.find((m) => m.id === nudge.move)!, last), choices } : nudge;
@@ -65,6 +66,14 @@ function told(v: GameView, nudge: GameView['hint'], step?: Move): GameView['hint
   const day = DAY_BY_ID.get(v.today.id), first = v.side === 'attacker' ? v.minute === 0 : v.phase === 'prepare' && !v.defenses.length;
   const word = first ? day?.tip[v.side === 'attacker' ? 0 : 1] : v.now?.fresh ? (step ? tipFor(v.now, step) : v.now.tip) : v.side === 'defender' && v.task.id !== 'classic' && nudge?.move?.startsWith('check:') && v.alerts.find((a) => `check:${a.id}` === nudge.move)?.host === v.want ? 'This is about the one place you promised to protect.' : undefined;
   return nudge && word ? { ...nudge, text: `${word} ${nudge.text}` } : nudge;
+}
+
+/** A step that moves the bar a lot is still the right one now and then. The advice says so before, and says what it is good for. */
+function priced(v: GameView, moves: Move[], nudge: GameView['hint'], cost: (id: string) => number): GameView['hint'] {
+  const m = nudge?.move && moves.find((x) => x.id === nudge.move), n = m && v.side === 'attacker' ? cost(m.id) : 0;
+  if (!nudge || !m || n < PRICEY) return nudge;
+  const worth = ({ 'get-in': 'without a way in there is no plan', 'look-around': 'we see more of the city afterwards', spread: 'it brings us closer to the goal', finish: 'it is what we came for', hide: 'it keeps the plan alive' } as Record<string, string>)[m.group] ?? (m.family === 'pack-data' ? 'it is what we came for' : 'a better login saves us many other steps');
+  return { ...nudge, text: `${nudge.text} It is a risk of about ${n} on the bar, and it is worth it, because ${worth}.` };
 }
 
 const low = (t: string) => t[0].toLowerCase() + t.slice(1).replace(/\byour\b/g, 'our');
@@ -108,6 +117,7 @@ function tip(v: GameView, moves: Move[], when: (id: string) => number | undefine
   if (v.side === 'attacker') {
     const { move } = best(moves, (m) => attackScore(m, v));
     if (!move) return undefined;
+    if (move.id === 'lay-low' && v.links?.bridge === false) return { text: 'The server bridge is up, and nothing crosses it. They lower it again soon, so wait for that.', move: move.id };
     const step = stepFor(v.scenario.id, move.id);
     if (step) return { text: step.words.hint, move: move.id };
     const kind = move.id.split(':')[0], mood = moodOf(v);

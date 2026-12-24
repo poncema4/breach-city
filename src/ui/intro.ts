@@ -37,7 +37,7 @@ export function createIntro(root: HTMLElement) {
       cards = [
         ...(whole.city ? [{ title: 'This city is a company', text: 'Orlo Freight moves goods by ship and truck. Every building is one of its computers, and every street is a connection between them.', go: () => s.overview() }] : []),
         { title: v.task.title, text: v.task.text, go: () => s.look(v.want) },
-        ...(whole.story && !whole.city ? [{ title: `This is ${o.wantTitle}`, text: o.wantText, go: () => s.look(o.want) }] : []),
+        ...(whole.story && !whole.city && v.want === o.want ? [{ title: `This is ${o.wantTitle}`, text: o.wantText, go: () => s.look(o.want) }] : []),
         ...(whole.story ? [{ title: attack ? 'You start small' : 'They will start small', text: from, go: () => s.look(v.start) }] : []),
         ...(v.today.id !== 'ordinary' && v.today.text ? [{ title: v.today.title, text: v.today.text, go: () => s.overview() }] : []),
         { title: 'Your plan', text: attack ? 'Work your way through, and do not get noticed.' : 'You cannot watch every building, so tools raise an alert when something looks odd.', list: v.plan.steps, go: () => s.overview() },

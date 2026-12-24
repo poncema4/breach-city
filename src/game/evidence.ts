@@ -42,7 +42,14 @@ const spots = (s: State, h: string): Line[] => {
 };
 const STARTERS: [string, string][] = [['the clock in the corner', 'starts with every machine'], ['the antivirus', 'starts first, and should'], ['the printer helper', 'came with the printer'], ['the update service', 'IT put it there'], ['the backup helper', 'runs once a night'], ['the phone program', 'opens every morning']];
 
+/** A line without a name in front of it is a sentence of its own, so it begins with a capital letter. */
 export function evidenceFor(s: State, a: Act): Evidence | undefined {
+  const ev = look(s, a), alone = (l: Line) => !l.who || !NAMED.has(ev!.kind) || l.what.startsWith(l.who) || /^(an?|the|one|\d+) /i.test(l.what);
+  return ev && { ...ev, lines: ev.lines.map((l) => (alone(l) ? { ...l, what: cap(l.what) } : l)) };
+}
+/** In these records the name and the deed make one sentence. */
+const NAMED = new Set<Evidence['kind']>(['login', 'proof', 'traffic', 'blocked']);
+function look(s: State, a: Act): Evidence | undefined {
   if (s.phase !== 'live') return undefined;
   if (a.side === 'attacker') return forAttacker(s, a);
   if (a.group !== 'investigate') return undefined;

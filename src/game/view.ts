@@ -1,6 +1,6 @@
 import { HOSTS } from '../sim/world';
 import { attackMoves } from './attack-moves';
-import { cutOff, disruptionOf, goals, importance, uptime } from './rules';
+import { cutOff, disruptionOf, goals, importance, tollOf, uptime } from './rules';
 import { storyOf } from './stories';
 import { progress } from './tasks';
 import { hasMemory, roomFor } from './rooms';
@@ -14,13 +14,14 @@ import type { GameView, HostView, Side } from './types';
 export function viewFor(s: State, side: Side, rooms = false): GameView {
   const attacker = side === 'attacker', over = s.phase === 'over', open = new Map<string, number>();
   if (!attacker) for (const a of s.alerts) if (a.state === 'new') open.set(a.host, (open.get(a.host) ?? 0) + 1);
-  const mine = attacker ? s.aim : s.task;
+  const mine = attacker ? s.aim : s.task, text = mine.later?.(s) ?? mine.text, toll = attacker || s.phase !== 'live' ? undefined : tollOf(s);
   return {
-    scenario: { ...s.scenario, briefing: { ...s.scenario.briefing }, goal: { ...s.scenario.goal }, targets: [...s.scenario.targets] },
+    // The goal is the one of this game, and not the usual one of the story.
+    scenario: { ...s.scenario, briefing: { ...s.scenario.briefing }, goal: { ...s.scenario.goal, [side]: text }, targets: [...s.scenario.targets] },
     side, difficulty: s.difficulty, phase: s.phase, minute: s.minute,
     hosts: Object.fromEntries(HOSTS.map((h) => [h.id, attacker ? attackerHost(s, h.id) : defenderHost(s, h.id, open.get(h.id) ?? 0)])),
     defenses: attacker && !over ? [...s.knownDefenses] : [...s.defenses],
-    task: { id: mine.id, title: mine.title, text: mine.text },
+    task: { id: mine.id, title: mine.title, text },
     want: mine.want, start: s.lead,
     plan: { steps: [...mine.plan], done: attacker === (s.side === 'attacker') ? progress(s) : 0 },
     today: { id: s.day.id, title: s.day.title, text: s.day.text },
@@ -32,6 +33,7 @@ export function viewFor(s: State, side: Side, rooms = false): GameView {
       id: a.id, minute: a.minute, host: a.host, title: a.title, raw: a.raw, plain: a.plain, severity: a.severity, state: a.state, ...(a.urgent ? { urgent: true } : {}), ...(a.ask ? { ask: true } : {}), ...(a.finding ? { finding: a.finding } : {}), ...(rooms ? { mentions: mentionsIn(a.title, a.raw, a.plain, a.finding) } : {}) })),
     budget: attacker ? 0 : s.budget,
     uptime: uptime(s),
+    ...(toll ? { toll } : {}),
     ...(attacker ? { goals: goals(s), timeLeft: Math.max(0, s.deadline - s.minute) } : {}),
     ...(rooms ? { rooms: Object.fromEntries(HOSTS.filter((h) => !attacker || s.known.has(h.id)).map((h) => [h.id, roomFor(s, h.id, side)])) } : {}),
     ...(storyOf(s)?.meters ? { meters: storyOf(s)!.meters!(s, attacker) } : {}),
@@ -62,6 +64,8 @@ function defenderHost(s: State, id: string, open: number): HostView {
     { label: h.kind === 'workstation' ? 'Who works here' : 'What it does', value: h.about },
     ...(st === 'isolated' ? [] : [{ label: 'If you cut it off', value: ['Nobody notices', 'A small corner stops', 'Several teams feel it', 'Much of the company stops'][disruptionOf(id)] + `, about ${Math.max(1, Math.round(importance(id)))}% of normal work` }]),
   ];
+  const shut = id === 'partner' && s.facts.has('shielded') ? 'You shut this door, and partners are waiting' : h.segment === 'port' && s.portUp ? 'The port bridge is up' : id === 'fin-01' && s.paymentsHeld ? 'You paused every payment' : h.segment === 'core' && s.bridgeUp ? 'The server bridge is up' : undefined;
+  if (shut) facts.push({ label: 'Closed for now', value: shut, good: false });
   if (open) facts.push({ label: 'Open alerts', value: String(open), good: false });
   if (s.suspected.has(id)) facts.push({ label: 'Evidence', value: 'Records on another machine point here', good: false });
   const c = s.checked.get(id);

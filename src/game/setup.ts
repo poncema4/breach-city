@@ -36,7 +36,7 @@ export const TUNING: Record<Difficulty, Tuning> = {
  */
 export const LOOK = 35, LOCK = 60, WARN = 85;
 /** One step by its noise, from quiet to very loud. */
-export const RISE = [5, 8, 12, 19];
+export const RISE = [1, 7, 12, 19];
 /** Something that went wrong, a machine that was found, a machine that was lost, and a login or a way in that was lost. */
 export const FAIL = 13, FOUND = 7, LOST = 10, SHUT = 7;
 /** Long stories have more steps than short ones, so each step weighs a little less there. All stay close to 1. */
@@ -77,30 +77,37 @@ export const FOE: Record<ScenarioId, Record<Difficulty, { loud: number; entries:
  * below 1 it is quicker, because the job is short, and above 1 it is slower. Guided games do without it.
  */
 export const TASK_PACE: Record<string, Partial<Record<Difficulty, number>>> = {
-  'invoice/classic': { standard: 1.25, expert: 1.4 },
-  'invoice/payroll': { standard: 1.24, expert: 1.25 },
-  'forgotten-login/copy': { standard: 0.86, expert: 0.78 },
-  'forgotten-login/dark': { standard: 0.84, expert: 0.95 },
-  'trusted-update/classic': { standard: 1.8, expert: 1.17 },
-  'trusted-update/mail': { standard: 0.67, expert: 0.85 },
-  'trusted-update/stay': { expert: 0.55, standard: 0.9 },
-  'helpful-assistant/classic': { standard: 0.74, expert: 0.85 },
-  'helpful-assistant/history': { standard: 1.9, expert: 1.3 },
-  'helpful-assistant/keys': { standard: 0.46, expert: 0.5 },
-  'cold-port/classic': { expert: 0.9, standard: 1.2 },
-  'cold-port/blind': { expert: 0.85, standard: 1.35 },
-  'cold-port/warning': { standard: 1.55, expert: 1.55 },
-  'help-desk-call/classic': { expert: 1.5, standard: 1.45 },
-  'help-desk-call/list': { standard: 0.55, expert: 0.47 },
-  'help-desk-call/lights': { standard: 0.85, expert: 1.8 },
-  'familiar-face/classic': { standard: 1.24, expert: 1.55 },
-  'familiar-face/small': { standard: 1.35, expert: 1.45 },
-  'familiar-face/number': { standard: 0.65, expert: 0.55 },
-  'unlocked-window/classic': { expert: 0.8 },
-  'unlocked-window/guest': { standard: 1.08, expert: 1.39 },
-  'unlocked-window/payslips': { standard: 1.4 },
-  'forgotten-login/classic': { standard: 1.2, expert: 1.3 },
-  'invoice/backups': { standard: 1.1 },
+  'invoice/classic': { standard: 0.69, expert: 0.77 },
+  'invoice/backups': { standard: 0.83, expert: 0.81 },
+  'forgotten-login/classic': { standard: 0.78, expert: 0.74 },
+  'forgotten-login/copy': { standard: 0.49, expert: 0.47 },
+  'forgotten-login/dark': { standard: 0.63, expert: 0.72 },
+  'trusted-update/classic': { standard: 0.99, expert: 0.69 },
+  'trusted-update/stay': { standard: 0.59, expert: 0.35 },
+  'helpful-assistant/classic': { standard: 0.5, expert: 0.34 },
+  'helpful-assistant/history': { standard: 0.86, expert: 0.85 },
+  'cold-port/classic': { standard: 0.45, expert: 0.41 },
+  'cold-port/blind': { standard: 0.51, expert: 0.64 },
+  'cold-port/warning': { standard: 0.85, expert: 1.16 },
+  'help-desk-call/classic': { standard: 0.6, expert: 0.6 },
+  'help-desk-call/lights': { standard: 0.5, expert: 0.79 },
+  'familiar-face/classic': { standard: 0.93, expert: 1.55 },
+  'familiar-face/small': { standard: 1.01, expert: 1.09 },
+  'unlocked-window/classic': { standard: 0.75, expert: 0.5 },
+  'unlocked-window/payslips': { standard: 1.05, expert: 0.5 },
+  'invoice/payroll': { standard: 0.55 },
+  'trusted-update/mail': { standard: 0.37 },
+  'help-desk-call/list': { standard: 0.4 },
+};
+/** Some assignments are over before a quicker team can do anything. There each step is a little louder instead. */
+export const TASK_HEAT: Record<string, Partial<Record<Difficulty, number>>> = {
+  'invoice/payroll': { standard: 1.13 },
+  'helpful-assistant/classic': { standard: 1.2 },
+  'help-desk-call/classic': { standard: 1.22 },
+  'help-desk-call/list': { standard: 1.64 },
+  'help-desk-call/lights': { standard: 1.18 },
+  'unlocked-window/classic': { expert: 1.33 },
+  'unlocked-window/payslips': { expert: 1.13 },
 };
 type Game = { scenario: { id: ScenarioId }; difficulty: Difficulty; task: { id: string } };
 export const foeOf = (s: Game) => FOE[s.scenario.id][s.difficulty];

@@ -35,4 +35,7 @@ export const GAME_DEFENSES: GameDefense[] = [
   { id: 'paper-plan', name: 'Paper plan for the port', what: 'The port has practiced working with clipboards and radios, so a stopped system slows it down and does not stop it.', short: 'A stopped port keeps moving at half speed. It does not keep anyone out.', cost: 2 },
 ];
 
+/** The names on the cards are titles. Inside a sentence some of them need an article or a few more words. */
+const SPOKEN: Partial<Record<DefenseId, string>> = { 'app-allowlisting': 'a list of approved programs', 'incident-response': 'a practiced plan', 'ot-segmentation': 'a guarded port bridge', 'data-cleanup': 'a rule to delete old files', 'desk-checks': 'identity checks at the help desk', 'call-back': 'a call-back rule', 'two-approvers': 'a second approver', 'least-privilege': 'the rule of least privilege', 'ai-guardrails': 'AI guardrails' };
+export const spokenName = (id: DefenseId): string => SPOKEN[id] ?? DEFENSE_BY_ID[id].name[0].toLowerCase() + DEFENSE_BY_ID[id].name.slice(1);
 export const DEFENSE_BY_ID = Object.fromEntries(GAME_DEFENSES.map((d) => [d.id, d])) as Record<DefenseId, GameDefense>;

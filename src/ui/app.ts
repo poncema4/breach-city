@@ -194,7 +194,7 @@ export function createApp(city: City, reduced: boolean) {
         const s = SCENARIO_BY_ID[scenario], real = caseById.get(s.realCase);
         list.replaceChildren(...SCENARIOS.map((x) => h('button', { role: 'radio', 'aria-checked': String(x.id === scenario), onclick: () => { scenario = x.id; sound.tap(); paint(); list.querySelector<HTMLElement>('[aria-checked=true]')?.focus(); } }, h('b', {}, x.title), h('span', {}, x.hook), best(x.id, side) && h('i', {}, `Best grade ${best(x.id, side)}`))));
         detail.replaceChildren(
-          h('p', { class: 'brief' }, s.briefing[side]), h('p', { class: 'goal' }, h('b', {}, best(scenario, side) ? 'Your task' : 'Your first task'), best(scenario, side) ? 'Every new game deals you another task, another day and other surprises.' : s.goal[side]),
+          h('p', { class: 'brief' }, s.briefing[side]), h('p', { class: 'goal' }, h('b', {}, best(scenario, side) || level !== 'guided' ? 'Your task' : 'What it is about'), best(scenario, side) || level !== 'guided' ? 'Every new game deals you another task, another day and other surprises.' : s.goal[side]),
           h('div', { class: 'levels', role: 'radiogroup', 'aria-label': 'Difficulty' }, ...LEVELS.map(([id, name, what]) => h('button', { role: 'radio', 'aria-checked': String(id === level), onclick: () => { level = id; sound.tap(); paint(); detail.querySelector<HTMLElement>('.levels [aria-checked=true]')?.focus(); } }, h('b', {}, name), h('span', {}, what)))),
           h('div', { class: 'go' }, h('button', { class: 'primary', onclick: begin }, side === 'attacker' ? 'Start the attack' : 'Start the shift'), real && h('button', { class: 'link', onclick: () => openGuide(real.id) }, `Based on a real breach: ${real.name}, ${real.year}`)));
       };
@@ -210,7 +210,7 @@ export function createApp(city: City, reduced: boolean) {
     debrief: () => {
       const e = view!.ending!, real = caseById.get(view!.scenario.realCase), won = e.winner === side;
       return [h('section', { class: `panel debrief ${won ? 'won' : 'lost'}` },
-        h('div', { class: 'verdict' }, h('div', {}, h('h2', { tabindex: '-1', 'data-first': true }, e.title), h('p', {}, e.summary)), tag('grade', e.grade, 'grade')),
+        h('div', { class: 'verdict' }, h('div', {}, h('h2', { tabindex: '-1', 'data-first': true }, e.title), h('p', {}, e.summary), e.missed && h('p', { class: 'missed' }, e.missed)), tag('grade', e.grade, 'grade')),
         h('dl', { class: 'facts' }, ...((e as typeof e & { facts?: { value: string; label: string }[] }).facts?.map((q): [string, string] => [q.value, q.label]) ?? [[String(e.machinesLost), e.machinesLost === 1 ? 'machine lost' : 'machines lost'], [e.dataStolen ? 'Yes' : 'No', 'data stolen'], [e.recoverable ? 'Safe' : 'Gone', 'backups'], [`${Math.round(e.uptime)}%`, 'of work kept running']]).map(([a, b]) => h('div', {}, h('dd', { class: 'num' }, a), h('dt', {}, b)))),
         h('div', { class: 'go' }, h('button', { class: 'primary', onclick: watchTruth }, side === 'defender' ? 'See what really happened' : 'Watch it all again'), h('button', { class: 'second', onclick: () => { side = side === 'attacker' ? 'defender' : 'attacker'; go('cases'); } }, side === 'attacker' ? 'Now defend against it' : 'Now try the attack'), h('button', { class: 'second', onclick: begin }, 'Play again'), h('button', { class: 'second', onclick: () => void share() }, icon('share'), 'Share')), nextCase(),
         h('h3', {}, 'The moments that decided it'),
@@ -269,7 +269,7 @@ export function createApp(city: City, reduced: boolean) {
   function receive(events: GameEvent[]) {
     const before = view!; if (!world.busy) stale = { view: before, moves }; view = game!.view(); moves = game!.moves(); syncLinks();
     const seen = events.filter((e) => e.seen); if (seen.length) skipping = false;
-    const told = seen.find((e) => e.feedback)?.feedback; if (told) verdict = told; else if (seen.length) verdict = undefined;
+    const told = seen.find((e) => e.feedback)?.feedback; if (told) verdict = told; else if (seen.length) verdict = undefined; if (events.some((e) => e.failed)) workNote = ''; // the hands were done, the job was not
     if (before.phase === 'prepare') { for (const e of seen) { story = e; log.push(e); live.textContent = `${e.title}. ${e.detail}`; } stale = undefined; if (view.phase === 'prepare') return; } // shopping happens at once
     else world.push(seen, statusOf, side === 'attacker' ? 0.72 : 0.6, (e) => {
       if (ALARMS.has(e.title) && story && seen.length > 1) alarm = e; else { story = e; alarm = undefined; } log.push(e); if (e.by) flash = world.time; live.textContent = `${e.title}. ${e.detail}`;
@@ -394,7 +394,7 @@ export function createApp(city: City, reduced: boolean) {
     const head = [
       h('button', { class: 'plain backlink', 'data-key': 'back', onclick: () => { if (item && room) { item = null; city.showItem(null, true); } else if (room) leave(); else choose(-1); } }, icon('back'), item ? 'The whole building' : room ? 'Step outside' : 'The whole city'),
       h('h2', {}, it ? it.name : hostName(x.id)), it ? h('p', {}, it.about) : part === 'all' ? about : null,
-      it?.prize && !(it as RoomItem).state ? h('p', { class: 'prize' }, side === 'attacker' && view ? 'This is worth taking.' : 'An attacker would want this.') : null, !it && h('p', { class: 'state', 'data-s': s.status }, tag(mine ? 'held' : `status:${s.status}`, mine ? 'You hold this machine' : STATUS[s.status])),
+      it?.prize && !(it as RoomItem).state ? h('p', { class: 'prize' }, side === 'attacker' && view ? 'This is worth taking.' : 'An attacker would want this.') : null, !it && h('p', { class: 'state', 'data-s': s.status }, tag(mine ? 'held' : `status:${s.status}`, mine ? 'You hold this machine' : s.status === 'healthy' && facts.some((f) => f.label === 'Closed for now') ? 'Closed for now' : STATUS[s.status])),
     ], rest = [
       part === 'rest' && !it && about, !it && !room && facts.length > 0 && h('dl', { class: 'hostfacts' }, ...facts.map((f) => h('div', { class: f.good === undefined ? '' : f.good ? 'yes' : 'no' }, h('dt', {}, f.label), h('dd', {}, f.value)))),
       !it && !room && x.segment !== 'office' && h('p', {}, tag(`host:${x.id}`, 'What is this in a real company?')),
@@ -432,8 +432,8 @@ export function createApp(city: City, reduced: boolean) {
     ]);
 
     const lit = world.time - flash < 3.5 ? story?.by : undefined;
-    regions.get('story')!.draw(JSON.stringify([story?.index, story?.title, alarm?.index, alarm?.title, log.length, v.alerts, v.keys, v.goals, prep, selected, busy, verdict, lit, v.defenses, v.meters, small, readTo, workNote, v.news]), () => {
-      const now = story, plan = h('ol', { class: 'plan', 'aria-label': 'Your plan' }, ...v.plan.steps.map((t, k) => h('li', { 'data-now': k === v.plan.done, 'data-done': k < v.plan.done }, t))), unread = small && !busy && !prep && v.phase === 'live' && log.length > readTo, told = unread ? result(v) : null, out: (Node | null)[] = [level !== 'guided' || small && unread && !tutorial.on ? null : plan, meters(v)], open = v.alerts.filter((a) => a.state === 'new' || a.state === 'confirmed').reverse().sort((a, b) => Number(b.state === 'confirmed') - Number(a.state === 'confirmed')), done = v.alerts.filter((a) => a.state === 'closed' || a.state === 'false-alarm').reverse();
+    regions.get('story')!.draw(JSON.stringify([story?.index, story?.title, alarm?.index, alarm?.title, log.length, v.alerts, v.keys, v.goals, prep, selected, busy, verdict, lit, v.defenses, v.meters, small, readTo, workNote, v.news, v.toll]), () => {
+      const now = story, plan = h('ol', { class: 'plan', 'aria-label': 'Your plan' }, ...v.plan.steps.map((t, k) => h('li', { 'data-now': k === v.plan.done, 'data-done': k < v.plan.done }, t))), unread = small && !busy && !prep && v.phase === 'live' && log.length > readTo, told = unread ? result(v) : null, out: (Node | null)[] = [level !== 'guided' || small && unread && !tutorial.on ? null : plan, meters(v), v.toll ? h('p', { class: 'toll' }, v.toll) : null], open = v.alerts.filter((a) => a.state === 'new' || a.state === 'confirmed').reverse().sort((a, b) => Number(b.state === 'confirmed') - Number(a.state === 'confirmed')), done = v.alerts.filter((a) => a.state === 'closed' || a.state === 'false-alarm').reverse();
       const latest = now && h('div', { class: 'now', 'data-o': now.outcome }, h('h2', {}, now.title), h('p', {}, ...rich(now.detail)), now.by && DEFENSE_BY_ID[now.by] ? h('p', { class: 'by' }, DEFENSE_BY_ID[now.by].name) : null, now.technique ? learn(now.technique.id, `Learn: ${plainName(now.technique.id)}`) : now.by ? learn(now.by, 'Learn how this works') : null, alarm && h('div', { class: 'alarm' }, h('b', {}, alarm.title), h('p', {}, ...rich(alarm.detail))));
       if (!attack && !prep) {
         if (told && latest) out.push(latest, told); out.push(h('h2', {}, open.length ? plural(open.length, 'open alert') : 'No open alerts'), open.length ? null : h('p', { class: 'quiet' }, v.alerts.length ? 'Everything here has been checked. Quiet does not always mean safe.' : 'Nothing yet. Quiet does not always mean safe.'), ...open.map((a) => alertCard(a, busy)));

@@ -2,14 +2,14 @@ import type { DefenseId } from '../sim/types';
 import { HOSTS } from '../sim/world';
 import { deliver, makeAlert, type AlertKind } from './alerts';
 import { READERS } from './attack-moves';
-import { DEFENSE_BY_ID } from './defenses';
+import { DEFENSE_BY_ID, spokenName } from './defenses';
 import { beginStep, finishStep, loudness } from './steps';
 import { FAIL, foeOf } from './setup';
 import { heatToday, oddsToday } from './day';
 import { heatNow, oddsNow, TO_PEOPLE } from './surprises';
 import type { StepAct } from './story';
 import type { LessonId } from './lessons';
-import { attackHolds, DATASETS, memoryOf, neighbours, opens, pathAllowed, portWall, protocolFor, writtenOn } from './rules';
+import { attackHolds, cutOff, DATASETS, memoryOf, neighbours, opens, pathAllowed, portWall, protocolFor, writtenOn } from './rules';
 import { personAt } from '../content/inside';
 import { alarm, rise, convinced, share, addHeat, cap, clock, emit, held, host, KEYS, listed, moment, plural, the, them, their, They, they, whoLong, type Act, type Dataset, type KeyId, type State } from './state';
 
@@ -46,7 +46,7 @@ export function noticed(s: State, a: Act, kind: AlertKind, at: string, sure = fa
   // A clumsy sign-in or a clumsy exit is something people really notice.
   if (s.side === 'attacker' && s.skill < 0.4 && ['log-in', 'take-over-laptop', 'become-admin', 'send-out'].includes(a.family ?? '')) sure = true;
   const today = dayHeat(s, a);
-  if (s.side === 'attacker') rise(s, n, today * (near ? 1.1 : 1) * (edr ? 1.15 : 1) * (logs ? 1.1 : 1), a.label);
+  if (s.side === 'attacker') rise(s, n, today * (near ? 1.1 : 1) * (edr ? 1.15 : 1) * (logs ? 1.1 : 1), a.label, a.from === 'internet');
   else addHeat(s, NOISE_HEAT[n] * today * s.tuning.heat * spy * (near ? 1.2 : host(at).segment === 'cloud' ? 1.25 : 1) * (edr ? 1.3 : 1) * (logs ? 1.2 : 1));
   const chance = Math.min(0.97, (NOISE_SEEN[n] * (s.side === 'attacker' ? s.tuning.watch : s.tuning.detect) + (n && edr ? 0.3 : 0) + (n && logs ? 0.2 : 0) + (n && near ? 0.08 : 0)) * loudness(s) * today);
   const loud = s.side === 'defender' ? foeOf(s).loud : 1;
@@ -98,8 +98,8 @@ export function blocked(s: State, a: Act, by: DefenseId, title: string, detail: 
   const at = o.at ?? (from && from !== 'internet' ? from : to!), outside = !s.infected.has(at);
   deliver(s, makeAlert(s, o.kind ?? 'blocked', at, true, from, outside));
   const mine = s.side === 'defender';
-  moment(s, { title: `${DEFENSE_BY_ID[by].name} held`, learn: by, good: mine, weight: mine ? 7 : 6, tag: `block:${by}`,
-    lesson: `At ${clock(s.minute)} ${they(s)} ran into ${by === 'app-allowlisting' ? 'the list of approved programs' : lower(DEFENSE_BY_ID[by].name)} at ${the(to === 'internet' ? at : to!)}. ${PREFER[by] ?? ''}`.trim() });
+  moment(s, { title: `${cap(spokenName(by))} stopped ${them(s)}`, learn: by, good: mine, weight: mine ? 7 : 6, tag: `block:${by}`,
+    lesson: `At ${clock(s.minute)} ${they(s)} ran into ${spokenName(by)} at ${the(to === 'internet' ? at : to!)}. ${PREFER[by] ?? ''}`.trim() });
 }
 
 /** What would have made a step that worked harder. Talked about at the end. */
@@ -107,9 +107,8 @@ export function worked(s: State, missing: DefenseId, title: string, what: string
   if (s.defenses.has(missing)) return;
   const d = DEFENSE_BY_ID[missing], mine = s.side === 'attacker';
   moment(s, { title, learn: missing, good: mine, weight, tag: `miss:${missing}`,
-    lesson: `At ${clock(s.minute)} ${what} ${mine ? `This would have made it harder: ${lower(d.name)}. ${d.what}` : `${d.name} would have made this harder for them. ${d.what}`}` });
+    lesson: `At ${clock(s.minute)} ${what} ${mine ? `${cap(spokenName(missing))} would have made it harder. ${d.what}` : `${cap(spokenName(missing))} would have made this harder for them. ${d.what}`}` });
 }
-const lower = (x: string) => (/^(AI|EDR)/.test(x) ? x : x[0].toLowerCase() + x.slice(1));
 
 /** A person who had doubts and went along anyway. The tool shows the doubts, so the story has to join the two. */
 export function doubt(s: State, a: Act): string {
@@ -149,7 +148,7 @@ function hangUp(s: State, a: Act): void {
   if (step?.entry) s.entriesUsed++;
   if (a.kind === 'desk') s.done.add('desk');
   s.miss = 'hands';
-  emit(s, 'attacker', 'info', { title: robot ? 'The assistant refuses to help' : `${who} hangs up`, detail: robot ? 'It falls back on its rules and reports the chat. You learned nothing.' : '"I will call you back on the number we have." You did not sound like the person you claimed to be.', from: a.from, to: to || a.from, lesson: a.lesson as LessonId });
+  emit(s, 'attacker', 'info', { title: robot ? 'The assistant refuses to help' : `${who} hangs up`, detail: robot ? 'It falls back on its rules and reports the chat. You learned nothing.' : '"I will call you back on the number we have." You did not sound like the person you claimed to be.', from: a.from, to: to || a.from, lesson: a.lesson as LessonId, failed: true });
   wrong(s, a, 9);
   deliver(s, makeAlert(s, robot ? 'assistant' : a.kind === 'desk' || to === 'itd-01' || to === 'partner' ? 'desk' : 'odd-request', robot ? 'assistant' : to || 'soc', true, a.from, true));
 }
@@ -161,12 +160,34 @@ export function finishAttack(s: State, a: Act): void {
   const heat = s.heat;
   carryAttack(s, a);
   // Even the quietest step leaves something behind.
-  if (s.side === 'attacker' && s.heat === heat && s.phase === 'live' && a.kind !== 'wait' && a.group !== 'wait') rise(s, 0, 0.65, a.label);
+  if (s.side === 'attacker' && s.heat === heat && a.from !== 'internet' && s.phase === 'live' && a.kind !== 'wait' && a.group !== 'wait') rise(s, 0, 0.65, a.label);
+}
+/** The one thing that broke a move halfway, in words that fit after "because". */
+function whyNot(s: State, a: Act): string {
+  const step = (a as StepAct).step, from = a.from ?? '', to = a.to ?? '', sec = s.side === 'attacker' ? 'security' : 'the company';
+  if (a.key && !s.keys.has(a.key)) return `${sec} changed the password while ${they(s)} were at it`;
+  if (from && from !== 'internet') {
+    if (s.status[from] === 'isolated') return `${sec} cut off ${the(from)} while ${they(s)} were still at work`;
+    if (!s.infected.has(from)) return `${sec} set up ${the(from)} from scratch, and ${their(s)} way in went with it`;
+    if (s.status[from] !== 'compromised') return `${the(from)} stopped working`;
+    if (s.now?.id === 'restart' && s.now.host === from) return `${the(from)} restarted in the middle of it`;
+  }
+  if (to && s.status[to] === 'isolated') return `${sec} took ${the(to)} off the network`;
+  const cut = from && to && from !== to ? cutOff(s, from, to) : undefined;
+  if (cut === 'bridge' || a.kind === 'encrypt' && s.bridgeUp) return `${sec} raised the server bridge, and nothing crosses it until they lower it again`;
+  if (cut === 'port' || s.portUp && from && from !== 'internet' && host(from).segment === 'port') return `${sec} raised the port bridge, and nothing crosses it until they lower it again`;
+  if (cut === 'cables') return `${sec} stopped the cable cars, so nothing gets to the cloud for now`;
+  if (cut === 'outside' || s.outsideBlocked) return `${sec} blocked the connection to the outside`;
+  if (s.facts.has('shielded') && (from === 'partner' || to === 'partner')) return `${sec} shut the partner door`;
+  if (s.facts.has('fixed') && step?.closed?.(s)) return `${sec} installed the fix`;
+  if (s.paymentsHeld && step?.closed?.(s)) return `${sec} paused every payment`;
+  if (a.kind === 'wake' && s.updatesOff) return `${sec} switched off the supplier's program`;
+  return `${sec} closed this way while ${they(s)} were at it`;
 }
 function carryAttack(s: State, a: Act): void {
   const D = s.defenses, to = a.to ?? '', from = a.from;
   if (!attackHolds(s, a)) {
-    emit(s, 'attacker', 'info', { title: 'The connection drops', detail: `${They(s)} were cut off before this could finish. A machine went offline, a password changed, or a way across was closed.` });
+    emit(s, 'attacker', 'info', { title: 'The connection drops', detail: `This did not work, because ${whyNot(s, a)}.`, failed: true });
     return;
   }
   s.oddsShift = oddsToday(s.day, a.id) + oddsNow(s.now, a);
@@ -180,7 +201,7 @@ function carryAttack(s: State, a: Act): void {
       if (a.kind === 'mail' && D.has('email-filtering')) return blocked(s, a, 'email-filtering', 'The mail gateway opens it first', 'In a safe room the document tries to start a program. It is thrown away and the person never sees it.', { from: 'internet', to: 'mail', at: 'mail' });
       const trust = READERS[to].trust + (s.done.has('research') ? 0.25 : 0);
       if (!convinced(s, (skill) => Math.min(1, trust + (skill < 0.5 ? (skill - 0.5) * 0.8 : 0)))) {
-        emit(s, 'attacker', 'info', { title: `${reader} does not fall for it`, detail: 'The document gets read twice, looks wrong and goes to the security team.', from: 'mail', to, lesson: 'T1566.001' });
+        emit(s, 'attacker', 'info', { title: `${reader} does not fall for it`, detail: 'The document gets read twice, looks wrong and goes to the security team.', from: 'mail', to, lesson: 'T1566.001', failed: true });
         wrong(s, a, 9);
         const r = makeAlert(s, 'report', to, true, undefined, true);
         return deliver(s, r);
@@ -254,7 +275,7 @@ function carryAttack(s: State, a: Act): void {
     case 'study': {
       s.done.add('study');
       D.forEach((d) => s.knownDefenses.add(d));
-      const names = [...D].map((d) => lower(DEFENSE_BY_ID[d].name));
+      const names = [...D].map(spokenName);
       emit(s, 'attacker', 'success', { title: `${They(s)} study how the city protects itself`, detail: names.length ? `It uses ${listed(names)}.` : 'There is very little here to stop anyone.', from, to: from });
       return noticed(s, a, from === 'assistant' ? 'assistant' : host(from!).segment === 'cloud' ? 'weblog' : 'web', from!);
     }
@@ -295,7 +316,7 @@ function carryAttack(s: State, a: Act): void {
       return noticed(s, a, 'assistant', 'assistant');
     case 'remember':
       s.done.add('remember');
-      emit(s, 'attacker', 'success', { title: `The assistant writes a note about ${them(s)}`, detail: 'It now believes that an auditor is asking. Nobody ever checks what it has written down.', from, to: from, lesson: 'prompt-injection' });
+      emit(s, 'attacker', 'success', { title: `The assistant writes a note about ${them(s)}`, detail: 'It now believes that an auditor is asking. It will still believe that tomorrow.', from, to: from, lesson: 'prompt-injection' });
       return noticed(s, a, 'assistant', 'assistant');
     case 'door': {
       const quiet = a.id === 'door:quiet', spy = s.scenario.id === 'trusted-update';
@@ -325,12 +346,12 @@ function carryAttack(s: State, a: Act): void {
       s.done.add('desk');
       if (D.has('incident-response')) return blocked(s, a, 'incident-response', 'The help desk calls back', 'They hang up and ring the number on file. The real administrator picks up, very surprised.', { from: 'internet', to, at: to, kind: 'desk' });
       if (!convinced(s, (skill) => 0.6 + (skill - 0.5) * 0.6)) {
-        emit(s, 'attacker', 'info', { title: 'The help desk gets suspicious', detail: 'They ask one question too many, and the caller hangs up.', from: 'internet', to, lesson: 'T1566.004' });
+        emit(s, 'attacker', 'info', { title: 'The help desk gets suspicious', detail: 'They ask one question too many, and the caller hangs up.', from: 'internet', to, lesson: 'T1566.004', failed: true });
         wrong(s, a, 10);
         return deliver(s, makeAlert(s, 'desk', to, true, undefined, true));
       }
       s.deskFooled = true;
-      emit(s, 'attacker', 'success', { title: `The help desk registers a new key for ${them(s)}`, detail: 'A friendly voice and a good story got past the strongest lock in the building.', from: 'internet', to, lesson: 'T1566.004' });
+      emit(s, 'attacker', 'success', { title: `The help desk registers a new key for ${them(s)}`, detail: doubt(s, a) + 'A friendly voice and a good story got past the strongest lock in the building.', from: 'internet', to, lesson: 'T1566.004' });
       worked(s, 'incident-response', 'A phone call beat the physical key', 'the help desk registered a new key for a stranger.', 8);
       return noticed(s, a, 'desk', to);
     case 'wake':

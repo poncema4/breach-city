@@ -96,12 +96,12 @@ describe('evidence', () => {
         g.advance(40); if (g.view().phase !== 'live') break;
         for (const m of g.moves().filter((x) => x.id.startsWith('look:') || x.id.startsWith('check:')).filter((x, i) => x.id.startsWith('check:') || i % 5 === n % 5)) {
           const ev = g.evidence(m.id)!; if (ev.leads !== 'intruder' || !ev.says!.includes('Someone else controls')) continue;
-          const where = `${scenario} ${difficulty} ${defenses} ${seed} ${m.id}: ${ev.says}`, to = ev.lines.filter((l) => l.what.startsWith('went on to ')), named = to.filter((l) => !l.what.includes('name is missing')).map((l) => l.what.slice(11));
+          const where = `${scenario} ${difficulty} ${defenses} ${seed} ${m.id}: ${ev.says}`, to = ev.lines.filter((l) => /^went on to /i.test(l.what)), named = to.filter((l) => !l.what.includes('name is missing')).map((l) => l.what.slice(11));
           const told = ev.says!.match(/moved on to (?!another machine)(.+?)\.(?= |$)/)?.[1];
           if (told) { met.named++; for (const x of named) expect(told, where).toContain(x); expect(named.length, where).toBe(told.split(/, | and (?=[A-Z][a-z]+'s|the |cloud)/).length); } else expect(named, where).toEqual([]);
           const vague = ev.says!.includes('do not say which'); if (vague) met.unnamed++; expect(to.some((l) => l.what.includes('name is missing')), where).toBe(vague);
-          const from = ev.says!.match(/They came from (.+?)\.(?= |$)/)?.[1]; expect(ev.lines.filter((l) => l.what.startsWith('was entered from ')).map((l) => l.what.slice(17)), where).toEqual(from ? [from] : []);
-          const erased = ev.says!.includes('records were erased'); expect(ev.lines.some((l) => l.what.includes('lost some pages')), where).toBe(erased);
+          const from = ev.says!.match(/They came from (.+?)\.(?= |$)/)?.[1]; expect(ev.lines.filter((l) => /^was entered from /i.test(l.what)).map((l) => l.what.slice(17)), where).toEqual(from ? [from] : []);
+          const erased = ev.says!.includes('records were erased'); expect(ev.lines.some((l) => /lost some pages/i.test(l.what)), where).toBe(erased);
         }
       }
     }
