@@ -2,7 +2,8 @@ import { h, icon } from '../../ui/dom';
 import { dice, shuffle } from '../kit';
 import type { Evidence, Tool, ToolJob } from '../types';
 import { SURE, told } from './evidence';
-import { bench, guide, clamp, covers, firstName, LEVELS, PEOPLE, pick, shake } from './parts';
+import { bench, guide, clamp, covers, drag, firstName, LEVELS, PEOPLE, pick, shake } from './parts';
+import { turn } from './variety';
 
 /** The phone: ring the number from your own list, then let people talk and write down what matters. */
 
@@ -18,7 +19,7 @@ const BANK: [string, string[]][] = [
   ['Who decides', ['The payments desk decides that.', 'My team leader has to sign it.', 'The night team takes these.']],
   ['Until when', ['We can act until five today.', 'The next cut-off is at noon.', 'After six it gets much harder.']],
 ];
-const TALK = ['One second, the kettle is on.', 'Is this about the parking?', 'It is so busy this week.', 'Sorry, the other line rang.', 'You sound far away.', 'Did you see the ferry today?', 'My chair is broken again.', 'I like that you call yourself.', 'Hold on, I need my glasses.', 'The heating is far too warm.', 'Lunch was very good today.', 'Let me close the window.'];
+const TALK = ['One second, the kettle is on.', 'Is this about the parking?', 'It is so busy this week.', 'Sorry, the other line rang.', 'You sound far away.', 'Did you see the ferry today?', 'My chair is broken again.', 'Hold on, I need my glasses.', 'The heating is far too warm.', 'Lunch was very good today.', 'Let me close the window.'];
 const BUSY = ['Please hold for a moment.', 'I am looking for the right screen.', 'The system is slow this morning.', 'You are the ninth caller today.', 'Let me fetch a pen.', 'Is it raining there too?', 'Thank you for waiting.', 'I have to spell that slowly.', 'My colleague waves hello.', 'One more second, please.'];
 export function call(seed: number, level: 0 | 1 | 2, name: string, bank = false, ev?: Evidence): Call {
   const r = dice(seed), number = () => String(200 + Math.floor(r() * 800)), used = new Set<string>(), fresh = (like?: string) => { for (;;) { const n = like ? shuffle([...like], r).join('') : number(), m = used.has(n) || new Set(n).size < 2 ? number() : n; if (!used.has(m)) { used.add(m); return m; } } };
@@ -28,53 +29,94 @@ export function call(seed: number, level: 0 | 1 | 2, name: string, bank = false,
   // Something small comes first, so nobody has to catch a fact in the first second.
   if (real && !real.length) return { list, right: list.findIndex((x) => x.name === name), said: [], heads: [], bank };
   const said: Said[] = [talk[0], ...(real ? weave(facts, talk.slice(1), r) : shuffle([...facts, ...talk.slice(1)], r))];
-  return { list, right: list.findIndex((x) => x.name === name), ...(level > 0 ? { note: fresh() } : {}), said, heads: real ? real.map((_, i) => `Note ${i + 1}`) : (bank ? BANK : FACTS).map(([k]) => k), bank };
+  return { list, right: list.findIndex((x) => x.name === name), ...(level > 0 ? { note: fresh() } : {}), said, heads: real ? real.map((_, i) => `Answer ${i + 1}`) : (bank ? BANK : FACTS).map(([k]) => k), bank };
 }
 /** The words of the person, sentence by sentence. Nothing when nobody picks up. */
 export const spokenBy = (ev: Evidence): string[] => (ev.says && !ev.says.includes('"') ? [] : (ev.lines.at(-1)?.what ?? '').match(/[^.!?]+[.!?]+/g)?.map((x) => x.trim()).filter(Boolean).slice(0, 4) ?? []);
 /** What the person really says keeps its order. Small talk falls between. */
 function weave(facts: Said[], talk: Said[], r: () => number): Said[] { const out = [...facts]; for (const t of talk) out.splice(Math.floor(r() * (out.length + 1)), 0, t); return out; }
-export const phoneSkill = (facts: number, wrong: number, misdialed: number, trap: boolean, again: number, all = 3) => clamp(0.15 + (facts / all) * 0.85 - wrong * 0.16 - misdialed * 0.08 - (trap ? 0.3 : 0) - again * 0.1, 0.05);
+export const phoneSkill = (wrong: number, misdialed: number, trap: boolean, again: number) => clamp(1 - wrong * 0.12 - misdialed * 0.06 - (trap ? 0.25 : 0) - Math.min(0.2, Math.max(0, again - 1) * 0.04), 0.2);
+/** Three ways to reach somebody, each with its own way to listen. */
+export const FACES = ['keypad', 'switchboard', 'cards'] as const;
 
 const nameOf = (job: ToolJob, bank: boolean) => { if (bank) return 'The bank'; const team = /the (night shift|sales team)/i.exec(job.move.label)?.[1]; if (team) return team[0].toUpperCase() + team.slice(1); const m = /(?:ring|call) (?:the (?:real )?)?([A-Z][a-z]+)/i.exec(job.move.label)?.[1], first = firstName(job); return /laptop|system|server|[a-z]-\u2060?\d|^the /i.test(first) || !first ? (m && /^[A-Z]/.test(m) ? m : 'Night shift') : m && /^[A-Z]/.test(m) && m !== first ? m : first; };
 export const phone: Tool = {
   id: 'phone', name: 'Phone', what: 'Calls a real person on the number you already have, and listens.', side: 'defender', icon: 'M5 3h3l1.5 4-2 1.5a10 10 0 0 0 4 4l1.5-2 4 1.5v3c0 1-1 2-2 2C8.5 17 3 11.5 3 5c0-1 1-2 2-2z',
   fits: covers(['call-person', 'recall-money'], /^(call|ring|recall):/),
   open(job, stage, done) {
-    const bank = job.move.family === 'recall-money' || /^recall/.test(job.move.id), name = nameOf(job, bank), ev = bank ? undefined : job.evidence, letters = !ev || /^ring/.test(job.move.id), p = call(job.seed, LEVELS[job.level], name, bank, ev), all = p.heads.length, target = p.list[p.right];
-    const b = bench(job, stage, done, 'phone', `Dial ${bank ? 'the bank' : name}. Use the number from your own phone list.`); let dialed = '', misdialed = 0, trap = false, wrong = 0, again = 0;
-    const screen = h('output', { class: 'p-screen k-screen', 'aria-label': 'Number' }), key = (d: string) => h('button', { class: 'k-key', 'aria-label': d === '<' ? 'Delete' : d, onclick: () => press(d) }, d === '<' ? icon('back') : d);
-    const list = h('div', { class: 'p-list k-paper' }, h('b', {}, 'Company phone list'), ...p.list.map((x) => h('p', {}, h('span', {}, x.name), h('strong', {}, x.number)))), note = letters && p.note && h('p', { class: 'p-note' }, 'From the message: ', h('strong', {}, p.note));
-    const desk = h('div', { class: 'p-dial' }, h('div', { class: 'p-side' }, list, note), h('div', { class: 'p-pad' }, screen, h('div', { class: 'p-keys' }, ...['1', '2', '3', '4', '5', '6', '7', '8', '9', '<', '0'].map(key))));
-    const typed = () => { screen.textContent = dialed.padEnd(3, '\u2013').split('').join(' '); };
-    const press = (d: string) => {
-      if (b.over || dialed.length > 2) return; job.sound.tap(); dialed = d === '<' ? dialed.slice(0, -1) : dialed + d; typed(); if (dialed.length < 3) return;
-      const ok = dialed === target.number, own = letters && dialed === p.note, retry = (t: string) => { b.say(t); shake(b, desk); job.sound.bad(); b.after(600, () => { dialed = ''; typed(); }); };
-      if (ok) { b.say(`Ringing. ${bank ? 'The bank' : name} picks up.`); b.after(job.calm ? 200 : 700, talk); } else if (own) { trap = true; retry('That number came with the message, so it may lead to whoever wrote it. Use your own list.'); } else { misdialed++; retry('Wrong number. Read the list once more.'); }
+    const bank = job.move.family === 'recall-money' || /^recall/.test(job.move.id), name = nameOf(job, bank), ev = bank ? undefined : job.evidence, letters = !ev || /^ring/.test(job.move.id), p = call(job.seed, LEVELS[job.level], name, bank, ev), all = p.heads.length, target = p.list[p.right], face = FACES[turn('phone', job.seed, 3)], who = bank ? 'the bank' : name;
+    const b = bench(job, stage, done, `phone b-${face}`, { keypad: `Call ${who}. Dial the number from your own phone list.`, switchboard: `Call ${who}. Plug the cord into the socket with the number from your own list.`, cards: `Call ${who}. Turn the wheel to the right card, then press Call.` }[face]); let misdialed = 0, trap = false, wrong = 0, again = 0;
+    const note = letters && p.note ? h('p', { class: 'p-note' }, 'From the message: ', h('strong', {}, p.note)) : null, rows = p.list.map((x) => h('p', {}, h('span', {}, x.name), h('strong', {}, x.number))), list = h('div', { class: 'p-list k-paper' }, h('b', {}, 'Your phone list'), ...rows);
+    let desk: HTMLElement, answered = false;
+    const reach = (number: string, at: Element, again: () => void) => {
+      if (answered || b.over) return; if (number === target.number) { answered = true; b.progress(); b.say(`Ringing. ${bank ? 'The bank' : name} picks up.`); b.after(job.calm ? 200 : 700, talk); return; }
+      shake(b, at); job.sound.bad(); if (letters && number === p.note) { trap = true; b.say('That number came with the message, so it may lead to whoever wrote it. Use your own list.'); } else { misdialed++; b.say(`That is not ${who}. Read the list once more.`); } b.after(500, again);
     };
-    b.on(b.root, 'keydown', (e: KeyboardEvent) => { if (!desk.isConnected) return; if (/^\d$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') { e.preventDefault(); press('<'); } });
-    b.root.append(desk); typed(); guide(b, list, [88, 20 + (p.right + 1) * 22], 'press'); desk.querySelector('button')?.focus({ preventScroll: true });
+    if (face === 'keypad') {
+      let dialed = ''; const screen = h('output', { class: 'p-screen k-screen', 'aria-label': 'Number' }), typed = () => { screen.textContent = dialed.padEnd(3, '\u2013').split('').join(' '); };
+      const press = (d: string) => { if (b.over || answered || (dialed.length > 2 && d !== '<')) return; job.sound.tap(); dialed = d === '<' ? dialed.slice(0, -1) : dialed + d; typed(); if (dialed.length === 3) reach(dialed, desk, () => { dialed = ''; typed(); }); };
+      desk = h('div', { class: 'p-dial' }, h('div', { class: 'p-side' }, list, note), h('div', { class: 'p-pad' }, screen, h('div', { class: 'p-keys' }, ...['1', '2', '3', '4', '5', '6', '7', '8', '9', '<', '0'].map((d) => h('button', { class: 'k-key', 'aria-label': d === '<' ? 'Delete' : d, onclick: () => press(d) }, d === '<' ? icon('back') : d)))));
+      b.on(b.root, 'keydown', (e: KeyboardEvent) => { if (!desk.isConnected) return; if (/^\d$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') { e.preventDefault(); press('<'); } }); typed();
+    } else if (face === 'switchboard') {
+      const r = dice(job.seed ^ 55), numbers = [...p.list.map((x) => x.number), ...(letters && p.note ? [p.note] : [])]; while (numbers.length < 9) { const n = String(200 + Math.floor(r() * 800)); if (!numbers.includes(n)) numbers.push(n); }
+      const order = shuffle(numbers, r), jacks = order.map((n) => h('button', { class: 'p-jack', 'aria-label': `Socket ${n}`, onclick: () => plug(n) }, h('i'), n)), cord = h('div', { class: 'p-cord', 'aria-hidden': 'true' }, h('i')), board = h('div', { class: 'p-jacks' }, ...jacks);
+      const plug = (n: string) => { if (answered || b.over) return; const i = order.indexOf(n); job.sound.tap(); jacks[i].classList.add('in'); reach(n, jacks[i], () => jacks[i].classList.remove('in')); };
+      desk = h('div', { class: 'p-dial' }, h('div', { class: 'p-side' }, list, note, cord), board);
+      const over = (x: number, y: number) => jacks.findIndex((el) => { const q = el.getBoundingClientRect(); return x > q.left - 4 && x < q.right + 4 && y > q.top - 4 && y < q.bottom + 4; });
+      drag(b, cord, { move(q) { cord.style.transform = `translate(${q.dx}px, ${q.dy}px)`; const i = over(q.x, q.y); jacks.forEach((x, k) => x.classList.toggle('near', k === i)); }, up(q) { cord.style.transform = ''; jacks.forEach((x) => x.classList.remove('near')); const i = q.moved ? over(q.x, q.y) : -1; if (i >= 0) plug(order[i]); } });
+      b.on(board, 'keydown', (e: KeyboardEvent) => { const d = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 3, ArrowUp: -3 }[e.key], i = jacks.indexOf(document.activeElement as HTMLButtonElement); if (d && i >= 0) { e.preventDefault(); jacks[clamp(i + d, 0, jacks.length - 1)].focus(); } });
+    } else {
+      // A wheel of cards. One of them may be the note that came with the message, and it looks like a note.
+      const r = dice(job.seed ^ 56), more = shuffle(PEOPLE.filter((x) => !p.list.some((y) => y.name === x)), r).slice(0, 3).map((n) => { let num = ''; do num = String(200 + Math.floor(r() * 800)); while (p.list.some((x) => x.number === num) || num === p.note); return { name: n, number: num, own: true }; });
+      const cards = shuffle([...p.list.map((x) => ({ ...x, own: true })), ...more], r); if (letters && p.note) cards.splice(1 + Math.floor(r() * (cards.length - 1)), 0, { name: `${bank ? 'The bank' : name}?`, number: p.note, own: false });
+      let on = (cards.findIndex((x) => x.number === target.number) + 2 + (job.seed % 3)) % cards.length, base = 0; const top = h('div', { class: 'p-roll', tabindex: '0', role: 'slider', 'aria-label': 'Card wheel', 'aria-valuemin': 1, 'aria-valuemax': cards.length });
+      const face1 = (x: typeof cards[number], cls: string) => h('div', { class: `p-card k-paper ${cls}`, 'data-own': x.own }, h('b', {}, x.name), h('strong', {}, x.number), h('span', {}, x.own ? 'Your own list' : 'Came with the message')), show = () => { const n = cards.length; top.replaceChildren(face1(cards[(on + n - 1) % n], 'up'), face1(cards[on], 'mid'), face1(cards[(on + 1) % n], 'down')); top.setAttribute('aria-valuenow', String(on + 1)); top.setAttribute('aria-valuetext', `${cards[on].name}, ${cards[on].number}. ${cards[on].own ? 'Your own list' : 'Came with the message'}`); };
+      const roll = (d: number) => { if (b.over || answered) return; on = (on + d + cards.length) % cards.length; job.sound.tap(); show(); }, ring = h('button', { class: 'k-key b-main', onclick: () => reach(cards[on].number, top, () => {}) }, 'Call');
+      desk = h('div', { class: 'p-wheel' }, top, h('div', { class: 'k-row b-pair' }, h('button', { class: 'k-key', 'aria-label': 'Card before', onclick: () => roll(-1) }, 'Back'), h('button', { class: 'k-key', 'aria-label': 'Next card', onclick: () => roll(1) }, 'Next'), ring));
+      drag(b, top, { down() { base = 0; }, move(q) { const n = Math.round(-q.dy / 46); if (n !== base) { roll(Math.sign(n - base)); base += Math.sign(n - base); } } }); b.on(top, 'wheel', (e: WheelEvent) => { e.preventDefault(); if (Math.abs(e.deltaY) > 20) roll(Math.sign(e.deltaY)); });
+      b.on(top, 'keydown', (e: KeyboardEvent) => { const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); roll(d); } else if (e.key === 'Enter') { e.preventDefault(); reach(cards[on].number, top, () => {}); } }); show();
+    }
+    b.root.append(desk); if (face === 'cards') guide(b, desk, [50, 66], [50, 24]); else if (face === 'keypad') guide(b, list, [88, 20 + (p.right + 1) * 22], 'press'); else guide(b, desk, [18, 88], [72, 50]);
+    b.help(() => (face === 'cards' ? { say: `Turn on until the card says ${bank ? 'The bank' : name} and "Your own list".`, ring: desk.querySelector('.p-roll') } : { say: `Find ${who} on your phone list. The number stands beside the name.`, ring: rows[p.right] }), () => ({ say: `The number of ${who} is ${target.number}.`, ring: face === 'switchboard' ? desk.querySelector(`[aria-label="Socket ${target.number}"]`) : face === 'keypad' ? rows[p.right] : desk.querySelector('.p-roll') }));
+    desk.querySelector<HTMLElement>('button, [tabindex]')?.focus({ preventScroll: true });
 
     const talk = () => {
-      if (ev && !p.said.length) { b.say('It rings and rings. Nobody picks up.'); b.end(phoneSkill(1, 0, misdialed, trap, 0, 1), told(ev, true), 1200); return; }
-      b.say(ev ? 'Say hello, then touch what matters for your notes. Leave the small talk alone.' : 'Say hello, then catch the three things for your notes. Leave the small talk alone.'); const got = new Set<number>(), blanks = p.heads.map((k) => h('p', {}, h('span', {}, k), h('strong', {}, '')));
-      const air = h('div', { class: 'p-air', tabindex: '-1' }), pad = h('div', { class: 'p-notes k-paper' }, ...blanks); const hello = h('button', { class: 'k-key b-main p-hello', onclick: () => { hello.remove(); talking = true; air.focus({ preventScroll: true }); if (job.calm) { air.classList.add('still'); p.said.forEach(add); } } }, 'Say hello'); let talking = false; air.append(hello); desk.replaceWith(air, pad); hello.focus({ preventScroll: true }); interface Slip { el: HTMLButtonElement; y: number; said: Said } const slips: Slip[] = []; const queue = [...p.said]; let wait = 0;
-      const finish = () => { const n = got.size, s = phoneSkill(n, wrong, misdialed, trap, again, all); b.end(s, ev ? told(ev, s >= SURE) : trap ? 'You first dialed the number from the message. A call only proves something when you choose the number yourself.' : n === 3 && !wrong ? (bank ? 'You wrote down who decides and until when. With money on its way, the right desk and a case number save precious minutes.' : 'You let them talk and wrote down the facts. People at ease remember more than people who feel blamed.') : n === 3 ? 'You have the facts, and you broke in a few times. People who are interrupted tend to leave things out.' : `You caught ${n} of 3 things. Notes made during the call are worth more than what you remember an hour later.`, 1000); };
-      const drop = (x: Slip) => { slips.splice(slips.indexOf(x), 1); const held = document.activeElement === x.el; x.el.remove(); if (held) slips[0]?.el.focus({ preventScroll: true }); };
-      const hear = (x: Slip) => {
-        if (b.over || !slips.includes(x)) return; const f = x.said.fact;
-        if (f === undefined) { wrong++; shake(b, x.el); job.sound.bad(); x.el.classList.add('fine'); x.el.disabled = true; b.say(pick(['"Sorry, what?" That was only small talk. Let it pass.', '"Hm? Where was I?" That was small talk.'], Math.random)); return; }
-        got.add(f); blanks[f].querySelector('strong')!.textContent = x.said.text; blanks[f].classList.add('on'); job.sound.tap(); drop(x); if (got.size === all) finish();
+      if (ev && !p.said.length) { b.say('It rings and rings. Nobody picks up.'); b.end(b.grade(phoneSkill(0, misdialed, trap, 0)), told(ev, true), 1200); return; }
+      const got = new Set<number>(), blanks = p.heads.map((k) => h('p', {}, h('span', {}, k), h('strong', {}, ''))), pad = h('div', { class: 'p-notes k-paper' }, ...blanks), ask = ev ? 'Did anything odd happen today?' : bank ? 'Can you still stop a payment?' : 'What do you know about your computer?';
+      const start = `You ask: "${ask}" ${face === 'keypad' ? 'Catch' : 'Mark'} every answer to that, and let the small talk go.`; b.say(start);
+      const hello = h('button', { class: 'k-key b-main p-hello', onclick: () => { hello.remove(); begin(); } }, 'Say hello'), air = h('div', { class: 'p-air', tabindex: '-1' }, hello);
+      desk.replaceWith(air, pad); hello.focus({ preventScroll: true });
+      const finish = () => { const k = b.grade(phoneSkill(wrong, misdialed, trap, again)); b.end(k, ev ? told(ev, k >= SURE) : trap ? 'You first dialed the number from the message. A call only proves something when you choose the number yourself.' : wrong ? 'You have the facts, and you broke in a few times. People who are interrupted tend to leave things out.' : bank ? 'You wrote down who decides and until when. With money on its way, the right desk and a case number save precious minutes.' : 'You let them talk and wrote down the facts. People at ease remember more than people who feel blamed.', 1000); };
+      const note1 = (x: Said, el: HTMLButtonElement): boolean => {
+        if (b.over || el.disabled) return false; if (x.fact === undefined) { wrong++; shake(b, el); job.sound.bad(); el.classList.add('fine'); el.disabled = true; b.say(`That was small talk. You asked: "${ask}"`); if (wrong >= 3) b.after(900, () => b.stuck()); return false; }
+        got.add(x.fact); blanks[x.fact].querySelector('strong')!.textContent = x.text; blanks[x.fact].classList.add('on'); job.sound.tap(); b.progress(); if (got.size === all) finish(); return true;
       };
-      const add = (s: Said) => { const x: Slip = { y: -50, said: s, el: h('button', { class: 'p-slip', onclick: () => hear(x) }, s.text) }; if (slips.length && !slips.at(-1)!.el.classList.contains('p-right')) x.el.classList.add('p-right'); slips.push(x); air.append(x.el); if (!air.contains(document.activeElement)) x.el.focus({ preventScroll: true }); return x; };
-      b.on(air, 'keydown', (e: KeyboardEvent) => { const d = { ArrowDown: -1, ArrowUp: 1 }[e.key]; if (!d || !slips.length) return; e.preventDefault(); const at = slips.findIndex((x) => x.el === document.activeElement); slips[clamp(at + d, 0, slips.length - 1)].el.focus({ preventScroll: true }); });
-      if (job.calm) return;
-      const speed = [30, 34, 40][LEVELS[job.level]];
-      b.frames((dt) => {
-        if (b.over || !talking) return; const floor = air.clientHeight; wait -= dt * speed; if (wait <= 0 && queue.length) { add(queue.shift()!); wait = 56; }
-        for (const x of [...slips]) { x.y += dt * speed; x.el.style.transform = `translateY(${x.y}px)`; x.el.style.opacity = String(clamp((floor - x.y) / 40)); if (x.y > floor) { drop(x); if (x.said.fact !== undefined && again < 3) { again++; queue.push({ text: x.said.text, fact: x.said.fact }); } } }
-        if (!queue.length && !slips.length) finish();
-      });
+      const open = () => p.said.filter((x) => x.fact !== undefined && !got.has(x.fact)); let rings: (x: Said) => Element | null | undefined = () => hello;
+      b.help(() => ({ say: `Small talk is about kettles, lunch and the weather. The answers are about the ${bank ? 'payment' : 'computer or the day'}. ${all - got.size} to go.`, ring: hello.isConnected ? hello : blanks.filter((_, i) => !got.has(i)) }), () => (hello.isConnected ? { say: 'Say hello, and they start to talk.', ring: hello } : { say: `Mark this one: "${open()[0].text}"`, ring: rings(open()[0]) }));
+      const make = (x: Said, act: (el: HTMLButtonElement) => void) => { const el: HTMLButtonElement = h('button', { class: 'p-slip', onclick: () => act(el) }, x.text); return el; };
+      let begin = () => {};
+      if (face === 'keypad' && !job.calm) {
+        // Words fall from the receiver, and whatever was missed is said again.
+        interface Slip { el: HTMLButtonElement; y: number; said: Said } const slips: Slip[] = [], queue = [...p.said], speed = [28, 32, 36][LEVELS[job.level]]; let wait = 0, on = false, side = 0;
+        const drop = (x: Slip) => { slips.splice(slips.indexOf(x), 1); const held = document.activeElement === x.el; x.el.remove(); if (held) (slips[0]?.el ?? air).focus({ preventScroll: true }); };
+        const add = (s: Said) => { const x: Slip = { y: -50, said: s, el: make(s, (el) => { if (note1(s, el)) drop(x); }) }; if (side++ % 2) x.el.classList.add('p-right'); slips.push(x); air.append(x.el); if (!air.contains(document.activeElement) || document.activeElement === air) x.el.focus({ preventScroll: true }); };
+        begin = () => { on = true; air.focus({ preventScroll: true }); }; rings = (x) => slips.find((s) => s.said === x)?.el;
+        b.on(air, 'keydown', (e: KeyboardEvent) => { const d = { ArrowDown: -1, ArrowUp: 1 }[e.key]; if (!d || !slips.length) return; e.preventDefault(); const at = slips.findIndex((x) => x.el === document.activeElement); slips[clamp(at + d, 0, slips.length - 1)].el.focus({ preventScroll: true }); });
+        b.frames((dt) => {
+          if (b.over || !on) return; const floor = air.clientHeight || 200; wait -= dt * speed; if (wait <= 0 && queue.length) { add(queue.shift()!); wait = 58; }
+          for (const x of [...slips]) { x.y += dt * speed; x.el.style.transform = `translateY(${x.y}px)`; x.el.style.opacity = String(clamp((floor - x.y) / 40)); if (x.y > floor) { drop(x); if (x.said.fact !== undefined && !got.has(x.said.fact)) { again++; queue.push(x.said); } } }
+        });
+      } else if (face === 'cards') {
+        // The call is on tape. One sentence at a time, back and forth as often as needed.
+        let at = 0; const slips = p.said.map((x) => make(x, () => {})), reel = h('div', { class: 'p-reel', 'aria-live': 'polite' }), dots = h('p', { class: 'p-dots', 'aria-hidden': 'true' }, ...p.said.map(() => h('i')));
+        const show = () => { reel.replaceChildren(slips[at]); [...dots.children].forEach((x, i) => { x.classList.toggle('on', i === at); x.classList.toggle('used', slips[i].disabled); }); }, go = (d: number) => { at = (at + d + slips.length) % slips.length; job.sound.tap(); show(); }, back = h('button', { class: 'k-key', onclick: () => go(-1) }, 'Back'), next = h('button', { class: 'k-key', onclick: () => go(1) }, 'Next'), write = h('button', { class: 'k-key b-main', onclick: () => { if (note1(p.said[at], slips[at])) { slips[at].disabled = true; if (got.size < all) b.after(250, () => go(1)); else show(); } } }, 'Write it down');
+        slips.forEach((x) => { x.setAttribute('tabindex', '-1'); }); begin = () => { air.classList.add('tape'); air.append(reel, dots, h('div', { class: 'k-row b-pair' }, back, next, write)); show(); next.focus({ preventScroll: true }); }; rings = (x) => (p.said[at] === x ? write : p.said.indexOf(x) > at ? next : back);
+        b.on(air, 'keydown', (e: KeyboardEvent) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d && reel.isConnected) { e.preventDefault(); go(d); } });
+      } else {
+        // The whole talk is written out, line by line. The hand marks what counts.
+        const slips = p.said.map((x) => make(x, (el) => { if (note1(x, el)) { el.disabled = true; el.classList.add('hit'); } })); begin = () => { air.classList.add('still'); air.focus({ preventScroll: true }); slips.forEach((x, i) => { b.after(job.calm ? 0 : i * 420, () => { air.append(x); if (i === 0) x.focus({ preventScroll: true }); }); }); }; rings = (x) => slips[p.said.indexOf(x)];
+        b.on(air, 'keydown', (e: KeyboardEvent) => { const d = { ArrowDown: 1, ArrowUp: -1 }[e.key], live = slips.filter((x) => x.isConnected && !x.disabled), i = live.indexOf(document.activeElement as HTMLButtonElement); if (d && live.length) { e.preventDefault(); live[clamp(i + d, 0, live.length - 1)].focus(); } });
+      }
     };
     return { stop: b.stop };
   },
