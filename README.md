@@ -64,12 +64,21 @@ npm run dev
 | `npm test` | Rules, balance, tools, content, city plan and every 3D model |
 | `npm run build` | Type check and production build |
 | `node tools/smoke.mjs` | Plays like a first-time visitor, on a computer and on a phone |
+| `node tools/tutorial-check.mjs` | Plays the whole tutorial by mouse or by touch |
 | `node tools/every-button.mjs` | Presses every button on every screen |
 | `node tools/layout-check.mjs` | Measures every screen at eight sizes: nothing overlaps, nothing is cut off |
 | `node tools/text-check.mjs` | Is every text easy to read, from a small phone to a very large monitor? |
 | `node tools/flicker.mjs` | Counts pixels that flash while the view moves |
 | `node tools/playthrough.mjs` | Plays all sixteen games from start to finish |
 | `node tools/pack-models.mjs` | Repacks Blender exports from `art/export` into `models` |
+
+| Folder | What is in it |
+|---|---|
+| `src` | The page and everything that runs in it: rules, city, tools, texts |
+| `models`, `public` | 3D models, pictures and music, ready to be served |
+| `art` | The Blender scripts behind every model and picture |
+| `tests`, `tools` | Automatic tests, and scripts that play the game in a real browser |
+| `config` | Settings for the build and the type check |
 
 Add `?quality=low`, `medium` or `high` to the address to force a detail level, or `?flat` for the map.
 
