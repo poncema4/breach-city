@@ -286,3 +286,9 @@ details { margin-top: 16px; } summary { cursor: pointer; font-size: 14.5px; font
   .cases .case-split { display: flex !important; flex-direction: column; gap: 0; } .cases .levels { order: -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0 0 14px; } .cases .levels button { display: grid; place-items: center; min-height: 44px; padding: 7px 4px; text-align: center; } .cases .levels button b { width: 100%; text-align: center; } .cases .levels span { display: none; }
 }
 .toll { margin: 0 0 14px; padding: 9px 12px; border-radius: 8px; background: #3a3013; font-size: 14.5px; } .verdict .missed { margin-top: 8px; font-size: 15.5px; color: var(--soft); }
+@media (min-width: 900px) and (max-width: 1180px) { .mission small { display: block; margin: 1px 0 0; } .mission b { font-size: 14.5px; } }
+/* On a phone the three levels share one line, and the chosen one is explained under it. */
+.level-what { display: none; }
+@media (max-width: 899px) { .cases .level-what { display: block; order: -1; margin: -6px 0 14px; color: var(--soft, #a9bfc0); font-size: 14.5px; } }
+/* Bright ships and roofs pass behind this line. */
+.brand:not(.big) p { width: fit-content; padding: 5px 10px; margin-left: -10px; border-radius: 8px; background: rgba(9, 19, 27, .78); }

@@ -146,18 +146,19 @@ function pileFace(d: Desk, _sure: boolean): (i: number) => Element {
 function beltFace(d: Desk, sure: boolean): (i: number) => Element {
   const { b, list, job } = d, n = list.length, cards = list.map((l) => h('div', { class: 'lc-card k-paper' }, h('div', { class: 'lr-big' }, h('p', {}, ...d.words(l)), usualLine(l)))), said = h('p', { class: 'sr', role: 'status' });
   const belt = h('div', { class: 'lc-belt', tabindex: '0', role: 'group', 'aria-label': 'Belt of cards. Left and right arrow move it, Enter clips the card in the middle.' }, ...cards, h('i', { class: 'lc-frame', 'aria-hidden': 'true' }));
-  const main = h('button', { class: 'k-key b-main', onclick: () => { if (held) keep(); else halt(Math.round(pos)); } }), next = h('button', { class: 'k-key', onclick: () => run() }, 'It fits, send it on');
-  let pos = 0, goal: number | undefined = 0, held = job.calm, base = 0, last = -1; const wrap = (i: number) => ((i % n) + n) % n, step = () => (cards[0].offsetWidth || 240) + 14;
+  const main = h('button', { class: 'k-key b-main', onclick: () => { if (asleep) { asleep = pressing = false; show(); } else if (held) keep(); else halt(Math.round(pos)); } }), next = h('button', { class: 'k-key', onclick: () => run() }, 'It fits, send it on');
+  let pos = 0, goal: number | undefined = 0, held = job.calm, base = 0, last = -1, /* the belt waits for the first touch, and its button says so */ asleep = !job.calm, pressing = false; const wrap = (i: number) => ((i % n) + n) % n, step = () => (cards[0].offsetWidth || 240) + 14;
   const place = () => { const w = step(); cards.forEach((c, i) => { let q = wrap(i - pos); if (q > n / 2) q -= n; c.style.transform = `translateX(${q * w}px)`; c.style.visibility = Math.abs(q) > 2.5 ? 'hidden' : ''; }); const at = wrap(Math.round(pos)); if (at !== last && Math.abs(pos - Math.round(pos)) < 0.2) { last = at; d.read(at); const l = list[at]; if (held) said.textContent = `${l.at} ${l.who} ${l.what}. Usual: ${l.usual}.`; } };
-  const show = () => { belt.classList.toggle('held', held); main.textContent = held ? 'Clip this card' : 'Stop the belt'; next.hidden = !held; d.none.hidden = held && !job.calm; };
-  const halt = (to: number) => { if (b.over) return; held = true; goal = to; job.sound.tap(); if (job.calm) { pos = to; place(); } last = -1; show(); };
+  const show = () => { belt.classList.toggle('held', held); main.textContent = held ? 'Clip this card' : asleep ? 'Start the belt' : 'Stop the belt'; next.hidden = !held; d.none.hidden = held && !job.calm; };
+  b.on(main, 'pointerdown', () => { pressing = asleep; });
+  const halt = (to: number) => { if (b.over) return; asleep = false; held = true; goal = to; job.sound.tap(); if (job.calm) { pos = to; place(); } last = -1; show(); };
   const run = () => { if (b.over) return; job.sound.tap(); if (job.calm) { halt(Math.round(pos) + 1); return; } goal = Math.round(goal ?? pos) + 1; held = false; show(); };
   const keep = () => { const i = wrap(Math.round(goal ?? pos)); if (b.over) return; if (!list[i].odd) { cards[i].classList.add('fine'); shake(b, belt); } d.clip(i); };
   d.hit = (i) => { pos = goal = i; held = true; place(); cards[i].classList.add('hit'); };
   drag(b, belt, { down() { base = pos; goal = undefined; pulled = true; }, move(q) { if (!q.moved) return; pos = base - q.dx / step(); place(); }, up(q) { pulled = false; if (q.moved) { halt(Math.round(pos)); return; } const box = belt.getBoundingClientRect(); halt(Math.round(pos + (q.x - box.left - box.width / 2) / step())); } }); let pulled = false;
   b.on(b.root, 'keydown', (e: KeyboardEvent) => { const v = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (v) { e.preventDefault(); halt(Math.round(goal ?? pos) + v); } else if (e.key === 'Enter' && e.target === belt) { e.preventDefault(); if (held) keep(); else halt(Math.round(pos)); } });
   b.root.append(belt, h('div', { class: 'k-row b-pair' }, main, next, sure && d.none), said); guide(b, belt, [50, 60], 'press'); b.on(window, 'resize', place);
-  if (!job.calm) b.frames((dt) => { if (pulled || b.over || !b.begun) return; if (goal !== undefined && Math.abs(goal - pos) > 0.004) pos += (goal - pos) * Math.min(1, dt * 12); else if (held) { if (goal !== undefined && pos !== goal) pos = goal; } else { goal = undefined; pos += dt * [0.16, 0.2, 0.24][LEVELS[job.level]]; } place(); });
+  if (!job.calm) b.frames((dt) => { if (pulled || b.over || !b.begun) return; if (asleep && !pressing) { asleep = false; show(); } if (goal !== undefined && Math.abs(goal - pos) > 0.004) pos += (goal - pos) * Math.min(1, dt * 12); else if (held) { if (goal !== undefined && pos !== goal) pos = goal; } else { goal = undefined; pos += dt * [0.16, 0.2, 0.24][LEVELS[job.level]]; } place(); });
   show(); place(); belt.focus({ preventScroll: true }); return (i) => { halt(i); return cards[i]; };
 }
 

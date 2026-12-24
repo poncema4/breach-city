@@ -23,9 +23,9 @@ export class Life {
   later(ms: number, fn: () => void) { const id = setTimeout(fn, ms); this.add(() => clearTimeout(id)); }
   tick(fn: (dt: number) => void) { this.add(loop(fn)); }
   /** Lets the last movement play out, then reports. */
-  finish(skill: number, note: string, hold = 1100) {
+  finish(skill: number, note: string, hold = 1100, took?: string[]) {
     if (this.over) return; this.over = true;
-    this.later(hold, () => { this.stop(); this.done({ skill: clamp(Number.isFinite(skill) ? skill : 0), note }); });
+    this.later(hold, () => { this.stop(); this.done({ skill: clamp(Number.isFinite(skill) ? skill : 0), note, ...(took ? { took } : {}) }); });
   }
   stop() { this.over = true; for (const f of this.bin.splice(0)) f(); }
 }
@@ -50,7 +50,7 @@ export interface Bench {
   assist(nudge: () => void, show: () => void): void;
   /** Something went forward, so the player is not stuck. Takes the help away again. */
   progress(): void;
-  end(skill: number, note: string, hold?: number): void;
+  end(skill: number, note: string, hold?: number, took?: string[]): void;
 }
 /** Builds the frame of a tool: one line of instruction, then whatever the tool puts under it. `start` is shown until the first touch, on tools where time matters. */
 export function bench(id: string, job: ToolJob, stage: HTMLElement, done: (r: ToolResult) => void, first: string, start = ''): Bench {
@@ -65,7 +65,7 @@ export function bench(id: string, job: ToolJob, stage: HTMLElement, done: (r: To
   return {
     life, root, level, guided: level === 0, timed: level > 0 && !job.calm, get live() { return live; }, wake, say, assist(nudge, show) { help = [nudge, show]; },
     progress() { idle = 0; if (step) { step = 0; clear(); } },
-    end(raw, note, hold) { if (life.over) return; const skill = raw - Math.min(0.1, helped * 0.03); clear(); root.dataset.over = skill >= 0.45 ? 'good' : 'bad'; root.style.height = `${root.offsetHeight}px`; root.inert = true; if (skill >= 0.45) job.sound.good(); else job.sound.bad(); life.finish(skill, note, hold); },
+    end(raw, note, hold, took) { if (life.over) return; const skill = raw - Math.min(0.1, helped * 0.03); clear(); root.dataset.over = skill >= 0.45 ? 'good' : 'bad'; root.style.height = `${root.offsetHeight}px`; root.inert = true; if (skill >= 0.45) job.sound.good(); else job.sound.bad(); life.finish(skill, note, hold, took); },
   };
 }
 /** Makes something glow softly until the player gets on. */

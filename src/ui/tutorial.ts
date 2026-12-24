@@ -78,6 +78,9 @@ export function createTutorial(root: HTMLElement) {
     if (!stage) return; if (n >= list.length) { finish('stop'); return; }
     at = n; const s = list[n], last = n === list.length - 1; since = performance.now(); s.enter?.(stage); if (at !== n) return; then = stage.probe(); if (s.tab) stage.tab(s.tab); root.toggleAttribute('data-bare', !!s.bare);
     const say = (w: Words) => (typeof w === 'string' ? w : w(then!)); title.textContent = say(s.title); text.textContent = say(s.text); next.textContent = say(s.next ?? 'Next'); card.toggleAttribute('data-quiet', !!s.quiet); next.hidden = !!s.until || last; wait.hidden = !s.until; ends.hidden = !last; skip.hidden = last; count.textContent = `${n + 1} of ${list.length}`; card.classList.remove('in'); void card.offsetWidth; card.classList.add('in');
+    // Longer words make a taller card. It slides to its new place from inside the screen, never from below the edge.
+    const m = /translate\((-?\d+)px, ?(-?\d+)px\)/.exec(card.style.transform), over = m && !card.hasAttribute('data-inline') ? Number(m[2]) + card.offsetHeight - (innerHeight - 8) : 0;
+    if (m && over > 0) { card.style.transition = 'none'; card.style.transform = `translate(${m[1]}px,${Number(m[2]) - over}px)`; void card.offsetWidth; card.style.transition = ''; }
     if (!s.until && !last) next.focus({ preventScroll: true });
   }
   /** Inside an open tool the words stand above the work, because nothing may lie on top of it. */

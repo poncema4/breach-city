@@ -49,7 +49,9 @@ export interface Clue {
 /** How well the hands-on part of a move was done. 0 clumsy, 0.5 ordinary, 1 clean. In a talk, 0.4 or less means that the other side hung up. */
 export interface Work { skill: number;
   /** Scanner only: the part of the machines that was really caught, from 0 to 1. With it, the tool and the story name the same number. */
-  found?: number }
+  found?: number;
+  /** The names of the logins that were caught by hand. Left out: the skill decides how many. */
+  took?: string[] }
 
 /** One thing a side can do right now. */
 export interface Move {

@@ -35,6 +35,11 @@ export function createCoach(root: HTMLElement, tab: (t: 'story' | 'moves') => vo
   const card = h('div', { class: 'card', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'coach-title', 'aria-describedby': 'coach-text' }, title, text, h('div', { class: 'row' }, next, skip, count)), el = h('div', { id: 'coach' }, hole, card);
   el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); end(); } else if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === next ? skip : next).focus(); } e.stopPropagation(); });
 
+  // Whoever presses what the card talks about has understood it, so the card steps aside and the press counts.
+  el.addEventListener('click', (e) => {
+    if (at < 0 || card.contains(e.target as Node)) return; el.style.display = 'none'; const under = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('button, a, summary'); el.style.display = '';
+    if (under) { end(); under.click(); }
+  });
   function end() { if (at < 0) return; at = -1; el.remove(); back?.focus(); done?.(); }
   function go(n: number) {
     while (n < list.length && list[n].at && !list[n].tab && !root.querySelector(list[n].at!)) n++;

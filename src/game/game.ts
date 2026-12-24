@@ -267,6 +267,7 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
       if (s.now) s.now = { ...s.now, heard: true };
       const skill = Number.isFinite(work?.skill) ? Math.max(0, Math.min(1, work!.skill)) : 0.5;
       s.skill = skill;
+      s.took = Array.isArray(work?.took) ? work!.took!.filter((x) => typeof x === 'string') : undefined;
       s.found = Number.isFinite(work?.found) ? Math.max(0, Math.min(1, work!.found!)) : undefined;
       // Clean work saves a few minutes and clumsy work costs some. Waiting is waiting, however well it is done.
       const minutes = act.minutes < 5 || act.kind === 'wait' ? act.minutes : Math.max(1, Math.round(act.minutes * (1 + (0.5 - skill) * (s.side === 'defender' ? (skill < 0.5 ? 0.6 : 0.4) : classic(s) === skill < 0.5 ? 0.6 : 0.3))));
@@ -309,7 +310,12 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
           const helped = s.glimpses.get(act.id)!.times >= HELP_AFTER(s);
           if (helped) { colleagueLooks(s, act, open.where); lastDone.set(id, s.minute); }
           run(s, minutes + (helped ? 10 : 0));
-        } else if (act.group === 'investigate') { s.glimpses.delete(act.id); finishDefend(s, act); run(s, minutes); }
+        } else if (act.group === 'investigate') {
+          // The answer is read when the job is done, so what the player knows counts from that minute.
+          const known = new Set(s.knewAt.keys());
+          s.glimpses.delete(act.id); finishDefend(s, act); run(s, minutes);
+          for (const h of s.knewAt.keys()) if (!known.has(h)) s.knewAt.set(h, s.minute);
+        }
         else { run(s, minutes); if (s.phase === 'live') finishDefend(s, act); }
       }
       s.skill = 0.5;

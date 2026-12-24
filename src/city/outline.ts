@@ -249,7 +249,18 @@ function close(o: Outline, shape: Shape, cells: Cell[], cut: Section['cut'], spa
     if (!list) return; const c = cut[k]!, y0 = k * step, y1 = y0 + step, mid = (y0 + y1) / 2, holes = cells.filter((q) => q.y <= mid && q.y + q.h > mid && Math.abs(q.zf - c.zf) < 1e-6).map((q) => [q.x0, q.x1]).sort((p, q) => p[0] - q[0]);
     const low = cross(chord(k, c.zf, 0, -0.499), c.fronts), high = cross(chord(k, c.zf, 0, 0.499), c.fronts), beside = (l: Span[], x: number, e: 0 | 1) => { let best = x, d = cell * 7; for (const w of l) if (Math.abs(w[e] - x) < d) { d = Math.abs(w[e] - x); best = w[e] + (e ? -0.008 : 0.008); } return best; };
     const slope = (x: number, e: 0 | 1): Span => { const p = beside(low, x, e), q = beside(high, x, e); return Math.abs((p + q) / 2 - x) < Math.abs(p - q) * 0.22 + 0.01 ? [p, q] : [x, x]; }; // a slanted wall, or a step in it
-    for (const [a, b] of list) { const inner: Span[] = []; for (const [h0, h1] of holes) if (h1 > a && h0 < b) { inner.push([h0, h0]); inner.push([h1, h1]); } const line = [slope(a, 0), ...inner, slope(b, 1)]; for (let i = 0; i + 1 < line.length; i += 2) { const [p, q] = [line[i], line[i + 1]]; if (Math.max(q[0] - p[0], q[1] - p[1]) > 0.005) faces.push([p[0], q[0], p[1], q[1], y0, y1, c.zf, c.runs.length ? 0 : 1]); } }
+    /** Where an end of the wall stands at every height of this level. A ledge or a window makes a step, and one straight line from bottom to top would cut across it like torn paper. */
+    const profile = (x: number, e: 0 | 1): number[] => { const [p, q] = slope(x, e), far = Math.abs(beside(low, x, e) - beside(high, x, e)); return far < 0.05 ? [p, q] : Array.from({ length: SLICES + 1 }, (_, n) => beside(cross(chord(k, c.zf, 0, (n / SLICES - 0.5) * 0.998 || 1e-6), c.fronts), x, e)); };
+    for (const [a, b] of list) {
+      const inner: number[] = []; for (const [h0, h1] of holes) if (h1 > a && h0 < b) inner.push(h0, h1); const line = [profile(a, 0), ...inner.map((x) => [x, x]), profile(b, 1)];
+      for (let i = 0; i + 1 < line.length; i += 2) {
+        const n = Math.max(line[i].length, line[i + 1].length) - 1, at = (l: number[], m: number) => (l.length - 1 === n ? l[m] : l[0] + ((l[1] - l[0]) * m) / n);
+        for (let m = 0; m < n; m++) { // the wall ends where the room begins, never inside it
+          let [p0, q0, p1, q1] = [at(line[i], m), at(line[i + 1], m), at(line[i], m + 1), at(line[i + 1], m + 1)]; if (i + 1 < line.length - 1) { p0 = Math.min(p0, q0); p1 = Math.min(p1, q1); } else if (i > 0) { q0 = Math.max(p0, q0); q1 = Math.max(p1, q1); }
+          if (Math.max(q0 - p0, q1 - p1) > 0.005) faces.push([p0, q0, p1, q1, y0 + (step * m) / n, y0 + (step * (m + 1)) / n, c.zf, c.runs.length ? 0 : 1]);
+        }
+      }
+    }
     for (const q of cells) { const top = q.y + q.h; if (top < mid || top > y1 - 0.012 || Math.abs(q.zf - c.zf) > 1e-6 || cells.some((o) => Math.abs(o.y - top) < step && o.x0 < q.x1 - 0.05 && o.x1 > q.x0 + 0.05)) continue; for (const [a, b] of cross(high, [[q.x0, q.x1]])) if (b - a > 0.05) faces.push([a, b, a, b, top, y1, c.zf, 0]); } // a room may end a little below the roof: without this strip the sky shows between them
   });
   const near = (a: number, b: number) => Math.abs(a - b) < 2e-3, joined: number[][] = []; for (const f of faces) { const p = joined.find((q) => near(q[5], f[4]) && q[6] === f[6] && q[7] === f[7] && near(q[2], f[0]) && near(q[3], f[1]) && near(q[0], q[2]) && near(q[1], q[3]) && near(f[0], f[2]) && near(f[1], f[3])); if (p) p[5] = f[5]; else joined.push([...f]); }
@@ -281,6 +292,7 @@ function close(o: Outline, shape: Shape, cells: Cell[], cut: Section['cut'], spa
   cheeks.push(...sides);
   return { faces: joined, lids, cheeks, keep, pieces };
 }
+const SLICES = 8;
 const pairs = (list: number[]): Span[] => Array.from({ length: list.length / 2 }, (_, i) => [list[i * 2], list[i * 2 + 1]]);
 
 /** Tells whether a cell in front of the rooms is gone once the building stands open. */

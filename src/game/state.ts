@@ -45,6 +45,8 @@ export interface State {
   /** Set when the last job failed: by the player's own hands, or by bad luck. */
   /** The part of the machines that the scanner really caught, from 0 to 1, when the tool says so. */
   found?: number;
+  /** The names of the logins that this job caught by hand. */
+  took?: string[];
   miss?: 'hands' | 'luck';
   /** Defender: jobs that ended with an open question, how often, and the small things that were seen anyway. */
   glimpses: Map<string, { times: number; seen: string[] }>;

@@ -281,11 +281,11 @@ function carryAttack(s: State, a: Act): void {
     }
     case 'memory': {
       s.done.add(a.id);
-      // The ordinary logins lie on top. The strong ones take a steady hand.
-      const lies = memoryOf(s, from!), more = lies.filter((k) => !s.keys.has(k)), all = more.slice(0, share(s, more.length)), rest = more.length - all.length, fresh = gain(s, [...lies.filter((k) => s.keys.has(k)), ...all], from), strong = fresh.filter((k) => k !== 'staff');
+      // What the player caught by hand is what they get. Without a tool, the ordinary logins lie on top and the strong ones take a steady hand.
+      const lies = memoryOf(s, from!), more = lies.filter((k) => !s.keys.has(k)), all = s.took ? more.filter((k) => s.took!.includes(KEYS[k].name)) : more.slice(0, share(s, more.length)), rest = more.length - all.length, fresh = gain(s, [...lies.filter((k) => s.keys.has(k)), ...all], from), strong = fresh.filter((k) => k !== 'staff');
       emit(s, 'attacker', 'success', {
         title: `${They(s)} find ${strong.length ? 'powerful logins' : fresh.length ? 'only one ordinary login' : 'nothing new'} in memory`, from, to: from, lesson: 'T1003.001',
-        detail: fresh.length ? `From ${the(from!)} ${they(s)} take ${listKeys(fresh)}.${strong.includes('domain-admin') ? ' That one opens nearly every office machine and server.' : ''}${rest ? ' Something else slipped through your fingers.' : ''}` : `${They(s)} already hold every login that is here.` });
+        detail: fresh.length ? `From ${the(from!)} ${they(s)} take ${listKeys(fresh)}.${strong.includes('domain-admin') ? ' That one opens nearly every office machine and server.' : ''}${rest ? ' Something else slipped through your fingers.' : ''}` : rest ? 'There are more logins in here, and they slipped through your fingers. You can try again.' : `${They(s)} already hold every login that is here.` });
       if (rest) s.done.delete(a.id);
       // Some logins belong here. Blame only the ones that least privilege would have kept away.
       const stay = memoryOf({ ...s, defenses: new Set([...D, 'least-privilege']) }, from!), left = strong.filter((k) => !stay.includes(k));
@@ -412,7 +412,7 @@ function carryAttack(s: State, a: Act): void {
       return;
     case 'wait':
       addHeat(s, s.side === 'attacker' ? -s.tuning.rest : -13);
-      emit(s, 'attacker', 'info', { title: 'Nothing happens', detail: 'No new alarms, no new traces. People go back to their work.' });
+      emit(s, 'attacker', 'info', { title: s.side === 'attacker' ? 'You keep still' : 'Nothing happens', detail: s.side === 'attacker' ? 'You leave no new traces, and the old ones look less strange with every minute.' : 'No new alarms, no new traces. People go back to their work.' });
       return;
   }
 }

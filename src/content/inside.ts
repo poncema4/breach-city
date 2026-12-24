@@ -271,7 +271,7 @@ export const INSIDE: Inside[] = [
   {
     host: 'soc',
     floors: [
-      floor('The listening room', 'SOC stands for security operations center. Every machine in the city can send its records here.',
+      floor('The listening room', 'A company calls this its security operations center, or SOC. Every machine in the city can send its records here.',
         item('pipe', 'Records from every building', 'Logins, programs, connections. With central logging on, a copy arrives here before an intruder can erase the original.'),
         item('program', 'The matching engine', 'It looks for patterns across machines. One login on five laptops in ten minutes is a pattern.'),
         item('door', 'Door for security staff', 'If an attacker gets in here, they can read what the defenders know. Few people should have this key.')),
@@ -573,7 +573,7 @@ export const INSIDE: Inside[] = [
         prize('program', 'The crane\'s program', 'It says how fast, how high and how gently. Only the engineering station should ever change it.'),
         item('robot', 'Anti-sway helper', 'It keeps a swinging box calm. Drivers say it has better hands than they do.'),
         item('files', 'Repair log', 'New cable in March, new brakes in June. The people who look after a machine know what normal looks like.')),
-      floor('The driver\'s cab', 'A chair with a glass floor, high above the ships.',
+      floor('The driver\'s cab', 'A chair behind tall windows, high above the ships.',
         item('person', 'Jory Bakker, crane driver', 'Jory sees the box, the deck and the people below. When something feels wrong, two hands come off the levers, and the crane stops.'),
         item('key', 'Red stop button', 'It cuts the power directly. No program sits between this button and the motors.'),
         item('camera', 'Camera under the hook', 'It shows the driver what eyes cannot reach from up here. It helps, and nobody relies on it alone.')),
