@@ -30,7 +30,7 @@ const LINES: Record<string, [normal: string, normal2: string, odd: string]> = {
   scan: ['37 machines contacted in two minutes', 'Printer list refreshed', 'Same question sent to every address'],
   web: ['One small request every 60 seconds', 'Address registered nine days ago', 'Normal news pages in between'],
   bulk: ['Usual daily upload: 200 megabytes', 'Today: 41 gigabytes', 'Target: a file sharing site'],
-  copy: ['4,000 files read by one account', 'Files opened in alphabetical order', 'No file was changed'],
+  copy: ['4,000 files asked for by one account', 'Asked for in alphabetical order', 'No file was changed'],
   report: ['From: billing@brightwater-paIIets.example', 'Reply goes to a different address', 'Subject: overdue, please act today'],
   desk: ['Caller knew the full name', 'Caller could not give the badge number', 'New proof registered to a new phone'],
   'odd-request': ['Sender name: Margot Lindgren', 'Sender address: a free mail service', 'Asks to keep it between us'],
@@ -51,7 +51,7 @@ const HARMLESS: Record<string, [string, string, string]> = {
   remote: ['11:20 session opened from the help desk', '11:20 ticket number entered', '11:31 session closed'],
   web: ['One small request every 60 seconds', 'Address belongs to a weather service', 'Started after an update'],
   scan: ['37 machines contacted in two minutes', 'Program: the yearly inventory', 'Started by IT'],
-  copy: ['4,000 files read by one account', 'Account: the search index', 'Runs every night'],
+  copy: ['4,000 files asked for by one account', 'Account: the search index', 'Runs every night'],
   bulk: ['Upload to the storage the company pays for', 'Started by the backup job', 'Same size as last month'],
   weblog: ['One very long address was requested', 'Only errors, no normal answer', 'The same robot visited last week'],
 };

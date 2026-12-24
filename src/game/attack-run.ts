@@ -123,6 +123,7 @@ export function infect(s: State, id: string, level: 'user' | 'admin', from?: str
   s.known.add(id);
   s.first ??= id;
   s.everInfected.add(id);
+  if (!had && !from) s.doors.push(id);
   s.waits = 0;
   // Better access to a machine that was held all along does not undo what the defender already proved.
   if (!had || s.status[id] !== 'compromised') { s.confirmed.delete(id); s.knewAt.delete(id); s.cutAt.delete(id); }
@@ -426,7 +427,7 @@ function carryAttack(s: State, a: Act): void {
       return;
     case 'wait':
       addHeat(s, s.side === 'attacker' ? -s.tuning.rest : -13);
-      emit(s, 'attacker', 'info', { title: s.side === 'attacker' ? 'You keep still' : 'Nothing happens', detail: s.side === 'attacker' ? 'You leave no new traces, and the old ones look less strange with every minute.' : 'No new alarms, no new traces. People go back to their work.' });
+      emit(s, 'attacker', 'info', { title: s.side === 'attacker' ? 'You keep still' : 'The attackers wait', detail: s.side === 'attacker' ? 'You leave no new traces, and the old ones look less strange with every minute.' : `They make no move and leave no new traces.${s.outsideBlocked ? ' The outside connection is blocked, so they wait for you to open it.' : ' False alarms can still ring.'}` });
       return;
   }
 }

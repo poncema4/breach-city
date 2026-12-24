@@ -18,13 +18,13 @@ interface Template {
 }
 
 const T = {
-  script: { severity: 'medium', title: (h) => `A document started a program on ${the(h)}`, raw: (h) => `Process alert. Host ${name(h)}. Parent: document reader. Child: script host. User: standard.`,
-    plain: 'Documents should only be read. This one started a program by itself, which is how many break-ins begin.' },
+  script: { severity: 'medium', title: (h) => `A document wanted to start a program on ${the(h)}`, raw: (h) => `Process alert. Host ${name(h)}. Parent: document reader. Child: script host. User: standard.`,
+    plain: 'Documents should only be read. This one reached for a program by itself, which is how many break-ins begin.' },
   memory: { severity: 'high', title: (h) => `Something read the password memory on ${the(h)}`, raw: (h) => `Credential access alert. Host ${name(h)}. Protected login process opened by an unknown program.`,
     plain: 'A program looked at the place where the computer keeps passwords of people who logged in.' },
   remote: { severity: 'medium', title: (h) => `Remote control session on ${the(h)}`, raw: (h, t) => `Admin session opened. Target ${name(h)}. Source ${t}. Outside the usual pattern.`,
     plain: 'Somebody is steering this machine from another computer. IT does this for repairs, and so do intruders.' },
-  login: { severity: 'medium', title: (h) => `Unusual login on ${the(h)}`, raw: (h, t) => `Login accepted. Target ${name(h)}. Source ${t}. Time and place differ from history.`,
+  login: { severity: 'medium', title: (h) => `Unusual login on ${the(h)}`, raw: (h, t) => `Right password used. Target ${name(h)}. Source ${t}. Time and place differ from history.`,
     plain: 'The password was right, but the time or the place is odd for this account.' },
   scan: { severity: 'low', title: (h) => `${cap(the(h))} is asking about other machines`, raw: (h) => `Discovery pattern. Host ${name(h)} contacted 20 or more addresses in two minutes.`,
     plain: 'This computer knocked on many doors in a short time. It may be lost, or it may be looking for something.' },
@@ -34,27 +34,27 @@ const T = {
     plain: 'This part of the cloud can now send files to a new place, or let strangers open them. Teams do this for good reasons. So do thieves.' },
   bulk: { severity: 'high', title: (h) => `Large upload from ${the(h)}`, raw: (h) => `Data volume alert. Source ${name(h)}. Outbound traffic 40 times the daily normal.`,
     plain: 'A lot of data is going out to the internet from here.' },
-  copy: { severity: 'medium', title: (h) => `Many files opened on ${the(h)}`, raw: (h) => `File access alert. Host ${name(h)}. 4,000 files read by one account in ten minutes.`,
-    plain: 'One account opened more files in ten minutes than most people open in a year.' },
+  copy: { severity: 'medium', title: (h) => `Many files asked for on ${the(h)}`, raw: (h) => `File access alert. Host ${name(h)}. 4,000 files asked for by one account in ten minutes.`,
+    plain: 'One account asked for more files in ten minutes than most people open in a year.' },
   change: { severity: 'high', title: (h) => `New rule for every machine on ${the(h)}`, raw: (h) => `Configuration change. Host ${name(h)}. A setting that applies to all computers was added.`,
     plain: 'Someone prepared an instruction that every computer in the company will follow.' },
   backup: { severity: 'high', title: () => 'Backup settings were touched', raw: () => 'Backup vault. Delete request received for multiple restore points.',
     plain: 'Someone tried to change or delete the safety copies.' },
   update: { severity: 'low', title: (h) => `Supplier update behaved oddly on ${the(h)}`, raw: (h) => `Update service. Host ${name(h)}. Signed package made a network request that is not in its notes.`,
     plain: 'A trusted update did something its maker did not mention. That can be sloppy paperwork, or something hiding inside.' },
-  assistant: { severity: 'medium', title: () => 'The AI assistant did something nobody asked for', raw: () => 'Assistant log. Tool call made with no matching question from a user.',
-    plain: 'The assistant read or fetched something, and no employee asked it to. Text inside an email may have told it to.' },
+  assistant: { severity: 'medium', title: () => 'The AI assistant got an order without a name on it', raw: () => 'Assistant log. Order received with no matching question from a user.',
+    plain: 'Something told the assistant to read or fetch a thing, and the records show no employee behind it. Text inside an email can do that.' },
   cloudkey: { severity: 'medium', title: (h) => `A program key was used in a new way on ${the(h)}`, raw: (h) => `Cloud audit. Key used against ${name(h)} from an address not seen before.`,
     plain: 'Keys like this belong to programs, and programs are creatures of habit. This one just changed its habits.' },
-  weblog: { severity: 'low', title: (h) => `Strange requests to ${the(h)}`, raw: (h) => `Web log. Target ${name(h)}. Malformed requests followed by one normal answer.`,
+  weblog: { severity: 'low', title: (h) => `Strange requests to ${the(h)}`, raw: (h) => `Web log. Target ${name(h)}. Malformed requests, one after another.`,
     plain: 'Someone sent this machine oddly shaped questions. The internet is full of robots trying old tricks. Sometimes one works.' },
   account: { severity: 'medium', title: () => 'A new account was created', raw: (h) => `Directory log. New remote access account created from ${name(h)}.`,
     plain: 'Someone made a new login that can connect from outside. HR should know who it is for.' },
   wiped: { severity: 'high', title: (h) => `The records on ${the(h)} were erased`, raw: (h) => `Event log cleared. Host ${name(h)}. A copy is held in central logging.`,
     plain: 'Someone deleted the diary of this machine. Honest people almost never do that.' },
   mass: { severity: 'high', title: (h) => `Files are being scrambled on ${the(h)}`, raw: (h) => `Ransomware pattern. Host ${name(h)}. Rapid file changes.`, plain: 'Files here are being locked one after another.' },
-  report: { severity: 'medium', title: (h) => `Strange email reported from ${the(h)}`, raw: (h) => `User report. Mailbox ${name(h)}. Subject: urgent document.`, plain: 'A person looked at an email, did not trust it and told you. That is exactly what you want people to do.' },
-  desk: { severity: 'medium', title: () => 'A security key was replaced by phone', raw: () => 'Help desk ticket. Administrator reported a lost key. New key registered after a call.', plain: 'Someone called, said they lost their key and had a new one registered. The voice on the phone could be anyone.' },
+  report: { severity: 'medium', title: (h) => `Strange email reported from ${the(h)}`, raw: (h) => `User report. Mailbox ${name(h)}. One letter was handed in.`, plain: 'A person looked at an email, did not trust it and told you. That is exactly what you want people to do.' },
+  desk: { severity: 'medium', title: () => 'Someone asked for a new security key by phone', raw: () => 'Help desk ticket. A caller reported a lost administrator key and asked for a new one.', plain: 'Someone called, said they had lost their key and asked for a new one. The voice on the phone could be anyone.' },
   blocked: { severity: 'low', title: (h) => `Blocked attempt near ${the(h)}`, raw: (h) => `Denied by policy. Related host ${name(h)}. One attempt.`, plain: 'One of your defenses said no to something. It worked. The question is who was asking.' },
   notice: { severity: 'high', title: () => 'A hole in the file transfer program was made public', raw: () => 'Supplier notice. File transfer program. Strangers can get in without a login. No fix yet.', plain: 'The maker of a program you use says that strangers can get in. A hole that is known before a fix exists is called a zero-day.' },
   webpage: { severity: 'medium', title: (h) => `A page nobody ordered appeared on ${the(h)}`, raw: (h) => `File watch. Host ${name(h)}. New web page created outside a planned release.`, plain: 'There is a new page on this machine, and nobody planned one. It may be a forgotten test, or a hidden door.' },
@@ -98,7 +98,20 @@ const FALSE_KINDS: AlertKind[] = ['web', 'share', 'scan', 'scan', 'login', 'logi
 const byZone = (z: string) => HOSTS.filter((h) => h.segment === z).map((h) => h.id);
 const OFFICE = byZone('office'), CORE = ['wms', 'erp-app', 'files', 'hr-app', 'intranet', 'print', 'patch'], CLOUD = ['cloud-app', 'storage', 'data', 'build'];
 
+/** Something that was explained a moment ago does not ring again, a closed door lets nobody in, and a machine that is off sends nothing. */
+function pointless(s: State, kind: AlertKind, h: string, source?: string): boolean {
+  if (s.status[h] === 'isolated' || s.status[h] === 'encrypted') return true;
+  if (s.side !== 'defender') return false;
+  if (s.alerts.some((x) => !x.real && x.kind === kind && x.host === h && s.minute - x.minute < 200)) return true;
+  const far = kind === 'vendor-login' || kind === 'weblog' || ['login', 'cloudkey', 'remote'].includes(kind) && (!source || source === h);
+  return far && s.outsideBlocked && host(h).segment !== 'cloud' || h === 'vpn' && !!s.day.shut?.some((x) => x.move === 'hole:' && s.minute < x.until);
+}
 export function falseAlarm(s: State): void {
+  // A defender who would hear the same thing twice hears about something else instead, so the day stays as busy as it should be.
+  for (let i = 0; i < (s.side === 'defender' ? 5 : 1); i++) if (tryFalseAlarm(s)) return;
+}
+/** False when this one makes no sense right now and another should be tried. */
+function tryFalseAlarm(s: State): boolean {
   const pick = <X>(xs: X[]) => xs[Math.floor(s.roll() * xs.length)];
   const own = storyOf(s)?.falseAlarms, theirs = own && pick(own);
   const kind = theirs?.[0] ?? pick(FALSE_KINDS), a = s.roll();
@@ -106,10 +119,10 @@ export function falseAlarm(s: State): void {
     : kind === 'script' || kind === 'report' ? pick(OFFICE) : a < 0.7 ? pick(OFFICE) : pick(CORE);
   // A machine that is off the network sends nothing.
   const awake = (own ? ['fin-02', 'itd-03', 'dsp-02'] : OFFICE).filter((x) => s.status[x] !== 'isolated' && s.status[x] !== 'encrypted'), source = awake.length ? pick(awake) : undefined;
-  if (s.status[h] === 'isolated' || s.status[h] === 'encrypted') return;
+  if (pointless(s, kind, h, source)) return false;
   // A false alarm on a machine that really is infected is not false, so leave it out.
-  if (s.infected.has(h)) return;
-  deliver(s, makeAlert(s, kind, h, false, source === h ? undefined : source));
+  if (!s.infected.has(h)) deliver(s, makeAlert(s, kind, h, false, source === h ? undefined : source));
+  return true;
 }
 
 /** Text that was already used goes to the back, so no two in one game are the same as long as there is a choice. */
