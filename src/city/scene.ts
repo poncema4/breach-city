@@ -111,13 +111,16 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
     const lot = lotOf(host), geo = new ConeGeometry(len * 0.075, len, 28, 1, true).translate(0, -len / 2, 0).rotateX(-Math.PI / 2 + 0.05);
     const mat = new ShaderMaterial({
       transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending, uniforms: { uColor: { value: new Color(color) }, uPower: { value: 1 }, uLen: { value: len } },
-      vertexShader: 'varying vec3 vP; varying vec3 vN; varying vec3 vV; void main(){ vP = position; vN = normalize(normalMatrix * normal); vec4 v = modelViewMatrix * vec4(position, 1.0); vV = normalize(-v.xyz); gl_Position = projectionMatrix * v; }',
-      fragmentShader: 'uniform vec3 uColor; uniform float uPower, uLen; varying vec3 vP; varying vec3 vN; varying vec3 vV; void main(){ float d = length(vP) / uLen; float a = pow(1.0 - clamp(d, 0.0, 1.0), 1.9) * pow(abs(dot(normalize(vN), normalize(vV))), 1.6); gl_FragColor = vec4(uColor * a * 0.26 * uPower, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+      vertexShader: 'varying vec3 vP; varying vec3 vN; varying vec3 vV; void main(){ vP = position; vN = normalize(normalMatrix * normal); vec4 v = modelViewMatrix * vec4(position, 1.0); vV = -v.xyz; gl_Position = projectionMatrix * v; }',
+      fragmentShader: 'uniform vec3 uColor; uniform float uPower, uLen; varying vec3 vP; varying vec3 vN; varying vec3 vV; void main(){ float d = length(vP) / uLen; float a = pow(1.0 - clamp(d, 0.0, 1.0), 1.9) * pow(abs(dot(normalize(vN), normalize(vV))), 1.6); a *= smoothstep(12.0, 60.0, length(vV)); gl_FragColor = vec4(uColor * a * 0.26 * uPower, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
     });
     const mesh = new Mesh(geo, mat); mesh.position.set(lot.cx + x, y, lot.cz); scene.add(mesh);
     return { host: hostIndex(host), mesh, mat, speed };
   };
   const beams = [beam('soc', 0, buildings.heights[hostIndex('soc')] - 0.6, 90, '#b8ffe6', 0.36), beam('vpn', 1.4, 20.6, 80, '#ffe2ad', -0.5)];
+
+  /** 0 while a beam sweeps over the camera: from inside, a beam is only a film over the whole picture. */
+  const eye = new Vector3(), clearOf = (m: Mesh, len: number) => { m.updateMatrixWorld(); m.worldToLocal(eye.copy(camera.position)); const along = MathUtils.clamp(eye.z, 0, len); return MathUtils.smoothstep(Math.hypot(eye.x, eye.y + along * 0.05, eye.z - along) - along * 0.075, 1, 16); };
 
   const composer = new EffectComposer(renderer, new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: start.samples }));
   const bloom = new UnrealBloomPass(new Vector2(4, 4), 0.34, 0.5, 0.95);
@@ -133,7 +136,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
   const spot = new Vector3(), sky = ISLAND_BY_ID.cloud, half = islandHalf(sky);
   /** The platform, and the airships that carry it. */
   const platforms = [new Box3(new Vector3(sky.cx - half.hx, sky.y - 8, sky.cz - half.hz), new Vector3(sky.cx + half.hx, sky.y + 6, sky.cz + half.hz)), new Box3(new Vector3(sky.cx - half.hx - 14, sky.y + 14, sky.cz - half.hz * 0.9), new Vector3(sky.cx + half.hx + 14, sky.y + 27, sky.cz + half.hz * 0.9))];
-  let manual = () => {}, timeline: Timeline | undefined, loaded = -1, time = 0, hover = -1, selected = -1, shadowed = false, at = -1, mode: CameraMode = 'orbit';
+  let manual = () => {}, timeline: Timeline | undefined, loaded = -1, time = 0, hover = -1, selected = -1, shadowed = '-', at = -1, mode: CameraMode = 'orbit';
   let refit = false, lastOpen = -1, resting = false, touched = false, dusk = 1, open = false, opening = 0, squeeze = 1, room: HostStatus = 'healthy';
 
   const wide = () => Math.max(1, 1.5 / (free().w / free().h));
@@ -295,8 +298,8 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
       for (const o of trails.group.children) if (opening > 0.4 && !(o as { isLight?: boolean }).isLight) o.visible = false; // never the light: a changed light count rebuilds every material
       beacons.update(v.hosts, time, dt); fireworks.update(time, dt);
       const alive = 1 - v.hosts.reduce((s, h) => s + h.dark, 0) / v.hosts.length; ground.lampLight.set(0.1 + alive * 0.9); dusk += ((alive < 0.45 ? 0.72 : 1) - dusk) * Math.min(1, dt * 0.7); renderer.toneMappingExposure = 1.32 * dusk;
-      for (const q of beams) { q.mesh.rotation.y = time * q.speed; const h = v.hosts[q.host]; q.mat.uniforms.uPower.value = (1 - h.dark) * (1 - h.isolated) * (1 - h.fog) * (1 - h.cut) * (open ? 1 - opening : 1); q.mesh.visible = q.mat.uniforms.uPower.value > 0.01; }
-      if (!shadowed) { renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true; shadowed = true; }
+      for (const q of beams) { q.mesh.rotation.y = time * q.speed; const h = v.hosts[q.host]; q.mat.uniforms.uPower.value = (1 - h.dark) * (1 - h.isolated) * (1 - h.fog) * (1 - h.cut) * (open ? 1 - opening : 1) * clearOf(q.mesh, q.mat.uniforms.uLen.value); q.mesh.visible = q.mat.uniforms.uPower.value > 0.01; }
+      const aside = cuts.reduce((s, c, i) => (c > 0.5 ? `${s} ${i}` : s), ''); if (aside !== shadowed) { renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true; shadowed = aside; } // drawn again only when a building steps aside or comes back
       composer.render(dt);
       void began;
     },
