@@ -58,6 +58,8 @@ export interface State {
   day: Day; reached: number; dayHits: number;
   /** What has just come up, what is still to come, and where the running turn began. */
   now?: Now; ahead: { at: number; order: string[] }[]; surprised: Set<string>; turnAt: number;
+  /** Attacker: the first event of the running turn, and how often clean work was explained. */
+  turnFrom: number; cleanTold: number;
   /** The laptop where this story begins, when it begins with a letter. */
   lead: string;
   /** Real signs that no tool reported. Careful reading can still turn them up. */
@@ -167,7 +169,7 @@ export function createState(o: Choice, over: Overrides = {}): State {
   const known = new Set(HOSTS.filter((h) => h.segment === 'edge').map((h) => h.id));
   for (const f of prior) (OPENED[f] ?? []).forEach((h) => known.add(h));
   return {
-    task, aim, day, glimpses: new Map(), reached: 0, told: 0, outside: 0, dayHits: 0, ahead: [], surprised: new Set(), turnAt: 0, lead: start,
+    task, aim, day, glimpses: new Map(), reached: 0, told: 0, outside: 0, dayHits: 0, ahead: [], surprised: new Set(), turnAt: 0, turnFrom: 0, cleanTold: 0, lead: start,
     scenario: { ...SCENARIO_BY_ID[o.scenario], entry: o.scenario === 'familiar-face' ? SCENARIO_BY_ID[o.scenario].entry : start }, side: o.side, difficulty: o.difficulty, seed: o.seed, skill: 0.5, workSum: 0, workCount: 0, picks: 0, wise: 0, missed: [], weight: new Map(), tuning, roll,
     phase: attacking ? 'live' : 'prepare', minute: 0, fraction: 0, deadline: attacking ? tuning.attackDeadline : tuning.defendDeadline,
     defenses: new Set(over.defenses ?? (attacking ? picked : [])), bought: new Set(), budget: attacking ? 0 : over.budget ?? tuning.budget,

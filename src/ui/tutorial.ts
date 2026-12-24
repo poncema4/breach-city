@@ -5,7 +5,7 @@ export interface Probe {
   /** How far the visitor has turned and zoomed the city since the tutorial began. */ turned: number; zoomed: number;
   phase: string; busy: boolean; bench: boolean; /** How many things have happened so far. */ told: number;
   room: boolean; item: boolean; defenses: number; alerts: number; settled: number;
-  /** The parts of the plan, and how many are done. */ plan: readonly string[]; done: number; /** The game has ended and its report is on the screen. */ over: boolean; won: boolean;
+  /** The parts of the plan, and how many are done. */ plan: readonly string[]; done: number; /** The game has ended and its report is on the screen. */ over: boolean; won: boolean; /** The colleague still marks something to buy. */ buying: boolean;
 }
 export interface TutorialStage {
   probe(): Probe;
@@ -44,7 +44,7 @@ export const STEPS = (): Step[] => [
   { title: 'You are the attacker', text: 'This building decides who may log in to what. Whoever holds it can lock every computer in the company. It is well guarded, so nobody walks in through the front door.', enter: (s) => s.look('want'), next: 'And how?', bare: true },
   { title: 'You start small', text: 'Somebody in here opens mail from strangers all day. One small computer is enough to get inside, and from there you move on from building to building.', enter: (s) => s.look('start'), next: 'Got it', bare: true },
   { title: 'Your next step is always here', text: `Read why it makes sense. Then ${press().toLowerCase()} the red button.`, at: '#ui .right', tab: 'moves', enter: (s) => s.overview(), until: (n) => n.bench },
-  { title: 'This is a tool', text: 'Every step is a small job for your hands. The line below says what to do and when you are finished. Take your time. If you do not feel like it, do it the quick way.', bench: true, until: (n, t) => n.told > t.told, back: (n) => !n.bench && !n.busy },
+  { title: 'This is a tool', text: 'Do this small job by hand. The line below says how.', bench: true, until: (n, t) => n.told > t.told, back: (n) => !n.bench && !n.busy },
   { title: 'Watch the city', text: 'Your move is on its way. You can see where it goes.', until: (n) => !n.busy },
   { title: 'What just happened', text: 'After every step you read here what it did, and whether it was a good idea.', at: '#ui .left', tab: 'story', next: 'Next' },
   { title: 'The bar you must not fill', text: 'Clumsy or loud work makes people suspicious, and this bar grows. When it is full, you are caught. When you lay low for a while, it shrinks again.', at: '#ui .meter', next: 'Next' },
@@ -54,11 +54,11 @@ export const STEPS = (): Step[] => [
   { title: (n) => `Part 3 of 4: ${n.plan[2]}`, text: (n) => `${about(n.plan[2])} Keep an eye on the bar at the top.`, at: '#ui .right', tab: 'moves', until: (n) => n.done >= 3 || n.over, quiet: true },
   { title: (n) => `Part 4 of 4: ${n.plan[3]}`, text: (n) => `${about(n.plan[3])} Follow the red button to the end.`, at: '#ui .right', tab: 'moves', until: (n) => n.over, quiet: true },
   { title: (n) => (n.won ? 'You solved your first level' : 'They caught you this time'), text: (n) => (n.won ? 'One careless click on one laptop was enough to stop a whole company. This report shows your grade and what decided the game. Do you want to learn how to stop such an attack?' : 'That happens. The bar was full before you were done. Quieter tools and a careful hand keep it low, and lying low brings it down. Try it once more.'), next: (n) => (n.won ? 'Yes, teach me to defend' : 'Try again'), to: (n) => (n.won ? 1 : -3), low: true },
-  { title: 'Now you protect the city', text: `An attacker is coming, and you do not know where. You have points to spend on protection, but not enough for everything. ${press()} one of the cards to buy it. The marked one is a good start.`, at: '#ui .right', tab: 'moves', enter: (s) => s.begin('defender'), until: (n, t) => n.defenses > t.defenses },
-  { title: 'Open the city', text: 'When you are ready, this button starts the day.', at: '#ui .stick', tab: 'moves', until: (n) => n.phase !== 'prepare' },
+  { title: 'Now you protect the city', text: `An attacker is coming, and you do not know where. Your points buy protection, but not all of it. ${press()} the marked card, then the next one, until your points are used up.`, at: '#ui .right', tab: 'moves', enter: (s) => s.begin('defender'), until: (n, t) => n.phase !== 'prepare' || (n.defenses > t.defenses && !n.buying) },
+  { title: 'Open the city', text: 'You are ready. This button starts the day.', at: '#ui .stick', tab: 'moves', until: (n) => n.phase !== 'prepare' },
   { title: 'Time is running', text: 'People work, and somewhere an attack begins. Wait for the first alert. With these buttons you can stop time or make it faster.', at: '#ui .speeds', until: (n) => n.alerts > 0 && !n.busy },
   { title: 'An alert', text: `A tool noticed something odd here. It can be an attack or a false alarm. Do not guess: ${press().toLowerCase()} Check it.`, at: '#ui .left .alert', tab: 'story', until: (n) => n.bench },
-  { title: 'Look for what does not fit', text: 'One line may break the habit of the others, or there may be nothing at all. Take your time.', bench: true, until: (n, t) => n.told > t.told, back: (n) => !n.bench && !n.busy },
+  { title: 'Look for what does not fit', text: 'One line may break the habit. Or nothing is wrong at all.', bench: true, until: (n, t) => n.told > t.told, back: (n) => !n.bench && !n.busy },
   { title: 'Watch the city', text: 'One moment, the answer is coming.', until: (n) => !n.busy },
   { title: 'Real or false alarm?', text: 'Now you know. When an alert is real, cut that computer off, clean it, and change the stolen passwords. Cut off no more than you need, because people work there.', at: '#ui .left', tab: 'story', next: 'Next' },
   { title: 'Keep the city safe', text: 'Every alert works like this one. Check it, and if it is real, follow the marked advice until the intruder is out. You can make time faster while nothing happens.', at: '#ui .right', tab: 'moves', until: (n) => n.over, quiet: true },
@@ -98,9 +98,9 @@ export function createTutorial(root: HTMLElement) {
       settle(s); if (card.hasAttribute('data-inline')) { ring.style.cssText = 'display:none'; card.style.transform = ''; return; }
       el.hidden = !!document.querySelector('dialog[open]'); if (el.hidden) return;
       const target = s.at ? [...root.querySelectorAll(s.at)].find((e) => e.getBoundingClientRect().width > 2) : undefined, r = target?.getBoundingClientRect(), W = innerWidth, H = innerHeight, w = card.offsetWidth, tall = card.offsetHeight, gap = 16;
-      if (!r) { ring.style.cssText = 'display:none'; const low = s.bare || s.low ? H - tall - (W < 900 ? 16 : 40) : W < 900 ? Math.max(70, H * 0.12) : H - tall - 40; card.style.transform = `translate(${Math.round(s.low && W >= 900 ? W - w - 40 : (W - w) / 2)}px,${Math.round(low)}px)`; return; }
+      if (!r) { ring.style.cssText = 'display:none'; const roof = W < 900 ? (root.querySelector('#ui .top')?.getBoundingClientRect().bottom ?? 60) + 8 : 0, low = s.bare || s.low ? H - tall - (W < 900 ? 16 : 40) : W < 900 ? Math.max(roof, H * 0.12) : H - tall - 40; card.style.transform = `translate(${Math.round(s.low && W >= 900 ? W - w - 40 : (W - w) / 2)}px,${Math.round(low)}px)`; return; }
       const pane = target!.closest('.left, .right'), view = pane && pane !== target ? pane.getBoundingClientRect() : undefined; // what it is about must be in sight, also in a panel that scrolls
-      if (view && (r.top < view.top || r.bottom > view.bottom - 4) && r.height < view.height) pane!.scrollTop += r.top - view.top - (view.height - r.height) / 2;
+      if (view && performance.now() - since < 1200 && (r.top < view.top || r.bottom > view.bottom - 4) && r.height < view.height) pane!.scrollTop += r.top - view.top - (view.height - r.height) / 2;
       const p = 5, x0 = Math.max(4, r.left - p), y0 = Math.max(4, r.top - p), x1 = Math.min(W - 4, r.right + p), y1 = Math.min(H - 4, r.bottom + p); ring.style.cssText = `left:${x0}px;top:${y0}px;width:${x1 - x0}px;height:${y1 - y0}px${card.hasAttribute('data-small') ? ';display:none' : ''}`;
       const spots: [number, number, number][] = [[x0 - gap - w, y0, x0 - gap - w], [x1 + gap, y0, W - x1 - gap - w], [(x0 + x1 - w) / 2, y0 - gap - tall, y0 - gap - tall], [(x0 + x1 - w) / 2, y1 + gap, H - y1 - gap - tall]], best = spots.find((q) => q[2] > 8) ?? [(W - w) / 2, y0 > H / 2 ? 8 : H - tall - 8, 0];
       card.style.transform = `translate(${Math.round(Math.max(8, Math.min(W - w - 8, best[0])))}px,${Math.round(Math.max(8, Math.min(H - tall - 8, best[1])))}px)`;

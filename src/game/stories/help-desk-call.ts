@@ -126,7 +126,7 @@ export const helpDeskCall: Story = {
   outage: (s) => (s.phonesFrozen ? 1 : 0),
   harm: (s) => (s.facts.has('out') ? 25 : 0),
   report: (s, work, lost) => [
-    { value: s.facts.has('out') ? 'Stolen' : 'Safe', label: 'the customer list' }, { value: String(lost), label: 'machines lost' },
+    { value: s.facts.has('out') ? 'Stolen' : 'Safe', label: 'the customer list' }, { value: String(lost), label: lost === 1 ? 'machine lost' : 'machines lost' },
     { value: s.backupsDead ? 'Gone' : 'Safe', label: 'backups' }, { value: `${work}%`, label: 'work kept running' }],
   ending: (s, won, reason) => {
     if (reason === 'goal') return s.side === 'attacker'

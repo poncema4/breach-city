@@ -100,7 +100,7 @@ export const coldPort: Story = {
   report: (s, work, lost) => [
     { value: s.facts.has('stopped') ? 'Stopped' : ['isolated', 'encrypted'].includes(s.status.tos) ? 'Off for now' : 'Running', label: 'the port' },
     { value: s.facts.has('spare-gone') ? 'Deleted' : 'Safe', label: 'spare copy of the port system' },
-    { value: String(lost), label: 'machines lost' }, { value: `${work}%`, label: 'of all company work kept running' }],
+    { value: String(lost), label: lost === 1 ? 'machine lost' : 'machines lost' }, { value: `${work}%`, label: 'of all company work kept running' }],
   ending: (s, won, reason) => {
     if (reason === 'goal') return s.side === 'attacker'
       ? { title: 'The harbor is silent', summary: `It took ${span(s.minute)}. No crane was damaged and nobody was hurt, because the safety system never listened to you. The port stands still because it no longer knows where anything is. ${s.facts.has('spare-gone') ? 'With no spare copy, it will take days.' : 'A spare copy survived, so it will take a day or two.'}` }
