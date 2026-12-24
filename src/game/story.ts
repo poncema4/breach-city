@@ -124,8 +124,12 @@ export interface Story {
   /** What an attacker is told when one of those is gone. */
   losses?: Record<string, { title: string; text: string }>;
   /** What an alert about a person or an account turns out to be. */
-  verdict?: (s: State, a: TrueAlert) => { finding: string; said?: string; then?: () => void } | undefined;
+  verdict?: (s: State, a: TrueAlert) => { finding: string; said?: string; /** The machine that has to be dealt with, when it is not the one in the alert. */ about?: string; then?: () => void } | undefined;
   falseAlarms?: [AlertKind, string[]][];
+  /** The defender keeps the only way shut for now. An attacker waits for it to open, and does not go home. */
+  held?: (s: State) => boolean;
+  /** Why waiting is the dangerous choice right now, when it is. */
+  waiting?: (s: State) => string | undefined;
   /** Works out facts that follow from others. Called after every step. */
   update?: (s: State) => void;
   /** Things that happen by themselves. Called once a minute. */

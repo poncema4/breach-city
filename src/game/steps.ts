@@ -23,7 +23,8 @@ export function stepHolds(s: State, a: Act): boolean {
   if (x.at && !held(s).includes(a.from ?? '')) return false;
   if ((x.after ?? []).concat(needsOf(s, x).map(([f]) => f)).some((f) => !s.facts.has(f))) return false;
   const from = a.from ?? '', to = a.to ?? '';
-  if (to && s.status[to] === 'isolated') return false;
+  // The machine a step takes over is not always the one it points at: a call to Sofia opens the gateway.
+  if ([to, x.host?.[0] ?? ''].some((h) => h && s.status[h] === 'isolated')) return false;
   return !(from && to && from !== to && cutOff(s, from, to));
 }
 

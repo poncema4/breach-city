@@ -102,6 +102,8 @@ export interface Alert {
   ask?: boolean;
   /** What the investigation found. Empty until investigated. */
   finding?: string;
+  /** The machine to deal with, when the finding is about another one than the alert. */
+  about?: string;
 }
 
 /** What a player may know about a machine. Never contains the truth when the player should not have it. */

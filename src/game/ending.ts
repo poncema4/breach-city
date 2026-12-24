@@ -69,7 +69,7 @@ function outcome(s: State, won: boolean, reason: Reason, work: number): NonNulla
 
 /** One or two sentences that belong to this game and to no other. */
 function tale(s: State, won: boolean, how: NonNullable<Ending['outcome']>, work: number): { title?: string; text: string } {
-  const lost = cuts(s), last = lost.at(-1)?.effects[0].host, first = s.first ? the(s.first) : undefined, time = span(s.minute), peak = Math.round(s.peakHeat);
+  const lost = [...new Set(cuts(s).map((e) => e.effects[0].host))], last = cuts(s).at(-1)?.effects[0].host, inside = alive(s), first = s.first ? the(s.first) : undefined, time = span(s.minute), peak = Math.round(s.peakHeat);
   const open = s.aim.goals!(s).find((g) => !g.done), low = (t: string) => t[0].toLowerCase() + t.slice(1), plain = s.aim.id === 'classic';
   if (s.side === 'attacker') {
     const took = plain && won ? '' : ` It took ${time}.`;
@@ -81,7 +81,7 @@ function tale(s: State, won: boolean, how: NonNullable<Ending['outcome']>, work:
   }
   const promise = s.task.kept ? (broken(s) ? s.task.sorry! : won ? s.task.proud! : '') : '';
   if (won) {
-    const story = first ? `It began at ${first}, and ${lost.length ? `you cut off ${lost.length === 1 ? the(last!) : plural(lost.length, 'machine')} to end it` : 'it ended there'}.` : s.entriesUsed ? `They tried ${plural(s.entriesUsed, 'way')} in within ${time}.` : `They never found a way in within ${time}.`;
+    const story = first ? `It began at ${first}, and ${lost.length ? `you cut off ${lost.length === 1 ? the(last!) : plural(lost.length, 'machine')} ${inside.length ? `along the way. They still held ${listed(inside.map(the))} when the day ended` : 'to end it'}` : inside.length ? `they still held ${listed(inside.map(the))} when the day ended` : 'it ended there'}.` : s.entriesUsed ? `They tried ${plural(s.entriesUsed, 'way')} in within ${time}.` : `They never found a way in within ${time}.`;
     return { ...(how === 'price' ? { title: broken(s) ? 'You won the day and lost the promise' : 'Saved, with a few scars' } : {}), text: `${story} ${promise || (work < 80 ? `Only ${work}% of the work got done.` : '')}`.trim() };
   }
   if (how === 'near') { const h = [...s.knewAt.entries()].at(-1); return { title: 'So close', text: `${h ? `You had found them on ${the(h[0])} after ${span(h[1])}, and they were still faster.` : `You knew who was behind it, and they were still faster.`} ${promise}`.trim() }; }
@@ -155,7 +155,7 @@ function words(s: State, winner: Side, r: Reason): { title: string; summary: str
     case 'caught': return { title: 'They found you', summary: `The security team had seen enough. They cut every line at once, and you are out.` };
     case 'time': return me ? { title: 'The night is over', summary: 'You ran out of time. A full check of every machine found what you left behind.' } : { title: 'You held on', summary: 'Outside experts arrive and sweep the city from end to end. The attackers never reached their goal.' };
     case 'locked-out': return { title: 'Every door is closed', summary: `You held ${n} and lost ${s.everInfected.size === 1 ? 'it' : 'them all'}, and no way back in is left.` };
-    case 'gave-up': return { title: 'They gave up', summary: s.everInfected.size ? `They got into ${n}, and you pushed them out of ${s.everInfected.size === 1 ? 'it' : 'every one'}. After ${t} they went looking for an easier city.` : `They tried ${plural(s.entriesUsed, 'way')} in and ${s.entriesUsed === 1 ? 'it did not work' : 'none of them worked'}. After ${t} they went looking for an easier city.` };
+    case 'gave-up': return { title: 'They gave up', summary: alive(s).length ? `They got into ${n} and found no way to go on. After ${t} they went looking for an easier city.` : s.everInfected.size ? `They got into ${n}, and you pushed them out of ${s.everInfected.size === 1 ? 'it' : 'every one'}. After ${t} they went looking for an easier city.` : `They tried ${plural(s.entriesUsed, 'way')} in and ${s.entriesUsed === 1 ? 'it did not work' : 'none of them worked'}. After ${t} they went looking for an easier city.` };
     case 'stopped-work': return { title: 'The city stopped itself', summary: 'So much was switched off for so long that the company could not work. The attackers did not need to do it for you.' };
   }
   return winner === 'attacker' ? { title: 'The attack succeeds', summary: '' } : { title: 'The attack fails', summary: '' };
@@ -190,7 +190,7 @@ function defenderMoments(s: State, winner: Side, work: number, reason: Reason): 
   }
   // Only the last cut ends an attack, and only when it really did.
   const last = s.moments.filter((m) => m.tag?.startsWith('cut:')).at(-1);
-  if (reason === 'gave-up' && last) { last.lesson = last.lesson.replace(/That ended their hold.*$/, 'By the end they had nothing left to hold on to.'); last.weight += 2; }
+  if (reason === 'gave-up' && last && !alive(s).length) { last.lesson = last.lesson.replace(/That ended their hold.*$/, 'By the end they had nothing left to hold on to.'); last.weight += 2; }
   if (work < 80) moment(s, { title: 'The company paid for the safety', learn: 'network-isolation', good: false, weight: 7, tag: 'work', lesson: `Only ${work}% of normal work got done. Cutting everything off does stop an attacker, and it stops everyone else too. Cut small, cut early, and reconnect clean machines quickly.` });
   else if (winner === 'defender') moment(s, { title: 'Work went on', learn: 'incident-response', good: true, weight: 3, tag: 'work', lesson: `${work}% of normal work got done during an attack. Most people went home without knowing how close it was.` });
   if (!s.defenses.has('logging')) fill(s, { title: 'Too many alarms, too little detail', learn: 'logging', good: false, weight: 1, lesson: 'Without central logging every tool tells its own small story, and false alarms eat the time you need for real ones.' });

@@ -100,7 +100,7 @@ function because(m: Move, v: GameView): string {
   }
   const alert = v.alerts.find((a) => m.id === `check:${a.id}`);
   switch (kind) {
-    case 'check': return alert?.severity === 'high' ? 'that is the most serious alert you have open' : 'it tells you if the danger is real before anyone loses their tools';
+    case 'check': return alert?.severity === 'high' ? 'that is the most serious alert you have open' : 'it tells you for certain if the danger is real';
     case 'isolate': return v.hosts[at].status === 'compromised' ? 'you have proof of an intruder there' : 'that alert leaves no time for checking';
     case 'look': return 'the evidence points there'; case 'call': return 'one question to the person there would settle it'; case 'restore': return 'people are waiting to work on it again';
     case 'reset': return 'stolen passwords keep working until you change them'; case 'hunt': return 'one intruder is rarely alone'; case 'lock-backups': return 'a copy out of reach survives whatever comes next';

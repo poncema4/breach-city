@@ -59,9 +59,9 @@ export const PACE: Record<ScenarioId, Record<Difficulty, number>> = {
 
 /**
  * The computer attacker in each story. `loud` scales how often tools notice it, `entries` is how many ways in it tries.
- * `haste` shortens its steps, `charm` makes people believe it more often. A story whose first door is easy to shut needs a more stubborn attacker behind it.
+ * `haste` shortens its steps, `think` its pauses between them, `charm` makes people believe it more often. A story whose first door is easy to shut needs a more stubborn attacker behind it.
  */
-export const FOE: Record<ScenarioId, Record<Difficulty, { loud: number; entries: number; haste?: number; charm?: number }>> = {
+export const FOE: Record<ScenarioId, Record<Difficulty, { loud: number; entries: number; haste?: number; charm?: number; think?: number }>> = {
   invoice: { guided: { loud: 1, entries: 3 }, standard: { loud: 0.8, entries: 4 }, expert: { loud: 1.05, entries: 4 } },
   'forgotten-login': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.6, entries: 7 }, expert: { loud: 1.8, entries: 4 } },
   'trusted-update': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.85, entries: 6 }, expert: { loud: 1.45, entries: 4 } },
@@ -69,7 +69,7 @@ export const FOE: Record<ScenarioId, Record<Difficulty, { loud: number; entries:
   'cold-port': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 1.15, entries: 6, haste: 1.15 }, expert: { loud: 1.2, entries: 8 } },
   'help-desk-call': { guided: { loud: 0.9, entries: 4 }, standard: { loud: 0.1, entries: 10, haste: 0.44 }, expert: { loud: 0.05, entries: 10, haste: 0.4 } },
   'familiar-face': { guided: { loud: 0.9, entries: 5, haste: 0.7 }, standard: { loud: 0.3, entries: 8, haste: 0.52, charm: 0.1 }, expert: { loud: 0.17, entries: 9, haste: 0.37, charm: 0.23 } },
-  'unlocked-window': { guided: { loud: 0.9, entries: 4 }, standard: { loud: 0.25, entries: 7, haste: 0.41, charm: 0.12 }, expert: { loud: 0.15, entries: 7, haste: 0.34, charm: 0.17 } },
+  'unlocked-window': { guided: { loud: 0.9, entries: 4 }, standard: { loud: 0.17, entries: 7, haste: 0.38, think: 0.3, charm: 0.12 }, expert: { loud: 0.15, entries: 7, haste: 0.35, think: 0.45, charm: 0.17 } },
 };
 
 /**

@@ -38,7 +38,9 @@ describe('advice for the defender', () => {
         if (kind === 'hunt') hunts++;
         // A switch that the player has thrown back is a reason of its own.
         if (last && !/not sure about/.test(was.hint!.text) && !/^(lower|raise|open|block|start|stop|shield|unshield|hold|release)/.test(kind)) {
-          const fresh = was.alerts.length > last.alerts || proofs(was) > last.proofs;
+          // A machine that was cut off, went back to work and is proven to be in the wrong hands once more is a new reason, whatever proved it.
+          const again = kind === 'isolate' && was.hosts[host].status === 'compromised';
+          const fresh = again || was.alerts.length > last.alerts || proofs(was) > last.proofs;
           if (!fresh && minute - last.at < 200) wrong.push(`${where} (again after ${minute - last.at}m)`);
           if (kind === 'hunt' && last.text === was.hint!.text && !fresh) wrong.push(`${where} (same words)`);
         }

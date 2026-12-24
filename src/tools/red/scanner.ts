@@ -65,7 +65,7 @@ const open: Open = (job, stage, done) => {
     if (!life.over) {
       const kx = +keys.has('ArrowRight') - +keys.has('ArrowLeft'), ky = +keys.has('ArrowDown') - +keys.has('ArrowUp'); if (kx || ky) { want = rim(s.aim.x + kx * 0.13, s.aim.y + ky * 0.13); steering = true; } else if (steering) { want = { ...s.aim }; steering = false; }
       const hit = b.live ? stepScan(s, want, dt) : undefined; noise.set(s.noise);
-      if (hit) { b.progress(); job.sound.tap(); score.firstChild!.textContent = String(real.length - scanLeft(s)); [...list.children].forEach((li, i) => { const on = real[i].focus >= 1; li.toggleAttribute('data-on', on); li.textContent = on ? all(real[i].name, true) : 'Unknown'; }); b.say(`Found: ${all(hit.name)}.`); }
+      if (hit) { b.progress(); job.sound.tap(); score.firstChild!.textContent = String(real.length - scanLeft(s)); [...list.children].forEach((li, i) => { const on = real[i].focus >= 1; li.toggleAttribute('data-on', on); li.textContent = on ? all(real[i].name, true) : 'Unknown'; }); const [head, ...rest] = all(hit.name).split(', '); b.say(rest.length ? `${head} answers. Behind it: ${rest.join(', ')}.` : `Found: ${head}.`); }
       if (!warned && s.signals.some((q) => q.watched && q.focus > 0.6)) { warned = true; b.say('Red is watched. It makes noise and is not one of yours. Go around it.'); }
       if (!scanLeft(s) || (b.timed && s.time > s.limit)) end();
     }

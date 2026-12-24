@@ -380,7 +380,7 @@ export function createApp(city: City, reduced: boolean) {
 
   /** One alert, with everything you can do about it right on the card. */
   function alertCard(a: Alert, busy: boolean): Node {
-    const i = hostIndex(a.host), acts = moves.filter((m) => m.to === a.host && !m.locked && ['investigate', 'contain'].includes(m.group)), check = acts.find((m) => m.id === `check:${a.id}`), call = acts.find((m) => m.id.startsWith('call:')), cut = acts.find((m) => m.id.startsWith('isolate:'));
+    const i = hostIndex(a.about ?? a.host), acts = moves.filter((m) => (m.to === a.host || m.to === a.about) && !m.locked && ['investigate', 'contain'].includes(m.group)), check = acts.find((m) => m.id === `check:${a.id}`), call = acts.find((m) => m.id.startsWith('call:')), cut = acts.find((m) => m.id === `isolate:${a.about ?? a.host}`);
     const button = (m: Move | undefined, text: string) => m && h('button', { 'data-key': `a:${m.id}`, disabled: busy, title: m.why, onclick: () => work(m) }, h('b', {}, text), h('small', {}, `${m.minutes} min`));
     const open = a.state === 'new' || a.state === 'confirmed';
     return h('div', { class: 'alert', 'data-sev': a.severity, 'data-state': a.state, 'data-urgent': a.urgent && a.state === 'new', 'data-on': selected === i },
@@ -549,7 +549,7 @@ export function createApp(city: City, reduced: boolean) {
     if (e.code === 'Space' && !(e.target instanceof HTMLButtonElement) && !(e.target instanceof HTMLInputElement)) { e.preventDefault(); if (screen === 'replay') filmOn = !filmOn; else if (screen === 'play' && side === 'defender' && view?.phase === 'live') paused = !paused; }
   });
   addEventListener('resize', () => { city.resize(); insets(); });
-  let told = false; addEventListener('breach:simpler', () => { if (told || tutorial.on) return; told = true; say('Your device is busy, so the picture was made simpler.', { label: 'Settings', run: () => openSettings(paintCorner) }); });
+  let told = false; addEventListener('breach:simpler', () => { if (told || tutorial.on || screen !== 'play') return; told = true; say('Your device is busy, so the picture was made simpler.', { label: 'Settings', run: () => openSettings(paintCorner) }); });
   city.onManual(() => { if (follow && world.busy) say('You have the camera now.', { label: 'Follow the attack', run: () => { if (world.busy) { follow = true; city.mode = 'follow'; } } }); follow = false; });
 
   // ------------------------------------------------------------ every frame

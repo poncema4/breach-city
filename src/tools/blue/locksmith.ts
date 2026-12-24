@@ -80,7 +80,9 @@ export const locksmith: Tool = {
       const punch = () => { if (b.over || teeth.length >= many) return; teeth.push(Math.floor(r() * 4)); job.sound.tap(); b.progress(); view.classList.remove('bang'); void view.offsetWidth; view.classList.add('bang'); put(); if (teeth.length === many) finish(); };
       wall.replaceWith(h('div', { class: 'l-stamp' }, view, hit)); hooks.replaceWith(line); key.remove(); put(); hit.focus({ preventScroll: true }); b.help(() => ({ say: 'Press the button once for each tooth.', ring: hit }), () => ({ say: 'Keep pressing until no tooth is left to cut.', ring: hit }));
     };
-    guide(b, b.root, [18, 24], [50, 62]); locks[0].focus({ preventScroll: true });
+    { // The hand shows how the key is used, and it never points at a wrong door. Experts only see where to take hold.
+      const box = b.root.getBoundingClientRect(), door = locks[next()]?.getBoundingClientRect(); guide(b, b.root, [18, 24], job.level === 'expert' || !door?.width ? 'press' : [((door.left + door.width / 2 - box.left) / box.width) * 100, ((door.top + door.height / 2 - box.top) / box.height) * 100]); }
+    locks[0].focus({ preventScroll: true });
     return { stop: b.stop };
   },
 };

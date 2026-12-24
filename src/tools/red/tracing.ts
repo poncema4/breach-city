@@ -57,7 +57,7 @@ const open: Open = (job, stage, done) => {
     pose(sheetArt, at); const m = matches(w, at), n = m.filter(Boolean).length, gap = away(w, at), ok = gap < 0.5; w.rings.forEach((p, i) => { const q = place(w, p, at); rings[i].style.left = `${(q.x / W) * 100}%`; rings[i].style.top = `${(q.y / H) * 100}%`; rings[i].toggleAttribute('data-hit', m[i]); rings[i].toggleAttribute('data-empty', ok && i === w.hole); rings[i].setAttribute('aria-label', `Ring ${i + 1}, ${m[i] ? 'on a rivet' : 'empty'}`); });
     if (n > hits) job.sound.tap(); hits = n; info.textContent = ok ? `All ${need} sit. One is empty.` : `${Math.min(n, need)} of ${need} on rivets`; box.style.setProperty('--warm', String(clamp(1 - gap / 44)));
     if (gap < best - 12) { best = gap; if (gap < 60) b.progress(); }
-    if (ok !== set) { set = ok; box.toggleAttribute('data-set', ok); if (ok) { b.progress(); job.sound.good(); navigator.vibrate?.(18); b.say(`It fits. ${need} rings sit on rivets. Press the empty one.`); } } else if (!ok && gap < 34 !== close) { close = gap < 34; if (close) b.say('Very close. A little more.'); }
+    if (ok !== set) { set = ok; box.toggleAttribute('data-set', ok); if (ok) { b.progress(); job.sound.good(); navigator.vibrate?.(18); b.say(`It fits. ${need} rings sit on rivets. Press the empty one.`); } else b.say('It slipped off again. Bring the rings back onto the rivets.'); } else if (!ok && gap < 34 !== close) { close = gap < 34; if (close) b.say('Very close. A little more.'); }
   };
   const put = (p: Pose) => { at = limits(kind, p); if (away(w, at) < w.snap) at = { ...w.home }; show(); };
   const angle = (p: Spot) => Math.atan2(p.y * (W / box.clientWidth) - CY, p.x * (W / box.clientWidth) - CX); let raw = { ...at }, last = 0;
