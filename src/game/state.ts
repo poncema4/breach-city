@@ -44,6 +44,8 @@ export interface State {
   oddsShift?: number;
   /** Set when the last job failed: by the player's own hands, or by bad luck. */
   miss?: 'hands' | 'luck';
+  /** Defender: jobs that ended with an open question, how often, and the small things that were seen anyway. */
+  glimpses: Map<string, { times: number; seen: string[] }>;
   /** Sum and number of the jobs done by hand, for the grade. */
   workSum: number; workCount: number;
   /** Choices made, and how many of them were close to the best one on offer. */
@@ -157,7 +159,7 @@ export function createState(o: Choice, over: Overrides = {}): State {
   const known = new Set(HOSTS.filter((h) => h.segment === 'edge').map((h) => h.id));
   for (const f of prior) (OPENED[f] ?? []).forEach((h) => known.add(h));
   return {
-    task, aim, day, reached: 0, dayHits: 0, ahead: [], surprised: new Set(), turnAt: 0, lead: start,
+    task, aim, day, glimpses: new Map(), reached: 0, dayHits: 0, ahead: [], surprised: new Set(), turnAt: 0, lead: start,
     scenario: { ...SCENARIO_BY_ID[o.scenario], entry: o.scenario === 'familiar-face' ? SCENARIO_BY_ID[o.scenario].entry : start }, side: o.side, difficulty: o.difficulty, seed: o.seed, skill: 0.5, workSum: 0, workCount: 0, picks: 0, wise: 0, missed: [], weight: new Map(), tuning, roll,
     phase: attacking ? 'live' : 'prepare', minute: 0, fraction: 0, deadline: attacking ? tuning.attackDeadline : tuning.defendDeadline,
     defenses: new Set(over.defenses ?? (attacking ? picked : [])), bought: new Set(), budget: attacking ? 0 : over.budget ?? tuning.budget,

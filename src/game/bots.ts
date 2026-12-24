@@ -240,11 +240,13 @@ export function playDefense(g: Game): number {
   for (; n < 600 && g.view().phase !== 'over'; n++) {
     const v = g.view(), pick = best(g.moves(), (m) => (v.minute - (last.get(m.id) ?? -999) < REPEAT(m.id) ? -1 : defendScore(m, v)));
     if (pick.score < 85) { g.advance(5); continue; }
-    if (!g.play(pick.move!.id).some(unclear)) last.set(pick.move!.id, v.minute);
+    if (!stillOpen(g.play(pick.move!.id))) last.set(pick.move!.id, v.minute);
   }
   return n;
 }
 /** The work left the question open, so a sensible person does it again. */
 export const unclear = (e: { title: string }) => /^(You are not sure|That did not work)/.test(e.title);
+/** Unless a colleague has settled it in the meantime. */
+export const stillOpen = (events: { title: string }[]) => events.some(unclear) && !events.some((e) => e.title === 'A colleague looks with you');
 /** Minutes before doing the same slow thing again is worth it. */
 export const REPEAT = (id: string) => (/^(ring|recall|warn|hold|release|signout):/.test(id) ? 45 : id.startsWith('hunt') ? 80 : id.startsWith('reset') ? 240 : id.startsWith('look') ? 60 : 0);

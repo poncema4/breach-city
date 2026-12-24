@@ -93,6 +93,8 @@ export function defendMoves(s: State, brief = false): Act[] {
   else add({ id: 'stop-updates', kind: 'updates', group: 'contain', minutes: 5, disruption: 1, lesson: 'vendor-risk', label: 'Stop updates and switch off the supplier\'s program', why: 'No new copies arrive, and those already installed cannot wake.' });
   if (!s.backupsChecked) add({ id: 'check-backups', kind: 'check-backups', group: 'recover', minutes: 15, disruption: 0, lesson: 'immutable-backups', label: 'Check that the backups work', why: 'A backup nobody has tested is only a hope. See if someone could delete it.' });
   if (!s.backupsLocked && !s.defenses.has('immutable-backups')) add({ id: 'lock-backups', kind: 'lock-backups', group: 'recover', minutes: 30, disruption: 1, lesson: 'immutable-backups', label: 'Take a backup copy offline', why: 'Unplug one full copy. Nobody can delete what they cannot reach.', ...(s.backupsDead ? { locked: 'The backups are already gone.' } : {}) });
+  // Whoever has looked once knows where to begin.
+  if (s.glimpses.size) for (let i = 0; i < list.length; i++) if (s.glimpses.has(list[i].id)) list[i] = { ...list[i], minutes: Math.max(2, Math.round(list[i].minutes * 0.7)) };
   const shown = tools ? list.filter((m) => m.kind === 'care' || tools.has(m.kind)) : list;
   if (!brief) for (const m of shown) if (m.kind === 'check' || ((m.kind === 'look' || m.kind === 'call') && (m.clues || s.checked.has(m.to!) || s.alerts.some((a) => a.host === m.to && a.state === 'new')))) m.clues = cluesFor(s, m);
   return shown;
