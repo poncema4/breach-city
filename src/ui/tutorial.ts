@@ -60,7 +60,7 @@ export const STEPS = (): Step[] => [
   { title: 'An alert', text: `A tool noticed something odd here. It can be an attack or a false alarm. Do not guess: ${press().toLowerCase()} Check it.`, at: '#ui .left .alert', tab: 'story', until: (n) => n.bench },
   { title: 'Look for what does not fit', text: 'One line may break the habit of the others, or there may be nothing at all. Take your time.', bench: true, until: (n, t) => n.told > t.told, back: (n) => !n.bench && !n.busy },
   { title: 'Watch the city', text: 'One moment, the answer is coming.', until: (n) => !n.busy },
-  { title: 'Real or false alarm?', text: 'Now you know. When an alert is real, cut that computer off, clean it, and change the stolen passwords. Every computer you cut off also stops the people who work there, so do no more than you need.', at: '#ui .left', tab: 'story', next: 'Next' },
+  { title: 'Real or false alarm?', text: 'Now you know. When an alert is real, cut that computer off, clean it, and change the stolen passwords. Cut off no more than you need, because people work there.', at: '#ui .left', tab: 'story', next: 'Next' },
   { title: 'Keep the city safe', text: 'Every alert works like this one. Check it, and if it is real, follow the marked advice until the intruder is out. You can make time faster while nothing happens.', at: '#ui .right', tab: 'moves', until: (n) => n.over, quiet: true },
   { title: 'You know how to play', text: (n) => `${n.won ? 'The city is safe.' : 'The attacker won this time, and the report shows where.'} From now on every game deals you another task and other surprises. Guided games always show one next step. Standard and Expert show less and are harder.`, low: true },
 ];
