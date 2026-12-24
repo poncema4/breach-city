@@ -1,6 +1,6 @@
 import type { DefenseId } from '../sim/types';
 import { makeAlert, deliver } from './alerts';
-import { blocked, dayHeat, gain, infect, noticed, worked, wrong } from './attack-run';
+import { blocked, dayHeat, doubt, gain, infect, noticed, worked, wrong } from './attack-run';
 import type { Step, StepAct, Story } from './story';
 import { foeOf } from './setup';
 import { classic, storyOf } from './stories';
@@ -74,7 +74,7 @@ export function finishStep(s: State, a: Act): void {
   if (x.keys) gain(s, x.keys);
   x.maps?.forEach((h) => s.known.add(h));
   s.waits = 0;
-  emit(s, 'attacker', x.outcome ?? 'success', { title: say(s, x.title), detail: say(s, x.detail), from: a.from, to: a.to, lesson: x.lesson, show: x.show, effects, ...(effects.some((e) => e.status !== 'compromised') ? { seen: true } : {}) });
+  emit(s, 'attacker', x.outcome ?? 'success', { title: say(s, x.title), detail: doubt(s, a) + say(s, x.detail), from: a.from, to: a.to, lesson: x.lesson, show: x.show, effects, ...(effects.some((e) => e.status !== 'compromised') ? { seen: true } : {}) });
   if (x.missing) worked(s, x.missing.by, x.missing.title, say(s, x.missing.what), x.missing.weight);
   if (x.heat) addHeat(s, x.heat);
   // Beginners get a sign of every step that counts. What they make of it is up to them.

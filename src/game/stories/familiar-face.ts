@@ -141,7 +141,7 @@ export const familiarFace: Story = {
   },
   report: (s, work) => [
     { value: s.facts.has('gone') ? 'Gone' : s.facts.has('paid') ? 'Stopped at the bank' : s.facts.has('saved') ? 'Returned' : 'Safe', label: 'the money' },
-    { value: !s.facts.has('gone') ? '0' : s.facts.has('parts') ? '15' : '1', label: 'false payments that went through' },
+    { value: !s.facts.has('gone') ? '0' : s.facts.has('parts') ? '15' : '1', label: s.facts.has('gone') && !s.facts.has('parts') ? 'false payment that went through' : 'false payments that went through' },
     { value: '0', label: 'computers broken into' }, { value: `${work}%`, label: 'work kept running' }],
   ending: (s, won, reason) => {
     if (reason === 'goal') return s.side === 'attacker'

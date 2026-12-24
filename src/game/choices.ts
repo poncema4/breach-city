@@ -1,6 +1,6 @@
 import { attackScore } from './bots';
 import { careFor, stepFor, STORIES } from './stories';
-import { the } from './state';
+import { plural, the } from './state';
 import type { GameEvent, GameView, Move } from './types';
 
 /** Guided play asks before it tells: a question and three different things to do. */
@@ -76,11 +76,11 @@ const AFTER_BLOCK: Record<string, string> = {
 const ASK: Record<string, string> = {
   mail: 'You are outside, and they are at work. How do you get in?', thread: 'Strange attachments get caught here. How do you get in?', probe: 'The assistant answers everyone. Where do you start?', prep: 'You are inside the supplier. What comes first?',
   poison: 'You know how their updates are built. What now?', support: 'The update did not get through. How else can you get in?', note: 'You know what the assistant reads. How do you reach it?', listen: 'Your copy is asleep on many machines. What now?',
-  look: 'You hold a machine, but you see very little. What now?', study: 'You are in, and it is quiet. What next?', memory: 'You are inside a machine that people use every day. What now?', search: 'People write things down. What do you try here?',
+  look: 'You hold a machine, but you see very little. What now?', study: 'You are in. What next?', memory: 'You are inside a machine that people use every day. What now?', search: 'People write things down. What do you try here?',
   wake: 'Your sleeping copies are waiting. Which step next?', go: 'You hold a login that opens more doors. Where do you go?', flaw: 'You need a new way forward. What do you try?', bait: 'The direct way is shut. How do you reach IT?', desk: 'You have the password but not the key. What now?',
   'ask-where': 'The assistant listens to you now. What do you ask first?', 'ask-secrets': 'The assistant can read almost everything. What do you ask for?', 'ask-data': 'You know where the data is. What do you ask for?', 'ask-wide': 'You need every document, not three. How?', remember: 'It gave you very little, and soon it forgets you. What now?',
   copy: 'What you came for is right in front of you. What now?', door: 'The bundle is packed. How does it leave?', send: 'The bundle is ready to go. How do you play it?', drip: 'The bundle is ready to go. How do you play it?', forge: 'You hold the server that vouches for people. What now?',
-  wreck: 'You hold the biggest key in the city. What comes first?', rig: 'Every machine would obey you now. What comes first?', encrypt: 'Everything is in place. What now?', clean: 'People are getting suspicious. What do you do?', spare: 'You could be thrown out at any moment. How do you prepare?', 'lay-low': 'They are close behind you. What do you do?',
+  wreck: 'You hold the biggest key in the city. What comes first?', rig: 'Every machine would obey you now. What comes first?', encrypt: 'Everything is in place. What now?', clean: 'People are getting suspicious. What do you do?', spare: 'You could be thrown out at any moment. How do you prepare?', 'lay-low': 'Is this the moment for another step?',
 };
 
 export function questionFor(v: GameView, best: Move, last?: GameEvent): string {
@@ -92,7 +92,7 @@ export function questionFor(v: GameView, best: Move, last?: GameEvent): string {
     if (last?.side === 'defender' && last.effects.some((e) => e.status === 'isolated')) return `They cut off ${the(last.effects[0].host)}. What now?`;
     return own?.words.ask ?? ASK[kind] ?? 'What do you do next?';
   }
-  if (v.phase === 'prepare') return v.defenses.length ? `You have ${v.budget} points left. What else matters most?` : 'You cannot afford everything. What comes first?';
+  if (v.phase === 'prepare') return v.defenses.length ? `You have ${plural(v.budget, 'point')} left. What else matters most?` : 'You cannot afford everything. What comes first?';
   if (own) return own.words.ask;
   const mine = v.alerts.find((a) => a.state === 'new' && a.host === at), rest = v.alerts.filter((a) => a.state === 'new' && a.host !== at), other = rest.at(-1);
   if (mine?.urgent) return `${mine.title}. What do you do?`;

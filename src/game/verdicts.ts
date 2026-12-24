@@ -19,7 +19,7 @@ export class Voice {
     let best = '', low = Infinity;
     const turn = this.used.size;
     for (let i = 0; i < first.length * second.length; i++) {
-      const k = i + turn, a = first[k % first.length], b = second[(k + Math.floor(k / first.length)) % second.length], line = b ? `${a} ${b}` : a, n = (this.used.get(line) ?? 0) + (line === this.last ? 50 : 0);
+      const k = i + turn, a = first[k % first.length], b = second[(k % first.length + Math.floor(k / first.length)) % second.length], line = b ? `${a} ${b}` : a, n = (this.used.get(line) ?? 0) + (line === this.last ? 50 : 0);
       if (n < low) { low = n; best = line; }
     }
     this.used.set(best, (this.used.get(best) ?? 0) + 1);
@@ -53,18 +53,37 @@ const GOOD_ATTACK: Record<string, string[]> = {
   'lay-low': ['They are close, and an attack that stands still is hard to see.', 'Sometimes the best move is none at all.', 'Let the alerts grow old.', 'It costs time, and it cools them down.'],
 };
 const GOOD_DEFEND: Record<string, string[]> = {
-  check: ['Find out first, then act.', 'A few minutes of looking save hours of guessing.', 'Now you know instead of hoping.', 'That is how false alarms stay harmless.', 'Facts first keeps people working.'],
+  check: ['Find out first, then act.', 'A few minutes of looking save hours of guessing.', 'Now you know instead of hoping.', 'Facts first keeps people working.'],
   isolate: ['You had proof, and every minute counted.', 'The intruder lost this machine the moment you acted.', 'Proof first, then a clean cut, is the right order.', 'You stopped one machine from becoming five.'],
   urgent: ['Checking would have taken longer than the damage.', 'With files about to be locked, you cut first and ask later.', 'Some alarms leave no time for questions.', 'A wrong cut costs an hour, and waiting here could cost the company.'],
-  call: ['One question settled what a search would have taken much longer to answer.', 'The person at the desk knows what they did.', 'Asking is faster than digging.', 'People are the quickest tool you have.'],
-  look: ['You followed the trail instead of waiting for the next alarm.', 'The evidence pointed here, and you went.', 'One infected machine often leads to the next.', 'That is how you find the rest of them.'],
+  call: ['The person at the desk knows what they did.', 'Asking is faster than digging.', 'People are the quickest tool you have.'],
+  look: ['You followed the trail instead of waiting for the next alarm.', 'The evidence pointed here, and you went.', 'One infected machine often leads to the next.', 'A trail is worth a look, whatever lies at the end of it.'],
   restore: ['Clean it first, then give it back.', 'People get their work back, and nothing hides in it.', 'A fresh start is the only sure one.', 'Every machine you return safely keeps the company moving.'],
-  hunt: ['One intruder on one machine is rare.', 'You did not wait for an alarm to tell you.', 'Quiet intruders are found by people who go looking.', 'Better to search and find nothing than to assume.'],
+  hunt: ['One intruder on one machine is rare.', 'You did not wait for an alarm to tell you.', 'Quiet intruders are found by people who go looking.'],
   reset: ['The stolen passwords are worthless now.', 'You changed the locks after they were out of the house.', 'Old keys no longer open anything.', 'That closes the doors they had copied keys for.'],
   disable: ['An account without an owner helps only an intruder.', 'It costs nobody anything.'], 'lock-backups': ['Whatever happens next, you can rebuild.', 'One copy out of reach changes the whole story.'], 'stop-updates': ['Sleeping copies stay asleep.', 'What came in with an update cannot wake up now.'],
   open: ['The danger there has passed, and people need to work.', 'Safety that lasts longer than the danger is only damage.'],
   buy: ['It answers the way this attack is known to work.', 'It covers a step this story depends on.', 'An attacker here will have to go around it.', 'It is money spent where the danger is.'],
 };
+
+/** Praise that is only true for one result. It joins the lines that fit every result. */
+type Found = 'intruder' | 'attempt' | 'real' | 'harmless';
+const FITTING: Record<string, Partial<Record<Found | 'nothing', string[]>>> = {
+  check: {
+    intruder: ['Somebody really is in there, and now you can throw them out.', 'You found a real intruder, and that is what checking is for.'], attempt: ['It was a real try, and now you know that it failed.', 'They knocked, and now you know where.'],
+    real: ['The alert was real, and now you know what it was about.'], harmless: ['That is how false alarms stay harmless.', 'It was nothing, and now you know that for sure.'] },
+  call: { intruder: ['One question told you that somebody else is at work there.'], attempt: ['One question told you that it was a real try.'], real: ['One question told you that the alert was real.'], harmless: ['One question settled what a search would have taken much longer to answer.'] },
+  look: { intruder: ['That is how you find the rest of them.', 'They were hiding here, and now you know.'] },
+  hunt: { intruder: ['Nobody had called you there, and you found somebody.'], nothing: ['Better to search and find nothing than to assume.'] },
+};
+/** What a job of the defender brought to light. */
+function foundBy(m: Move, v: GameView, after: GameView | undefined, events: GameEvent[]): Found | 'nothing' {
+  if (events.some((e) => /hunt finds an? ?intruder|hunt finds intruders/.test(e.title)) || m.to && after?.hosts[m.to].status === 'compromised' && v.hosts[m.to].status !== 'compromised') return 'intruder';
+  // Only the alerts that this job has answered.
+  const done = v.alerts.filter((a) => a.state === 'new' && (kindOf(m.id) === 'check' ? `check:${a.id}` === m.id : a.host === m.to)).map((a) => after?.alerts.find((x) => x.id === a.id)).filter((a) => !!a && a.state !== 'new');
+  // A person can prove an intruder who sits somewhere else, and then nobody is "in there".
+  return done.some((a) => a!.finding?.includes(PROOF)) && after?.hosts[m.to!].status === 'compromised' ? 'intruder' : done.some((a) => a!.state === 'closed' && /[Nn]obody got in/.test(a!.finding ?? '')) ? 'attempt' : done.some((a) => a!.state !== 'false-alarm') ? 'real' : done.length ? 'harmless' : 'nothing';
+}
 
 /** Why the stronger move is stronger. Fits after "because". */
 function because(m: Move, v: GameView): string {
@@ -166,8 +185,9 @@ export function feedbackFor(voice: Voice, v: GameView, moves: Move[], id: string
     if (events.some((e) => /You were hasty|slipped through your fingers|still unread/.test(e.detail))) return { good, text: voice.pick(['The choice was sound.', 'The right thing to do.', 'The idea was right.'], ['Your hands got only a part of it, and the rest is still there for a second try.', 'You rushed it, so some of it stayed behind.', 'Steadier work would have found all of it.']) };
     if (events.some((e) => /^That did not work/.test(e.title))) return { good, text: voice.pick(['The choice was sound.', 'The right thing to try.'], ['Your hands let you down, so do it once more and take your time.', 'One step was skipped, and a second try can fix that.', 'The work was hasty, and nothing has changed yet.']) };
     if (events.some((e) => /^You are not sure/.test(e.title))) return { good, text: voice.pick(['The right place to look.', 'The choice was sound.'], ['You read too quickly, and the question is still open.', 'The work was hasty, so look again before you decide.', 'Take your time, because the answer is still in there.']) };
+    if (v.side === 'attacker' && events.some((e) => / had doubts and /.test(e.detail))) return { good, text: voice.pick(['The choice was sound.', 'The right person to try.', 'The idea was right.'], ['It worked in spite of the doubts, and cleaner work raises fewer questions.', 'They nearly caught the mistake, so take your time with the next one.', 'It was close, because the rushed work made them wonder.']) };
     if (v.side === 'attacker' && events.some((e) => e.title === 'The connection drops')) return { good, text: voice.pick(['A sensible choice, and they were faster.', 'The plan was fine, and they cut you off before it was done.', 'Right idea, bad luck with the clock.', 'It was worth trying, and they got there first.']) };
-    return { good, text: voice.pick(YES, (stepFor(v.scenario.id, id) ?? careFor(v.scenario.id, id))?.words.good ?? (v.side === 'attacker' ? GOOD_ATTACK : GOOD_DEFEND)[book] ?? ['It moves you forward.', 'It fits the moment.']) };
+    return { good, text: voice.pick(YES, (stepFor(v.scenario.id, id) ?? careFor(v.scenario.id, id))?.words.good ?? (v.side === 'attacker' ? GOOD_ATTACK[book] : GOOD_DEFEND[book] && [...FITTING[book]?.[foundBy(m, v, after, events)] ?? [], ...GOOD_DEFEND[book]]) ?? ['It moves you forward.', 'It fits the moment.']) };
   }
   const label = small(top.label), why = because(top, v);
   return { good, text: voice.pick(weakness(m, v), [`The stronger move was to ${label}, because ${why}.`, `It would have been better to ${label}, because ${why}.`, `First choice here was to ${label}, because ${why}.`]) };

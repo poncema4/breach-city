@@ -275,6 +275,7 @@ export function createApp(city: City, reduced: boolean) {
     });
     const fresh = view.alerts.filter((a) => !before.alerts.some((b) => b.id === a.id));
     if (fresh.length) {
+      if (side === 'defender' && !seen.length) { verdict = undefined; workNote = ''; slipped = false; readTo = log.length; } // the alert is the news now, not the last job
       sound.alert(); skipping = false; setMap(false); const aim = moves.find((m) => m.id === view!.hint?.move)?.to, a = fresh.find((q) => q.host === aim) ?? fresh[0], at = hostIndex(view.alerts.some((q) => q.host === aim && q.state === 'new') ? aim! : a.host); live.textContent = `New alert. ${a.title}`;
       if (side === 'defender') {
         if (level === 'guided' || fresh.some((q) => q.severity === 'high')) paused = true;

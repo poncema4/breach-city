@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { playDefense, unclear } from '../src/game/bots';
+import { playAttack, playDefense, unclear } from '../src/game/bots';
 import { newGame } from '../src/game/game';
 import { SCENARIOS } from '../src/game/scenarios';
 import type { Side } from '../src/game/types';
@@ -12,6 +12,17 @@ describe('grades', () => {
       expect(clean.top, `${s.id} ${side}`).toBeGreaterThan(0); expect(clumsy.grade, `${s.id} ${side}`).toBeLessThan(clean.grade);
       expect(clumsy.wins, `${s.id} ${side}: guided stays safe`).toBeGreaterThanOrEqual(70);
     }
+  });
+});
+
+describe('a win and an early loss', () => {
+  it('never get the same grade', () => {
+    let early = 0, narrow = 0;
+    for (const s of SCENARIOS) for (const side of ['attacker', 'defender'] as Side[]) for (const difficulty of ['guided', 'standard', 'expert'] as const) for (let seed = 0; seed < 10; seed++) {
+      const g = newGame({ scenario: s.id, side, difficulty, seed }), hands = withHands(g, seed % 2 ? 0.5 : 0.15); if (side === 'attacker') playAttack(hands); else playDefense(hands);
+      const e = g.view().ending!, where = `${s.id} ${side} ${difficulty} ${seed}`; if (e.winner === side) { expect(e.grade, where).not.toBe('D'); if (e.grade === 'C') narrow++; } else if (e.outcome === 'early') { early++; expect(e.grade, where).toBe('D'); } else expect(['C', 'D'], where).toContain(e.grade);
+    }
+    expect(early).toBeGreaterThan(20); expect(narrow).toBeGreaterThan(20);
   });
 });
 

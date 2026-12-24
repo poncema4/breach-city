@@ -51,7 +51,8 @@ describe(`playing the defender`, () => {
           for (const id of ['block-outside', 'raise-bridge', 'stop-cables', 'isolate:dc', 'isolate:erp-app', 'isolate:erp-db', 'isolate:wms', 'isolate:mail', 'isolate:data', 'isolate:cloud-app', 'isolate:partner', 'isolate:fin-01', 'isolate:tos', 'raise-port', 'shield:partner', 'hold:payments', 'signout:admins', 'freeze:phones']) if (r.moves().some((m) => m.id === id && !m.locked)) r.play(id);
           watch(r);
           const e = r.view().ending!;
-          expect(e.winner === 'attacker' || e.grade === 'D', `${label} panic`).toBe(true);
+          // A win is never graded like a game that was lost early, so the lowest grade for a win is a C.
+          expect(e.winner === 'attacker' || e.grade === 'C', `${label} panic`).toBe(true);
           if (e.winner === 'defender') panic++;
         }
       }

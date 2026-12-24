@@ -303,6 +303,8 @@ function doors(s: State, list: Act[]): Act[] {
 
 /** The last touches every list gets. */
 function dressed(s: State, all: Act[]): Act[] {
+  // A machine that restarts is no door for now, so this comes before the doors are put in order.
+  if (s.now?.id === 'restart') for (const m of all) if (!m.locked && m.to === s.now.host && m.from !== m.to) m.locked = 'It is restarting and does not answer for a while.';
   const list = doors(s, all);
   // Nothing on offer may be impossible at the moment it is chosen.
   for (const m of list) if (!m.locked && !attackHolds(s, m)) m.locked = 'That way is closed right now.';

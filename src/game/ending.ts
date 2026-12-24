@@ -12,26 +12,29 @@ export function finishGame(s: State, winner: Side, reason: Reason): void {
   const encrypted = Object.values(s.status).filter((x) => x === 'encrypted' || x === 'damaged').length;
   const stillIn = alive(s).length, stolen = s.sent.size > 0, work = uptime(s);
   const lost = encrypted + stillIn;
+  const how = outcome(s, winner === s.side, reason, work);
   const e: Ending = {
-    winner, ...core(s, winner, reason), grade: grade(s, winner, encrypted, work),
+    winner, ...core(s, winner, reason), grade: grade(s, winner, encrypted, work, how),
     machinesLost: lost, dataStolen: stolen || s.facts.has('out'), recoverable: !s.backupsDead, uptime: work, turningPoints: [],
   };
   const facts = storyOf(s)?.report?.(s, work, lost);
   if (facts) e.facts = facts;
-  const how = outcome(s, winner === s.side, reason, work);
   e.outcome = how;
   const said = tale(s, winner === s.side, how, work);
   if (said.title) e.title = said.title;
   // The day gets a word when it really changed something.
   // The first words after an attack that worked say so, and say what it was all for.
   const won = s.side === 'attacker' && winner === 'attacker' ? `You won. This is what you came for: ${s.aim.prize}.` : '';
-  const caught = s.side === 'attacker' && (reason === 'caught' || reason === 'locked-out') ? `They caught you.${s.blame ? ` The last thing that gave you away: ${s.blame[0].toLowerCase()}${s.blame.slice(1)}.` : ''}` : '';
+  const caught = s.side === 'attacker' && (reason === 'caught' || reason === 'locked-out') ? `They caught you.${s.blame ? ` ${lastSign(s.blame)}` : ''}` : '';
   e.summary = [won || caught, e.summary, said.text, s.dayHits > 1 ? s.day.after : ''].filter(Boolean).join(' ');
   if (s.side === 'defender') defenderMoments(s, winner, work, reason); else attackerMoments(s, winner, reason);
   e.turningPoints = choose(s.moments, winner === s.side).map(({ minute, title, lesson, learn, good }) => ({ minute, title, lesson: untimed(lesson), learn, good }));
   s.ending = e;
   if (s.side === 'defender' && ['gave-up', 'time', 'settled', 'stopped-work'].includes(reason)) closing(s, reason);
 }
+
+/** What tipped the scales. A step is named by its label, and everything else is a sentence of its own. */
+const lastSign = (b: string) => (/^[A-Z]/.test(b) ? `What gave you away in the end was trying to ${b[0].toLowerCase()}${b.slice(1)}.` : `It was over when ${b}.`);
 
 /** The day never just stops. Somebody says why it is over, and what still lies on the desk. */
 function closing(s: State, reason: Reason): void {
@@ -99,7 +102,9 @@ const HARDER: Record<State['difficulty'], number> = { guided: 0, standard: 16, e
 /** Alerts nobody answered and machines nobody cleaned, when the day ends. */
 export const leftOpen = (s: State) => ({ alerts: s.alerts.filter((a) => a.state === 'new').length, machines: Object.entries(s.status).filter(([, x]) => x === 'isolated').map(([h]) => h) });
 
-function grade(s: State, winner: Side, encrypted: number, work: number): Ending['grade'] {
+function grade(s: State, winner: Side, encrypted: number, work: number, how: Ending['outcome']): Ending['grade'] {
+  // A game that was lost before it really began is the one thing that always gets the lowest grade, and a win never does.
+  if (winner !== s.side && how === 'early') return 'D';
   const won = winner === s.side, own = (hands(s) - 0.5) * 36 - (1 - sense(s)) * 30 + PAR[s.scenario.id][s.side];
   let x: number;
   if (s.side === 'attacker') {
@@ -113,7 +118,7 @@ function grade(s: State, winner: Side, encrypted: number, work: number): Ending[
   }
   // The best grade asks for all of it: a good result, clean hands and good choices.
   if (x >= 85 && hands(s) >= 0.7 && sense(s) >= 0.75) return 'S';
-  return x >= 70 ? 'A' : x >= 50 ? 'B' : x >= 30 || s.side === 'attacker' ? 'C' : 'D';
+  return x >= 70 ? 'A' : x >= 50 ? 'B' : 'C';
 }
 
 function words(s: State, winner: Side, r: Reason): { title: string; summary: string } {
@@ -125,10 +130,10 @@ function words(s: State, winner: Side, r: Reason): { title: string; summary: str
       return { title: s.done.has('encrypted') ? 'The city goes dark' : 'They got what they came for', summary: `The attack took ${t}: ${toll}. ${s.done.has('encrypted') ? 'Every screen shows the same message.' : 'The stolen data cannot be called back.'} ${backups(s)}There were moments when it could have been stopped.` };
     case 'lights-out': return me ? { title: 'Dark, but not beaten', summary: 'You locked the machines without finishing the job. They restore from clean copies and never pay you.' } : { title: 'Dark, but not beaten', summary: 'The machines were locked, but the attackers did not get everything they needed. You have clean copies, so the company rebuilds instead of paying.' };
     case 'settled': return me ? { title: 'You settle for scraps', summary: `You lock ${plural(Object.values(s.status).filter((x) => x === 'encrypted').length, 'machine')} and leave. It is a bad day for a few people and not the end of the company.` } : { title: 'They leave with little', summary: 'Every way forward was closed, so they locked what they could reach and left. The company keeps going.' };
-    case 'caught': return { title: 'They found you', summary: `After ${t} the security team had seen enough. They cut every line at once, and you are out.` };
+    case 'caught': return { title: 'They found you', summary: `The security team had seen enough. They cut every line at once, and you are out.` };
     case 'time': return me ? { title: 'The night is over', summary: 'You ran out of time. A full check of every machine found what you left behind.' } : { title: 'You held on', summary: 'Outside experts arrive and sweep the city from end to end. The attackers never reached their goal.' };
-    case 'locked-out': return { title: 'Every door is closed', summary: `You held ${n} and lost them all, and no way back in is left.` };
-    case 'gave-up': return { title: 'They gave up', summary: s.everInfected.size ? `They got into ${n}, and you pushed them out of every one. After ${t} they went looking for an easier city.` : `They tried ${plural(s.entriesUsed, 'way')} in and none of them worked. After ${t} they went looking for an easier city.` };
+    case 'locked-out': return { title: 'Every door is closed', summary: `You held ${n} and lost ${s.everInfected.size === 1 ? 'it' : 'them all'}, and no way back in is left.` };
+    case 'gave-up': return { title: 'They gave up', summary: s.everInfected.size ? `They got into ${n}, and you pushed them out of ${s.everInfected.size === 1 ? 'it' : 'every one'}. After ${t} they went looking for an easier city.` : `They tried ${plural(s.entriesUsed, 'way')} in and ${s.entriesUsed === 1 ? 'it did not work' : 'none of them worked'}. After ${t} they went looking for an easier city.` };
     case 'stopped-work': return { title: 'The city stopped itself', summary: 'So much was switched off for so long that the company could not work. The attackers did not need to do it for you.' };
   }
   return winner === 'attacker' ? { title: 'The attack succeeds', summary: '' } : { title: 'The attack fails', summary: '' };

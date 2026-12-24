@@ -24,7 +24,7 @@ describe('the suspicion bar', () => {
       const seen: string[] = [], v = play(g, [0.9, 0.5, 0.2][seed % 3], wild, ({ events }) => { seen.push(...events.map((e) => e.title)); }), e = v.ending!;
       if (e.winner === 'attacker') return;
       if (v.timeLeft! <= 0) { late++; expect(seen, where).toContain('Three hours left'); expect(seen, where).toContain('One hour left'); return; }
-      caught++; expect(v.heat, `${where}: ${e.summary}`).toBe(100); if (!/without finishing the job/.test(e.summary)) expect(e.summary, where).toMatch(/^They caught you\. The last thing that gave you away: /);
+      caught++; expect(v.heat, `${where}: ${e.summary}`).toBe(100); if (!/without finishing the job/.test(e.summary)) expect(e.summary, where).toMatch(/^They caught you\. (What gave you away in the end was trying to [a-z]|It was over when [a-z])[^:]+?\. /);
     });
     expect(caught).toBeGreaterThan(80); expect(late).toBeLessThan(caught / 3);
   });
@@ -49,6 +49,20 @@ describe('the suspicion bar', () => {
       if (now.heat === 100 && was.heat < 85 && !/without finishing the job|way in was closed|no way back in|way in is shut|nobody gives you|Every door|security|Finance knows the trick|believes you/.test(now.ending!.title + now.ending!.summary)) expect(said.some((t) => /last warning|cuts off|changes/.test(t)), `${where} ${was.heat} > 100`).toBe(true);
     }));
     expect(lines).toBeGreaterThan(60);
+  });
+  it('announces one line for each move, the highest one, and never less than the bar shows', () => {
+    const names = ['', 'Somebody looks into it', 'They are searching for you', 'This is the last warning']; let said = 0, jumps = 0;
+    all(10, (g, where, wild, seed) => play(g, [0.05, 0.5, 0.9][seed % 3], wild, ({ was, now, events }) => {
+      const lines = events.map((e) => names.indexOf(e.title)).filter((n) => n > 0); expect(lines.length, `${where} ${was.heat} > ${now.heat}`).toBeLessThanOrEqual(1);
+      if (now.phase !== 'live' || !lines.length) return;
+      const shown = [35, 60, 85].filter((x) => now.heat >= x).length, from = [35, 60, 85].filter((x) => was.heat >= x).length, e = events.find((x) => x.title === names[lines[0]])!; said++; if (lines[0] - from > 1) jumps++;
+      expect(shown, `${where} ${was.heat} > ${now.heat}: ${e.title}`).toBeLessThanOrEqual(lines[0]);
+      if (shown < lines[0]) expect(e.detail, `${where} ${now.heat}`).toContain('cooled down'); else expect(e.detail).not.toContain('cooled down'); expect(e.detail).not.toContain('nobody is sure');
+    }));
+    expect(said).toBeGreaterThan(300); expect(jumps).toBeGreaterThan(5);
+  });
+  it('counts one thing as one thing', () => {
+    all(4, (g, where, wild) => { play(g, 0.5, wild); const e = g.view().ending!; for (const t of [e.summary, ...e.turningPoints.map((x) => x.lesson), ...(e.facts ?? []).map((f) => `${f.value} ${f.label}`), ...g.history().map((x) => `${x.title} ${x.detail}`)]) expect(t, where).not.toMatch(/\b1 (?!(of|percent)\b)([a-z]+ )?(machines|ways|alerts|hours|minutes|payments|pieces)\b/); });
   });
   it('moves with every step, by about the same amount in every story, less for good hands and more for clumsy ones', () => {
     for (const s of SCENARIOS) {

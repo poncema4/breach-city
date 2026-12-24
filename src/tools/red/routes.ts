@@ -59,6 +59,15 @@ export function step(p: Plan, w: Walk, to: number): boolean {
 }
 export const walkSkill = (p: Plan, w: Walk) => clamp((w.at === p.goal ? 1 : 0.25) - Math.max(0, w.quiet - p.best.quiet) * 0.13 - w.seen * 0.3 - Math.max(0, w.steps - p.best.steps - 3) * 0.03, 0.05);
 export const LIMIT = 30;
+/** The last words about a walk. They are true for the way that was really taken. */
+export function walkNote(p: Plan, w: Walk, money = false): string {
+  const over = w.quiet - p.best.quiet, roads = `${w.quiet === 1 ? 'one' : w.quiet} quiet road${w.quiet === 1 ? '' : 's'}`;
+  if (w.at !== p.goal) return 'You wandered too long, and every extra step inside a network is one more chance to be noticed.';
+  if (money) return w.seen ? 'A bank check crossed the money on its way, and a fast call to the bank is often what brings it back.' : over > 0 ? `The money is through, and it used ${roads}. Accounts that are hardly ever used stand out, and a bank may look there first.` : 'The money hopped through ordinary looking accounts, and after a few hops it is very hard to call back.';
+  if (w.seen) return 'A guard crossed your path, and checkpoints inside a network are what stop one lost laptop from becoming a lost company.';
+  if (over > 0) return 'You got there on quiet roads, and two laptops that never talk to each other suddenly talking is a strong alarm.';
+  return w.quiet ? `You took ${roads} and stayed on busy ones for the rest. An intruder in normal traffic is very hard to tell from staff.` : 'You stayed on roads that people use all day, and an intruder in normal traffic is very hard to tell from staff.';
+}
 
 const open: Open = (job, stage, done) => {
   const f = family(job.move), money = f === 'move-money', kind = variant('routes', job.seed, KINDS), p = makePlan(job.seed, rank(job.level), kind), w = begin(p), b = bench('routes', job, stage, done, `${money ? 'Bring the money' : 'Walk'} to the green door. Thick roads are busy and hide you, dotted ones do not. Never step where a lantern goes.`), { life } = b;
@@ -72,7 +81,7 @@ const open: Open = (job, stage, done) => {
     trail.setAttribute('points', w.trail.map((i) => `${X(i) * 100},${Y(i) * 100}`).join(' ')); noise.set(w.quiet * 0.11 + w.seen * 0.27);
     spots.forEach((s, i) => { const near = p.edges.get(w.at)!.get(i), here = p.guards.some((q) => guardAt(q, w.t) === i), next = near !== undefined && met(p, w.at, i, w.t); s.toggleAttribute('data-near', near !== undefined); s.toggleAttribute('data-me', i === w.at); s.tabIndex = i === w.at || near !== undefined ? 0 : -1; s.setAttribute('aria-label', `Place ${i + 1}${i === p.goal ? ', the goal' : ''}${i === w.at ? ', you are here' : ''}${near === undefined ? '' : near ? ', busy road' : ', quiet road'}${here ? ', guard' : next ? ', a guard comes here next' : ''}`); });
   }; show(); life.later(60, show); spots[w.at].focus({ preventScroll: true });
-  const end = () => { const k = walkSkill(p, w), over = w.quiet - p.best.quiet; b.end(k, w.at !== p.goal ? 'You wandered too long, and every extra step inside a network is one more chance to be noticed.' : money ? (w.seen ? 'A bank check crossed the money on its way, and a fast call to the bank is often what brings it back.' : 'The money hopped through ordinary looking accounts, and after a few hops it is very hard to call back.') : w.seen ? 'A guard crossed your path, and checkpoints inside a network are what stop one lost laptop from becoming a lost company.' : over > 0 ? 'You got there on quiet roads, and two laptops that never talk to each other suddenly talking is a strong alarm.' : 'You stayed on roads that people use all day, and an intruder in normal traffic is very hard to tell from staff.'); };
+  const end = () => { b.say(w.at === p.goal ? 'You are at the green door.' : 'No steps are left.'); b.end(walkSkill(p, w), walkNote(p, w, money)); };
   function go(i: number) {
     if (life.over || performance.now() < lock) return; const q = w.quiet, s = w.seen; if (!step(p, w, i)) return; lock = performance.now() + (job.calm ? 90 : 170); b.progress(); show(); spots[w.at].focus({ preventScroll: true });
     if (w.seen > s) { job.sound.bad(); map.classList.remove('hit'); void map.offsetWidth; map.classList.add('hit'); b.say(money ? 'The bank looked at that one. Keep moving.' : 'A guard saw you. Keep moving, the door is still open.'); } else { job.sound.tap(); if (w.quiet > q && told < 1) { told++; b.say('A quiet road. That stands out a little.'); } } if (w.at === p.goal || (b.timed && w.steps >= LIMIT)) end();

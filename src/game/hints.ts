@@ -5,7 +5,9 @@ import { START } from './defend-moves';
 import { choicesFor, questionFor } from './choices';
 import { personAt } from '../content/inside';
 import { HOSTS } from '../sim/world';
+import { LOOK } from './setup';
 import { the, whoLong } from './state';
+import { tipFor } from './surprises';
 import type { GameEvent, GameView, Move } from './types';
 
 /** Advice for guided play, the way a colleague at the next desk would give it. It uses only what the player can already see. */
@@ -19,14 +21,28 @@ const ATTACK: Record<string, string> = {
   look: 'We only see a small part of this city. Look around from {from} first.', study: 'I would find out what protects them before we walk into it.', memory: 'Somebody else may have logged in on {from}. Their password could still be in memory.',
   search: 'People write passwords into files when they are in a hurry. {from} is a good place to look.', 'ask-secrets': 'The assistant can read everything. Ask it for keys that people left lying around.', 'ask-data': 'The assistant can open cloud storage for us, so we need no key.',
   flaw: 'I think {to} missed a fix. If so, we need no password at all.', bait: 'The wall stops computers. People carry files across it every day, so leave them one.', desk: 'We have the password and no key. The help desk hands out keys, and Theo likes to help.', wake: 'One of our copies sleeps on {to}. That is a good place to wake up.',
-  copy: 'This is what we came for. Pack it up while it is quiet.', send: 'Nobody is paying much attention right now. Get the data out quickly.', drip: 'They are watching closely. Let the data leave in small pieces.', forge: 'This server prints the passes that mail and storage believe. Print one for us.',
-  wreck: 'As long as {to} is there, they are back at work tomorrow.', rig: 'Get the last order ready now. We give it once everything else is done.', encrypt: 'Everything is in place. Your call.', clean: 'They are getting nervous. I would clean up on {from} before somebody looks.',
-  spare: 'I would make a second way in before we need one.', 'lay-low': 'They are close. Sit still for a while and let it cool down.', settle: 'I see no way forward. Take what you have.',
+  slip: 'The owner is away, and the screen is on. We need no password there.', forge: 'This server prints the passes that mail and storage believe. Print one for us.',
+  wreck: 'As long as {to} is there, they are back at work tomorrow.', rig: 'Get the last order ready now. We give it once everything else is done.', encrypt: 'Everything is in place. Your call.',
+  spare: 'I would make a second way in before we need one.', settle: 'I see no way forward. Take what you have.',
+};
+/**
+ * Some reasons say how closely the other side is watching. They have to fit the bar and what is going on:
+ * "calm" when nobody can look right now, "watched" when the bar is up or somebody reads the records, and "unseen" for everything else.
+ */
+type Mood = 'calm' | 'watched' | 'unseen';
+export const moodOf = (v: GameView): Mood => (v.now?.id === 'drill' || v.now?.id === 'meeting' ? 'calm' : v.now?.id === 'sweep' || v.heat >= LOOK ? 'watched' : 'unseen');
+const PACK: Record<Mood, string> = { calm: 'while it is quiet', watched: 'before somebody closes the door', unseen: 'while it is quiet' };
+const MOODY: Record<string, Record<Mood, string>> = {
+  copy: { calm: 'This is what we came for. Pack it up while it is quiet.', watched: 'This is what we came for. Pack it up before somebody closes the door.', unseen: 'This is what we came for. Pack it up while it is quiet.' },
+  send: { calm: 'Nobody looks at the alarms right now. Get the data out quickly.', watched: 'It is loud, and it is over in minutes. Get the data out before they find it.', unseen: 'Nobody is paying much attention right now. Get the data out quickly.' },
+  drip: { calm: 'Let the data leave in small pieces. That stays hard to see when everyone is back at work.', watched: 'They are watching closely. Let the data leave in small pieces.', unseen: 'Let the data leave in small pieces. That looks like people who browse the web.' },
+  clean: { calm: 'I would clean up on {from} now, while nobody looks.', watched: 'They are getting nervous. I would clean up on {from} before somebody looks.', unseen: 'Fewer traces are better. I would clean up on {from}.' },
+  'lay-low': { calm: 'Sit still for a while, and people forget what they saw.', watched: 'They are close. Sit still for a while and let it cool down.', unseen: 'No good way is open right now. Wait a while and look again.' },
 };
 const LOOT: Record<string, string> = { files: 'The company files are', 'erp-db': 'The orders are', mail: 'The letters of the chiefs are', storage: 'The customer documents are', data: 'The old customer records are' };
 const LOGIN: Record<string, string> = {
   jump: 'The admin jump server knows this login, and all the servers are behind it.', dc: 'We hold the strongest login there is. The domain controller is the place to use it.', vpn: 'We have a password that works. Walk in through the VPN gateway like anyone else.',
-  'erp-db': 'The orders database will open for us now.', storage: 'The customer documents are one step away.', data: 'The data warehouse will open for us now.', build: 'The build server is trusted with powerful cloud keys. I want to see it.', files: 'Everyone uses the shared folders with this login, so nobody will look twice.',
+  'erp-db': 'The orders database will open for us now.', storage: 'The customer documents are one step away.', data: 'The data warehouse will open for us now.', build: 'The build server is trusted with powerful cloud keys. I want to see it.', files: 'This login opens the file server too, and the company files are in there.',
 };
 const DEFEND: Record<string, string> = {
   call: '{to} would know. One phone call is faster than an hour of searching.', isolate: 'Someone else is in control of {to}. I would cut it off now.', check: 'I would look at this alert before the others. It is about {to}.', look: 'The trail leads to {to}. Somebody should go through it.', disable: 'Nobody needs this account any more. Close it before someone borrows it.',
@@ -38,16 +54,16 @@ const fill = (text: string, m: Move) => text.replace(/\{(to|from)\}/g, (_, end: 
 /** `turn` changes only when something happens, so the same moment always offers the same choices in the same order. */
 export function hintFor(v: GameView, moves: Move[], turn = 0, last?: GameEvent, when: (id: string) => number | undefined = () => undefined, reached = v.plan.done): GameView['hint'] {
   if (v.difficulty !== 'guided' || v.phase === 'over') return undefined;
-  const nudge = told(v, tied(v, moves, tip(v, moves, when), turn, reached));
+  const plain = tied(v, moves, tip(v, moves, when), turn, reached), nudge = told(v, plain, moves.find((m) => m.id === plain?.move));
   if (!nudge?.move) return nudge;
   const choices = choicesFor(v, moves, nudge.move, turn);
   return choices ? { ...nudge, question: questionFor(v, moves.find((m) => m.id === nudge.move)!, last), choices } : nudge;
 }
 
 /** The first advice of a game says what is special about today. Later on, a surprise gets a word as long as it is new. */
-function told(v: GameView, nudge: GameView['hint']): GameView['hint'] {
+function told(v: GameView, nudge: GameView['hint'], step?: Move): GameView['hint'] {
   const day = DAY_BY_ID.get(v.today.id), first = v.side === 'attacker' ? v.minute === 0 : v.phase === 'prepare' && !v.defenses.length;
-  const word = first ? day?.tip[v.side === 'attacker' ? 0 : 1] : v.now?.fresh ? v.now.tip : v.side === 'defender' && v.task.id !== 'classic' && nudge?.move?.startsWith('check:') && v.alerts.find((a) => `check:${a.id}` === nudge.move)?.host === v.want ? 'This is about the one place you promised to protect.' : undefined;
+  const word = first ? day?.tip[v.side === 'attacker' ? 0 : 1] : v.now?.fresh ? (step ? tipFor(v.now, step) : v.now.tip) : v.side === 'defender' && v.task.id !== 'classic' && nudge?.move?.startsWith('check:') && v.alerts.find((a) => `check:${a.id}` === nudge.move)?.host === v.want ? 'This is about the one place you promised to protect.' : undefined;
   return nudge && word ? { ...nudge, text: `${word} ${nudge.text}` } : nudge;
 }
 
@@ -94,8 +110,8 @@ function tip(v: GameView, moves: Move[], when: (id: string) => number | undefine
     if (!move) return undefined;
     const step = stepFor(v.scenario.id, move.id);
     if (step) return { text: step.words.hint, move: move.id };
-    const kind = move.id.split(':')[0];
-    return { text: kind === 'go' ? (v.hosts[move.to!].access === 'user' ? 'We are only a guest here, and one of our logins changes that.' : LOGIN[move.to!]) ?? fill('One of our logins opens {to}. A better one may be waiting there.', move) : kind === 'copy' && LOOT[move.id.split(':')[1]] ? `${v.task.id === 'payroll' ? 'The payroll files are' : LOOT[move.id.split(':')[1]]} what we came for. Pack them up while it is quiet.` : ATTACK[kind] ? fill(ATTACK[kind], move) : move.why, move: move.id };
+    const kind = move.id.split(':')[0], mood = moodOf(v);
+    return { text: kind === 'go' ? (v.hosts[move.to!].access === 'user' ? 'We are only a guest here, and one of our logins changes that.' : move.id === 'go:staff:files' ? 'Everyone uses the shared folders with this login, so it looks like ordinary work.' : LOGIN[move.to!]) ?? fill('One of our logins opens {to}. A better one may be waiting there.', move) : kind === 'copy' && LOOT[move.id.split(':')[1]] ? `${v.task.id === 'payroll' ? 'The payroll files are' : LOOT[move.id.split(':')[1]]} what we came for. Pack them up ${PACK[mood]}.` : MOODY[kind] ? fill(MOODY[kind][mood], move) : ATTACK[kind] ? fill(ATTACK[kind], move) : move.why, move: move.id };
   }
   if (v.phase === 'prepare') {
     // The best things to own stay the same, and the day decides which of them comes first.

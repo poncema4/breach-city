@@ -13,7 +13,7 @@ import { feedbackFor, Voice } from './verdicts';
 import { hintFor } from './hints';
 import { Words } from './words';
 import { noteProgress } from './tasks';
-import { surprise, plan } from './surprises';
+import { surprise, plan, settleNow, tipFor } from './surprises';
 import { evidenceFor } from './evidence';
 import { habitsOf } from './people';
 import { attackHolds, goals, outage, disruptionOf } from './rules';
@@ -111,15 +111,39 @@ function computerDefends(s: State): void {
 
 /** The bar crosses a line, and the other side does something about it. The player hears what that means. */
 const LINES: [at: number, title: string, detail: string][] = [
-  [LOOK, 'Somebody looks into it', 'A few odd lines were read twice. From now on they check alarms, and nobody is sure of anything yet.'],
+  [LOOK, 'Somebody looks into it', 'A few odd lines were read twice. From now on they check every alarm that comes in.'],
   [LOCK, 'They are searching for you', 'They know that somebody is here. From now on they lock machines and logins. Lie low or wipe tracks, and they lose the trail.'],
   [WARN, 'This is the last warning', 'They are one step behind you. The next loud thing ends it, so sit still or clean up.']];
+const lineIn = (s: State) => s.events.slice(s.turnFrom).find((e) => LINES.some(([, title]) => title === e.title));
+/** The bar can come down again within the same turn. Then the announcement says so, because the bar on the screen does. */
+function settleBar(s: State): void {
+  const e = lineIn(s);
+  if (e && s.phase === 'live' && Math.round(s.heat) < LINES.find(([, title]) => title === e.title)![0]) e.detail += ' It has cooled down a little since then.';
+}
+
+/** Clean work still moves the bar, and a new player wonders why. Said the first two times, and never when something else moved it. */
+function tellClean(s: State, was: number): void {
+  if (s.side !== 'attacker' || s.difficulty === 'expert' || s.phase !== 'live' || s.cleanTold >= 2 || s.skill < 0.8 || s.miss || Math.round(s.heat) <= was) return;
+  const turn = s.events.slice(s.turnFrom), mine = turn.filter((e) => e.side === 'attacker').at(-1);
+  if (!mine || mine.outcome === 'blocked' || mine.title === 'The connection drops' || turn.some((e) => e.side === 'defender' && e.seen && e.outcome !== 'info')) return;
+  s.cleanTold++;
+  mine.detail += ' Every move leaves a trace, and your clean work kept this one smaller.';
+}
+
 function tellBar(s: State): void {
   if (s.side !== 'attacker' || s.phase !== 'live') return;
   while (s.told && s.heat < LINES[s.told - 1][0] - 10) s.told--;
-  const now = LINES.filter(([at]) => s.heat >= at).length;
+  // The screen shows whole numbers, so the lines are crossed by whole numbers too.
+  const now = LINES.filter(([at]) => Math.round(s.heat) >= at).length;
   if (now <= s.told || s.heat >= 100) return;
   s.told = now;
+  // One turn, one announcement: the highest line it reached. A lower one that was said on the way there is taken back.
+  const old = lineIn(s);
+  if (old) {
+    if (LINES.findIndex(([, title]) => title === old.title) + 1 > now) return;
+    s.events.splice(s.events.indexOf(old), 1);
+    s.events.forEach((e, i) => { e.index = i; });
+  }
   emit(s, 'defender', 'info', { title: LINES[now - 1][1], detail: LINES[now - 1][2], from: 'soc', to: 'soc', seen: true });
 }
 
@@ -209,6 +233,9 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
   return {
     view(): GameView {
       const v = viewFor(s, s.side, true), hint = nudge(v);
+      // The card about a surprise and the marked step stand side by side, so its advice has to fit that step.
+      const step = hint?.move && v.now ? list().find((m) => m.id === hint.move) : undefined;
+      if (step) v.now = { ...v.now!, tip: tipFor(v.now!, step) };
       return { ...v, news: s.phase === 'prepare' ? [] : newsFor(s, before, list()), ...(hint ? { hint: { ...hint, text: words.explain(hint.text, false) } } : {}) };
     },
     moves: () => list().map(publicMove),
@@ -230,7 +257,7 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
       s.miss = undefined;
       before = remember(s, list());
       ready = undefined;
-      turnStart = n;
+      turnStart = s.turnFrom = n;
       s.turnAt = s.minute;
       if (s.now) s.now = { ...s.now, heard: true };
       const skill = Number.isFinite(work?.skill) ? Math.max(0, Math.min(1, work!.skill)) : 0.5;
@@ -259,7 +286,7 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
       if (s.side === 'attacker') {
         beginAttack(s, act);
         run(s, minutes, () => !attackHolds(s, act));
-        if (s.phase === 'live') { finishAttack(s, act); tellBar(s); }
+        if (s.phase === 'live') { finishAttack(s, act); settleNow(s); tellClean(s, was.heat); tellBar(s); }
         // Outside, with every door shut: after two hours nothing opens again, and they have the traces.
         s.outside = alive(s).length || attackMoves(s).some((m) => !m.locked && m.kind !== 'wait' && m.kind !== 'settle') ? 0 : s.outside + minutes;
         if (s.phase === 'live' && s.outside >= 120) { s.blame = 'the last way in was closed, and your traces were still there'; addHeat(s, 100); finishGame(s, 'defender', 'locked-out'); }
@@ -280,15 +307,16 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
       if (!s.events.slice(n).some(unclear)) lastDone.set(id, s.minute);
       judge(s);
       haunt();
+      settleBar(s);
       return judged(since(n), act, was, hint, options);
     },
     advance(minutes) {
-      const n = s.events.length;
+      const n = s.turnFrom = s.events.length;
       if (s.phase !== 'live' || !(minutes > 0) || !Number.isFinite(minutes)) return [];
       s.fraction += minutes;
       const whole = Math.floor(s.fraction + 1e-9);
       s.fraction -= whole;
-      if (whole) { ready = undefined; run(s, whole); haunt(); ready = undefined; }
+      if (whole) { ready = undefined; run(s, whole); haunt(); settleBar(s); ready = undefined; }
       return since(n);
     },
     history: () => s.events.map(copy),

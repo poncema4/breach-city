@@ -6,7 +6,7 @@ import { DEFENSE_BY_ID } from './defenses';
 import { beginStep, finishStep, loudness } from './steps';
 import { FAIL, foeOf } from './setup';
 import { heatToday, oddsToday } from './day';
-import { heatNow, oddsNow } from './surprises';
+import { heatNow, oddsNow, TO_PEOPLE } from './surprises';
 import type { StepAct } from './story';
 import type { LessonId } from './lessons';
 import { attackHolds, DATASETS, memoryOf, neighbours, opens, pathAllowed, portWall, protocolFor, writtenOn } from './rules';
@@ -111,6 +111,12 @@ export function worked(s: State, missing: DefenseId, title: string, what: string
 }
 const lower = (x: string) => (/^(AI|EDR)/.test(x) ? x : x[0].toLowerCase() + x.slice(1));
 
+/** A person who had doubts and went along anyway. The tool shows the doubts, so the story has to join the two. */
+export function doubt(s: State, a: Act): string {
+  if (s.side !== 'attacker' || s.skill >= 0.45 || !TO_PEOPLE.has(a.family ?? '')) return '';
+  return `${personAt(a.to ?? '') ?? (a.to === 'dsp-04' ? 'The night shift' : 'The person there')} had doubts and ${a.kind === 'mail' || a.kind === 'thread' ? 'opened it' : a.family === 'push-sign-in' ? 'pressed yes' : 'went along'} anyway, so this raised more suspicion than usual. `;
+}
+
 export function infect(s: State, id: string, level: 'user' | 'admin', from?: string): { host: string; status: 'compromised' }[] {
   const had = s.infected.get(id);
   s.infected.set(id, had === 'admin' ? 'admin' : level);
@@ -179,8 +185,8 @@ function carryAttack(s: State, a: Act): void {
         const r = makeAlert(s, 'report', to, true, undefined, true);
         return deliver(s, r);
       }
-      if (D.has('app-allowlisting')) return blocked(s, a, 'app-allowlisting', 'The document opens and nothing happens', 'It tries to start a hidden program. Only approved programs run here, so it just sits there.', { from: to, to, at: to, kind: 'script' });
-      emit(s, 'attacker', 'success', { title: `${reader} opens the document`, detail: `A hidden program starts and calls home through the web proxy. ${They(s)} hold this laptop now.`, from: 'mail', to, lesson: 'T1204.002', effects: infect(s, to, 'user') });
+      if (D.has('app-allowlisting')) return blocked(s, a, 'app-allowlisting', 'The document opens and nothing happens', doubt(s, a) + 'It tries to start a hidden program. Only approved programs run here, so it just sits there.', { from: to, to, at: to, kind: 'script' });
+      emit(s, 'attacker', 'success', { title: `${reader} opens the document`, detail: `${doubt(s, a)}A hidden program starts and calls home through the web proxy. ${They(s)} hold this laptop now.`, from: 'mail', to, lesson: 'T1204.002', effects: infect(s, to, 'user') });
       if (a.kind === 'mail') worked(s, 'email-filtering', 'The document got through', `${reader} opened a booby-trapped document.`, 5);
       else worked(s, 'app-allowlisting', 'The document ran', `${reader} opened a document that started a program.`, 5);
       return noticed(s, a, 'script', to);
@@ -242,7 +248,7 @@ function carryAttack(s: State, a: Act): void {
       if (rest) s.done.delete(a.id);
       fresh.forEach((h) => s.known.add(h));
       const proud = ['dc', 'erp-db', 'itd-02', 'jump', 'backup', 'build', 'storage', 'itd-01', 'wms', 'files'].filter((h) => fresh.includes(h)).slice(0, 2);
-      emit(s, 'attacker', 'success', { title: `${They(s)} look around from ${the(from!)}`, detail: `${plural(fresh.length, 'new machine')} on ${their(s)} map. ${proud.length ? `Worth a closer look: ${listed(proud.map(the))}.` : 'None of them stands out.'}${rest ? ' You were hasty, and more machines are out there.' : ''}`, from, to: from, lesson: 'T1018' });
+      emit(s, 'attacker', 'success', { title: `${They(s)} look around from ${the(from!)}`, detail: `${fresh.length ? plural(fresh.length, 'new machine') : 'No new machine'} on ${their(s)} map.${!fresh.length ? '' : proud.length ? ` Worth a closer look: ${listed(proud.map(the))}.` : fresh.length === 1 ? ' It does not stand out.' : ' None of them stands out.'}${rest ? ' You were hasty, and more machines are out there.' : ''}`, from, to: from, lesson: 'T1018' });
       return noticed(s, a, 'scan', from!);
     }
     case 'study': {
@@ -369,7 +375,7 @@ function carryAttack(s: State, a: Act): void {
       const victims = all ? HOSTS.filter((h) => h.domainJoined && h.id !== 'backup' && !['isolated', 'encrypted'].includes(s.status[h.id])).map((h) => h.id) : held(s);
       emit(s, 'attacker', 'success', {
         title: all ? 'Lights out' : `${They(s)} settle for what ${they(s)} can reach`, from, to: from, lesson: 'T1486', seen: true,
-        detail: all ? `${plural(victims.length, 'machine')} go dark within minutes. Every screen shows the same message.` : `${plural(victims.length, 'machine')} ${victims.length === 1 ? 'is' : 'are'} locked. The rest of the city keeps working.`,
+        detail: all ? `${plural(victims.length, 'machine')} ${victims.length === 1 ? 'goes' : 'go'} dark within minutes. Every screen shows the same message.` : `${plural(victims.length, 'machine')} ${victims.length === 1 ? 'is' : 'are'} locked. The rest of the city keeps working.`,
         effects: victims.map((h, i) => ({ host: h, status: 'encrypted' as const, order: i / Math.max(1, victims.length) })) });
       s.done.add(all ? 'encrypted' : 'settled');
       return;

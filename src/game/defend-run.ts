@@ -139,7 +139,7 @@ export function carryOut(s: State, a: Act): void {
     if (a.group === 'investigate') s.roll = () => luck(s, `${a.id}${n++}`);
     (a as StepAct).care!.run(s, show);
     s.roll = roll;
-    if (!mine && [...kept].some((f) => !s.facts.has(f))) alarm(s, LOST, `security acted and closed your way: ${a.label[0].toLowerCase()}${a.label.slice(1)}`);
+    if (!mine && [...kept].some((f) => !s.facts.has(f))) alarm(s, LOST, `security decided to ${a.label[0].toLowerCase()}${a.label.slice(1).replace('you know', 'they know')}`);
     return;
   }
   switch (a.kind) {
