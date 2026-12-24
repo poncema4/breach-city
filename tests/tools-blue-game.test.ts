@@ -10,7 +10,7 @@ import { realStack, stack } from '../src/tools/blue/ledger';
 import { realLetter } from '../src/tools/blue/mail';
 import { call } from '../src/tools/blue/phone';
 import { isMail, strip } from '../src/tools/blue/reader';
-import { realRoom } from '../src/tools/blue/torch';
+import { looks, realRoom } from '../src/tools/blue/torch';
 import { force, forget } from '../src/tools/blue/variety';
 import { STAFF } from '../src/tools/blue/who';
 import type { Evidence, ToolJob, ToolResult } from '../src/tools/types';
@@ -52,11 +52,11 @@ describe('the case fits the game', () => {
       for (let k = 0; k < 40 && g.view().phase === 'live'; k++) {
         for (const m of g.moves()) if (m.group === 'investigate' && (k % 8 === 0 || m.family === 'check-alert')) {
           const ev = g.evidence(m.id); if (!ev) continue; n++; met.add(`${m.family} ${ev.leads}`); const real = ev.lines.filter((l) => l.odd).length;
-          if (m.family === 'check-alert' && !isMail(m.why)) { const s = strip(k, 1, 'login', undefined, ev, k % 2 ? 8 : 12); for (const x of s) if (!x.odd) expect(x.usual).not.toMatch(/breakfast|lunch|morning|evening|night/); expect(s.filter((x) => x.odd)).toHaveLength(real); for (const l of ev.lines) expect(s.some((x) => x.what === l.what)).toBe(true); expect(s.length).toBeGreaterThan(4); expect(s.length).toBeLessThanOrEqual(12); }
+          if (m.family === 'check-alert' && !isMail(m.why)) { const s = strip(k, 1, 'login', undefined, ev, k % 2 ? 8 : 12, g.view().minute); const mins = (x: string) => { const q = /(\d+)h (\d+)/.exec(x); return q ? Number(q[1]) * 60 + Number(q[2]) : -1; }; for (const x of s) expect(mins(x.at)).toBeLessThanOrEqual(g.view().minute); const hot = s.filter((x) => x.odd && x.at); if (hot.length) expect(s.filter((x) => !x.odd && hot.some((o) => o.at === x.at)).length).toBeGreaterThan(1); for (const x of s) if (!x.odd) expect(x.usual).not.toMatch(/breakfast|lunch|morning|evening|night/); expect(s.filter((x) => x.odd)).toHaveLength(real); for (const l of ev.lines) expect(s.some((x) => x.what === l.what)).toBe(true); expect(s.length).toBeGreaterThan(4); expect(s.length).toBeLessThanOrEqual(12); }
           if (ev.letter) { const l = realLetter(ev); expect(l.parts.every((x) => x.fits)).toBe(ev.leads === 'harmless'); const card = new Map(l.card), site = card.get('Site')!; expect(l.parts.every((x) => (x.name === 'From' || x.name === 'Button' ? x.under.split('@').at(-1)!.split('/')[0] === site : x.name === 'File' ? !/program/.test(x.under) : x.under === 'a normal question') === x.fits)).toBe(true); expect(new Set(l.parts.map((x) => x.name)).size).toBe(l.parts.length); }
-          if (m.family === 'search-machine') { const p = realRoom(k, 1, 'Nadia', ev); expect(p.odd).toBe(real); }
+          if (m.family === 'search-machine') { const p = realRoom(k, 1, 'Nadia', ev); expect(p.odd).toBe(real); for (const l of ev.lines) if (/phone program/.test(l.what)) expect(p.things.find((t) => /phone program/.test(t.name))!.shape).toBe(looks('the phone program')); }
           if (m.family === 'review-accounts') { const p = realStack(k, 1, ev); expect(p.cards.filter((x) => !x.listed)).toHaveLength(real); for (const x of p.cards) if (x.hook) expect(p.list).toContain(x.hook); }
-          if (m.family === 'call-person') { const p = call(k, 1, 'Nadia', false, ev), quote = ev.says?.match(/"([^"]+)"/)?.[1]; const facts = p.said.filter((x) => x.fact !== undefined).map((x) => x.text).join(' '); if (quote) { expect(facts.length).toBeGreaterThan(4); expect(quote.startsWith(facts)).toBe(true); } else expect(p.said).toHaveLength(0); }
+          if (m.family === 'call-person') { const p = call(k, 1, 'Nadia', false, ev), quote = ev.says?.match(/"([^"]+)"/)?.[1]; const facts = p.said.filter((x) => x.fact !== undefined).map((x) => x.text).join(' '); if (quote) { expect(facts.length).toBeGreaterThan(4); for (const x of p.said) if (x.fact !== undefined && p.heads.length > 1) expect(x.text).not.toMatch(/^[^.]*\?$/); expect(quote.startsWith(facts)).toBe(true); } else expect(p.said).toHaveLength(0); }
           const note = told(ev, true); if (real && ev.leads === 'harmless') expect(note).not.toMatch(/does not belong/); if (ev.leads === 'intruder' && real) expect(note).toMatch(/does not belong/); expect(note).not.toMatch(/[\u2013\u2014;]/); expect(summary({ move: m, evidence: ev } as ToolJob, 1)!.lines.length).toBeGreaterThan(0);
         }
         g.advance(20);
@@ -87,7 +87,7 @@ class Fake {
   get disabled() { return this.attrs.has('disabled'); } set disabled(on: boolean) { this.toggleAttribute('disabled', on); }
   set className(v: string) { this.names = new Set(v.split(' ')); } set innerHTML(_: string) { this.children = []; } get textContent() { return this.text + this.children.map((c) => c.textContent).join(''); } set textContent(t: string) { this.text = t; this.children = []; }
   get isConnected() { return true; } get firstElementChild() { return this.children.find((c) => c.tagName !== '#text'); } get lastElementChild() { return this.children.filter((c) => c.tagName !== '#text').at(-1); }
-  setAttribute(k: string, v: string) { this.attrs.set(k, v); if (k === 'class') this.className = v; if (k === 'value') this.value = v; } getAttribute(k: string) { return this.attrs.get(k) ?? null; } removeAttribute(k: string) { this.attrs.delete(k); } toggleAttribute(k: string, on: boolean) { if (on) this.attrs.set(k, ''); else this.attrs.delete(k); }
+  setAttribute(k: string, v: string) { this.attrs.set(k, v); if (k === 'class') this.className = v; if (k === 'value') this.value = v; } getAttribute(k: string) { return this.attrs.get(k) ?? null; } hasAttribute(k: string) { return this.attrs.has(k); } removeAttribute(k: string) { this.attrs.delete(k); } toggleAttribute(k: string, on: boolean) { if (on) this.attrs.set(k, ''); else this.attrs.delete(k); }
   append(...c: (Fake | string)[]) { for (const x of c) { const n = typeof x === 'string' ? Object.assign(new Fake('#text'), { text: x }) : x; n.parentElement = this; this.children.push(n); } } replaceChildren(...c: Fake[]) { this.children = []; this.append(...c); } replaceWith(...c: Fake[]) { const up = this.parentElement; if (!up) return; const at = up.children.indexOf(this); up.children.splice(at, 1, ...c); for (const x of c) x.parentElement = up; } tabIndex = 0; hidden = false; scrollTop = 0; prepend(...c: Fake[]) { for (const x of c) { x.remove(); x.parentElement = this; this.children.unshift(x); } } remove() { const up = this.parentElement; if (up) up.children = up.children.filter((x) => x !== this); }
   addEventListener(t: string, f: (e: unknown) => void) { this.hears.set(t, (this.hears.get(t) ?? new Set()).add(f)); } removeEventListener(t: string, f: (e: unknown) => void) { this.hears.get(t)?.delete(f); }
   private all(): Fake[] { return this.children.flatMap((c) => [c, ...c.all()]); } querySelectorAll(q: string) { return this.all().filter((c) => q.split(',').some((s) => { const x = s.trim(); return x.startsWith('.') ? c.names.has(x.slice(1).split(/[.: >]/)[0]) : c.tagName === x.toUpperCase(); })); } querySelector(q: string) { return this.querySelectorAll(q)[0] ?? null; }
@@ -107,13 +107,13 @@ function opens() {
   const KEYS = ['records', 'pulse', 'mail', 'torch', 'net', 'phone', 'ledger', 'breaker', 'rejoin', 'close', 'rule', 'lock', 'patch', 'rewind', 'proof', 'store'];
   afterEach(() => forget());
   it('cleans up timers and listeners in every face when the player leaves early, and stays silent', () => {
-    for (const face of [0, 1, 2]) { KEYS.forEach((k) => force(k, face)); for (const m of kinds()) for (const calm of face ? [false] : [false, true]) for (const ev of /^(check|look|call|ring|hunt|review)/.test(m.id) ? [undefined, EXTREME[2], EXTREME[3]] : [undefined]) {
-      const stage = new Fake(), done = vi.fn(), work = BLUE_TOOLS.find((t) => t.fits(m))!.open({ ...job(m, LEVELS[face], calm), evidence: ev }, stage as unknown as HTMLElement, done);
+    for (const face of [0, 1, 2, 3]) { KEYS.forEach((k) => force(k, face)); for (const m of kinds()) for (const calm of face ? [false] : [false, true]) for (const ev of /^(check|look|call|ring|hunt|review)/.test(m.id) ? [undefined, EXTREME[2], EXTREME[3]] : [undefined]) {
+      const stage = new Fake(), done = vi.fn(), work = BLUE_TOOLS.find((t) => t.fits(m))!.open({ ...job(m, LEVELS[face % 3], calm), evidence: ev }, stage as unknown as HTMLElement, done);
       vi.advanceTimersByTime(face === 1 && !ev ? 60_000 : 2_000); work.stop(); expect(vi.getTimerCount(), `${m.id} ${face}`).toBe(0); expect(win.count(), m.id).toBe(0); vi.advanceTimersByTime(60_000); expect(done, `${m.id} ends by itself`).not.toHaveBeenCalled(); work.stop();
     } }
   });
   it('ends once at most, with a fair skill and a plain sentence, however hard the keys are hammered', () => {
-    let ended = 0; for (const face of [0, 1, 2]) { KEYS.forEach((k) => force(k, face)); for (const m of kinds()) {
+    let ended = 0; for (const face of [0, 1, 2, 3]) { KEYS.forEach((k) => force(k, face)); for (const m of kinds()) {
       const stage = new Fake(), done = vi.fn(), work = BLUE_TOOLS.find((t) => t.fits(m))!.open(job(m, 'standard', false), stage as unknown as HTMLElement, done), press = (el: Fake, type: string, e: object) => { for (const f of [...(el.hears.get(type) ?? [])]) f({ preventDefault() {}, target: el, currentTarget: el, detail: 0, button: 0, ...e }); };
       press(stage.children[0], 'keydown', { key: 'x' });
       for (let n = 0; n < 90 && !done.mock.calls.length; n++) { const list = (stage.querySelectorAll('button,div,input') as Fake[]).filter((x) => x.count() && !x.disabled); for (const el of list) { press(el, 'keydown', { key: ['ArrowRight', 'Enter', 'ArrowDown', 'ArrowUp', '4'][n % 5] }); press(el, 'click', {}); } vi.advanceTimersByTime(180); if (n % 7 === 0) for (const el of list) press(el, 'keyup', {}); }

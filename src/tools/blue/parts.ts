@@ -30,6 +30,8 @@ export interface Bench {
   help(small: () => Help, big: () => Help): void;
   /** Something went right. The help starts to wait again. */
   progress(): void;
+  /** The situation changed, so a hint or a remark about the old one goes away. */
+  settle(): void;
   /** Several things went wrong. The big help comes at once. */
   stuck(): void;
   /** The skill with the price of the help taken off. It is never more than a little. */
@@ -43,13 +45,14 @@ export function bench(job: ToolJob, stage: HTMLElement, done: (r: ToolResult) =>
   const clean = () => { offs.forEach((f) => f()); offs.clear(); };
   const after = (ms: number, fn: () => void) => { const id = setTimeout(() => { offs.delete(off); if (!dead) fn(); }, ms), off = () => clearTimeout(id); offs.add(off); };
   stage.append(root);
-  let steps: (() => Help)[] = [], quiet = 0, shown = 0, bigs = 0, lit: Element[] = [];
+  let hint = '', steps: (() => Help)[] = [], quiet = 0, shown = 0, bigs = 0, lit: Element[] = [];
   const dim = () => { lit.forEach((x) => x.classList.remove('b-ring')); lit = []; };
-  const aid = (n: number) => { const x = steps[n]?.(); if (!x || over || dead) return; dim(); shown = n + 1; if (n === 1) bigs++; line.say(x.say); lit = [x.ring].flat().filter((e): e is Element => !!e); lit.forEach((e) => e.classList.add('b-ring')); root.toggleAttribute('data-help', true); };
+  const aid = (n: number) => { const x = steps[n]?.(); if (!x || over || dead) return; dim(); shown = n + 1; if (n === 1) bigs++; line.say(x.say); hint = x.say; lit = [x.ring].flat().filter((e): e is Element => !!e); lit.forEach((e) => e.classList.add('b-ring')); root.toggleAttribute('data-help', true); };
   const watch = () => { after(500, () => { if (over || dead) return; quiet += 0.5; const [a, z] = PATIENCE[job.level]; if (quiet >= z && (shown < 2 || (quiet - z) % 12 < 0.5)) aid(1); else if (quiet >= a && shown < 1) aid(0); watch(); }); };
   const made: Bench = {
     help(small, big) { const first = !steps.length; steps = [small, big]; quiet = 0; shown = 0; dim(); if (first) watch(); },
-    progress() { quiet = 0; if (shown) { shown = 0; dim(); root.toggleAttribute('data-help', false); } },
+    progress() { quiet = 0; if (shown) { shown = 0; dim(); root.toggleAttribute('data-help', false); if (hint && line.el.textContent === hint) line.say(first); } },
+    settle() { if (over || line.el.textContent === first) return; shown = 0; dim(); root.toggleAttribute('data-help', false); line.say(first); },
     stuck() { quiet = PATIENCE[job.level][1]; aid(1); },
     grade: (skill) => clamp(skill - Math.min(0.15, bigs * 0.05), 0.05),
     root, say: line.say, get over() { return over || dead; }, get begun() { return begun; }, first(fn) { if (begun) fn(); else waiting.push(fn); }, after,

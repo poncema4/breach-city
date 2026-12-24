@@ -50,11 +50,11 @@ const PAGES: Page[] = [
 ];
 
 /** How to play, in five short pages. Opens on the page that fits what the player is doing. */
-export function openHowTo(first = 'idea', tour?: () => void) {
+export function openHowTo(first = 'idea', tour?: () => void, learn?: () => void) {
   const page = h('div', { class: 'page', tabindex: '-1' }), tabs = h('nav', { class: 'pages', 'aria-label': 'How to play' });
   const show = (id: string, move = true) => {
     const at = PAGES.findIndex((p) => p.id === id), p = PAGES[at], next = PAGES[at + 1];
-    page.replaceChildren(h('h3', {}, p.name), ...p.make(), h('div', { class: 'go' }, next ? h('button', { class: 'primary', onclick: () => show(next.id) }, `Next: ${next.name}`) : h('button', { class: 'primary', onclick: () => dialog.close() }, 'Got it'), tour && h('button', { class: 'second', onclick: () => { dialog.close(); tour(); } }, icon('flag'), 'Show me on the screen')));
+    page.replaceChildren(h('h3', {}, p.name), ...p.make(), h('div', { class: 'go' }, next ? h('button', { class: 'primary', onclick: () => show(next.id) }, `Next: ${next.name}`) : h('button', { class: 'primary', onclick: () => dialog.close() }, 'Got it'), learn && h('button', { class: 'second', onclick: () => { dialog.close(); learn(); } }, icon('play'), 'Play the tutorial'), tour && h('button', { class: 'second', onclick: () => { dialog.close(); tour(); } }, icon('flag'), 'Show me on the screen')));
     page.scrollTop = 0; tabs.querySelectorAll('button').forEach((b) => b.toggleAttribute('aria-current', b.dataset.id === id)); if (move) page.focus({ preventScroll: true });
   };
   tabs.append(...PAGES.map((p) => h('button', { 'data-id': p.id, onclick: () => show(p.id) }, p.name)));

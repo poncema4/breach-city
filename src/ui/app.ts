@@ -15,6 +15,7 @@ import type { Tool, ToolJob, ToolResult } from '../tools/types';
 import { openAsk } from './ask';
 import { glyph, openBench } from './bench';
 import { createIntro } from './intro';
+import { createTutorial } from './tutorial';
 import { createCoach, TIPS } from './coach';
 import { arrows, clock, h, icon, plural, Region } from './dom';
 import { openFinder } from './finder';
@@ -112,17 +113,32 @@ export function createApp(city: City, reduced: boolean) {
   // ------------------------------------------------------------ help
   const coach = createCoach(root, (t) => { tab = t; });
   const guided = !new URLSearchParams(location.search).has('capture') || new URLSearchParams(location.search).has('coach');
-  function tour(kind: keyof typeof TIPS, again = false) { if (!again && (!guided || store.list('toured').includes(kind))) return; store.add('toured', kind); setMap(false); if (city.inside) leave(); if (kind !== 'alert' && selected >= 0) choose(-1); coach.start(TIPS[kind]); }
+  function tour(kind: keyof typeof TIPS, again = false) { if (teaching || tutorial.on) return; if (!again && (!guided || store.list('toured').includes(kind))) return; store.add('toured', kind); setMap(false); if (city.inside) leave(); if (kind !== 'alert' && selected >= 0) choose(-1); coach.start(TIPS[kind]); }
   /** Shows in the city what the story is about, once per story and side. Then two short tips about the screen. */
   const intro = createIntro(root);
   function opening() {
     const key = `intro:${scenario}:${side}`, seen = store.list('toured'), whole = { city: !seen.some((x) => x.startsWith('intro:')), story: !seen.includes(key) }, tips = () => tour(side === 'attacker' ? 'attacker' : 'prepare'); if (!guided) return;
     store.add('toured', key); intro.start(view!, side, whole, { overview: () => { city.setTargets([]); city.inset(0, 0, 0, 240); city.overview(2.2); }, look: (id) => { const i = hostIndex(id); city.inset(0, 0, 0, 240); city.setTargets([i]); city.visit(i); }, done: () => { city.setTargets([]); aimed = ''; if (screen === 'play') { insets(); city.overview(1.4); tips(); } } });
   }
-  function help() { openHowTo(screen === 'play' || screen === 'cases' ? side : 'idea', screen === 'play' && view?.phase !== 'over' ? () => tour(side === 'attacker' ? 'attacker' : view!.phase === 'prepare' ? 'prepare' : 'alert', true) : undefined); }
+  // ------------------------------------------------------------ the tutorial: the real game, one step at a time
+  const tutorial = createTutorial(root); let teaching = false, turned = 0, zoomed = 0;
+  { const down = new Map<number, [number, number]>(); city.canvas.addEventListener('pointerdown', (e) => { down.set(e.pointerId, [e.clientX, e.clientY]); });
+    addEventListener('pointermove', (e) => { const p = down.get(e.pointerId); if (!p) return; const d = Math.hypot(e.clientX - p[0], e.clientY - p[1]); if (down.size > 1) zoomed += d > 1 ? 0.2 : 0; else turned += d; down.set(e.pointerId, [e.clientX, e.clientY]); });
+    for (const n of ['pointerup', 'pointercancel'] as const) addEventListener(n, (e) => { down.delete(e.pointerId); }); city.canvas.addEventListener('wheel', () => { zoomed++; }, { passive: true }); }
+  function teach(which: 'attacker' | 'defender') { teaching = true; scenario = 'invoice'; level = 'guided'; side = which; try { begin(which === 'attacker' ? 7 : 11, 'classic'); } finally { teaching = false; } }
+  function learnToPlay() {
+    sound.open(); teach('attacker'); turned = zoomed = 0; const glow = (i: number) => { city.setTargets(i < 0 ? [] : [i]); aimed = ''; };
+    tutorial.start({
+      probe: () => ({ turned, zoomed, phase: view?.phase ?? 'over', busy: world.busy, bench: !!document.querySelector('#bench'), told: log.length, room: !!room, item: !!item, defenses: view?.defenses.length ?? 0, alerts: view?.alerts.length ?? 0, settled: view?.alerts.filter((a) => a.state !== 'new').length ?? 0 }),
+      overview: () => { glow(-1); if (city.inside) { leave(); errand = -2; return; } if (selected >= 0) choose(-1, false); if (root.hasAttribute('data-bare') || !log.length) city.inset(0, 0, 0, 230); else insets(); city.overview(1.6); }, look: (what) => { const i = hostIndex(what === 'want' ? view!.want : view!.start); glow(i); city.inset(0, 0, 30, innerWidth < 900 ? 270 : 200); city.visit(i); },
+      open: () => { const held = Object.entries(view!.hosts).find(([, x]) => x.access !== 'none')?.[0] ?? view!.start; choose(hostIndex(held)); }, begin: (which) => teach(which), tab: (t) => { tab = t; },
+      end: (next) => { store.add('toured', 'tutorial'); if (next === 'attack' || next === 'defend') { side = next === 'attack' ? 'attacker' : 'defender'; scenario = 'invoice'; level = 'guided'; begin(); } else go(next === 'look' ? 'explore' : 'title'); },
+    });
+  }
+  function help() { openHowTo(screen === 'play' || screen === 'cases' ? side : 'idea', screen === 'play' && view?.phase !== 'over' ? () => tour(side === 'attacker' ? 'attacker' : view!.phase === 'prepare' ? 'prepare' : 'alert', true) : undefined, learnToPlay); }
   function ask() {
     const terms = ['How do I play?', story?.technique ? `What is ${plainName(story.technique.id).toLowerCase()}?` : '', screen === 'play' && level === 'guided' ? 'What should I do now?' : '', side === 'attacker' ? 'How do attackers move between machines?' : 'How do I know if an alert is real?', 'What is ransomware?', 'Why are backups so important?'].filter(Boolean).slice(0, 5);
-    openAsk({ locked: screen === 'play' ? moves.filter((m) => m.locked).map((m) => ({ name: m.label, why: m.locked! })) : [], advice: screen === 'play' && level === 'guided' ? view?.hint?.text : undefined, ideas: terms }, (id) => openGuide(id), (door, about) => { document.querySelector<HTMLDialogElement>('#ask')?.close(); if (door === 'howto') openHowTo(about === 'game:controls' ? 'controls' : about === 'game:colors' ? 'windows' : about === 'game:play' && screen === 'play' ? side : 'idea'); else if (door === 'tour') { if (screen === 'play' && view?.phase !== 'over') tour(side === 'attacker' ? 'attacker' : view!.phase === 'prepare' ? 'prepare' : 'alert', true); else help(); } else if (door === 'settings') openSettings(paintCorner); else if (door === 'guide') openGuide(); else if (door === 'lab') void openLab(); else openRecord((s, d) => { scenario = s; side = d; go('cases'); }); });
+    openAsk({ locked: screen === 'play' ? moves.filter((m) => m.locked).map((m) => ({ name: m.label, why: m.locked! })) : [], advice: screen === 'play' && level === 'guided' ? view?.hint?.text : undefined, ideas: terms }, (id) => openGuide(id), (door, about) => { document.querySelector<HTMLDialogElement>('#ask')?.close(); if (door === 'howto') openHowTo(about === 'game:controls' ? 'controls' : about === 'game:colors' ? 'windows' : about === 'game:play' && screen === 'play' ? side : 'idea', undefined, learnToPlay); else if (door === 'tutorial') learnToPlay(); else if (door === 'tour') { if (screen === 'play' && view?.phase !== 'over') tour(side === 'attacker' ? 'attacker' : view!.phase === 'prepare' ? 'prepare' : 'alert', true); else help(); } else if (door === 'settings') openSettings(paintCorner); else if (door === 'guide') openGuide(); else if (door === 'lab') void openLab(); else openRecord((s, d) => { scenario = s; side = d; go('cases'); }); });
   }
 
   function home() { setMap(false); follow = false; tool = undefined; room = undefined; item = null; hoverItem = null; selected = -1; city.setSelected(-1); root.removeAttribute('data-picked'); insets(); city.overview(); }
@@ -143,7 +159,7 @@ export function createApp(city: City, reduced: boolean) {
   };
 
   function go(next: Screen) {
-    setMap(false); intro.stop(); coach.stop(); tool = undefined; city.setTargets([]);
+    setMap(false); if (!teaching) tutorial.stop(); intro.stop(); coach.stop(); tool = undefined; city.setTargets([]);
     if (city.inside) city.leave(); if (screen === 'play' && next !== 'debrief' && next !== 'play') notice.classList.remove('on');
     screen = next; delete root.dataset.phase; delete root.dataset.tab; delete root.dataset.busy; root.removeAttribute('data-belt'); selected = -1; root.removeAttribute('data-picked'); city.setSelected(-1); room = undefined; item = null; regions.clear(); root.dataset.screen = next; root.dataset.side = next === 'play' || next === 'cases' || next === 'debrief' ? side : '';
     if (next === 'title' || next === 'explore') { game = undefined; view = undefined; world = new LiveCity(); film = undefined; }
@@ -161,7 +177,8 @@ export function createApp(city: City, reduced: boolean) {
 
   const screens: Record<Screen, () => Node[]> = {
     title: () => [
-      h('header', { class: 'brand big' }, h('h1', {}, 'Breach City'), h('p', {}, 'Play a real hack, or stop one. This city is a company, and every building is one of its computers.'), !SCENARIOS.some((x) => best(x.id, 'attacker') || best(x.id, 'defender')) && !unfinished() && h('button', { class: 'primary first', 'data-first': true, onclick: () => { side = 'attacker'; scenario = 'invoice'; level = 'guided'; sound.open(); begin(); } }, icon('play'), 'Start here: your first break-in')),
+      h('header', { class: 'brand big' }, h('h1', {}, 'Breach City'), h('p', {}, 'Play a real hack, or stop one. This city is a company, and every building is one of its computers.'), !SCENARIOS.some((x) => best(x.id, 'attacker') || best(x.id, 'defender')) && h('div', { class: 'start' }, !store.list('toured').includes('tutorial') ? h('button', { class: 'primary first', 'data-first': true, onclick: learnToPlay }, icon('play'), 'Start here: learn to play') : null,
+        !unfinished() && h('button', { class: store.list('toured').includes('tutorial') ? 'primary first' : 'link', onclick: () => { side = 'attacker'; scenario = 'invoice'; level = 'guided'; sound.open(); begin(); } }, store.list('toured').includes('tutorial') ? 'Play your first break-in' : 'Skip it and break in right away'))),
       h('div', { class: 'sides' },
         h('button', { class: 'side attack', onclick: () => { side = 'attacker'; sound.open(); go('cases'); } }, h('span', { class: 'pic boat' }), h('b', {}, 'Break in'), h('span', {}, 'Play the red team. Pick up the tools, find a way in, and stay unnoticed.')),
         h('button', { class: 'side defend', onclick: () => { side = 'defender'; sound.open(); go('cases'); } }, h('span', { class: 'pic tower' }), h('b', {}, 'Hold the city'), h('span', {}, 'Play the blue team. Spend wisely, chase the alerts, and stop the attack.'))),
@@ -238,7 +255,7 @@ export function createApp(city: City, reduced: boolean) {
   function begin(given?: unknown, dealt?: string) {
     const seed = typeof given === 'number' ? given : Number(new URLSearchParams(location.search).get('seed')) || Math.floor(Math.random() * 1e9);
     const last = `task:${scenario}:${side}`, first = level === 'guided' && !best(scenario, side) && !store.get(last), fresh = createGame({ scenario, side, difficulty: level, seed, task: dealt ?? (first ? 'classic' : undefined), avoid: dealt ? undefined : store.get(last) ?? undefined }); if (typeof given !== 'number') store.set(last, fresh.view().task.id); game = fresh; view = fresh.view(); moves = fresh.moves(); world = new LiveCity(); world.reset(statusOf);
-    story = undefined; stale = undefined; verdict = undefined; skipping = false; log = []; owed = 0; paused = true; speed = 1; endAt = 0; tab = 'moves'; go('play'); city.overview(1.6); syncLinks(); saved = { task: view.task.id, scenario, side, level, seed, did: [] }; try { localStorage.setItem(SAVE, JSON.stringify(saved)); } catch { /* storage is blocked */ } workNote = ''; readTo = 0; tools = []; const mine = side; arriving = loadTools(mine).then((t) => { if (side === mine && game === fresh) tools = t; }).catch((e: unknown) => { console.error(e); }).finally(() => { if (game === fresh) arriving = undefined; }); if (history.state !== 'play') history.pushState('play', ''); if (typeof given !== 'number') opening();
+    story = undefined; stale = undefined; verdict = undefined; skipping = false; log = []; owed = 0; paused = true; speed = 1; endAt = 0; tab = 'moves'; go('play'); city.overview(1.6); syncLinks(); saved = teaching ? undefined : { task: view.task.id, scenario, side, level, seed, did: [] }; if (saved) try { localStorage.setItem(SAVE, JSON.stringify(saved)); } catch { /* storage is blocked */ } workNote = ''; readTo = 0; tools = []; const mine = side; arriving = loadTools(mine).then((t) => { if (side === mine && game === fresh) tools = t; }).catch((e: unknown) => { console.error(e); }).finally(() => { if (game === fresh) arriving = undefined; }); if (history.state !== 'play') history.pushState('play', ''); if (typeof given !== 'number') opening();
   }
 
   function syncLinks() {
@@ -411,7 +428,7 @@ export function createApp(city: City, reduced: boolean) {
 
     const lit = world.time - flash < 3.5 ? story?.by : undefined;
     regions.get('story')!.draw(JSON.stringify([story?.index, story?.title, log.length, v.alerts, v.keys, v.goals, prep, selected, busy, verdict, lit, v.defenses, v.meters, small, readTo, workNote, v.news]), () => {
-      const now = story, plan = h('ol', { class: 'plan', 'aria-label': 'Your plan' }, ...v.plan.steps.map((t, k) => h('li', { 'data-now': k === v.plan.done, 'data-done': k < v.plan.done }, t))), unread = small && !busy && !prep && v.phase === 'live' && log.length > readTo, told = unread ? result(v) : null, out: (Node | null)[] = [level !== 'guided' || small && unread ? null : plan, meters(v)], open = v.alerts.filter((a) => a.state === 'new' || a.state === 'confirmed').reverse(), done = v.alerts.filter((a) => a.state === 'closed' || a.state === 'false-alarm').reverse();
+      const now = story, plan = h('ol', { class: 'plan', 'aria-label': 'Your plan' }, ...v.plan.steps.map((t, k) => h('li', { 'data-now': k === v.plan.done, 'data-done': k < v.plan.done }, t))), unread = small && !busy && !prep && v.phase === 'live' && log.length > readTo, told = unread ? result(v) : null, out: (Node | null)[] = [level !== 'guided' || small && unread && !tutorial.on ? null : plan, meters(v)], open = v.alerts.filter((a) => a.state === 'new' || a.state === 'confirmed').reverse(), done = v.alerts.filter((a) => a.state === 'closed' || a.state === 'false-alarm').reverse();
       const latest = now && h('div', { class: 'now', 'data-o': now.outcome }, h('h2', {}, now.title), h('p', {}, ...rich(now.detail)), now.by && DEFENSE_BY_ID[now.by] ? h('p', { class: 'by' }, DEFENSE_BY_ID[now.by].name) : null, now.technique ? learn(now.technique.id, `Learn: ${plainName(now.technique.id)}`) : now.by ? learn(now.by, 'Learn how this works') : null);
       if (!attack && !prep) {
         if (told && latest) out.push(latest, told); out.push(h('h2', {}, open.length ? plural(open.length, 'open alert') : 'No open alerts'), open.length ? null : h('p', { class: 'quiet' }, v.alerts.length ? 'Everything here has been checked. Quiet does not always mean safe.' : 'Nothing yet. Quiet does not always mean safe.'), ...open.map((a) => alertCard(a, busy)));
@@ -467,7 +484,7 @@ export function createApp(city: City, reduced: boolean) {
     const onBelt = level === 'guided' ? tools.filter((t) => inUse.includes(t.id)) : tools; // a beginner sees only what works right now
     belt.draw(JSON.stringify([ready, inUse, tool?.id, side, busy, best0(v, list)]), () => onBelt.map((t) => h('button', { 'data-key': `tool:${t.id}`, 'aria-pressed': String(tool === t), 'aria-disabled': busy || !ready[tools.indexOf(t)] ? 'true' : undefined, 'data-hint': !busy && best0(v, list) === t.id, title: t.what, onclick: () => { if (world.busy) return; if (!moves.some((m) => !m.locked && t.fits(m))) { sound.tap(); say(`${t.name}: nothing to use it on right now.`); return; } pickTool(t); } }, glyph(t.icon), h('span', {}, t.name))));
     const lead = busy || !small || tab !== 'moves' ? '' : tool?.id ?? best0(v, list) ?? ''; if (small && !busy && tab === 'moves' && lead !== beltAt) { beltAt = lead; const b = belt.el.querySelector<HTMLElement>(`[data-key="tool:${lead}"]`); if (b) belt.el.scrollTo({ left: b.offsetLeft - (belt.el.clientWidth - b.offsetWidth) / 2, behavior: reduced ? 'auto' : 'smooth' }); } // the tool that matters is never off screen
-    if (!intro.on) aims = tool && !busy ? moves.filter((m) => !m.locked && tool!.fits(m)).map(spotOf).filter((x): x is string => !!x).map(hostIndex) : []; const key = aims.join(); if (!intro.on && key !== aimed) { aimed = key; city.setTargets(aims); }
+    if (!intro.on && !tutorial.on) aims = tool && !busy ? moves.filter((m) => !m.locked && tool!.fits(m)).map(spotOf).filter((x): x is string => !!x).map(hostIndex) : []; const key = aims.join(); if (!intro.on && !tutorial.on && key !== aimed) { aimed = key; city.setTargets(aims); }
     if (small) regions.get('tabs')!.draw(`${tab}${v.alerts.length}`, () => [h('button', { 'data-key': 't1', 'aria-pressed': String(tab === 'story'), onclick: () => { tab = 'story'; } }, attack ? 'Story' : 'Alerts'), h('button', { 'data-key': 't2', 'aria-pressed': String(tab === 'moves'), onclick: () => { tab = 'moves'; } }, 'Tools')]);
   }
 
@@ -520,12 +537,12 @@ export function createApp(city: City, reduced: boolean) {
     if (e.code === 'Space' && !(e.target instanceof HTMLButtonElement) && !(e.target instanceof HTMLInputElement)) { e.preventDefault(); if (screen === 'replay') filmOn = !filmOn; else if (screen === 'play' && side === 'defender' && view?.phase === 'live') paused = !paused; }
   });
   addEventListener('resize', () => { city.resize(); insets(); });
-  let told = false; addEventListener('breach:simpler', () => { if (told) return; told = true; say('Your device is busy, so the picture was made simpler.', { label: 'Settings', run: () => openSettings(paintCorner) }); });
+  let told = false; addEventListener('breach:simpler', () => { if (told || tutorial.on) return; told = true; say('Your device is busy, so the picture was made simpler.', { label: 'Settings', run: () => openSettings(paintCorner) }); });
   city.onManual(() => { if (follow && world.busy) say('You have the camera now.', { label: 'Follow the attack', run: () => { if (world.busy) { follow = true; city.mode = 'follow'; } } }); follow = false; });
 
   // ------------------------------------------------------------ every frame
   function step(dt: number, draw = true) {
-    if (errand >= 0 && !city.inside) { const i = errand; errand = -1; if (screen === 'play' || screen === 'explore') { selected = -1; choose(i); } }
+    if (errand !== -1 && !city.inside) { const i = errand; errand = -1; if (i === -2) home(); else if (screen === 'play' || screen === 'explore') { selected = -1; choose(i); } }
     if (screen === 'replay' && film) { if (filmOn) { filmTime = Math.min(film.length, filmTime + dt); if (filmTime >= film.length) filmOn = false; } shown = film.at(filmTime); if (city.mode === 'free' && filmOn && !follow) { /* the visitor is steering */ } }
     else {
       if (screen === 'play' && game && view && view.phase === 'live' && side === 'defender' && !paused && !coach.on && !document.querySelector('dialog[open]')) { owed += dt * (skipping ? 45 : speed); const n = Math.floor(owed); if (n >= 1) { owed -= n; keep(n); receive(game.advance(n)); } }
@@ -537,9 +554,9 @@ export function createApp(city: City, reduced: boolean) {
         if (e.winner === side) sound.win(); forget(); go('debrief'); city.overview(2.4); if (e.winner === 'defender' && side === 'defender') city.celebrate(14);
       }
     }
-    if (!intro.on && innerWidth < 900 && (screen === 'play' || screen === 'explore') && ++drawn % 12 === 0 && !mapOn) insets(); // the sheet grows and shrinks with what it says
+    if (!intro.on && !root.hasAttribute('data-bare') && innerWidth < 900 && (screen === 'play' || screen === 'explore') && ++drawn % 12 === 0 && !mapOn) insets(); // the sheet grows and shrinks with what it says
     if (draw) city.frame(shown, dt); root.toggleAttribute('data-inside', !!room);
-    sound.music(screen === 'debrief' ? (view?.ending?.winner === 'defender' ? 'saved' : 'dark') : screen !== 'play' || !view ? 'title' : side === 'attacker' ? (view.heat >= 60 ? 'danger' : 'red') : view.alerts.some((a) => a.state === 'confirmed') ? 'danger' : 'blue'); coach.place();
+    sound.music(screen === 'debrief' ? (view?.ending?.winner === 'defender' ? 'saved' : 'dark') : screen !== 'play' || !view ? 'title' : side === 'attacker' ? (view.heat >= 60 ? 'danger' : 'red') : view.alerts.some((a) => a.state === 'confirmed') ? 'danger' : 'blue'); coach.place(); tutorial.place();
     if (screen === 'play') drawPlay(); else if (screen === 'replay') drawReplay();
     else if (screen === 'explore') { const r = regions.get('moves')!; r.el.hidden = selected < 0; r.draw(JSON.stringify([selected, room?.host, item]), () => (selected >= 0 ? [...hostHead(selected), floorList()] : [])); }
     const beat = screen === 'replay' ? film?.beats[shown.beat]?.event : world.busy ? story : undefined, ends = [beat?.to, beat?.from].map((id) => (id && id !== 'internet' ? hostIndex(id) : -1));

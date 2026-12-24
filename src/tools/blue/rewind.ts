@@ -52,7 +52,7 @@ export const rewind: Tool = {
     const paintNight = () => {
       items.forEach((el, i) => el.classList.toggle('new', changed(p, n, i))); day.textContent = name(n); const red = reds(n); what.textContent = red ? `${red} red ${red === 1 ? W[0] : W[1]}` : p.planned[n] ? `Planned: ${p.planned[n].toLowerCase()}` : 'Nothing red'; told = `${name(n)}. ${what.textContent}.`; day.setAttribute('role', 'status'); older.disabled = n <= 0; newer.disabled = n >= p.nights - 1; turned();
     };
-    const set = (k: number) => { const to = clamp(k, 0, p.nights - 1); if (b.over || to === n) { turned(); return; } const before = reds(n); n = to; job.sound.tap(); if (reds(n) < before) b.progress(); paintNight(); };
+    const set = (k: number) => { const to = clamp(k, 0, p.nights - 1); if (b.over || to === n) { turned(); return; } const before = reds(n); n = to; job.sound.tap(); b.settle(); if (reds(n) < before) b.progress(); paintNight(); };
     const finish = () => {
       if (b.over) return; const red = reds(n), d = lastClean(p) - n;
       if (red) { late++; shake(b, glass); job.sound.bad(); b.say(`${red === 1 ? `One ${W[0]} is` : `${red} ${W[1]} are`} still red in this copy. Go further back.`); if (late >= 3) b.after(900, () => b.stuck()); return; }

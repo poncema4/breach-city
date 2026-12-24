@@ -53,13 +53,15 @@ const KIND: Partial<Record<Evidence['kind'], Theme>> = { login: 'login', proof: 
 /** Leaves out ordinary lines until the rest fits. */
 const thin = (rows: Row[], most: number) => { let n = rows.length - most; return rows.filter((x, i) => x.odd || i % 2 === 0 || n-- <= 0).filter((x, _, all) => x.odd || all.length <= most || n-- <= 0); };
 /** The strip of a job: the real lines when the rules gave some, with ordinary life of other people around them. */
-export function strip(seed: number, level: 0 | 1 | 2, theme: Theme, subject?: string, ev?: Evidence, most = 12): Row[] {
+export function strip(seed: number, level: 0 | 1 | 2, theme: Theme, subject?: string, ev?: Evidence, most = 12, now = Infinity): Row[] {
   const p = records(seed, level, theme, subject), rows = p.lines.map((l, i): Row => { const q = p.habits[l.who]; return { at: time(l.at), who: l.who, what: `${p.verb} ${l.where}`, usual: `${time(q.from)} to ${time(q.to)}, ${q.where}`, odd: i === p.odd }; });
   if (!ev?.lines.length) return thin(rows, most);
   const r = dice(seed ^ 41), names = `${ev.lines.map((l) => l.who).join()} ${ev.who} ${ev.where}`, real = ev.lines.map((l, i): Row => ({ at: l.at ?? '', who: doer(l, ev.kind).toLowerCase() === ev.where.toLowerCase() ? 'It' : doer(l, ev.kind), what: l.what, usual: habit(l, i), odd: !!l.odd }));
-  const like = real.find((x) => x.at)?.at ?? '0h', last = Math.max(30, ...real.map((x) => minutes(x.at))), people = shuffle(PEOPLE.filter((x) => !names.includes(x)), r), daily = shuffle(DAILY, r);
-  const other = Array.from({ length: Math.max(2, Math.min(most, [6, 8, 11][level]) - real.length) }, (_, i): Row => ({ at: stamp(Math.max(1, last - 40 + Math.floor(r() * 48)), like), who: people[i % people.length], what: daily[i % daily.length][0], usual: daily[i % daily.length][1], odd: false }));
-  const out = [...real.filter((x) => x.at), ...other].sort((x, y) => minutes(x.at) - minutes(y.at));
+  const like = real.find((x) => x.at)?.at ?? '0h', timed = real.filter((x) => x.at), marks = timed.filter((x) => x.odd), hot = (marks.length ? marks : timed.slice(-1)).map((x) => Math.max(1, minutes(x.at))), base = hot[0] ?? 30, busy = Math.max(3, hot.length * 2), top = Number.isFinite(now) ? now : Math.max(base, ...timed.map((x) => minutes(x.at))), people = shuffle(PEOPLE.filter((x) => !names.includes(x)), r), daily = shuffle(DAILY, r);
+  const other = Array.from({ length: Math.max(2, Math.min(most, [6, 8, 11][level]) - real.length) }, (_, i): Row => ({ at: stamp(Math.max(1, Math.min(top, i < busy ? hot[i % hot.length] ?? base : base - 14 + Math.floor(r() * 22))), like), who: people[i % people.length], what: daily[i % daily.length][0], usual: daily[i % daily.length][1], odd: false }));
+  for (const x of timed) if (minutes(x.at) > top) x.at = stamp(top, like);
+  // Several things happen in the minute of the alert, and nothing lies in the future. The clock gives nothing away.
+  const out = shuffle([...timed, ...other], r).sort((x, y) => minutes(x.at) - minutes(y.at));
   for (const x of real) if (!x.at) out.splice(Math.floor(r() * (out.length + 1)), 0, x);
   return out;
 }
@@ -68,14 +70,14 @@ const STEP = 58, GLASS = 118;
 
 /** What every way of reading shares. A line is read, and then it is clipped or let go. */
 interface Desk { b: Bench; list: Row[]; job: ToolJob; words(l: Row): (Node | string | false)[]; read(i: number): void; clip(i: number): void; none: HTMLButtonElement; hit(i: number): void; miss(text: string): void; solved(i: number): void }
-/** The three faces of the log reader. */
-export const FACES = ['strip', 'board', 'pile'] as const;
+/** The four faces of the log reader. */
+export const FACES = ['strip', 'board', 'pile', 'belt'] as const;
 function openRecords(given: ToolJob, stage: HTMLElement, done: Parameters<Tool['open']>[2]) {
   // An alert about a phone call is still a record here, and nobody is talking.
   const job: ToolJob = given.evidence?.kind === 'call' ? { ...given, evidence: { ...given.evidence, kind: 'other' } } : given;
-  const ev = job.evidence, face = FACES[turn('records', job.seed, 3)], theme = (ev && KIND[ev.kind]) ?? themeOf(titleOf(job)), id = job.to?.id ?? job.move.to, list = strip(job.seed, LEVELS[job.level], theme, subjectOf(theme, id), ev, face === 'strip' ? 12 : 8), odd = list.findIndex((x) => x.odd);
+  const ev = job.evidence, face = FACES[turn('records', job.seed, 4)], theme = (ev && KIND[ev.kind]) ?? themeOf(titleOf(job)), id = job.to?.id ?? job.move.to, list = strip(job.seed, LEVELS[job.level], theme, subjectOf(theme, id), ev, face === 'strip' ? 12 : 8, job.view.minute), odd = list.findIndex((x) => x.odd);
   const where = ev ? `Records from around ${ev.where}` : caption(theme, id), sure = !!ev;
-  const b = bench(job, stage, done, face === 'strip' ? 'reader' : `reader b-${face}`, `${where}. ${face === 'pile' ? (sure ? 'Throw away every line that fits its habit. Clip one that does not, or empty the pile.' : 'Throw away every line that fits its habit. Clip the one that does not.') : sure ? 'Read every line. Clip one that breaks its habit, or say that nothing is odd.' : 'One line breaks its habit. Find it and clip it.'}`);
+  const b = bench(job, stage, done, face === 'strip' ? 'reader' : `reader b-${face}`, `${where}. ${face === 'pile' ? (sure ? 'Throw away every line that fits its habit. Clip one that does not, or empty the pile.' : 'Throw away every line that fits its habit. Clip the one that does not.') : face === 'belt' ? (sure ? 'Tap a card to stop the belt. Clip one that breaks its habit, or say that nothing is odd.' : 'Tap a card to stop the belt. One card breaks its habit. Clip that one.') : sure ? 'Read every line. Clip one that breaks its habit, or say that nothing is odd.' : 'One line breaks its habit. Find it and clip it.'}`);
   const seen = new Set<number>(); let misses = 0;
   const none = h('button', { class: 'k-key', disabled: true, onclick: () => { if (b.over) return; if (odd < 0) desk.solved(-1); else desk.miss('One line still breaks its habit. Go through them again.'); } }, `0 of ${list.length} read`);
   const desk: Desk = {
@@ -85,8 +87,8 @@ function openRecords(given: ToolJob, stage: HTMLElement, done: Parameters<Tool['
     miss(text) { misses++; job.sound.bad(); b.say(text); if (misses === 3) b.after(900, () => b.stuck()); },
     solved(i) { if (b.over) return; if (i >= 0) desk.hit(i); const k = b.grade(readerSkill(misses)), l = list[i]; b.end(k, ev ? told(ev, k >= SURE) : `This is usual for ${l.who || 'this line'}: ${l.usual}. The line breaks that habit. Odd is not the same as bad, but it tells you what to ask about.`, 900); },
   };
-  b.help(() => ({ say: 'Compare what happened with the green line below it. If the two do not agree, that is the one.' }), () => (odd >= 0 ? { say: `Look again at ${list[odd].at ? `the line from ${list[odd].at}` : 'this line'}. Usual is: ${list[odd].usual}.`, ring: spotOf(odd) } : { say: 'You have not missed anything. When all lines are read, say that nothing is odd.', ring: none }));
-  const spotOf = (face === 'strip' ? drumFace : face === 'board' ? boardFace : pileFace)(desk, sure);
+  b.help(() => ({ say: 'Compare what happened with the green line below it. If the two do not agree, that is the one.' }), () => (odd >= 0 ? { say: `Look again at "${`${list[odd].who} ${list[odd].what}`.trim()}". Usual is: ${list[odd].usual}.`, ring: spotOf(odd) } : { say: 'You have not missed anything. When all lines are read, say that nothing is odd.', ring: none }));
+  const spotOf = (face === 'strip' ? drumFace : face === 'board' ? boardFace : face === 'belt' ? beltFace : pileFace)(desk, sure);
   return { stop: b.stop };
 }
 const usualLine = (l: Row) => h('p', { class: 'lr-usual' }, h('i', {}, 'Usual'), l.usual);
@@ -117,8 +119,8 @@ function drumFace(d: Desk, sure: boolean): (i: number) => Element {
 
 /** Eight slips hang on a board with their faces to the wall. A touch turns one over on the reading sheet. */
 function boardFace(d: Desk, sure: boolean): (i: number) => Element {
-  const { b, list, job } = d, short = (l: Row, i: number) => l.at || `Slip ${i + 1}`, sheet = h('div', { class: 'lb-sheet k-paper', 'aria-live': 'polite' }, h('p', { class: 'lb-empty' }, 'Touch a slip to read it here.')); let on = -1;
-  const slips = list.map((l, i) => h('button', { class: 'lb-slip', 'aria-pressed': 'false', style: `--tilt:${((i * 37) % 7) - 3}deg`, onclick: () => open(i) }, h('b', {}, short(l, i)))), clip = h('button', { class: 'k-key b-main', disabled: true, onclick: () => { if (on < 0) return; if (!list[on].odd) { slips[on].classList.add('fine'); shake(b, sheet); } d.clip(on); } }, 'Clip this slip');
+  const { b, list, job } = d, short = (i: number) => String(i + 1), sheet = h('div', { class: 'lb-sheet k-paper', 'aria-live': 'polite' }, h('p', { class: 'lb-empty' }, 'Touch a slip to read it here.')); let on = -1;
+  const slips = list.map((_, i) => h('button', { class: 'lb-slip', 'aria-pressed': 'false', style: `--tilt:${((i * 37) % 7) - 3}deg`, onclick: () => open(i) }, h('b', {}, h('span', { class: 'sr' }, 'Slip '), short(i)))), clip = h('button', { class: 'k-key b-main', disabled: true, onclick: () => { if (on < 0) return; if (!list[on].odd) { slips[on].classList.add('fine'); shake(b, sheet); } d.clip(on); } }, 'Clip this slip');
   const open = (i: number) => { if (b.over) return; on = i; job.sound.tap(); slips.forEach((s, k) => s.setAttribute('aria-pressed', String(k === i))); slips[i].classList.add('read'); clip.disabled = false; sheet.replaceChildren(h('div', { class: 'lr-big' }, h('p', {}, ...d.words(list[i])), usualLine(list[i]))); d.read(i); };
   b.root.append(sheet, h('div', { class: 'lb-board' }, ...slips), h('div', { class: 'k-row b-pair' }, clip, sure && d.none)); d.hit = (i) => { slips[i].classList.add('hit'); sheet.classList.add('hit'); };
   b.on(b.root, 'keydown', (e: KeyboardEvent) => { const v = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 4, ArrowUp: -4 }[e.key], at = slips.indexOf(document.activeElement as HTMLButtonElement); if (!v) return; e.preventDefault(); slips[at < 0 ? 0 : clamp(at + v, 0, slips.length - 1)].focus(); });
@@ -138,6 +140,25 @@ function pileFace(d: Desk, _sure: boolean): (i: number) => Element {
   drag(b, pile, { move(q) { if (busy || !order.length) return; const el = cards[order[0]]; el.style.transition = 'none'; el.style.transform = `translate(${q.dx}px, ${q.dy * 0.3}px) rotate(${q.dx / 18}deg)`; bin.classList.toggle('near', q.dx < -50); clip.classList.toggle('near', q.dx > 50); }, up(q) { bin.classList.remove('near'); clip.classList.remove('near'); if (busy || !order.length) return; cards[order[0]].style.transition = ''; if (q.dx < -50) toss(); else if (q.dx > 50) { deal(); keep(); } else deal(); } });
   b.on(b.root, 'keydown', (e: KeyboardEvent) => { if (e.repeat || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return; e.preventDefault(); if (e.key === 'ArrowLeft') toss(); else keep(); });
   deal(); guide(b, pile, [60, 50], [18, 56]); pile.focus({ preventScroll: true }); return (i) => { order = [i, ...order.filter((x) => x !== i)]; deal(); return cards[i]; };
+}
+
+/** Cards ride past on a belt, round and round. A touch stops it, and then the card in the frame is clipped or sent on. */
+function beltFace(d: Desk, sure: boolean): (i: number) => Element {
+  const { b, list, job } = d, n = list.length, cards = list.map((l) => h('div', { class: 'lc-card k-paper' }, h('div', { class: 'lr-big' }, h('p', {}, ...d.words(l)), usualLine(l)))), said = h('p', { class: 'sr', role: 'status' });
+  const belt = h('div', { class: 'lc-belt', tabindex: '0', role: 'group', 'aria-label': 'Belt of cards. Left and right arrow move it, Enter clips the card in the middle.' }, ...cards, h('i', { class: 'lc-frame', 'aria-hidden': 'true' }));
+  const main = h('button', { class: 'k-key b-main', onclick: () => { if (held) keep(); else halt(Math.round(pos)); } }), next = h('button', { class: 'k-key', onclick: () => run() }, 'It fits, send it on');
+  let pos = 0, goal: number | undefined = 0, held = job.calm, base = 0, last = -1; const wrap = (i: number) => ((i % n) + n) % n, step = () => (cards[0].offsetWidth || 240) + 14;
+  const place = () => { const w = step(); cards.forEach((c, i) => { let q = wrap(i - pos); if (q > n / 2) q -= n; c.style.transform = `translateX(${q * w}px)`; c.style.visibility = Math.abs(q) > 2.5 ? 'hidden' : ''; }); const at = wrap(Math.round(pos)); if (at !== last && Math.abs(pos - Math.round(pos)) < 0.2) { last = at; d.read(at); const l = list[at]; if (held) said.textContent = `${l.at} ${l.who} ${l.what}. Usual: ${l.usual}.`; } };
+  const show = () => { belt.classList.toggle('held', held); main.textContent = held ? 'Clip this card' : 'Stop the belt'; next.hidden = !held; d.none.hidden = held && !job.calm; };
+  const halt = (to: number) => { if (b.over) return; held = true; goal = to; job.sound.tap(); if (job.calm) { pos = to; place(); } last = -1; show(); };
+  const run = () => { if (b.over) return; job.sound.tap(); if (job.calm) { halt(Math.round(pos) + 1); return; } goal = Math.round(goal ?? pos) + 1; held = false; show(); };
+  const keep = () => { const i = wrap(Math.round(goal ?? pos)); if (b.over) return; if (!list[i].odd) { cards[i].classList.add('fine'); shake(b, belt); } d.clip(i); };
+  d.hit = (i) => { pos = goal = i; held = true; place(); cards[i].classList.add('hit'); };
+  drag(b, belt, { down() { base = pos; goal = undefined; pulled = true; }, move(q) { if (!q.moved) return; pos = base - q.dx / step(); place(); }, up(q) { pulled = false; if (q.moved) { halt(Math.round(pos)); return; } const box = belt.getBoundingClientRect(); halt(Math.round(pos + (q.x - box.left - box.width / 2) / step())); } }); let pulled = false;
+  b.on(b.root, 'keydown', (e: KeyboardEvent) => { const v = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (v) { e.preventDefault(); halt(Math.round(goal ?? pos) + v); } else if (e.key === 'Enter' && e.target === belt) { e.preventDefault(); if (held) keep(); else halt(Math.round(pos)); } });
+  b.root.append(belt, h('div', { class: 'k-row b-pair' }, main, next, sure && d.none), said); guide(b, belt, [50, 60], 'press'); b.on(window, 'resize', place);
+  if (!job.calm) b.frames((dt) => { if (pulled || b.over || !b.begun) return; if (goal !== undefined && Math.abs(goal - pos) > 0.004) pos += (goal - pos) * Math.min(1, dt * 12); else if (held) { if (goal !== undefined && pos !== goal) pos = goal; } else { goal = undefined; pos += dt * [0.16, 0.2, 0.24][LEVELS[job.level]]; } place(); });
+  show(); place(); belt.focus({ preventScroll: true }); return (i) => { halt(i); return cards[i]; };
 }
 
 const RHYTHM = /web traffic|asking about other|upload|can leave|key was used/i;

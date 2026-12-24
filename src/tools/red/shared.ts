@@ -30,11 +30,12 @@ export class Life {
   stop() { this.over = true; for (const f of this.bin.splice(0)) f(); }
 }
 
-/** Which variant a job gets. The seed decides, but the same one never comes twice in a row. */
-const before = new Map<string, number>();
+/** Which variant a job gets. The seed decides among those that were not used yet, so all of them come once before one returns, and never twice in a row. */
+const used = new Map<string, unknown[]>();
 export const roll = (seed: number, n: number) => Math.floor(dice((seed ^ 0x5bd1e995) >>> 0)() * n);
 export function variant<T>(tool: string, seed: number, list: readonly T[]): T {
-  let v = roll(seed, list.length); if (list.length > 1 && before.get(tool) === v) v = (v + 1 + Math.floor(dice(seed + 99)() * (list.length - 1))) % list.length; before.set(tool, v); return list[v];
+  let past = used.get(tool) ?? []; const last = past.at(-1); if (list.every((v) => past.includes(v))) past = []; let open = list.filter((v) => !past.includes(v)); if (open.length > 1 || list.length === 1) open = open.filter((v) => v !== last || list.length === 1); else if (open[0] === last) open = list.filter((v) => v !== last);
+  const v = open[roll(seed, open.length)]; used.set(tool, [...past, v]); return v;
 }
 /** Seconds without progress before the first and the second help, by level. */
 export const PATIENCE = [[15, 30], [25, 50], [45, 90]] as const;
@@ -57,10 +58,12 @@ export function bench(id: string, job: ToolJob, stage: HTMLElement, done: (r: To
   // The picture of the finished work stays where it is, at the same size, and nothing in it reacts any more.
   const life = new Life((r) => { root.dataset.done = ''; done(r); }), wake = () => { live = true; delete root.dataset.start; };
   stage.append(root); life.on(root, 'contextmenu', (e) => e.preventDefault()); life.on(root, 'pointerdown', wake, { capture: true }); life.on<KeyboardEvent>(root, 'keydown', (e) => { if (!['Tab', 'Shift', 'Escape', 'Control', 'Alt', 'Meta'].includes(e.key)) wake(); }, { capture: true });
+  /** The same words a second time still have to be noticed, so the line blinks. */
+  const say = (t: string) => { if (b.el.textContent === t) { b.el.classList.remove('again'); void b.el.offsetWidth; b.el.classList.add('again'); } b.say(t); };
   const clear = () => { delete root.dataset.help; root.querySelectorAll('.r-hint').forEach((e) => e.classList.remove('r-hint')); };
   life.tick((dt) => { if (!help || life.over) return; idle += dt; if (step < 2 && idle >= PATIENCE[level][step]) { clear(); root.dataset.help = String(step + 1); helped++; help[step++](); } });
   return {
-    life, root, level, guided: level === 0, timed: level > 0 && !job.calm, get live() { return live; }, wake, say: b.say, assist(nudge, show) { help = [nudge, show]; },
+    life, root, level, guided: level === 0, timed: level > 0 && !job.calm, get live() { return live; }, wake, say, assist(nudge, show) { help = [nudge, show]; },
     progress() { idle = 0; if (step) { step = 0; clear(); } },
     end(raw, note, hold) { if (life.over) return; const skill = raw - Math.min(0.1, helped * 0.03); clear(); root.dataset.over = skill >= 0.45 ? 'good' : 'bad'; root.style.height = `${root.offsetHeight}px`; root.inert = true; if (skill >= 0.45) job.sound.good(); else job.sound.bad(); life.finish(skill, note, hold); },
   };
