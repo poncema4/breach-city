@@ -46,6 +46,8 @@ export interface ToolResult {
   skill: number;
   /** One plain sentence on what went well or badly, and why that matters in real life. */
   note: string;
+  /** The names of what was taken by hand, when the tool shows them one by one. The game gives exactly these. */
+  took?: string[];
 }
 export interface Tool {
   id: string;

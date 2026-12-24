@@ -191,12 +191,12 @@ export function createApp(city: City, reduced: boolean) {
     cases: () => {
       const list = h('div', { class: 'case-list', role: 'radiogroup', 'aria-label': 'Choose a case' }), detail = h('div', { class: 'case-detail' });
       const paint = () => {
-        const s = SCENARIO_BY_ID[scenario], real = caseById.get(s.realCase);
+        const s = SCENARIO_BY_ID[scenario], real = caseById.get(s.realCase), open = shelf().find((q) => same(q, { scenario, side }));
         list.replaceChildren(...SCENARIOS.map((x) => h('button', { role: 'radio', 'aria-checked': String(x.id === scenario), onclick: () => { scenario = x.id; sound.tap(); paint(); list.querySelector<HTMLElement>('[aria-checked=true]')?.focus(); } }, h('b', {}, x.title), h('span', {}, x.hook), best(x.id, side) && h('i', {}, `Best grade ${best(x.id, side)}`))));
         detail.replaceChildren(
           h('p', { class: 'brief' }, s.briefing[side]), h('p', { class: 'goal' }, h('b', {}, best(scenario, side) || level !== 'guided' ? 'Your task' : 'What it is about'), best(scenario, side) || level !== 'guided' ? 'Every new game deals you another task, another day and other surprises.' : s.goal[side]),
-          h('div', { class: 'levels', role: 'radiogroup', 'aria-label': 'Difficulty' }, ...LEVELS.map(([id, name, what]) => h('button', { role: 'radio', 'aria-checked': String(id === level), onclick: () => { level = id; sound.tap(); paint(); detail.querySelector<HTMLElement>('.levels [aria-checked=true]')?.focus(); } }, h('b', {}, name), h('span', {}, what)))),
-          h('div', { class: 'go' }, h('button', { class: 'primary', onclick: begin }, side === 'attacker' ? 'Start the attack' : 'Start the shift'), real && h('button', { class: 'link', onclick: () => openGuide(real.id) }, `Based on a real breach: ${real.name}, ${real.year}`)));
+          h('div', { class: 'levels', role: 'radiogroup', 'aria-label': 'Difficulty' }, ...LEVELS.map(([id, name, what]) => h('button', { role: 'radio', 'aria-checked': String(id === level), onclick: () => { level = id; sound.tap(); paint(); detail.querySelector<HTMLElement>('.levels [aria-checked=true]')?.focus(); } }, h('b', {}, name), h('span', {}, what)))), h('p', { class: 'level-what' }, `${LEVELS.find(([id]) => id === level)![2]}.`),
+          h('div', { class: 'go' }, open && h('button', { class: 'primary', onclick: () => { sound.open(); resume(open); } }, `Continue your game (${LEVELS.find(([id]) => id === open.level)![1]})`), h('button', { class: open ? 'second' : 'primary', onclick: begin }, open ? 'Start a new one' : side === 'attacker' ? 'Start the attack' : 'Start the shift'), real && h('button', { class: 'link', onclick: () => openGuide(real.id) }, `Based on a real breach: ${real.name}, ${real.year}`)));
       };
       paint(); arrows(list); arrows(detail);
       return [h('section', { class: 'panel cases' }, h('button', { class: 'plain backlink', onclick: () => go('title') }, icon('back'), side === 'attacker' ? 'Break in' : 'Hold the city'), h('h2', { tabindex: '-1', 'data-first': true }, side === 'attacker' ? 'Choose your way in' : 'Choose what you are up against'), h('div', { class: 'case-split' }, list, detail))];
@@ -242,16 +242,19 @@ export function createApp(city: City, reduced: boolean) {
   // ------------------------------------------------------------ saved game: closing the page should not cost anyone their city
   interface Saved { /** Which assignment was dealt. */ task?: string; scenario: ScenarioId; side: Side; level: Difficulty; seed: number; did: (string | number)[] }
   let saved: Saved | undefined; const SAVE = 'breach:game2';
-  const keep = (what: string | number) => { if (!saved) return; const last = saved.did.at(-1); if (typeof what === 'number' && typeof last === 'number') saved.did[saved.did.length - 1] = last + what; else saved.did.push(what); try { localStorage.setItem(SAVE, JSON.stringify(saved)); } catch { /* private mode */ } };
+  const keep = (what: string | number) => { if (!saved) return; const last = saved.did.at(-1); if (typeof what === 'number' && typeof last === 'number') saved.did[saved.did.length - 1] = last + what; else saved.did.push(what); try { localStorage.setItem(SAVE, JSON.stringify(saved)); localStorage.setItem(SHELF, JSON.stringify([...shelf().filter((q) => !same(q, saved!)), saved])); } catch { /* private mode */ } };
+  /** One unfinished game for every story and side, the last one played at the end. */
+  const SHELF = 'breach:games', same = (a: Saved, b: Pick<Saved, 'scenario' | 'side'>) => a.scenario === b.scenario && a.side === b.side;
+  const shelf = (): Saved[] => { try { const all = JSON.parse(localStorage.getItem(SHELF) ?? '[]') as unknown; return Array.isArray(all) ? (all as (Saved | null)[]).filter((q): q is Saved => valid(q) && q.did.length > 0) : []; } catch { return []; } };
   /** Only a game this version knows. A tab may stay open across an update, and storage can hold anything. */
   const valid = (q: Saved | null): q is Saved => !!q && SCENARIOS.some((x) => x.id === q.scenario) && (q.side === 'attacker' || q.side === 'defender') && LEVELS.some(([id]) => id === q.level) && Number.isFinite(q.seed) && Array.isArray(q.did) && q.did.every((d) => (typeof d === 'number' ? Number.isFinite(d) && d >= 0 : typeof d === 'string'));
   /** `fresh`: also a game without a single move yet, for carrying on after an update. */
-  const unfinished = (fresh = false): Saved | undefined => { try { const q = JSON.parse(localStorage.getItem(SAVE) ?? 'null') as Saved | null; return valid(q) && (fresh || q.did.length) ? q : undefined; } catch { return undefined; } };
-  const forget = () => { saved = undefined; try { localStorage.removeItem(SAVE); } catch { /* storage is blocked, so there is nothing to forget */ } };
+  const unfinished = (fresh = false): Saved | undefined => { try { const q = JSON.parse(localStorage.getItem(SAVE) ?? 'null') as Saved | null; return valid(q) && (fresh || q.did.length) ? q : shelf().at(-1); } catch { return shelf().at(-1); } };
+  const forget = (q: Pick<Saved, 'scenario' | 'side'> = { scenario, side }) => { saved = undefined; try { localStorage.removeItem(SAVE); localStorage.setItem(SHELF, JSON.stringify(shelf().filter((x) => !same(x, q)))); } catch { /* storage is blocked, so there is nothing to forget */ } };
   function resume(q: Saved) {
     const before = { scenario, side, level };
-    try { ({ scenario, side, level } = q); begin(q.seed, typeof q.task === 'string' ? q.task : undefined); for (const d of q.did) { if (view!.phase === 'over') break; if (typeof d === 'number') game!.advance(d); else { const [id, skill] = d.split('|'); if (game!.moves().some((m) => m.id === id && !m.locked)) game!.play(id, skill ? { skill: Number(skill) } : undefined); } } } catch (e) { console.warn('That game could not be opened again.', e); forget(); ({ scenario, side, level } = before); go('cases'); return; }
-    saved = q; view = game!.view(); moves = game!.moves(); world.reset(statusOf); syncLinks(); log = game!.history().filter((e) => e.seen); story = log.at(-1); readTo = log.length; if (view.phase === 'over') endAt = 0.5;
+    try { ({ scenario, side, level } = q); begin(q.seed, typeof q.task === 'string' ? q.task : undefined); for (const d of q.did) { if (view!.phase === 'over') break; if (typeof d === 'number') game!.advance(d); else { const [id, skill, took] = d.split('|'); if (game!.moves().some((m) => m.id === id && !m.locked)) game!.play(id, skill ? { skill: Number(skill), ...(took === undefined ? {} : { took: took.split(';').filter(Boolean) }) } : undefined); } } } catch (e) { console.warn('That game could not be opened again.', e); forget(q); ({ scenario, side, level } = before); go('cases'); return; }
+    saved = q; try { localStorage.setItem(SAVE, JSON.stringify(q)); } catch { /* storage is blocked */ } view = game!.view(); moves = game!.moves(); world.reset(statusOf); syncLinks(); log = game!.history().filter((e) => e.seen); story = log.at(-1); readTo = log.length; if (view.phase === 'over') endAt = 0.5;
   }
 
   // ------------------------------------------------------------ play
@@ -321,7 +324,7 @@ export function createApp(city: City, reduced: boolean) {
     if (room && m.to && m.to !== 'internet' && m.to !== HOSTS[selected]?.id) { leave(); selected = -1; city.setSelected(-1); root.removeAttribute('data-picked'); insets(); } // walk along to where it happens
     sound.tap(); if (innerWidth < 900 && view?.phase !== 'prepare') tab = 'story';
     if (m.item && room && m.item.room === HOSTS[selected]?.id && room.floors[m.item.floor]?.items[m.item.item]) { item = { floor: m.item.floor, item: m.item.item }; city.showItem(item, true); }
-    const skill = r ? Math.round(r.skill * 100) / 100 : undefined; keep(skill === undefined ? m.id : `${m.id}|${skill}`); receive(game.play(m.id, skill === undefined ? undefined : { skill }));
+    const skill = r ? Math.round(r.skill * 100) / 100 : undefined; const took = r?.took; keep(skill === undefined ? m.id : `${m.id}|${skill}${took ? `|${took.join(';')}` : ''}`); receive(game.play(m.id, skill === undefined ? undefined : { skill, ...(took ? { took } : {}) }));
     if (m.id === START_ID) { paused = false; skipping = true; story = undefined; verdict = undefined; }
   }
 
@@ -558,7 +561,7 @@ export function createApp(city: City, reduced: boolean) {
       if (follow && !world.busy && world.time > world.timeline.end + 0.3) { follow = false; city.mode = 'free'; }
       if (screen === 'play' && endAt && world.time > endAt) {
         const e = view!.ending!; endAt = 0; const order = 'DCBAS', old = best(scenario, side); if (e.winner === side && (!old || order.indexOf(e.grade) > order.indexOf(old))) store.set(scoreKey(scenario, side), e.grade);
-        if (e.winner === side) sound.win(); forget(); go('debrief'); city.overview(2.4); if (e.winner === 'defender' && side === 'defender') city.celebrate(14);
+        if (e.winner === side) sound.win(); if (saved) forget(); /* the tutorial never touches a saved game */ go('debrief'); city.overview(2.4); if (e.winner === 'defender' && side === 'defender') city.celebrate(14);
       }
     }
     if (!intro.on && !root.hasAttribute('data-bare') && innerWidth < 900 && (screen === 'play' || screen === 'explore') && ++drawn % 12 === 0 && !mapOn) insets(); // the sheet grows and shrinks with what it says

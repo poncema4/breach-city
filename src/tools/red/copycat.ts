@@ -13,11 +13,13 @@ const ASK: Record<string, string> = { none: 'No hurry at all.', today: 'Today, p
 
 /** People whose hand is known from the case file. Margot writes short and signs with one letter. */
 const HANDS: Record<string, Partial<Record<Trait['id'], number>>> = { Margot: { seal: 0, date: 2, hello: 2, bye: 0 } };
+/** Teams have no first name: a letter to the night shift says so. */
+export const callName = (name: string) => (/^The person/.test(name) ? 'colleague' : name.startsWith('The ') ? name.slice(4) : name.split(' ')[0]);
 export type Style = 'letter' | 'chat';
 export function makeCopy(seed: number, level: 0 | 1 | 2, q: Habits, sender: string, style: Style = 'letter'): Trait[] {
-  const r = dice(seed), first = q.name.split(' ')[0], short = sender.split(' ')[0], raw: [Trait['id'], string, string[]][] = [
-    ['seal', style === 'chat' ? 'Picture' : 'Seal', ['wave', 'ring', 'star']], ['name', 'Name on top', NEAR(sender)], style === 'chat' ? ['date', 'Time', ['14:05', '2:05 pm', '14.05 h']] : ['date', 'Date', ['3 May', 'May 3rd', '03/05']], ['hello', 'Greeting', [`Hi ${first},`, `Dear ${first},`, `${first},`]],
-    ['ask', 'Request', [ASK[q.hurry] ?? ASK.today, ...Object.values(ASK).filter((t) => t !== ASK[q.hurry]).slice(0, 1), 'NOW, or else!']], ['bye', 'Goodbye', style === 'chat' ? [short.length < 4 ? 'Thx' : `${short[0]}.`, 'Thanks!', `Thank you, ${short}`] : [short.length < 4 ? sender : `${short[0]}.`, `Best, ${short}`, `Yours, ${sender}`]]];
+  const r = dice(seed), first = callName(q.name), team = /^The /.test(sender), us = sender.replace(/^The /, 'the '), short = sender.split(' ')[0], raw: [Trait['id'], string, string[]][] = [
+    ['seal', style === 'chat' ? 'Picture' : 'Seal', ['wave', 'ring', 'star']], ['name', 'Name on top', NEAR(sender)], style === 'chat' ? ['date', 'Time', ['14:05', '2:05 pm', '14.05 h']] : ['date', 'Date', ['3 May', 'May 3rd', '03/05']], ['hello', 'Greeting', [`Hi ${first},`, `Dear ${first},`, `${cap(first)},`]],
+    ['ask', 'Request', [ASK[q.hurry] ?? ASK.today, ...Object.values(ASK).filter((t) => t !== ASK[q.hurry]).slice(0, 1), 'NOW, or else!']], ['bye', 'Goodbye', team ? [sender, `Best, ${us}`, `Yours, ${us}`] : style === 'chat' ? [short.length < 4 ? 'Thx' : `${short[0]}.`, 'Thanks!', `Thank you, ${short}`] : [short.length < 4 ? sender : `${short[0]}.`, `Best, ${short}`, `Yours, ${sender}`]]];
   // How this sender writes belongs to the sender, so it is the same in every letter.
   const known = HANDS[short] ?? {}, own = [...sender].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) >>> 0, traits = raw.map(([id, label, ways], i): Trait => ({ id, label, ways, real: known[id] ?? (id === 'name' || id === 'ask' ? 0 : Math.floor(own / 3 ** i) % 3), mine: 0 })), wrong = new Set(shuffle(traits.map((_, i) => i), r).slice(0, [3, 4, 5][level]));
   traits.forEach((t, i) => { t.mine = wrong.has(i) ? (t.real + 1 + Math.floor(r() * 2)) % 3 : t.real; }); return traits;

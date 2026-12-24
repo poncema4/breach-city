@@ -22,7 +22,7 @@ export function lookOf(name: string): Look {
 }
 
 const pickBy = <T,>(list: readonly T[], n: number) => list[n % list.length];
-export const personOf = (job: ToolJob) => cap(job.habits?.name ?? (job.toName.split(/[,(]/)[0].replace(/'s .*/, '').trim() || 'The reader'));
+export const personOf = (job: ToolJob) => cap(job.habits?.name ?? (job.to && job.to.kind !== 'workstation' && job.to.id !== 'assistant' ? 'The person on duty' : job.toName.split(/[,(]/)[0].replace(/'s .*/, '').trim() || 'The reader'));
 /** What is true about this person. The rules know it for everyone in the company. Strangers get habits from their name, so even they never change. */
 export function habitsOf(job: ToolJob): Habits {
   const name = personOf(job), known = job.habits ?? truth(job.to?.id ?? '') ?? truth(name); if (known) return known; const n = number(name);
