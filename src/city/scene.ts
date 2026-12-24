@@ -149,6 +149,16 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
     const lot = lotOf(HOSTS[i].id), h = Math.min(buildings.heights[i], 38);
     return { target: new Vector3(lot.cx, lot.y + h * 0.42, lot.cz), dist: (34 + Math.max(lot.size * 1.5, h * 1.55)) * Math.min(1.5, wide()) * Math.min(1.5, tall()), yaw: 0.36, pitch: 0.42 };
   };
+  /** Whatever stands in the way has to step aside, so the camera comes from where the least is in the way. */
+  const clearest = (i: number): Pose => {
+    const p = hostPose(i), lot = lotOf(HOSTS[i].id); let best = p, least = Infinity; if (lot.y > 5) return p; // up there the airships would be in the way
+    for (const pitch of [0.42, 0.52, 0.62]) for (const yaw of [0.36, -0.36, 0.7, -0.7, 1.05, -1.05, 0.05]) {
+      const x = p.target.x + Math.sin(yaw) * Math.cos(pitch) * p.dist, z = p.target.z + Math.cos(yaw) * Math.cos(pitch) * p.dist, y = p.target.y + Math.sin(pitch) * p.dist, dx = lot.cx - x, dz = lot.cz - z, len2 = dx * dx + dz * dz || 1; let cost = Math.abs(yaw - 0.36) * 0.5 + (pitch - 0.42) * 2.4;
+      HOSTS.forEach((h, k) => { const o = lotOf(h.id); if (k === i || o.y > lot.y + 1) return; const f = ((o.cx - x) * dx + (o.cz - z) * dz) / len2, side = Math.abs((o.cx - x) * dz - (o.cz - z) * dx) / Math.sqrt(len2); if (f > -0.1 && f < 0.98 && side < (o.size + lot.size) * 0.62 && o.y + buildings.heights[k] > y + (lot.y + 2 - y) * Math.min(1, f + (o.size * 0.42) / Math.sqrt(len2)) - 1) cost += 1; });
+      if (cost < least - 1e-6) { least = cost; best = { ...p, yaw, pitch }; }
+    }
+    return best;
+  };
 
   /** Lowers whatever stands between the camera and the building being visited. */
   const clear = (dt: number) => {
@@ -159,8 +169,8 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
       if (target && i !== at) {
         const lot = lotOf(h.id), dx = target.cx - cam.x, dz = target.cz - cam.z, len2 = dx * dx + dz * dz || 1;
         const f = ((lot.cx - cam.x) * dx + (lot.cz - cam.z) * dz) / len2, side = Math.abs((lot.cx - cam.x) * dz - (lot.cz - cam.z) * dx) / Math.sqrt(len2);
-        const sight = cam.y + (target.y + 2 - cam.y) * f;
-        if (f > -0.1 && f < 0.98 && side < (lot.size + target.size) * (open ? 0.8 : 0.62) * (cuts[i] > 0.3 ? 1.2 : 1) && lot.y + buildings.heights[i] > sight - (open ? 9 : 2) - (cuts[i] > 0.3 ? 5 : 0) && /* what has stepped aside stays aside until it is clearly out of the way, so nothing hovers halfway */ lot.y <= target.y + 1) want = 0.99;
+        const sight = cam.y + (target.y + 2 - cam.y) * Math.min(1, f + (open ? 0 : (lot.size * 0.42) / Math.sqrt(len2))); // over its far edge
+        if (f > -0.1 && f < 0.98 && side < (lot.size + target.size) * (open ? 0.8 : 0.62) * (cuts[i] > 0.3 ? 1.2 : 1) && lot.y + buildings.heights[i] > sight - (open ? 9 : 1) - (cuts[i] > 0.3 ? 5 : 0) && /* what has stepped aside stays aside until it is clearly out of the way, so nothing hovers halfway */ lot.y <= target.y + 1) want = 0.99;
         if (open && Math.hypot(lot.cx - cam.x, lot.cz - cam.z) < lot.size && cam.y < lot.y + buildings.heights[i] + 14 && cam.y > lot.y) want = 0.99; // the camera stands inside this one
       }
       cuts[i] += (want - cuts[i]) * k;
@@ -243,14 +253,14 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
     },
     look(x, y, z, dist, yaw, pitch) { open = false; at = -1; mode = 'free'; rig.fly({ target: new Vector3(x, y, z), dist, yaw, pitch }, 0.05); },
     overview(seconds) { open = false; at = -1; mode = 'free'; rig.fly(homePose(), seconds); },
-    visit(i) { asked = i; open = false; at = i; mode = 'free'; rig.fly(hostPose(i)); },
+    visit(i) { asked = i; open = false; at = i; mode = 'free'; rig.fly(clearest(i)); },
     enter(i, inside, status) {
       const lot = lotOf(HOSTS[i].id); at = i; mode = 'free'; open = true; resting = touched = refit = false; room = status; build(i, inside);
       ground.clearFront({ x: lot.cx, z: lot.cz, size: lot.size }); bridges.clearFront({ x: lot.cx, z: lot.cz });
       const c = interior.camera(free().w / free().h); rig.fly(back(c), 2);
     },
     refresh(inside) { return open && at >= 0 ? interior.change(inside).map((c) => c.effect) : []; },
-    leave() { if (!open) return; open = false; interior.highlight(null); if (at >= 0) rig.fly(hostPose(at), 1.6); },
+    leave() { if (!open) return; open = false; interior.highlight(null); if (at >= 0) rig.fly(clearest(at), 1.6); },
     pickItem(x, y) { if (!open || opening < 0.9) return null; 
       aim(x, y); const hit = interior.pick(ray); if (hit || !seen) return hit;
       const r = canvas.getBoundingClientRect(); let near = 24, best: { floor: number; item: number } | null = null; // a fingertip is bigger than a drawer in a tall tower, so the closest thing will do

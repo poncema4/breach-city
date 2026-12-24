@@ -274,3 +274,6 @@ details { margin-top: 16px; } summary { cursor: pointer; font-size: 14.5px; font
 /* a message stands at the foot of the city: never on the bar it is about, never on a panel */
 @media (max-width: 960px) and (max-height: 500px) and (orientation: landscape) { [data-screen=play] #notice { bottom: 12px; left: 27%; max-width: calc(54% - 24px); } [data-screen=play][data-belt] #notice { bottom: 100px; } }
 @media (min-width: 900px) and (max-width: 1180px) { [data-screen=play] #notice { left: calc(50% - 10px); max-width: calc(100% - 680px); } }
+/* the tutorial leaves room for the job itself, a notice never touches a button, and the way past the tutorial can be read over a bright city */
+@media (max-width: 700px) { [data-tutorial] #bench footer { min-height: 0; padding: 9px 14px; } [data-tutorial] #bench footer > span { display: none; } }
+.right > .second + .today, .right > .link + .today { margin-top: 14px; } .brand .start .link { padding: 7px 12px; border-radius: 8px; background: rgba(9, 19, 27, .78); }

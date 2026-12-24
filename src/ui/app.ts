@@ -16,7 +16,7 @@ import { openAsk } from './ask';
 import { glyph, openBench } from './bench';
 import { createIntro } from './intro';
 import { createTutorial } from './tutorial';
-import { createCoach, TIPS } from './coach';
+import { createCoach, TIPS, TIPS_FREE } from './coach';
 import { arrows, clock, h, icon, plural, Region } from './dom';
 import { openFinder } from './finder';
 import { caseBody, legend, openGuide } from './guide';
@@ -113,7 +113,7 @@ export function createApp(city: City, reduced: boolean) {
   // ------------------------------------------------------------ help
   const coach = createCoach(root, (t) => { tab = t; });
   const guided = !new URLSearchParams(location.search).has('capture') || new URLSearchParams(location.search).has('coach');
-  function tour(kind: keyof typeof TIPS, again = false) { if (teaching || tutorial.on) return; if (!again && (!guided || store.list('toured').includes(kind))) return; store.add('toured', kind); setMap(false); if (city.inside) leave(); if (kind !== 'alert' && selected >= 0) choose(-1); coach.start(TIPS[kind]); }
+  function tour(kind: keyof typeof TIPS, again = false) { if (teaching || tutorial.on) return; if (!again && (!guided || store.list('toured').includes(kind))) return; store.add('toured', kind); setMap(false); if (city.inside) leave(); if (kind !== 'alert' && selected >= 0) choose(-1); coach.start(level === 'guided' || kind === 'alert' ? TIPS[kind] : TIPS_FREE[kind]); }
   /** Shows in the city what the story is about, once per story and side. Then two short tips about the screen. */
   const intro = createIntro(root);
   function opening() {
@@ -129,10 +129,11 @@ export function createApp(city: City, reduced: boolean) {
   function learnToPlay() {
     sound.open(); teach('attacker'); turned = zoomed = 0; const glow = (i: number) => { city.setTargets(i < 0 ? [] : [i]); aimed = ''; };
     tutorial.start({
-      probe: () => ({ turned, zoomed, phase: view?.phase ?? 'over', busy: world.busy, bench: !!document.querySelector('#bench'), told: log.length, room: !!room, item: !!item, defenses: view?.defenses.length ?? 0, alerts: view?.alerts.length ?? 0, settled: view?.alerts.filter((a) => a.state !== 'new').length ?? 0, plan: view?.plan.steps ?? [], done: view?.plan.done ?? 0, over: screen === 'debrief', won: view?.ending?.winner === side }),
+      probe: () => ({ turned, zoomed, phase: view?.phase ?? 'over', busy: world.busy, bench: !!document.querySelector('#bench'), told: log.length, room: !!room, item: !!item, defenses: view?.defenses.length ?? 0, alerts: view?.alerts.length ?? 0, settled: view?.alerts.filter((a) => a.state !== 'new').length ?? 0, plan: view?.plan.steps ?? [], done: view?.plan.done ?? 0, over: screen === 'debrief', won: view?.ending?.winner === side, buying: view?.phase === 'prepare' && !!view.hint?.move?.startsWith('buy:') }),
       overview: () => { glow(-1); if (city.inside) { leave(); errand = -2; return; } if (selected >= 0) choose(-1, false); if (root.hasAttribute('data-bare') || !log.length) city.inset(0, 0, 0, 230); else insets(); city.overview(1.6); }, look: (what) => { const i = hostIndex(what === 'want' ? view!.want : view!.start); glow(i); city.inset(0, 0, 30, innerWidth < 900 ? 270 : 200); city.visit(i); },
-      open: () => { const held = Object.entries(view!.hosts).find(([, x]) => x.access !== 'none')?.[0] ?? view!.start; choose(hostIndex(held)); }, begin: (which) => teach(which), tab: (t) => { tab = t; },
-      end: (next) => { store.add('toured', 'tutorial'); if (next === 'attack' || next === 'defend') { side = next === 'attack' ? 'attacker' : 'defender'; scenario = 'invoice'; level = 'guided'; begin(); } else go(next === 'look' ? 'explore' : 'title'); },
+      open: () => { const held = Object.entries(view!.hosts).find(([, x]) => x.access !== 'none')?.[0] ?? view!.start; choose(hostIndex(held)); }, begin: (which) => teach(which), tab: (t) => { tab = t; if (t === 'moves') readTo = log.length; },
+      end: (next) => { for (const x of ['tutorial', ...(next === 'stop' ? [] : ['attacker', 'prepare', 'alert', 'intro:learned'])]) store.add('toured', x); // nobody hears the basics twice
+        if (next === 'attack' || next === 'defend') { side = next === 'attack' ? 'attacker' : 'defender'; scenario = 'invoice'; level = 'guided'; begin(); } else go(next === 'look' ? 'explore' : 'title'); },
     });
   }
   function help() { openHowTo(screen === 'play' || screen === 'cases' ? side : 'idea', screen === 'play' && view?.phase !== 'over' ? () => tour(side === 'attacker' ? 'attacker' : view!.phase === 'prepare' ? 'prepare' : 'alert', true) : undefined, learnToPlay); }
@@ -152,7 +153,7 @@ export function createApp(city: City, reduced: boolean) {
   const insets = () => {
     if (innerWidth < 960 && innerHeight < 500 && innerWidth > innerHeight && (screen === 'play' || screen === 'explore')) { city.inset(0, screen === 'play' || selected >= 0 ? innerWidth * 0.46 : 0, 60, 0); return; }
     if (mapOn) { city.inset(0, 0, 60, 90); return; }
-    if (innerWidth < 900) { city.inset(0, 0, screen === 'play' ? Math.max(60, (ui.querySelector('.top')?.getBoundingClientRect().bottom ?? 60) + 6) : 60, screen === 'title' ? 330 : covered()); return; }
+    if (innerWidth < 900) { city.inset(0, 0, screen === 'play' ? Math.max(60, (ui.querySelector('.top')?.getBoundingClientRect().bottom ?? 60) + 6) : 60, screen === 'title' ? 330 : screen === 'explore' && selected < 0 ? 60 : covered()); return; }
     const z = innerWidth >= 2400 && innerHeight >= 1200 ? 1.35 : innerWidth >= 1800 && innerHeight >= 900 ? 1.12 : 1; // the panels are larger on large screens, see the end of style.css
     if (screen === 'title') city.inset(0, 0, 60, 290 * z); else if (screen === 'cases') city.inset(Math.min(900, innerWidth * 0.62), 0, 0, 0); else if (screen === 'debrief') city.inset(620 * z, 0, 0, 0);
     else if (screen === 'replay') city.inset(0, 0, 0, 90 * z); else if (screen === 'explore') city.inset(0, selected >= 0 ? 380 * z : 0, 0, 0); else city.inset(360 * z, 380 * z, 40, view?.phase === 'live' ? 120 * z : 0);
@@ -208,7 +209,7 @@ export function createApp(city: City, reduced: boolean) {
       const e = view!.ending!, real = caseById.get(view!.scenario.realCase), won = e.winner === side;
       return [h('section', { class: `panel debrief ${won ? 'won' : 'lost'}` },
         h('div', { class: 'verdict' }, h('div', {}, h('h2', { tabindex: '-1', 'data-first': true }, e.title), h('p', {}, e.summary)), tag('grade', e.grade, 'grade')),
-        h('dl', { class: 'facts' }, ...((e as typeof e & { facts?: { value: string; label: string }[] }).facts?.map((q): [string, string] => [q.value, q.label]) ?? [[String(e.machinesLost), 'machines lost'], [e.dataStolen ? 'Yes' : 'No', 'data stolen'], [e.recoverable ? 'Safe' : 'Gone', 'backups'], [`${Math.round(e.uptime)}%`, 'of work kept running']]).map(([a, b]) => h('div', {}, h('dd', { class: 'num' }, a), h('dt', {}, b)))),
+        h('dl', { class: 'facts' }, ...((e as typeof e & { facts?: { value: string; label: string }[] }).facts?.map((q): [string, string] => [q.value, q.label]) ?? [[String(e.machinesLost), e.machinesLost === 1 ? 'machine lost' : 'machines lost'], [e.dataStolen ? 'Yes' : 'No', 'data stolen'], [e.recoverable ? 'Safe' : 'Gone', 'backups'], [`${Math.round(e.uptime)}%`, 'of work kept running']]).map(([a, b]) => h('div', {}, h('dd', { class: 'num' }, a), h('dt', {}, b)))),
         h('div', { class: 'go' }, h('button', { class: 'primary', onclick: watchTruth }, side === 'defender' ? 'See what really happened' : 'Watch it all again'), h('button', { class: 'second', onclick: () => { side = side === 'attacker' ? 'defender' : 'attacker'; go('cases'); } }, side === 'attacker' ? 'Now defend against it' : 'Now try the attack'), h('button', { class: 'second', onclick: begin }, 'Play again'), h('button', { class: 'second', onclick: () => void share() }, icon('share'), 'Share')), nextCase(),
         h('h3', {}, 'The moments that decided it'),
         h('ol', { class: 'turns' }, ...e.turningPoints.map((t) => h('li', { class: t.good ? 'good' : 'bad' }, h('span', { class: 'num when' }, clock(t.minute)), h('div', {}, h('b', {}, t.title), h('p', {}, t.lesson), learn(t.learn, `Learn: ${plainName(t.learn)}`))))),
@@ -445,7 +446,7 @@ export function createApp(city: City, reduced: boolean) {
     });
 
     const left = regions.get('story')!; if (!busy && left.el.dataset.at !== String(log.length)) { left.el.dataset.at = String(log.length); left.el.scrollTop = 0; } // what just happened is read from its headline
-    const right = regions.get('moves')!, place = `${selected}${room ? 'in' : ''}${item ? 'item' : ''}${busy ? '' : v.hint?.question ?? ''}${log.length}`; if (!busy && right.el.dataset.place !== place) { right.el.dataset.place = place; right.el.scrollTop = 0; }
+    const right = regions.get('moves')!, place = `${selected}${room ? 'in' : ''}${item ? 'item' : ''}${busy ? '' : v.hint?.question ?? ''}${log.length}`, arrived = !busy && right.el.dataset.place !== place; if (arrived) right.el.dataset.place = place;
     right.draw(JSON.stringify([list, busy, selected, room, item, v.hint, tool?.id, prep ? 0 : tools.length, workNote, v.budget, v.hosts[HOSTS[selected]?.id], v.defenses, verdict, v.news, v.now, paused, story?.title, small, readTo]), () => {
       const id = HOSTS[selected]?.id, out: (Node | null)[] = [], hint = v.hint, best = hint?.move ? list.find((m) => m.id === hint.move && !m.locked) : undefined;
       /** Advice from a colleague, on the guided level. It points, it does not play. */
@@ -457,7 +458,7 @@ export function createApp(city: City, reduced: boolean) {
       if (prep) {
         const start = list.find((m) => m.id === START_ID), sell = (d: string) => list.find((m) => m.id === `sell:${d}`), buy = list.filter((m) => m !== start && !m.id.startsWith('sell:'));
         out.push(h('p', { class: 'purse' }, h('b', {}, String(v.budget)), ` ${v.budget === 1 ? 'point' : 'points'} left to spend`), v.defenses.length ? h('ul', { class: 'owned' }, ...v.defenses.map((d) => { const m = sell(d); return h('li', {}, tag(`defense:${d}`, DEFENSE_BY_ID[d].name), m && h('button', { 'aria-label': `Give back ${DEFENSE_BY_ID[d].name}`, title: 'Give it back', onclick: () => act(m) }, icon('close'))); })) : null, result(v));
-        out.push(advice(), ...buy.map((m) => moveRow(m, m === best ? 'hint' : 'choice', false)));
+        out.push(advice(), ...[...buy].sort((a, b) => Number(b === best) - Number(a === best)).map((m) => moveRow(m, m === best ? 'hint' : 'choice', false)));
         if (start) out.push(h('div', { class: 'stick' }, h('button', { class: 'primary', 'data-key': start.id, onclick: () => act(start) }, start.label)));
         return out;
       }
@@ -480,13 +481,15 @@ export function createApp(city: City, reduced: boolean) {
       if (!mine.length) out.push(h('p', { class: 'quiet' }, attack ? 'Nothing you can do here right now.' : 'Nothing to do here right now.'));
       if (split) out.push(...hostHead(selected, 'rest')); out.push(floorList()); return out;
     });
+    // A new place is read from its top, but the marked step is always in sight.
+    if (arrived) { const pane = right.el; pane.scrollTop = 0; const go = pane.querySelector('.next .primary, .move.hint button'); if (go && innerWidth < 900) { const foot = pane.querySelector('.stick')?.getBoundingClientRect().height ?? 0, low = go.getBoundingClientRect().bottom - (pane.getBoundingClientRect().bottom - foot - 12); if (low > 0) pane.scrollTop = low; } }
     const belt = regions.get('belt')!, live = view!.phase === 'live'; belt.el.hidden = !live || !tools.length || (level === 'guided' && !inUse.length); root.toggleAttribute('data-belt', !belt.el.hidden);
     const ready = busy ? [] : tools.map((t) => list.filter((m) => !m.locked && t.fits(m)).length); if (!busy) inUse = tools.filter((_, k) => ready[k]).map((t) => t.id);
     const onBelt = level === 'guided' ? tools.filter((t) => inUse.includes(t.id)) : tools; // a beginner sees only what works right now
     belt.draw(JSON.stringify([ready, inUse, tool?.id, side, busy, best0(v, list)]), () => onBelt.map((t) => h('button', { 'data-key': `tool:${t.id}`, 'aria-pressed': String(tool === t), 'aria-disabled': busy || !ready[tools.indexOf(t)] ? 'true' : undefined, 'data-hint': !busy && best0(v, list) === t.id, title: t.what, onclick: () => { if (world.busy) return; if (!moves.some((m) => !m.locked && t.fits(m))) { sound.tap(); say(`${t.name}: nothing to use it on right now.`); return; } pickTool(t); } }, glyph(t.icon), h('span', {}, t.name))));
     const lead = busy || !small || tab !== 'moves' ? '' : tool?.id ?? best0(v, list) ?? ''; if (small && !busy && tab === 'moves' && lead !== beltAt) { beltAt = lead; const b = belt.el.querySelector<HTMLElement>(`[data-key="tool:${lead}"]`); if (b) belt.el.scrollTo({ left: b.offsetLeft - (belt.el.clientWidth - b.offsetWidth) / 2, behavior: reduced ? 'auto' : 'smooth' }); } // the tool that matters is never off screen
     if (!intro.on && !tutorial.on) aims = tool && !busy ? moves.filter((m) => !m.locked && tool!.fits(m)).map(spotOf).filter((x): x is string => !!x).map(hostIndex) : []; const key = aims.join(); if (!intro.on && !tutorial.on && key !== aimed) { aimed = key; city.setTargets(aims); }
-    if (small) regions.get('tabs')!.draw(`${tab}${v.alerts.length}`, () => [h('button', { 'data-key': 't1', 'aria-pressed': String(tab === 'story'), onclick: () => { tab = 'story'; } }, attack ? 'Story' : 'Alerts'), h('button', { 'data-key': 't2', 'aria-pressed': String(tab === 'moves'), onclick: () => { tab = 'moves'; } }, 'Tools')]);
+    if (small) regions.get('tabs')!.draw(`${tab}${v.alerts.length}`, () => [h('button', { 'data-key': 't1', 'aria-pressed': String(tab === 'story'), onclick: () => { tab = 'story'; } }, attack ? 'Story' : 'Alerts'), h('button', { 'data-key': 't2', 'aria-pressed': String(tab === 'moves'), onclick: () => { tab = 'moves'; readTo = log.length; } }, 'Tools')]);
   }
 
   /** Jumps to the start of a moment in the replay. */

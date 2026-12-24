@@ -16,6 +16,17 @@ export const TIPS: Record<'attacker' | 'prepare' | 'alert', Tip[]> = {
   ],
 };
 
+/** On Standard and Expert nobody tells the player what to do next. */
+export const TIPS_FREE: Record<'attacker' | 'prepare', Tip[]> = {
+  attacker: [
+    { at: '#ui .right', tab: 'moves', title: 'You decide', text: 'On this level nobody tells you the next step. Pick a tool, then a building that glows. Your goal stands in the other panel.' },
+    { at: '#ui .meter', title: 'Do not fill this bar', text: 'Every step leaves a trace, and clumsy or loud work leaves the most. When the bar is full, you are caught.' },
+  ],
+  prepare: [
+    { at: '#ui .right', tab: 'moves', title: 'Get ready first', text: 'Spend your points on protection. You cannot afford everything, so think about how this attack would travel. Then press the button at the bottom.' },
+  ],
+};
+
 /** Points at the real screen, one thing at a time. Measures again on every frame, so it stays right when the page moves. */
 export function createCoach(root: HTMLElement, tab: (t: 'story' | 'moves') => void) {
   let list: Tip[] = [], at = -1, back: HTMLElement | null = null, done: (() => void) | undefined;
