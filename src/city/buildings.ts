@@ -250,17 +250,26 @@ export interface Buildings { mesh: Mesh; /** The same city in plain blocks, for 
 /** A fine even grain over the screen, for one building fading into another state in place. */
 /** From here on a see-through copy stands in for the building. It starts just as solid and then fades away completely, so nothing lies across the building you look at. */
 const HANDOVER = 0.02, AWAY = 0.93;
+/**
+ * Three chance numbers for one window. Whole numbers only: with fractions every graphics card rounds a little differently, and each would light other windows.
+ * The side of a wall is its direction in the city, never as seen from the camera, or windows would switch while the view turns.
+ */
+const CHANCE = `vec3 chance(vec2 cell, float host, float side) {
+        uvec3 v = uvec3(ivec3(int(floor(cell.x + 0.5)) + 4096, int(floor(cell.y + 0.5)) + 4096, int(host + 0.5) * 32 + int(side + 0.5))) * 1664525u + 1013904223u;
+        v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+        return vec3(v >> 8u) / 16777216.0; }`;
+const SIDE = 'floor(normal.x * 2.0 + 2.513) * 5.0 + floor(normal.z * 2.0 + 2.513)';
 function createGlass(geo: BufferGeometry, slices: { start: number; count: number }[], state: DataTexture): Group {
   const group = new Group(), material = new ShaderMaterial({
     transparent: true, uniforms: { uState: { value: state }, uGone: { value: 0 }, uSky: { value: new Color('#8fa6c2').multiplyScalar(0.7 / Math.PI) }, uEarth: { value: new Color('#2b2c30').multiplyScalar(0.7 / Math.PI) }, uSun: { value: new Color('#ff9a6a').multiplyScalar(0.9 / Math.PI) }, uMoon: { value: new Color('#b4c6de').multiplyScalar(1.05 / Math.PI) } }, // the lights of scene.ts
     vertexShader: `attribute vec2 aWin; attribute vec4 aMeta; attribute vec4 aCol; uniform sampler2D uState;
-      varying vec3 vN, vV, vTone, vWin, vUp; varying float vCut, vRise, vRed, vFog, vDark; flat varying float vHost; flat varying vec2 vPane;
-      void main() { vUp = normal; vec4 p = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -p.xyz; vTone = aCol.rgb; vWin = vec3(aWin, aMeta.y); vRise = aMeta.z / 255.0; vHost = aMeta.x; vPane = floor(aWin);
+      varying vec3 vN, vV, vTone, vWin, vUp; varying float vCut, vRise, vRed, vFog, vDark; flat varying float vHost, vSide; flat varying vec2 vPane;
+      void main() { vUp = normal; vSide = ${SIDE}; vec4 p = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -p.xyz; vTone = aCol.rgb; vWin = vec3(aWin, aMeta.y); vRise = aMeta.z / 255.0; vHost = aMeta.x; vPane = floor(aWin);
         int id = int(aMeta.x + 0.5); vec4 s0 = texelFetch(uState, ivec2(id, 0), 0), s2 = texelFetch(uState, ivec2(id, 2), 0); vCut = s2.z; vFog = s2.x; vRed = s0.x; vDark = max(s0.y, s0.w); gl_Position = projectionMatrix * p; }`,
-    fragmentShader: `uniform float uGone; uniform vec3 uSky, uEarth, uSun, uMoon; varying vec3 vN, vV, vTone, vWin, vUp; varying float vCut, vRise, vRed, vFog, vDark; flat varying float vHost; flat varying vec2 vPane;
-      float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+    fragmentShader: `uniform float uGone; uniform vec3 uSky, uEarth, uSun, uMoon; varying vec3 vN, vV, vTone, vWin, vUp; varying float vCut, vRise, vRed, vFog, vDark; flat varying float vHost, vSide; flat varying vec2 vPane;
+      ${CHANCE}
       void main() {
-        float window = step(0.5, vWin.z) * step(vWin.z, 1.5), lit = window * step(h21((vWin.y > 500.0 ? vPane : floor(vWin.xy)) + vHost * vec2(3.17, 1.31)), 0.56); // the same windows are lit as in the solid building
+        float window = step(0.5, vWin.z) * step(vWin.z, 1.5), lit = window * step(chance(vWin.y > 500.0 ? vPane : floor(vWin.xy), vHost, vWin.y > 500.0 ? 0.0 : vSide).x, 0.56); // the same windows are lit as in the solid building
         vec2 f = abs(fract(vWin.xy) - 0.5); float shape = window * step(max(f.x, f.y), 0.3), pane = shape * step(0.5, lit) * (1.0 - vFog) * (1.0 - vDark);
         vec3 up = normalize(vUp), wall = mix(vTone, vec3(0.035, 0.05, 0.07), shape * 0.9);
         wall = mix(wall, vec3(dot(wall, vec3(0.3, 0.5, 0.2))) * vec3(0.42, 0.52, 0.66), vFog * 0.85);
@@ -311,9 +320,9 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
       .replace('#include <common>', `#include <common>
         attribute vec2 aWin; attribute vec4 aMeta; attribute vec4 aCol; attribute float aLoose; varying float vLoose;
         uniform sampler2D uState;
-        varying vec3 vWin, vPlace; varying vec3 vTone; varying float vRise; flat varying float vHost; flat varying vec2 vPane; /* flat: exactly the value of the corner. Some graphics cards blend equal values with a tiny error, and a window would flip between lit and dark from pixel to pixel */ varying vec4 vS0; varying vec4 vS1; varying vec4 vS2;`)
+        varying vec3 vWin, vPlace; varying vec3 vTone; varying float vRise; flat varying float vHost, vSide; flat varying vec2 vPane; /* flat: exactly the value of the corner. Some graphics cards blend equal values with a tiny error, and a window would flip between lit and dark from pixel to pixel */ varying vec4 vS0; varying vec4 vS1; varying vec4 vS2;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vPlace = position; vLoose = aLoose;
+        vPlace = position; vLoose = aLoose; vSide = ${SIDE};
         vWin = vec3(aWin, aMeta.y); vRise = aMeta.z / 255.0; vHost = aMeta.x; vPane = floor(aWin); vTone = aCol.rgb; float aHost = aMeta.x;
         vS0 = texelFetch(uState, ivec2(int(aHost + 0.5), 0), 0);
         vS1 = texelFetch(uState, ivec2(int(aHost + 0.5), 1), 0);
@@ -321,8 +330,8 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform float uTime, uCurtain, uCutHost, uTall; uniform vec4 uSpot; uniform highp sampler2D uSection; uniform mediump sampler2DArray uKeep; uniform vec4 uGrid; varying float vLoose;
-        varying vec3 vWin, vPlace; varying vec3 vTone; varying float vRise; flat varying float vHost; flat varying vec2 vPane; /* flat: exactly the value of the corner. Some graphics cards blend equal values with a tiny error, and a window would flip between lit and dark from pixel to pixel */ varying vec4 vS0; varying vec4 vS1; varying vec4 vS2;
-        float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`)
+        varying vec3 vWin, vPlace; varying vec3 vTone; varying float vRise; flat varying float vHost, vSide; flat varying vec2 vPane; /* flat: exactly the value of the corner. Some graphics cards blend equal values with a tiny error, and a window would flip between lit and dark from pixel to pixel */ varying vec4 vS0; varying vec4 vS1; varying vec4 vS2;
+        ${CHANCE}`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         if (vS2.z > ${HANDOVER}) discard; // fades where it stands: a building never sinks or shrinks
         float lip = 0.0; // the open building: its front is gone below the curtain, and nothing of the shell is left inside the rooms
@@ -345,9 +354,8 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
         float infected = vS0.x, dark = vS0.y, damaged = vS0.z, isolated = vS0.w;
         vec2 cell = vWin.y > 500.0 ? vPane : floor(vWin.xy), f = fract(vWin.xy), aa = fwidth(vWin.xy);
         float isWin = step(0.5, vWin.z) * step(vWin.z, 1.5), isLight = step(1.5, vWin.z);
-        vec2 seed = cell + vec2(vHost * 3.17 + (vWin.y > 500.0 ? 0.0 : floor(vNormal.x * 2.0 + 0.513) * 7.0), vHost * 1.31); // windows of a model carry their own number
-        float distant = smoothstep(0.09, 0.3, length(fwidth(vPlace)) * 0.7); // a pane of two pixels must not flash on and off: from afar a wall shows its average light
-        float r1 = h21(seed), r2 = h21(seed + 19.7), r3 = h21(seed + 41.3);
+        float distant = smoothstep(0.09, 0.3, length(fwidth(vPlace)) * 0.7); if (vWin.y < 500.0) distant = max(distant, smoothstep(0.6, 1.3, max(aa.x, aa.y))); // a pane of two pixels must not flash on and off: from afar a wall shows its average light
+        vec3 luck = chance(cell, vHost, vWin.y > 500.0 ? 0.0 : vSide); float r1 = luck.x, r2 = luck.y, r3 = luck.z; // windows of a model carry their own number
         float near = 1.0 - smoothstep(0.35, 0.95, max(aa.x, aa.y));
         vec2 e = clamp(aa, 0.001, 0.4);
         float pane = smoothstep(0.17 - e.x, 0.17 + e.x, f.x) * smoothstep(0.83 + e.x, 0.83 - e.x, f.x)
