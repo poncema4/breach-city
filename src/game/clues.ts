@@ -82,6 +82,7 @@ export function cluesFor(s: State, m: Act): Clue[] | undefined {
     const lines = (a.real ? LINES[a.kind] : HARMLESS[a.kind]) ?? LINES[a.kind];
     if (lines) out.push(...lines.map((text, i) => ({ label: `Line ${i + 1}`, text })));
   }
+  for (const text of s.glimpses.get(m.id)?.seen ?? []) out.push({ label: 'You saw', text });
   const c = s.checked.get(at);
   if (c) out.push({ label: 'Last check', text: c.note });
   return out.length ? out : undefined;

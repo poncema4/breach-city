@@ -21,8 +21,8 @@ const PAGES: Page[] = [
     h('p', { class: 'lead' }, 'You are the red team. Reach the goal before the security team finds you.'),
     steps([
       ['Read what just happened', `${small() ? 'The Story tab' : 'The panel on the left'} tells the story and shows what is left to do.`],
-      ['Pick up a tool', 'The belt at the bottom holds your tools: a scanner, a letterbox, a key ring and more. The buildings where a tool works start to glow.'],
-      ['Do the job by hand', `${touch() ? 'Tap' : 'Click'} a glowing building and get to work. Clean work is quiet and quick. Clumsy work gets noticed.`],
+      ['Take the next step', 'On the Guided level the panel with the button always shows what to do next. You can also pick a tool from the belt yourself, and the buildings where it works start to glow.'],
+      ['Do the job by hand', 'The line at the top of a tool says what to do and when you are finished. Clean work is quiet and quick. Clumsy work gets noticed.'],
       ['Watch the meter', 'Loud moves fill the bar at the top. When it is full, they have caught you.'],
       ['Go deeper', 'One computer is never enough. Take its passwords, find the next door, and move on.'],
     ]),

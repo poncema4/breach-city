@@ -64,6 +64,8 @@ export function newsFor(s: State, b: Before, now: Act[]): News[] {
   const held_ = new Map<DefenseId, number>();
   for (const e of s.events.slice(b.events)) if (e.seen && e.outcome === 'blocked' && e.by) held_.set(e.by, (held_.get(e.by) ?? 0) + 1);
   for (const [d] of held_) out.push({ title: `${DEFENSE_BY_ID[d].name} stopped something`, text: 'Somebody real was behind it. They now know this way is closed, so expect them to try another.' });
+  const last = s.events.slice(b.events).find((e) => e.title.startsWith('You are not sure yet about '));
+  if (last && !s.events.slice(b.events).some((e) => e.title === 'A colleague looks with you')) out.push({ title: 'The question is still open', text: `Nobody knows yet what is going on with ${last.title.slice(27)}. A second look is quicker than the first.` });
   const fresh = s.alerts.slice(b.alerts).filter((a) => a.state === 'new');
   if (fresh.length) out.push({ title: fresh.length === 1 ? 'A new alert came in' : `${fresh.length} new alerts came in`, text: fresh.length === 1 ? `${fresh[0].title}.` : `They are about ${listed([...new Set(fresh.map((a) => the(a.host)))].slice(0, 4))}. Decide which one comes first.` });
   return out.slice(-6);

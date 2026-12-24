@@ -101,7 +101,7 @@ export const FORMS = {
     const b = k.b, seat = fabric('#33383c'); b.box(0, 0, 0.1, 1.36, 0.06, 0.8, YELLOW, 0.02); b.at(0, 0.064, 0.3, () => b.card(0, 0, 0, 1.1, 0.36, paint('#ffffff', K.Art, 0.35), ART.harbor), 0, 1, -PI / 2); for (const x of [-0.56, 0, 0.56]) b.box(x, 0.06, 0.3, 0.035, 0.018, 0.4, IRON, 0); for (const z of [0.1, 0.5]) b.box(0, 0.06, z, 1.16, 0.018, 0.035, IRON, 0);
     b.box(0, 0.06, -0.12, 0.3, 0.28, 0.3, IRON, 0.02); b.box(0, 0.34, -0.1, 0.54, 0.11, 0.5, seat, 0.04); b.at(0, 0.42, -0.33, () => { b.box(0, 0, 0, 0.5, 0.74, 0.1, seat, 0.04); b.box(0, 0.76, 0, 0.3, 0.17, 0.1, seat, 0.035); }, 0, 1, -0.12);
     for (const m of [-1, 1]) { b.box(m * 0.4, 0.06, 0.02, 0.2, 0.54, 0.5, paint('#7e9192', K.Metal), 0.03); b.box(m * 0.4, 0.6, 0.02, 0.24, 0.04, 0.54, IRON, 0.012); for (let i = 0; i < 3; i++) b.ball(m * (0.35 + (i % 2) * 0.1), 0.645, -0.14 + i * 0.05, 0.02, 0.016, 0.02, [RED, GREEN, AMBER][i], 6); spot.move(m * 0.4, 0.64, 0.17, (q) => { q.lathe(0, 0, 0, [[0.05, 0], [0.03, 0.05], [0.012, 0.06]], BLACK, 10); q.rod([0, 0.04, 0], [0, 0.18, 0], 0.012, SILVER, 0.012, 6); q.ball(0, 0.2, 0, 0.036, 0.045, 0.036, m < 0 ? RED : BLACK, 10); }, (q, a) => { q.node.rotation.x = Math.sin(a.t * 0.9 + m) * 0.16; q.node.rotation.z = Math.sin(a.t * 0.7 - m * 2) * 0.12; }); }
-    if (s.state !== 'taken' && s.state !== 'empty') k.person(p, s.floor, 0, 0.02, -0.06, 0.12, r, { sit: true, hands: 'type' });
+    if (s.state !== 'taken' && s.state !== 'empty') k.person(p, s.floor, 0, 0.02, -0.06, 0.12, r, { sit: true, hands: 'type', drive: true });
   },
   recorder: piece('recorder'), boom: piece('barrier'),
 } satisfies Record<FormName, Make>;

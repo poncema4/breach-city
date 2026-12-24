@@ -9,11 +9,13 @@ You pick a side and do the work by hand.
 - **Break in (red team).** Sweep the network with a scanner, write a letter somebody will believe, work out a password from the notes on a desk, talk your way past the help desk, carry data out below the alarm line. Clean work is quiet. Clumsy work gets you caught.
 - **Hold the city (blue team).** Spend a small budget, then read the records, search machines with a torch, call people back, pull the right cable, raise a bridge without stranding the trucks on it. Too little and the city falls. Too much and nobody can work.
 
+New to this? **Start here** on the first screen plays a guided break-in. The city shows what the company is, which building somebody wants and where it begins, and from then on there is always one clear next step.
+
 The company, Orlo Freight, is made up. The ways in are not.
 
 ## The eight stories
 
-Each one plays from both sides, on three levels, and is modelled on a real breach.
+Each one plays from both sides, on three levels, and is modelled on a real breach. A story keeps its theme, but no two games are alike: each deals another task, another person to begin with, another day (payday, a storm, half the security team ill) and other surprises on the way.
 
 | Story | How it starts | Modelled on |
 |---|---|---|
@@ -26,12 +28,16 @@ Each one plays from both sides, on three levels, and is modelled on a real breac
 | The familiar face | A video call where the boss is not the boss | Arup, 2024 |
 | The unpatched window | A hole that was made public this morning | MOVEit, 2023 |
 
+## The tools
+
+Twelve for each side, and every one is a small job for your hands: a scanner, a letterbox, a key ring and a forger's pen for the attacker, a log reader, a torch, a phone and a patch kit for the defender. Each comes in three kinds, so the same tool does not mean the same puzzle. Every puzzle can be solved, says what finished looks like, and helps when you are stuck. In a hurry, the quick way gives an ordinary result.
+
 ## What else is in the city
 
-- **Look inside.** Click a building and its front opens. The rooms fit the real shape of the building and show what the computer does, who works there and what an attacker would want.
+- **Look inside.** Click a building and its front opens. The rooms fit the real shape of the building and show what the computer does, who works there and what an attacker would want. The people in them are modelled and animated in Blender.
 - **Talk to the assistant.** Six hands-on jobs about AI security: find orders hidden in letters, set the guards, and see what each guard costs.
 - **Field guide.** 73 short lessons and 28 real breaches from 2013 to December 2026, each with its sources. Techniques carry their MITRE ATT&CK numbers.
-- **Ask the night desk.** Type a question and get an answer from the field guide. It looks things up on your device and sends nothing anywhere.
+- **Ask the night desk.** Ask how to play, what a word means or what happened in a real breach. It looks things up on your device and sends nothing anywhere.
 - **Every small word explains itself.** Anything with a dotted line can be clicked.
 
 This teaches how attacks work and what stops them. It contains no exploit code, commands or attack tools.
@@ -43,7 +49,8 @@ This teaches how attacks work and what stops them. It contains no exploit code, 
 - **The city is a view of the game.** Events become beats on a timeline, and what the city looks like at any second is worked out from that timeline. That is why an attack can be rewound.
 - **One mesh for every building.** A tiny data texture tells the graphics card whether each building is lit, red, dark, unknown, or opened up.
 - **It adapts.** The site picks a detail level for your device and lowers it if frames take too long. You can choose your own in the settings. Without 3D it draws the same game as a map.
-- **Real models.** Buildings, boats, airships, cranes and the loading picture were made in Blender by scripts in `art/`.
+- **Real models.** Buildings, bridges, cars, trees, boats, people and the loading picture were made in Blender by scripts in `art/`. Moving parts are Blender clips too, read into small tables for the graphics card. When a bridge goes up is still up to the game.
+- **Proven to be solvable.** Test players that see only the screen, with a normal hand and a normal reaction time, play every kind of every tool.
 
 ## Run it
 
@@ -59,6 +66,8 @@ npm run dev
 | `node tools/smoke.mjs` | Plays like a first-time visitor, on a computer and on a phone |
 | `node tools/every-button.mjs` | Presses every button on every screen |
 | `node tools/layout-check.mjs` | Measures every screen at eight sizes: nothing overlaps, nothing is cut off |
+| `node tools/text-check.mjs` | Is every text easy to read, from a small phone to a very large monitor? |
+| `node tools/flicker.mjs` | Counts pixels that flash while the view moves |
 | `node tools/playthrough.mjs` | Plays all sixteen games from start to finish |
 | `node tools/pack-models.mjs` | Repacks Blender exports from `art/export` into `models` |
 

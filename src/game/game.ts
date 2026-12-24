@@ -6,7 +6,7 @@ import { beginAttack, finishAttack } from './attack-run';
 import { attackScore, best, defendScore, FITS, REPEAT, unclear } from './bots';
 import { DEFENSE_BY_ID } from './defenses';
 import { defendMoves, START } from './defend-moves';
-import { buy, finishDefend, sell } from './defend-run';
+import { buy, colleagueLooks, finishDefend, finishUnsure, HELP_AFTER, sell } from './defend-run';
 import { finishGame } from './ending';
 import { newsFor, remember, takenAway } from './news';
 import { feedbackFor, Voice } from './verdicts';
@@ -235,7 +235,14 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
         if (s.phase === 'live') finishAttack(s, act);
       } else {
         // Looking tells how things are at the moment you look, which is also what the tool has just shown. The minutes pass while you write it down.
-        if (act.group === 'investigate') { finishDefend(s, act); run(s, minutes); }
+        const open = act.group === 'investigate' && skill < 0.5 ? evidenceFor(s, act) : undefined;
+        if (open) {
+          finishUnsure(s, act, open);
+          // The colleague reads what the records say now, like any other look, and it takes the two of them longer.
+          const helped = s.glimpses.get(act.id)!.times >= HELP_AFTER(s);
+          if (helped) { colleagueLooks(s, act, open.where); lastDone.set(id, s.minute); }
+          run(s, minutes + (helped ? 10 : 0));
+        } else if (act.group === 'investigate') { s.glimpses.delete(act.id); finishDefend(s, act); run(s, minutes); }
         else { run(s, minutes); if (s.phase === 'live') finishDefend(s, act); }
       }
       s.skill = 0.5;

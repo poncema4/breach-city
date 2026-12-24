@@ -118,7 +118,7 @@ export function section(shape: Shape, need: number, rooms: number, storey = 3.12
   const best = stacked ?? spread ?? last;
 
   const spare = (above: number) => { const axis = axisOf(best.cells), own = new Set(best.cells.filter((q) => q.x1 - q.x0 >= need * best.s && q.zf - q.zb >= 3.3 * best.s && q.x0 - 0.3 < axis && q.x1 + 0.3 > axis && q.y > above).map((q) => q.y.toFixed(2))); return own.size >= rooms; };
-  const { faces, lids, cheeks, keep } = close(o, shape, best.cells, best.cut, spare);
+  const { faces, lids, cheeks, keep } = close(o, shape, best.cells, best.cut, spare, best.s * 0.06);
   return { cells: best.cells, scale: best.s, top: o.top, step: o.step, cut: best.cut, faces, lids, cheeks, keep };
 }
 
@@ -127,7 +127,7 @@ const minus = (a: Span[], b: Span[]): Span[] => { let out = a; for (const [p, q]
 const cross = (a: Span[], b: Span[]): Span[] => a.flatMap(([x, y]) => b.map(([p, q]) => [Math.max(x, p), Math.min(y, q)] as Span)).filter(([x, y]) => y - x > 1e-3);
 
 /** What is really taken away in front of the rooms, and the surfaces that close the hollow model there. */
-function close(o: Outline, shape: Shape, cells: Cell[], cut: Section['cut'], spare: (above: number) => boolean): Pick<Section, 'faces' | 'lids' | 'cheeks' | 'keep'> {
+function close(o: Outline, shape: Shape, cells: Cell[], cut: Section['cut'], spare: (above: number) => boolean, under: number): Pick<Section, 'faces' | 'lids' | 'cheeks' | 'keep'> {
   const { size, cell, levels, step } = o, N = size * size, X = (i: number) => o.x0 + i * cell, Z = (j: number) => o.z0 + j * cell, { pos, index, start, count, cx, cy, cz } = shape;
   const row = (z: number) => Math.max(0, Math.min(size - 1, Math.floor((z - o.z0) / cell))), column = (x: number) => Math.max(0, Math.min(size - 1, Math.floor((x - o.x0) / cell)));
   /** The outline at one height, as loose line pieces. */
@@ -197,6 +197,7 @@ function close(o: Outline, shape: Shape, cells: Cell[], cut: Section['cut'], spa
     const low = cross(chord(k, c.zf, 0, -0.499), c.fronts), high = cross(chord(k, c.zf, 0, 0.499), c.fronts), beside = (l: Span[], x: number, e: 0 | 1) => { let best = x, d = cell * 7; for (const w of l) if (Math.abs(w[e] - x) < d) { d = Math.abs(w[e] - x); best = w[e] + (e ? -0.008 : 0.008); } return best; };
     const slope = (x: number, e: 0 | 1): Span => { const p = beside(low, x, e), q = beside(high, x, e); return Math.abs((p + q) / 2 - x) < Math.abs(p - q) * 0.22 + 0.01 ? [p, q] : [x, x]; }; // a slanted wall, or a step in it
     for (const [a, b] of list) { const inner: Span[] = []; for (const [h0, h1] of holes) if (h1 > a && h0 < b) { inner.push([h0, h0]); inner.push([h1, h1]); } const line = [slope(a, 0), ...inner, slope(b, 1)]; for (let i = 0; i + 1 < line.length; i += 2) { const [p, q] = [line[i], line[i + 1]]; if (Math.max(q[0] - p[0], q[1] - p[1]) > 0.005) faces.push([p[0], q[0], p[1], q[1], y0, y1, c.zf, c.runs.length ? 0 : 1]); } }
+    for (const q of cells) { const top = q.y + q.h; if (top < mid || top > y1 - 0.012 || Math.abs(q.zf - c.zf) > 1e-6 || cells.some((o) => Math.abs(o.y - top) < step && o.x0 < q.x1 - 0.05 && o.x1 > q.x0 + 0.05)) continue; for (const [a, b] of cross(high, [[q.x0, q.x1]])) if (b - a > 0.05) faces.push([a, b, a, b, top, y1, c.zf, 0]); } // a room may end a little below the roof: without this strip the sky shows between them
   });
   const near = (a: number, b: number) => Math.abs(a - b) < 2e-3, joined: number[][] = []; for (const f of faces) { const p = joined.find((q) => near(q[5], f[4]) && q[6] === f[6] && q[7] === f[7] && near(q[2], f[0]) && near(q[3], f[1]) && near(q[0], q[2]) && near(q[1], q[3]) && near(f[0], f[2]) && near(f[1], f[3])); if (p) p[5] = f[5]; else joined.push([...f]); }
 
@@ -216,8 +217,9 @@ function close(o: Outline, shape: Shape, cells: Cell[], cut: Section['cut'], spa
       lids.push(...live.filter((l) => l[6] - l[5] > 0.01));
     }
   }
+  for (const l of lids) if (l[7]) { const c = cells.find((o) => Math.abs(l[4] - o.y) < step * 0.4 && Math.min(Math.max(l[1], l[3]), o.x1) - Math.max(Math.min(l[0], l[2]), o.x0) > 0.02 && l[5] > o.zb); if (c) l[4] = c.y - under; } // the terrace in front of a room lies a step below its floor, all of it
   for (const l of lids) for (const c of cells) { // levels are coarser than rooms, so a lid gives way to the floor or the ceiling it would cut into
-    if (l[4] <= c.y || l[4] >= c.y + c.h || Math.min(Math.max(l[1], l[3]), c.x1) - Math.max(Math.min(l[0], l[2]), c.x0) < 0.02 || Math.min(l[6], c.zf) - Math.max(l[5], c.zb) < 0.02) continue; l[4] = l[4] < c.y + c.h / 2 ? c.y - 0.012 : c.y + c.h + 0.012;
+    if (l[4] <= c.y - under * 0.99 || l[4] >= c.y + c.h - under * 0.5 || Math.min(Math.max(l[1], l[3]), c.x1) - Math.max(Math.min(l[0], l[2]), c.x0) < 0.02 || Math.min(l[6], c.zf + 0.08) - Math.max(l[5], c.zb) < 0.02) continue; l[4] = l[4] < c.y + c.h / 2 ? c.y - under : c.y + c.h - under;
   }
 
   // ---- the sides of what stays beside the opening

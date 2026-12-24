@@ -34,7 +34,7 @@ describe('hands-on work', () => {
     expect(wins(0.9)).toBeGreaterThan(wins(0.1));
     for (let seed = 0; seed < 12; seed++) {
       const g = start('invoice', 'defender', seed); g.play('open-doors');
-      while (g.view().phase === 'live') { const a = g.view().alerts.find((x) => x.state === 'new'); if (!a) { g.advance(5); continue; } const e = g.play(`check:${a.id}`, { skill: 0 })[0]; if (e?.title.startsWith('You are not sure')) expect(g.view().alerts.find((x) => x.id === a.id)!.state).toBe('new'); }
+      while (g.view().phase === 'live') { const a = g.view().alerts.find((x) => x.state === 'new'); if (!a) { g.advance(5); continue; } const all = g.play(`check:${a.id}`, { skill: 0 }), e = all[0]; if (e?.title.startsWith('You are not sure') && !all.some((x) => x.title === 'A colleague looks with you') && g.view().phase === 'live' && g.view().hosts[a.host].status !== 'isolated') expect(g.view().alerts.find((x) => x.id === a.id)!.state).toBe('new'); }
     }
   });
 });

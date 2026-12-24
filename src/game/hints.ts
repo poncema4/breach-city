@@ -70,6 +70,7 @@ function tip(v: GameView, moves: Move[], tired: (id: string) => boolean): GameVi
   if (move.id.startsWith('isolate:') && v.hosts[move.to!].status !== 'compromised') return { text: 'There is no time to check this one. Cut the machine off first and ask later.', move: move.id };
   const care = careFor(v.scenario.id, move.id);
   if (care) return { text: care.words.hint, move: move.id };
+  if (move.clues?.some((c) => c.label === 'You saw')) return { text: fill('We are not sure about {to} yet. Look once more and take your time, because the first look makes the second one quicker.', move), move: move.id };
   return { text: hintOf(move), move: move.id };
 }
 /** The jobs that come up most get more than one way to say it. */

@@ -6,6 +6,7 @@ import { classic, storyOf } from './stories';
 import type { StepAct } from './story';
 import { untie } from './steps';
 import type { Show } from './types';
+import type { Evidence } from '../tools/types';
 import { HUNT } from './setup';
 import { personAt } from '../content/inside';
 import { addHeat, alive, cap, clock, luck, emit, host, KEYS, listed, moment, plural, span, the, whoLong, type Act, type KeyId, type State, type TrueAlert } from './state';
@@ -81,7 +82,31 @@ export function finishDefend(s: State, a: Act): void {
   if (d > 0.15 && a.kind === 'isolate') e.detail += ' You moved people to other machines first, so fewer of them lost their work.';
   if (d < -0.15 && a.kind === 'isolate') e.detail += ' You did not warn anyone, and more people lost their work than necessary.';
   if (d > 0 && looks && s.phase === 'live') e.detail += secondLook(s, d);
-  if (d < 0 && looks && s.difficulty !== 'guided') e.detail += heavyHands(s, -d);
+}
+
+/** In these records the name and the deed make one sentence. */
+const JOINED = new Set(['login', 'proof', 'traffic', 'blocked']);
+/** What even hasty eyes have seen. It never says whether somebody is there. */
+function glimpseOf(ev: Evidence, a: Act, n: number): string | undefined {
+  if (ev.kind === 'call' && a.kind !== 'check') return undefined;
+  const calm = ev.lines.filter((l) => !l.odd), lines = a.kind === 'check' ? [...ev.lines.filter((l) => l.odd).slice(0, 1), ...calm] : calm, l = lines[n];
+  if (!l) return undefined;
+  if (a.kind === 'look') return `${cap(l.what)} starts by itself here, and that is normal.`;
+  const who = l.who && (a.kind !== 'check' || JOINED.has(ev.kind)) && !/^(an?|the|one|\d+) /i.test(l.what) ? `${l.who} ` : '';
+  return `${cap(`${who}${l.what}`)}.${l.usual ? ` Usual: ${l.usual}.` : ''}`;
+}
+/** Below ordinary work the tool says that nothing is proven, and so does the game. The question stays open, and the next look is quicker. */
+export function finishUnsure(s: State, a: Act, ev: Evidence): void {
+  const was = s.glimpses.get(a.id) ?? { times: 0, seen: [] }, seen = glimpseOf(ev, a, was.times);
+  s.glimpses.set(a.id, { times: was.times + 1, seen: seen ? [...was.seen, seen] : was.seen });
+  emit(s, 'defender', 'defender', { title: `You are not sure yet about ${ev.where}`, detail: `Something was missed, so this proves nothing either way.${seen ? ` One thing you did see. ${seen}` : ''}${s.difficulty === 'guided' ? '' : heavyHands(s, 0.5 - s.skill)}`, seen: true, from: 'soc', to: a.to || 'soc' });
+}
+/** Nobody is left alone with a question for ever. After a few tries a colleague reads the same thing, and that takes longer. */
+export const HELP_AFTER = (s: State) => (s.difficulty === 'guided' ? 2 : 3);
+export function colleagueLooks(s: State, a: Act, where: string): void {
+  s.glimpses.delete(a.id);
+  emit(s, 'defender', 'defender', { title: 'A colleague looks with you', detail: `You ask somebody with fresh eyes about ${where}. It costs a few more minutes, and now you know.`, seen: true, from: 'soc', to: a.to || 'soc' });
+  carryOut(s, a);
 }
 
 /** Clumsy searching can be felt on the other side, and whoever is there starts to hurry. Said whether or not somebody is. */
@@ -123,21 +148,18 @@ export function carryOut(s: State, a: Act): void {
     case 'check': {
       const alert = s.alerts.find((x) => x.id === a.id.slice(6))!;
       if (alert.state !== 'new') return say('Already explained', 'The machine behind this alert has been dealt with.');
-      // Rushed reading misses things, and it says so. The alert stays open and the time is gone.
-      if (mine && s.skill < 0.5 && s.roll() < (0.5 - s.skill) * (classic(s) ? 0.7 : 1.2)) return say(`You are not sure about ${the(alert.host)}`, 'You read the lines too quickly, and one of them does not fit the rest. Look at the times and the addresses again.');
       alert.handled = s.minute;
       return verdict(s, alert, say);
     }
     case 'look': {
       const infected = s.infected.has(to) && s.status[to] === 'compromised';
-      const hasty = mine && infected && s.skill < 0.5 && s.roll() < (0.5 - s.skill) * (classic(s) ? 0.7 : 1.2), missed = hasty || (infected && s.wiped.has(to) && !s.defenses.has('logging') && luck(s, a.id) < 0.5);
+      const missed = infected && s.wiped.has(to) && !s.defenses.has('logging') && luck(s, a.id) < 0.5;
       if (infected && !missed) {
         confirm(s, to);
         note(s, to, 'Intruder found', false);
         if (to === 'vpn' && s.scenario.id === 'forgotten-login') s.oldLoginFound = true;
         return say(`${mine ? 'You find' : 'Security finds'} ${mine ? 'an intruder' : 'you'} on ${the(to)}`, mine ? story(s, to) : NOTICED, visible(s, to));
       }
-      if (hasty) return say(`You are not sure about ${the(to)}`, 'You found nothing, and you skipped the list of programs that start by themselves. Somebody should look again.', true);
       s.suspected.delete(to);
       note(s, to, missed ? 'Nothing found, but the records have holes' : 'Clean', !missed);
       s.alerts.filter((x) => x.host === to && x.state === 'new' && !infected).forEach((x) => { x.state = x.real ? 'closed' : 'false-alarm'; x.handled = s.minute; x.finding = x.real ? stoppedText(s, x) : innocentReason(s, x); });
@@ -164,7 +186,7 @@ export function carryOut(s: State, a: Act): void {
       return say(`${personAt(to) ? whoLong(to) : cap(the(to)).replace(' laptop', '')} answers the phone`, `"${said}"`, mine);
     }
     case 'hunt': {
-      const zone = a.id.slice(5) as SegmentId, p = HUNT[s.difficulty] + (s.defenses.has('logging') ? 0.2 : 0) + (s.defenses.has('edr') ? 0.15 : 0) + (mine ? Math.min(0, s.skill - 0.5) : 0);
+      const zone = a.id.slice(5) as SegmentId, p = HUNT[s.difficulty] + (s.defenses.has('logging') ? 0.2 : 0) + (s.defenses.has('edr') ? 0.15 : 0);
       const found = alive(s).filter((h) => host(h).segment === zone && !s.confirmed.has(h) && luck(s, h) < p);
       found.forEach((h) => { confirm(s, h); note(s, h, 'Intruder found', false); });
       if (found.includes('vpn') && s.scenario.id === 'forgotten-login') s.oldLoginFound = true;
