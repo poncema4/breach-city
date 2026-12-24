@@ -88,11 +88,18 @@ async function search(typed: string): Promise<Found[]> {
     .map((q) => ({ page: q.d.page, sure: q.met >= 0.6, answer: answerOf(q.d.page, new Map(wide.filter((w) => !q.d.name.has(w) && !named.has(w)).map((w) => [w, value(w)]))) }));
 }
 
-export interface Now { /** What the game would advise at this moment, if hints are allowed. */ advice?: string; /** Questions that fit what is on screen. */ ideas: string[] }
+/** The moves a question is about: those that share its words, or the first few. */
+export function closest(list: { name: string; why: string }[], q: string): { name: string; why: string }[] {
+  const ask = new Set(words(q, true)), rated = list.map((m) => ({ m, s: words(m.name).filter((w) => ask.has(w)).length })).sort((a, b) => b.s - a.s); return rated[0]?.s ? rated.filter((x) => x.s === rated[0].s).slice(0, 2).map((x) => x.m) : list.slice(0, 3);
+}
+
+export interface Now { /** What the game would advise at this moment, if hints are allowed. */ advice?: string; /** What cannot be done yet, and the reason. */ locked?: { name: string; why: string }[]; /** Questions that fit what is on screen. */ ideas: string[] }
 export function openAsk(now: Now, learn: (id: string) => void, enter: (door: Door, about?: string) => void) {
   const out = h('div', { class: 'answers', 'aria-live': 'polite' }), input = h('input', { type: 'text', maxlength: 160, placeholder: 'For example: how do I play?', 'aria-label': 'Your question', autocomplete: 'off' });
   const answer = async (q: string) => {
     const text = q.trim(); if (!text) return; input.value = text;
+    const barred = /\b(why )?(can.?t|cannot|can not|couldn.?t|unable|not able|won.?t|locked|greyed|not possible|not allowed)\b/i.test(text) && /\b(i|me|my|we|move|button|it)\b/i.test(text) ? closest(now.locked ?? [], text) : [];
+    if (barred.length) { out.replaceChildren(h('p', { class: 'q' }, text), h('div', { class: 'k' }, h('p', {}, barred.length > 1 ? 'These things are not possible yet, and this is why.' : 'Not yet, and this is why.')), ...barred.map((m) => h('div', { class: 'k' }, h('b', {}, m.name), h('p', {}, m.why)))); return; }
     const lost = /what (should|do|can) i do( now| next)?\W*$|what now|help me|stuck|next move|hint/i.test(text), hits = lost && now.advice ? [] : await lookUp(text), top = hits[0];
     out.replaceChildren(h('p', { class: 'q' }, text), ...(lost && now.advice ? [h('div', { class: 'k' }, h('p', {}, now.advice))] : !top ? [h('div', { class: 'k' }, h('p', {}, 'I have nothing on that. I know this game, computer attacks, defenses and real breaches. Try one plain word, such as backups, password or phishing.'), h('button', { class: 'link', onclick: () => enter('howto') }, 'Show me how to play'))]
       : ([!top.sure && h('div', { class: 'k' }, h('p', {}, 'I am not sure I have an answer to that. These pages come closest.')), ...hits.map((f, i) => h('div', { class: 'k' }, h('b', {}, f.page.name), (i === 0 && top.sure) && h('p', {}, f.answer), f.page.go && h('button', { class: 'link', onclick: () => enter(f.page.go![0], f.page.id) }, f.page.go[1]), f.page.learn && h('button', { class: 'link', onclick: () => learn(f.page.learn!) }, i === 0 && top.sure ? 'Read the whole page' : 'Read this')))] as (HTMLElement | false)[]).filter((x) => x !== false)));

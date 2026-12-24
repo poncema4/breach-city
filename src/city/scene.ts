@@ -192,7 +192,7 @@ export async function createCity(canvas: HTMLCanvasElement, progress: (f: number
     renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); composer.setPixelRatio(ratio); composer.setSize(w, h); bloom.resolution.set(w / 2, h / 2);
     bloom.enabled = s.bloom; water.every = s.mirrorEvery;
   };
-  const governor = new Governor(quality, (q, s) => { quality = q; squeeze = s; applyQuality(); });
+  const governor = new Governor(quality, (q, s) => { quality = q; squeeze = s; applyQuality(); dispatchEvent(new Event('breach:simpler')); });
 
   /** Which rooms fit into each building. Worked out beside the city once it runs, or on the spot if somebody is quicker. */
   const plans = new Map<number, { section: Section; need: number }>(), wants = HOSTS.map((h) => { const inside = insideOf(h.id); return { need: needOf(inside), rooms: inside.floors.length }; });
