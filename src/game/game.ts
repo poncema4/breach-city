@@ -19,7 +19,7 @@ import { habitsOf } from './people';
 import { attackHolds, goals, outage, disruptionOf } from './rules';
 import { costOf, expected } from './cost';
 import { foeOf, LOCK, LOOK, paceOf, SHUT, WARN } from './setup';
-import { addHeat, alarm, alive, createState, emit, held, listed, mentionsIn, varied, type Act, type Overrides, type State } from './state';
+import { addHeat, alarm, alive, createState, emit, held, listed, mentionsIn, span, varied, type Act, type Overrides, type State } from './state';
 import type { CreateGame, Game, GameEvent, GameView, Move } from './types';
 import type { DefenseId } from '../sim/types';
 import { canContinue, viewFor } from './view';
@@ -140,7 +140,7 @@ function tellBar(s: State): void {
   while (s.told && s.heat < LINES[s.told - 1][0] - 10) s.told--;
   // The screen shows whole numbers, so the lines are crossed by whole numbers too.
   const now = LINES.filter(([at]) => Math.round(s.heat) >= at).length;
-  if (now <= s.told || s.heat >= 100) return;
+  if (now <= s.told || s.heat >= 100 || goals(s).every((g) => g.done)) return;
   s.told = now;
   // One turn, one announcement: the highest line it reached. A lower one that was said on the way there is taken back.
   const old = lineIn(s);
@@ -168,13 +168,21 @@ function tellTime(s: State): void {
   if (s.facts.has('fix-out') && !before.has('fix-out')) emit(s, 'defender', 'info', { title: 'The supplier publishes a fix', detail: 'It closes the hole for everyone who installs it. It does not throw anyone out.', from: 'internet', to: 'partner', show: 'fix-arrives', seen: true });
 }
 
+/** A city that is shut is quiet, and a player who waits for the end has to hear that it will not come by itself. */
+function tellShut(s: State): void {
+  s.shutAll++;
+  if (++s.shutFor % 180 !== 60) return;
+  const what = [s.outsideBlocked && 'the outside connection', s.bridgeUp && 'the server bridge', s.portUp && 'the port bridge', s.paymentsHeld && 'every payment'].filter((x): x is string => !!x);
+  emit(s, 'defender', 'info', { title: 'You keep the city shut, and the day stands still', detail: `${what.length ? `You have held ${listed(what)} for ${span(s.shutFor)}.` : `You have kept that door shut for ${span(s.shutFor)}.`} Attackers do not go home because of that. They wait until you open again, and so do the outside experts. Clean up what you know about, change stolen passwords, and then open.`, from: 'soc', to: 'soc', seen: true });
+}
+
 /** Runs the city for a number of minutes. Stops early when `stop` says so or the game ends. */
 function run(s: State, minutes: number, stop: () => boolean = () => false): void {
   for (let i = 0; i < minutes && s.phase === 'live' && !stop(); i++) {
     s.minute++;
     s.lostWork += outage(s) / 240;
     // Holding everything shut does not make an attacker go home, it only makes them wait.
-    if (s.side === 'defender' && (s.bridgeUp || s.outsideBlocked || s.portUp || s.paymentsHeld || storyOf(s)?.held?.(s))) s.deadline++;
+    if (s.side === 'defender' && (s.bridgeUp || s.outsideBlocked || s.portUp || s.paymentsHeld || storyOf(s)?.held?.(s))) { s.deadline++; tellShut(s); } else s.shutFor = 0;
     tellTime(s);
     surprise(s);
     // Cold goods forgive an hour without orders, and not much more.
@@ -318,7 +326,7 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
           s.glimpses.delete(act.id); finishDefend(s, act); run(s, minutes);
           for (const h of s.knewAt.keys()) if (!known.has(h)) s.knewAt.set(h, s.minute);
         }
-        else { run(s, minutes); if (s.phase === 'live') finishDefend(s, act); }
+        else { s.atWork = act; run(s, minutes); s.atWork = undefined; if (s.phase === 'live') finishDefend(s, act); }
       }
       s.skill = 0.5;
       // A job with an unclear result is not done, so nothing speaks against doing it again.

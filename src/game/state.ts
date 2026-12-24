@@ -105,6 +105,12 @@ export interface State {
   entriesUsed: number;
   waits: number;
   hops: { from: string; to: string; minute: number }[];
+  /** Machines that were entered from outside, in order. */
+  doors: string[];
+  /** Minutes with a big lever pulled: in a row, and in the whole game. */
+  shutFor: number; shutAll: number;
+  /** The job that the defender is doing while time runs. */
+  atWork?: Act;
   wiped: Set<string>;
   /** Logins stolen from each machine, and what the traces there proved to the defender. */
   stolen: Map<string, Set<KeyId>>; proven: Map<string, KeyId[]>;
@@ -183,7 +189,7 @@ export function createState(o: Choice, over: Overrides = {}): State {
     infected: new Map(), known, knownDefenses: new Set(),
     keys: new Set(o.scenario === 'forgotten-login' ? ['contractor'] : []), done: new Set(prior.filter((x) => x.startsWith('done:')).map((x) => x.slice(5))), packed: new Map(), sent: new Set(),
     heat: 0, peakHeat: 0, repaired: REPAIRED[Math.floor(roll() * REPAIRED.length)],
-    deskFooled: false, updatePoisoned: false, backupsDead: false, entriesUsed: 0, waits: 0, hops: [], wiped: new Set(), stolen: new Map(), proven: new Map(), excuses: new Set(), everInfected: new Set(),
+    deskFooled: false, updatePoisoned: false, backupsDead: false, entriesUsed: 0, waits: 0, hops: [], doors: [], shutFor: 0, shutAll: 0, wiped: new Set(), stolen: new Map(), proven: new Map(), excuses: new Set(), everInfected: new Set(),
     alerts: [], arriving: [], confirmed: new Set(), knewAt: new Map(), cutAt: new Map(), suspected: new Set(), accountsChecked: false, checked: new Map(), staffSaid: new Map(), closed: new Set(), oldLoginFound: false,
     bridgeUp: false, cablesStopped: false, outsideBlocked: false, updatesOff: false, portUp: false, onPaper: false, paymentsHeld: false, phonesFrozen: false, coldMinutes: 0, facts: new Set(prior.filter((x) => !x.startsWith('done:'))), tries: new Map(), noticeAt: Math.round(WINDOW[o.difficulty].notice * (0.8 + (o.seed * 37 % 40) / 100)), fixAt: Math.round(WINDOW[o.difficulty].fix * (0.85 + (o.seed * 53 % 30) / 100)), backupsLocked: false, backupsChecked: false, lostWork: 0, usual: new Map(),
     attackIdleUntil: 2 + Math.floor(roll() * 10), defendIdleUntil: Math.floor(tuning.respond / 2), defendLast: new Map(),

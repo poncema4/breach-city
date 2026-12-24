@@ -69,7 +69,8 @@ function defenderHost(s: State, id: string, open: number): HostView {
   const shut = id === 'partner' && s.facts.has('shielded') ? 'You shut this door, and partners are waiting' : h.segment === 'port' && s.portUp ? 'The port bridge is up' : id === 'fin-01' && s.paymentsHeld ? 'You paused every payment' : h.segment === 'core' && s.bridgeUp ? 'The server bridge is up' : undefined;
   if (shut) facts.push({ label: 'Closed for now', value: shut, good: false });
   if (open) facts.push({ label: 'Open alerts', value: String(open), good: false });
-  if (s.suspected.has(id)) facts.push({ label: 'Evidence', value: 'Records on another machine point here', good: false });
+  // A machine that is off the network needs no more pointing at.
+  if (s.suspected.has(id) && status === 'suspicious') facts.push({ label: 'Evidence', value: 'Records on another machine point here', good: false });
   const c = s.checked.get(id);
   if (c) facts.push({ label: `Checked at ${clock(c.minute)}`, value: c.note, good: c.good });
   const said = s.staffSaid.get(id);

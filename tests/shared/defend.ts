@@ -8,6 +8,8 @@ import type { Difficulty, Game, ScenarioId } from '../../src/game/types';
 /** Bots play the defender through the public interface only. */
 
 const SEEDS = 40;
+/** Forty games can miss the true rate by fifteen points, so good play is measured over more of them. */
+const CAREFUL = 120;
 const roads = new Map<string, number>();
 /** Steps on the road between two places. Throws when there is no road. */
 const road = (a: string, b: string) => { const k = `${a}>${b}`; if (!roads.has(k)) roads.set(k, route(a, b).points.length); return roads.get(k)!; };
@@ -56,10 +58,11 @@ describe(`playing the defender`, () => {
           if (e.winner === 'defender') panic++;
         }
       }
-      const pc = (n: number) => (n / SEEDS) * 100;
-      table.push(`${s.id.padEnd(18)} ${difficulty.padEnd(9)} careful ${pc(good).toFixed(0).padStart(3)}%  nothing at all ${pc(idle).toFixed(0).padStart(3)}%  buys then sleeps ${pc(shopper).toFixed(0).padStart(3)}%  cuts everything ${panic}/8`);
-      expect(pc(good), `${s.id} ${difficulty}`).toBeGreaterThanOrEqual(RANGE[difficulty][0]);
-      expect(pc(good), `${s.id} ${difficulty}`).toBeLessThanOrEqual(RANGE[difficulty][1]);
+      for (let seed = SEEDS; seed < CAREFUL; seed++) { const g = newGame({ scenario: s.id, side: 'defender', difficulty, seed }); playDefense(g); if (g.view().ending!.winner === 'defender') good++; }
+      const pc = (n: number) => (n / SEEDS) * 100, rate = (good / CAREFUL) * 100;
+      table.push(`${s.id.padEnd(18)} ${difficulty.padEnd(9)} careful ${rate.toFixed(0).padStart(3)}%  nothing at all ${pc(idle).toFixed(0).padStart(3)}%  buys then sleeps ${pc(shopper).toFixed(0).padStart(3)}%  cuts everything ${panic}/8`);
+      expect(rate, `${s.id} ${difficulty}`).toBeGreaterThanOrEqual(RANGE[difficulty][0]);
+      expect(rate, `${s.id} ${difficulty}`).toBeLessThanOrEqual(RANGE[difficulty][1]);
       expect(pc(idle), `${s.id} ${difficulty} idle`).toBe(0);
       expect(pc(shopper), `${s.id} ${difficulty} shopper`).toBeLessThanOrEqual(50);
     }

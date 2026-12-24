@@ -1,5 +1,6 @@
 import { alive, cap, clock, emit, listed, moment, plural, span, the, type Moment, type State } from './state';
 import { spokenName } from './defenses';
+import { finishDefend } from './defend-run';
 import { storyOf } from './stories';
 import { goals, uptime } from './rules';
 import type { Ending, Side } from './types';
@@ -8,6 +9,10 @@ export type Reason = 'goal' | 'lights-out' | 'settled' | 'caught' | 'time' | 'lo
 
 export function finishGame(s: State, winner: Side, reason: Reason): void {
   if (s.phase === 'over') return;
+  // Whoever is setting up a machine when the attackers leave gets to finish it.
+  const job = s.atWork;
+  s.atWork = undefined;
+  if (job && winner === 'defender' && s.status[job.to ?? ''] === 'isolated' && (job.kind === 'restore' || job.kind === 'reconnect' && !s.infected.has(job.to!))) finishDefend(s, job);
   s.phase = 'over';
   const encrypted = Object.values(s.status).filter((x) => x === 'encrypted' || x === 'damaged').length;
   const stillIn = alive(s).length, stolen = s.sent.size > 0, work = uptime(s);
@@ -82,7 +87,8 @@ function tale(s: State, won: boolean, how: NonNullable<Ending['outcome']>, work:
   }
   const promise = s.task.kept ? (broken(s) ? s.task.sorry! : won ? s.task.proud! : '') : '';
   if (won) {
-    const story = first ? `It began at ${first}, and ${lost.length ? `you cut off ${lost.length === 1 ? the(last!) : plural(lost.length, 'machine')} ${inside.length ? `along the way. ${inside.some((h) => lost.includes(h)) ? `They came back later, and they still held ${listed(inside.map(the))} when the day ended` : `They still held ${listed(inside.map(the))} when the day ended`}` : 'to end it'}` : inside.length ? `they still held ${listed(inside.map(the))} when the day ended` : 'it ended there'}.` : s.entriesUsed ? `They tried ${plural(s.entriesUsed, 'way')} in within ${time}.` : `They never found a way in within ${time}.`;
+    const later = [...new Set(s.doors)].filter((h) => h !== s.first).at(-1);
+    const story = first ? `It began at ${first}${later ? `, they found another way in at ${the(later)}` : ''}, and ${lost.length ? `you cut off ${lost.length === 1 ? the(last!) : plural(lost.length, 'machine')} ${inside.length ? `along the way. ${inside.some((h) => lost.includes(h)) ? `They came back later, and they still held ${listed(inside.map(the))} when the day ended` : `They still held ${listed(inside.map(the))} when the day ended`}` : 'to end it'}` : inside.length ? `they still held ${listed(inside.map(the))} when the day ended` : 'it ended there'}.` : s.entriesUsed ? `They tried ${plural(s.entriesUsed, 'way')} in within ${time}.` : `They never found a way in within ${time}.`;
     return { ...(how === 'price' ? { title: broken(s) ? 'You won the day and lost the promise' : 'Saved, with a few scars' } : {}), text: `${story} ${promise || (work < 80 ? `Only ${work}% of the work got done.` : '')}`.trim() };
   }
   if (how === 'near') { const h = [...s.knewAt.entries()].at(-1); return { title: 'So close', text: `${h ? `You had found them on ${the(h[0])} after ${span(h[1])}, and they were still faster.` : `You knew who was behind it, and they were still faster.`} ${promise}`.trim() }; }
@@ -181,7 +187,8 @@ function defenderMoments(s: State, winner: Side, work: number, reason: Reason): 
     const knew = s.knewAt.get(a.host);
     if (a.handled === undefined && knew !== undefined) continue;
     const until = a.handled ?? s.minute, wait = until - a.minute, spread = new Set(s.hops.filter((h) => h.minute > a.minute && h.minute <= until).map((h) => h.to)).size;
-    const more = spread ? `While it waited they reached ${plural(spread, 'more machine')}.` : 'You were lucky that they did not move on in that time.';
+    const later = s.hops.some((h) => h.from === a.host && h.minute > until);
+    const more = spread ? `While it waited they reached ${plural(spread, 'more machine')}.` : later ? 'They moved on from there later, before anyone stopped them.' : 'You were lucky that they did not move on from there.';
     const tag = `wait:${waits < 2 ? a.host : 'more'}`;
     const tried = s.glimpses.get(`check:${a.id}`)?.times;
     if (a.handled === undefined && tried && wait >= 10) { waits++; moment(s, { minute: a.minute, title: `${cap(the(a.host))} stayed a question`, learn: 'incident-response', good: false, weight: 8 + spread, tag, lesson: `At ${clock(a.minute)} an alert about ${the(a.host)} came in, and it was real. You read it ${tried > 1 ? `${tried} times` : 'once'} in a hurry and never knew for certain. ${spread ? more : 'A slower look would have told you.'}` }); }
@@ -189,6 +196,10 @@ function defenderMoments(s: State, winner: Side, work: number, reason: Reason): 
     else if (a.handled !== undefined && wait >= 20) { waits++; moment(s, { minute: a.minute, title: `${cap(the(a.host))} had to wait`, learn: 'incident-response', good: false, weight: 6 + spread, tag, lesson: `The alert about ${the(a.host)} waited ${span(wait)}. ${more}` }); }
     else if (a.handled !== undefined && a.finding?.includes('Someone else controls')) moment(s, { minute: until, title: `Quick eyes on ${the(a.host)}`, learn: 'incident-response', good: true, weight: 5, tag: 'quick', lesson: `The alert about ${the(a.host)} was checked within ${span(Math.max(1, wait))}. The faster you know, the less there is to clean up.` });
   }
+  if (s.shutAll >= 180) moment(s, { title: 'You kept the city shut', learn: 'network-isolation', good: false, weight: 12, tag: 'shut', lesson: `For ${span(s.shutAll)} the big switches were off. That stops an attack, and it does not end one, because attackers simply wait. The quiet is there to clean machines and change passwords, and then the city has to open again.` });
+  // Silence is not safety, and nobody can know that from the silence itself.
+  const rang = new Set(s.alerts.filter((a) => a.real).map((a) => a.host)), silent = [...s.everInfected].filter((h) => !rang.has(h));
+  if (silent.length >= 2 && !s.defenses.has('edr')) moment(s, { title: `Silence took ${plural(silent.length, 'machine')}`, learn: 'edr', good: false, weight: 9, tag: 'silent', lesson: `Nothing rang when they took ${listed(silent.slice(0, 4).map(the))}${silent.length > 4 ? ' and others' : ''}. Endpoint detection watches every machine and would have reported most of it.` });
   // Only the last cut ends an attack, and only when it really did.
   const last = s.moments.filter((m) => m.tag?.startsWith('cut:')).at(-1);
   if (reason === 'gave-up' && last && !alive(s).length) { last.lesson = last.lesson.replace(/That ended their hold.*$/, 'By the end they had nothing left to hold on to.'); last.weight += 2; }
