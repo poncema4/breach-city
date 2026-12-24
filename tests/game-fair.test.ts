@@ -15,7 +15,7 @@ function shift(g: Game, wait: number) {
   for (let n = 0; n < 160 && g.view().phase !== 'over'; n++) {
     const v = g.view(), a = v.alerts.find((x) => x.state === 'new'), m = a && g.moves().find((x) => !x.locked && x.id.startsWith('check:') && x.to === a.host);
     if (!m) { g.advance(10); continue; }
-    const said = g.play(m.id, { skill: 0.9 }).some((e) => e.title.startsWith('The alert is real')); if (!said || g.view().phase === 'over') continue;
+    const said = g.play(m.id, { skill: 0.9 }).some((e) => /^(The alert is real|You find an intruder)/.test(e.title)); if (!said || g.view().phase === 'over') continue;
     told.set(a!.host, g.view().minute); if (wait) g.advance(wait);
     const off = g.moves().find((x) => !x.locked && x.id === `isolate:${a!.host}`); if (off && g.view().phase === 'live') { g.play(off.id, { skill: 0.9 }); cut++; }
   }

@@ -203,7 +203,7 @@ export function carryOut(s: State, a: Act): void {
       return say('The list of accounts is tidy', s.keys.has('spare') && s.keys.delete('spare') ? 'One account had no owner. It was made today, and now it is closed.' : 'Every login belongs to someone who works here.', mine);
     case 'isolate': {
       if (s.status[to] === 'encrypted' || s.status[to] === 'isolated') return;
-      const bad = s.infected.has(to);
+      const bad = s.infected.has(to), named = s.alerts.some((x) => x.host === to && x.cure && x.state === 'confirmed');
       const cost = importance(to);
       say(`${mine ? 'You cut' : 'Security cuts'} off ${the(to)}`, !mine ? 'You lose this machine. They know someone is here now.' : s.confirmed.has(to) ? 'Whoever was steering it is holding a dead rope.' : 'It cannot reach anything, and nothing can reach it.', mine || bad, [{ host: to, status: 'isolated' }]);
       if (mine && bad && s.attackJob?.act.kind === 'encrypt' && s.attackJob.act.from === to) moment(s, { title: 'You kept the lights on', learn: 'network-isolation', good: true, weight: 11, tag: 'saved', lesson: `Machines were about to be locked from ${the(to)}, and you cut it off in time. When files are being scrambled, acting first is right.` });
@@ -217,6 +217,7 @@ export function carryOut(s: State, a: Act): void {
         lesson: `At ${clock(knew!)} you had proof of an intruder on ${the(to)}. You cut it off ${span(late)} later. ${since ? `In that time they reached ${plural(since, 'more machine')} from there.` : 'They could have used every one of those minutes.'}` });
       else if (bad) moment(s, { title: `${cap(the(to))} was cut off`, learn: 'network-isolation', good: mine, weight: 6 + (host(to).segment === 'core' ? 2 : 0), tag: `cut:${s.moments.filter((m) => m.tag?.startsWith('cut:')).length < 2 ? to : 'more'}`,
         lesson: `At ${clock(s.minute)} ${the(to)} was taken off the network with the intruder still inside. ${mine ? 'That ended their hold on this one machine. The next question was where else they were.' : 'A second foothold somewhere else is what keeps an attack alive after this.'}` });
+      else if (mine && named) moment(s, { title: `${cap(the(to))} was not the way in`, learn: 'network-isolation', good: false, weight: 5, tag: 'clean', lesson: `At ${clock(s.minute)} you cut off ${the(to)}. The alert was real, but they were using somebody's name and not this machine. Taking the name away is what ends that.` });
       else if (mine && !s.confirmed.has(to)) moment(s, { title: `${cap(the(to))} was healthy`, learn: 'network-isolation', good: false, weight: cost >= 5 ? 8 : 3, tag: cost >= 5 ? `clean:${to}` : 'clean', lesson: `At ${clock(s.minute)} you cut off ${the(to)}, and nobody was in it. ${cost >= 5 ? 'Many people lost their tools for nothing.' : 'One team lost time.'} A quick check would have told you.` });
       return;
     }
@@ -275,9 +276,10 @@ const pastText = (s: State, a: TrueAlert) => (s.side === 'attacker' || a.stopped
 const sorry = (a: TrueAlert) => (['odd-request', 'new-number', 'desk', 'new-payee', 'split-pay', 'big-pay'].includes(a.kind) ? 'Somebody asked me for something, and I helped. Now I think it was a stranger.' : 'That was not me. It has not happened again since.');
 
 /** A person or an account turned out to be the way in. There is no machine to cut off, and the story decides what follows. */
-function prove(s: State, a: TrueAlert, v: { finding: string; about?: string; then?: () => void }): void {
-  a.state = 'confirmed'; a.handled = s.minute; a.finding = v.finding; if (v.about) a.about = v.about;
-  for (const x of s.alerts) if (x !== a && x.host === a.host && x.kind === a.kind && x.state === 'new' && x.real) { x.state = 'confirmed'; x.handled = s.minute; x.finding = v.finding; if (v.about) x.about = v.about; }
+function prove(s: State, a: TrueAlert, v: { finding: string; about?: string; cure?: string; then?: () => void }): void {
+  a.state = 'confirmed'; a.handled = s.minute; a.finding = v.finding; if (v.about) a.about = v.about; if (v.cure) a.cure = v.cure;
+  if (s.side === 'defender' && a.kind !== 'notice') note(s, a.host, 'An alert here was real', false);
+  for (const x of s.alerts) if (x !== a && x.host === a.host && x.kind === a.kind && x.state === 'new' && x.real) { x.state = 'confirmed'; x.handled = s.minute; x.finding = v.finding; if (v.about) x.about = v.about; if (v.cure) x.cure = v.cure; }
   if (s.side === 'attacker') alarm(s, FOUND, `security understood an alert about ${the(a.host)}`);
   if (s.side === 'defender' && a.kind !== 'notice') moment(s, { title: 'You asked the right question', learn: 'incident-response', good: true, weight: 7, tag: 'asked', lesson: `At ${clock(s.minute)} you found out that an alert about ${the(a.host)} was real. ${v.finding}` });
   v.then?.();
@@ -295,7 +297,8 @@ const asSecurity = (t: string) => t.replace(/^You (\w+)/, (_, w: string) => `Sec
 
 /** Closes every alert about a machine that has been dealt with, and says so. */
 function settleAlerts(s: State, h: string, what: string): void {
-  for (const x of s.alerts) if ((x.host === h && !x.about || x.about === h) && (x.state === 'new' || x.state === 'confirmed')) {
+  // Switching a machine off does not end a stolen login, so that alert stays open until the login is dealt with.
+  for (const x of s.alerts) if ((x.host === h && !x.about || x.about === h) && (x.state === 'new' || x.state === 'confirmed' && (!x.cure || x.kind === 'notice'))) {
     x.finding = x.finding ? `${x.finding} ${x.about ? what.replace('this machine', the(h)) : what}` : `${what} Nobody had looked at this alert before that.`;
     x.state = 'closed'; x.handled ??= s.minute;
   }
@@ -317,9 +320,10 @@ function killKeys(s: State, keys: KeyId[], say: Say, title: string, detail: stri
 function verdict(s: State, alert: TrueAlert, say: Say): void {
   const mine = s.side === 'defender';
   const own = storyOf(s)?.verdict?.(s, alert);
-  if (own) { prove(s, alert, own); return say(mine ? (alert.kind === 'notice' ? 'The warning is about your program' : `The alert is real: ${the(alert.host)}`) : alert.kind === 'notice' ? 'Security read about the hole' : 'Security is onto your story', mine ? own.finding : 'They asked the right person the right question. Expect them to act.', true); }
+  if (own) { prove(s, alert, own); return say(mine ? (alert.kind === 'notice' ? 'The warning is about your program' : `The alert is real: ${own.name ?? the(alert.host)}`) : alert.kind === 'notice' ? 'Security read about the hole' : 'Security is onto your story', mine ? own.finding : 'They asked the right person the right question. Expect them to act.', true); }
   const h = alert.host, inside = s.infected.has(h) && s.status[h] === 'compromised', seen = visible(s, h);
-  if (!alert.real && inside) alert.finding = `This alert was nothing. But while you were there, you found something else. ${story(s, h)}`;
+  const beside = !alert.real && inside;
+  if (beside) { alert.beside = true; alert.finding = `The alert itself was harmless. ${innocentReason(s, alert)} But you found something else there. ${story(s, h)}`; }
   if (!alert.real && !inside) {
     alert.state = 'false-alarm';
     alert.finding = innocentReason(s, alert);
@@ -332,7 +336,7 @@ function verdict(s: State, alert: TrueAlert, say: Say): void {
     confirm(s, h);
     note(s, h, 'Intruder found', false);
     if (h === 'vpn' && s.scenario.id === 'forgotten-login' && !s.closed.has('contractor')) { s.oldLoginFound = true; alert.finding += ' They used the login of a contractor who left two years ago.'; }
-    return say(mine ? `The alert is real: ${the(h)}` : `Security finds you on ${the(h)}`, mine ? alert.finding! : NOTICED, seen);
+    return say(mine ? (beside ? `You find an intruder on ${the(h)}` : `The alert is real: ${the(h)}`) : `Security finds you on ${the(h)}`, mine ? alert.finding! : NOTICED, seen);
   }
   alert.state = 'closed';
   alert.finding = stoppedText(s, alert);

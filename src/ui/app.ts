@@ -376,18 +376,21 @@ export function createApp(city: City, reduced: boolean) {
     return out;
   }
 
-  const heatWord = (x: number) => (x < 12 ? 'Nobody has noticed you' : x < 35 ? 'Someone saw something odd' : x < 60 ? 'Somebody looks into it' : x < 85 ? 'They are searching for you' : 'They are about to catch you');
+  const heatWord = (x: number, risk = false) => (x < 12 && !risk ? 'Nobody has noticed you' : x < 35 ? 'Someone saw something odd' : x < 60 ? 'Somebody looks into it' : x < 85 ? 'They are searching for you' : 'They are about to catch you');
 
+  const CURES: Record<string, string> = { 'signout:admins': 'Sign everyone out', 'recall:bank': 'Ask the bank', 'warn:finance': 'Warn finance', 'shield:partner': 'Shut the door', 'fix:partner': 'Install the fix' };
   /** One alert, with everything you can do about it right on the card. */
   function alertCard(a: Alert, busy: boolean): Node {
-    const i = hostIndex(a.about ?? a.host), acts = moves.filter((m) => (m.to === a.host || m.to === a.about) && !m.locked && ['investigate', 'contain'].includes(m.group)), check = acts.find((m) => m.id === `check:${a.id}`), call = acts.find((m) => m.id.startsWith('call:')), cut = acts.find((m) => m.id === `isolate:${a.about ?? a.host}`);
+    const i = hostIndex(a.about ?? a.host), acts = moves.filter((m) => (m.to === a.host || m.to === a.about) && !m.locked && ['investigate', 'contain'].includes(m.group)), check = acts.find((m) => m.id === `check:${a.id}`), call = acts.find((m) => m.id.startsWith('call:')), target = a.about ?? a.host, cure = a.state === 'confirmed' ? moves.find((m) => m.id === a.cure && !m.locked) : undefined, ring = moves.find((m) => m.id === a.ring && !m.locked);
+    // A stolen name is not a machine, so nothing offers to unplug one for it.
+    const cut = a.state === 'confirmed' && a.cure && view?.hosts[target].status !== 'compromised' ? undefined : acts.find((m) => m.id === `isolate:${target}`);
     const button = (m: Move | undefined, text: string) => m && h('button', { 'data-key': `a:${m.id}`, disabled: busy, title: m.why, onclick: () => work(m) }, h('b', {}, text), h('small', {}, `${m.minutes} min`));
     const open = a.state === 'new' || a.state === 'confirmed';
     return h('div', { class: 'alert', 'data-sev': a.severity, 'data-state': a.state, 'data-urgent': a.urgent && a.state === 'new', 'data-on': selected === i },
       h('button', { class: 'where', 'data-key': `w:${a.id}`, onclick: () => choose(i) }, h('span', { class: 'num' }, clock(a.minute)), h('b', {}, a.title)),
       a.state === 'new' && h('code', {}, a.raw), h('p', {}, ...rich(a.finding ?? a.plain)),
-      h('small', { class: 'mark' }, a.state === 'new' && a.urgent ? 'Happening right now' : a.state === 'new' ? `Not checked yet, ${a.severity} priority` : a.state === 'confirmed' ? 'This is real' : a.state === 'false-alarm' ? 'False alarm' : 'Dealt with'),
-      open && (check || call || cut) && h('div', { class: 'acts' }, button(check, 'Check it'), button(call, 'Call them'), button(cut, 'Cut it off')));
+      h('small', { class: 'mark' }, a.state === 'new' && a.urgent ? 'Happening right now' : a.state === 'new' ? `Not checked yet, ${a.severity} priority` : a.state === 'confirmed' ? (a.beside ? 'Harmless alert, real intruder' : 'This is real') : a.state === 'false-alarm' ? 'False alarm' : 'Dealt with'),
+      open && (check || call || cut || cure || ring) && h('div', { class: 'acts' }, button(check, 'Check it'), button(ring, ring ? `Ring ${ring.to === 'itd-02' ? 'Ruben' : 'Margot'}` : ''), !ring && button(call, 'Call them'), button(cure, CURES[a.cure ?? ''] ?? 'Deal with it'), button(cut, 'Cut it off')));
   }
 
   const floorList = (): Node | null => !room ? null : h('div', { class: 'floors' }, h('h3', {}, 'What is in here'), ...[...room.floors].reverse().map((f) => { const fi = room!.floors.indexOf(f); return h('div', {}, h('b', {}, f.name), h('p', {}, f.about), h('div', { class: 'things' }, ...f.items.map((q, qi) => h('button', { 'data-key': `i${fi}-${qi}`, 'aria-pressed': String(item?.floor === fi && item.item === qi), class: [q.prize ? 'prize' : '', (q as RoomItem).state ?? ''].join(' ').trim(), onclick: () => showItem({ floor: fi, item: qi }) }, q.name)))); }));
@@ -429,9 +432,9 @@ export function createApp(city: City, reduced: boolean) {
     root.dataset.tab = small ? tab : ''; root.dataset.busy = String(busy); root.dataset.phase = view!.phase;
     regions.get('top')!.draw(JSON.stringify([v.heat, Math.round(v.uptime), Math.round(v.minute), paused, speed, skipping, prep, v.goals, v.timeLeft, v.meters, bump]), () => [
       h('div', { class: 'mission' }, h('b', {}, v.scenario.title, h('small', {}, LEVELS.find(([id]) => id === level)?.[1] ?? '')), h('span', {}, v.task.text)),
-      attack ? h('div', { class: 'meter', 'data-hot': v.heat >= 60, 'data-bump': !!bump?.bad }, tag('heat', heatWord(v.heat)), bump && h('b', { class: 'bump', 'data-bad': bump.bad }, bump.text), h('div', { class: 'track2', role: 'meter', 'aria-label': 'How close security is to catching you', 'aria-valuenow': Math.round(v.heat), 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: `transform:scaleX(${v.heat / 100})` })))
+      attack ? h('div', { class: 'meter', 'data-hot': v.heat >= 60, 'data-bump': !!bump?.bad }, tag('heat', heatWord(v.heat, !!v.risk)), bump && h('b', { class: 'bump', 'data-bad': bump.bad }, bump.text), h('div', { class: 'track2', role: 'meter', 'aria-label': 'How close security is to catching you', 'aria-valuenow': Math.round(v.heat), 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: `transform:scaleX(${v.heat / 100})` })))
         : h('div', { class: 'meter good', 'data-hot': v.uptime < 70, 'data-bump': !!bump?.bad }, tag('uptime', `${Math.round(v.uptime)}% of work is running`), bump && h('b', { class: 'bump', 'data-bad': bump.bad }, bump.text), h('div', { class: 'track2', role: 'meter', 'aria-label': 'Work still running', 'aria-valuenow': Math.round(v.uptime), 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: `transform:scaleX(${v.uptime / 100})` }))),
-      h('div', { class: 'num when' }, clock(v.minute)),
+      h('div', { class: 'num when' }, clock(v.minute), attack && v.timeLeft !== undefined && v.timeLeft <= 180 && v.phase === 'live' ? h('small', { 'data-last': v.timeLeft <= 60 }, `${clock(v.timeLeft)} left`) : null),
       null,
       !attack && !prep ? h('div', { class: 'speeds', role: 'group', 'aria-label': 'Time' }, h('button', { 'data-key': 'pause', 'aria-pressed': String(paused), 'aria-label': paused ? 'Let time run' : 'Pause', onclick: () => { paused = !paused; skipping = false; } }, icon(paused ? 'play' : 'pause')), ...[1, 3].map((n) => h('button', { 'data-key': `x${n}`, 'aria-pressed': String(!paused && !skipping && speed === n), onclick: () => { speed = n; paused = false; skipping = false; } }, `${n}x`)), h('button', { class: 'skip', 'data-key': 'skip', 'aria-pressed': String(skipping && !paused), title: 'Skip ahead until something happens', 'aria-label': 'Skip ahead until something happens', onclick: () => { skipping = true; paused = false; } }, icon('next'))) : null,
     ]);
@@ -454,8 +457,8 @@ export function createApp(city: City, reduced: boolean) {
     });
 
     const left = regions.get('story')!; if (!busy && left.el.dataset.at !== String(log.length)) { left.el.dataset.at = String(log.length); left.el.scrollTop = 0; } // what just happened is read from its headline
-    const right = regions.get('moves')!, place = `${selected}${room ? 'in' : ''}${item ? 'item' : ''}${busy ? '' : v.hint?.question ?? ''}${log.length}`, arrived = !busy && right.el.dataset.place !== place; if (arrived) right.el.dataset.place = place;
-    right.draw(JSON.stringify([list, busy, selected, room, item, v.hint, tool?.id, prep ? 0 : tools.length, workNote, v.budget, v.hosts[HOSTS[selected]?.id], v.defenses, verdict, v.news, v.now, paused, story?.title, small, readTo]), () => {
+    const right = regions.get('moves')!, place = `${selected}${room ? 'in' : ''}${item ? 'item' : ''}${busy ? '' : v.hint?.question ?? ''}${log.length}${innerWidth < 900 ? tab : ''}`, arrived = !busy && right.el.dataset.place !== place; if (arrived) right.el.dataset.place = place;
+    right.draw(JSON.stringify([list, busy, selected, room, item, v.hint, tool?.id, prep ? 0 : tools.length, workNote, v.budget, v.hosts[HOSTS[selected]?.id], v.defenses, verdict, v.news, v.now, paused, story?.title, small, readTo, v.risk]), () => {
       const id = HOSTS[selected]?.id, out: (Node | null)[] = [], hint = v.hint, best = hint?.move ? list.find((m) => m.id === hint.move && !m.locked) : undefined;
       /** Advice from a colleague, on the guided level. It points, it does not play. */
       const advice = (): Node | null => busy && !prep ? h('div', { class: 'advice watching' }, h('p', {}, attack ? 'Watch the city. Your move is on its way.' : 'Watch the city. Something is happening.')) : !hint ? null : h('div', { class: 'advice' }, h('p', {}, ...rich(hint.text)), best && !prep && h('div', { class: 'next' }, h('button', { class: 'primary', 'data-key': `do:${best.id}`, disabled: busy, onclick: () => work(best) }, toolOf(best) ? `Use the ${toolOf(best)!.name.toLowerCase()}` : 'Do it'), h('button', { class: 'link', 'data-key': 'show', onclick: () => { const t = toolOf(best), at = spotOf(best); if (room) leave(); selected = -1; if (at) choose(hostIndex(at)); else home(); tool = t; if (innerWidth < 900) tab = 'moves'; } }, 'Show me where')));

@@ -34,7 +34,10 @@ await Promise.all(Object.entries({ desktop: { viewport: { width: 1440, height: 9
       where = name; await reach(); await p.waitForTimeout(500); await settle(p); const all = await names(p);
       for (const b of all) {
         where = `${name} > ${b.name}`; await reach(); const before = await look(p); if (!(await press(p, b.n, b.name))) { gone++; continue; } /* every game is dealt anew, so this one may not have that button */ await p.waitForTimeout(60); await settle(p); pressed++;
-        if (!b.dead && (await look(p)) === before) { await p.waitForTimeout(500); await settle(p); if ((await look(p)) === before) fail('nothing happened'); }
+        if (!b.dead && (await look(p)) === before) { await p.waitForTimeout(500); await settle(p); if ((await look(p)) === before) {
+          // A button in a notice ignores the first half second, so that it cannot slide under a finger. Once that has passed it has to work.
+          const late = await p.evaluate((want) => { const it = [...document.querySelectorAll('#notice.on button')].find((x) => x.textContent.trim() === want); it?.click(); return !!it; }, b.name); if (late) { await p.waitForTimeout(60); await settle(p); }
+          if ((await look(p)) === before) fail('nothing happened'); } }
         // One level deeper: everything inside a window that opened.
         if (await p.evaluate(() => !!document.querySelector('dialog[open]:not(#bench)'))) { const inner = await names(p), some = inner.length > 14 ? inner.filter((_, k) => k % Math.ceil(inner.length / 14) === 0) : inner; for (const c of some) { if (/load the city again/i.test(c.name)) continue; where = `${name} > ${b.name} > ${c.name}`; if (!(await p.evaluate(() => !!document.querySelector('dialog[open]')))) { await reach(); await press(p, b.n, b.name); await p.waitForTimeout(60); } await press(p, c.n, c.name); await p.waitForTimeout(25); pressed++; } }
       }

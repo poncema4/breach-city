@@ -3,6 +3,7 @@ import type { Evidence, Habits } from '../tools/types';
 import { harmlessFor, letterFor, said, type AlertKind } from './alerts';
 import { memoryOf, neighbours, writtenOn } from './rules';
 import { carryOut, hidden, trailOf } from './defend-run';
+import { DEFENSE_BY_ID } from './defenses';
 import { habitsOf } from './people';
 import type { StepAct } from './story';
 import { TRACES } from './traces';
@@ -61,13 +62,13 @@ function look(s: State, a: Act): Evidence | undefined {
 
   if (a.kind === 'check') {
     const alert = s.alerts.find((x) => x.id === a.id.slice(6))!, x = after(alert), k = byKind(alert), tr = TRACES[alert.kind as AlertKind], letter = letterFor(s, alert), lines = [...k.ordinary];
-    if (!alert.real) lines.push({ ...k.odd, because: said(harmlessFor(s, alert).why, alert) });
+    if (!alert.real) lines.push({ ...k.odd, because: said(harmlessFor(s, alert).why, alert), ...(x.beside ? { plain: true } : {}) });
     else lines.push({ ...k.odd, because: alert.stopped || x.state === 'closed' ? (alert.stopped ? 'It was a real attempt, and it was stopped before anyone got in.' : 'It was real, and the way in is closed by now.') : tr.bad });
     if (s.day.marks?.includes(alert.kind)) lines.unshift({ what: DAY_LINE[s.day.id] ?? s.day.title.toLowerCase(), usual: 'only today' });
     const intruder = x.state === 'confirmed' || wasIn(alert.host);
     if (intruder && s.infected.has(alert.host)) lines.push(...spots(s, alert.host));
     if (intruder && !alert.real && !spots(s, alert.host).length) lines.push(STRANGER);
-    return { kind: tr.kind, where, ...(k.who ? { who: k.who } : {}), lines, ...(letter ? { letter } : {}), leads: intruder ? 'intruder' : alert.real ? 'tried' : 'harmless', says: told.detail };
+    return { kind: tr.kind, where, ...(k.who ? { who: k.who } : {}), lines, ...(letter ? { letter } : {}), ...(x.beside ? { beside: true } : {}), leads: intruder ? 'intruder' : alert.real ? 'tried' : 'harmless', says: told.detail };
   }
   if (a.kind === 'look') {
     const found = wasIn(to) || told.title.includes('intruder'), gap = told.detail.includes('diary'), pick = host(to).lot[0] + s.seed;
@@ -111,6 +112,7 @@ function forAttacker(s: State, a: Act): Evidence | undefined {
   switch (a.kind) {
     case 'memory': { const ks = memoryOf(s, a.from!); return { kind: 'account', where, ...(personAt(at) ? { who: whoLong(at) } : {}), lines: logins(ks, 'was left in memory'), leads: ks.some((k) => !s.keys.has(k)) ? 'intruder' : 'harmless' }; }
     case 'search': { const w = writtenOn(s, a.from!); return { kind: 'files', where, lines: [{ what: 'a lunch menu from spring' }, { what: 'notes about a printer' }, ...(w.by ? [] : logins(w.keys, 'is written in a settings file'))], leads: !w.by && w.keys.some((k) => !s.keys.has(k)) ? 'intruder' : 'harmless' }; }
+    case 'study': return { kind: 'files', where, leads: 'intruder', lines: [...s.defenses].map((d) => ({ who: DEFENSE_BY_ID[d].name, what: 'protects this company' })) };
     case 'look': return { kind: 'traffic', where, leads: 'intruder', lines: neighbours(s, a.from!).filter((h, i, all) => !s.known.has(h) && all.indexOf(h) === i).map((h) => ({ who: cap(the(h)), what: host(h).about })) };
     case 'go': return a.key ? { kind: 'login', where: the(a.to!), ...(who ? { who } : {}), leads: a.locked ? 'harmless' : 'intruder', lines: logins([a.key], 'you hold this login') } : undefined;
   }

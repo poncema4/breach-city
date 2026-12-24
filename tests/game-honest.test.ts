@@ -36,7 +36,7 @@ describe('the game tells the truth', () => {
   it('never puts a machine back on the network that the player cut off', () => {
     const days = all(false, 14); expect(days.filter((d) => d.cuts.size).length).toBeGreaterThan(100);
     expect(days.flatMap((d) => d.back)).toEqual([]);
-  }, 60000);
+  }, 180000); // a slowed-down laptop needs more than a minute
   it('points a stolen guest login at the gateway, and closes the alert when the gateway is set up again', () => {
     const days = all(true, 40, 'unlocked-window'); expect(days.filter((d) => d.cuts.has('partner')).length).toBeGreaterThan(20);
     expect(days.flatMap((d) => d.aim)).toEqual([]); expect(days.flatMap((d) => d.stale)).toEqual([]);

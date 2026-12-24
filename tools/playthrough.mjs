@@ -22,6 +22,8 @@ await Promise.all(jobs.map(async (job) => {
     if (id) { // do it the way a person would: ask to be shown, pick the job, use the tool the quick way
       const find = async () => { for (const q of [`.right [data-key="${id}"]`, `.left [data-key="a:${id}"]`]) { const l = page.locator(q).first(); if (await l.count()) return l; } };
       const step = () => page.evaluate(() => { for (let k = 0; k < 3; k++) window.__breach.app.step(0.05, false); });
+      // On a busy computer a tool can open a moment later than expected. Finish that work first, as a person would.
+      if (await page.locator('#bench[open]').count()) { tools.add(await page.locator('#bench h2').first().textContent()); await page.locator('#bench footer .second').click(); await page.waitForTimeout(20); continue; }
       let button = await find(); if (!button && await page.locator('.right [data-key="show"]').count()) { await page.locator('.right [data-key="show"]').first().click(); await step(); button = await find(); }
       if (!button) { await page.evaluate(() => { const a = window.__breach.app; a.choose(-1); a.step(0.05, false); }); button = await find(); }
       await page.evaluate(() => document.querySelectorAll('.right details').forEach((d) => { d.open = true; }));

@@ -161,7 +161,7 @@ function tellTime(s: State): void {
   const before = new Set(s.facts);
   story.tick(s);
   if (s.facts.has('public') && !before.has('public')) {
-    emit(s, 'defender', 'info', { title: 'A new hole is in the news', detail: 'The maker of the file transfer program warns everyone. Strangers can get in without a login, and there is no fix yet.', from: 'internet', to: 'partner', show: 'message', seen: true });
+    emit(s, 'defender', 'info', { title: 'A new hole is in the news', detail: `The maker of the file transfer program warns everyone. Strangers can get in without a login, and there is no fix yet.${s.side === 'defender' && s.defenses.has('emergency-patching') ? ' Your emergency patching puts a shield in front of the hole, so nobody new climbs in there.' : ''}`, from: 'internet', to: 'partner', show: 'message', seen: true });
     if (s.side === 'attacker') alarm(s, SHUT, 'the hole that you use is in the news');
     deliver(s, makeAlert(s, 'notice', 'partner', true));
   }

@@ -117,3 +117,4 @@
 @container (min-width: 520px) { .r-lever b { font-size: 16px; min-height: 1.1em; } .r-board { padding: 12px; } .r-breakers .r-work { grid-template-rows: 34px 74px minmax(0, 1fr); } .r-hang { margin: 0 16px; } .slot { width: 32px; border-radius: 16px; } .slot i { width: 66px; height: 30px; left: -17px; } }
 @media (prefers-reduced-motion: reduce) { .r *, .r *::before { animation-duration: .01s !important; transition-duration: .01s !important; } }
 .r[data-calm] .flick { animation: none; }
+@container (min-width: 520px) { .r-copy.r[data-side] .r-sheet2 { padding: 10px 18px; grid-template-columns: minmax(0, 1fr) 72px; } .r-copy.r[data-side] .t-name { font-size: 18.5px; } .r-copy.r[data-side] .t-date, .r-copy.r[data-side] .t-hello { font-size: 17px; } .r-copy.r[data-side] .r-seal { width: 58px; height: 58px; } }

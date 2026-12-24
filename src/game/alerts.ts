@@ -87,6 +87,8 @@ export function deliver(s: State, a: TrueAlert): void {
   if (s.alerts.some((x) => x.state === 'new' && x.kind === a.kind && x.host === a.host)) return;
   // Nothing new can be learned from a machine that is already off the network.
   if (s.status[a.host] === 'isolated') return;
+  // A record can arrive after its source was switched off, and then it has to say so.
+  if (a.source && s.status[a.source] === 'isolated') a.raw += ` Recorded before ${the(a.source)} was cut off.`;
   a.minute = s.minute;
   a.id = `a${s.alerts.length + 1}`;
   s.alerts.push(a);
@@ -102,7 +104,8 @@ export function falseAlarm(s: State): void {
   const kind = theirs?.[0] ?? pick(FALSE_KINDS), a = s.roll();
   const h = theirs ? pick(theirs[1]) : kind === 'assistant' ? 'assistant' : kind === 'weblog' ? pick(['website', 'partner', 'cloud-app', 'intranet']) : kind === 'cloudkey' ? pick(CLOUD) : kind === 'share' ? pick(['assistant', ...CLOUD]) : kind === 'copy' ? pick(['files', 'wms', 'storage'])
     : kind === 'script' || kind === 'report' ? pick(OFFICE) : a < 0.7 ? pick(OFFICE) : pick(CORE);
-  const source = pick(own ? ['fin-02', 'itd-03', 'dsp-02'] : OFFICE);
+  // A machine that is off the network sends nothing.
+  const awake = (own ? ['fin-02', 'itd-03', 'dsp-02'] : OFFICE).filter((x) => s.status[x] !== 'isolated' && s.status[x] !== 'encrypted'), source = awake.length ? pick(awake) : undefined;
   if (s.status[h] === 'isolated' || s.status[h] === 'encrypted') return;
   // A false alarm on a machine that really is infected is not false, so leave it out.
   if (s.infected.has(h)) return;

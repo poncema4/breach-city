@@ -4,7 +4,7 @@ import { blocked, dayHeat, doubt, emptyHanded, gain, infect, noticed, worked, wr
 import type { Step, StepAct, Story } from './story';
 import { foeOf } from './setup';
 import { classic, storyOf } from './stories';
-import { addHeat, rise, cap, convinced, emit, held, They, them, their, they, type Act, type State } from './state';
+import { addHeat, rise, cap, clock, convinced, emit, held, moment, the, They, them, their, they, type Act, type State } from './state';
 import { cutOff } from './rules';
 
 /** Plays the stories that are told in steps. One set of rules for every one of them. */
@@ -70,6 +70,8 @@ export function finishStep(s: State, a: Act): void {
     if (m.alert) deliver(s, makeAlert(s, m.alert, m.at ?? a.to!, true, a.from, true));
     return;
   }
+  // Somebody who was thrown out and got in again is the turn of the day, and the report has to tell it.
+  if (s.side === 'defender' && x.host && s.everInfected.has(x.host[0]) && !s.infected.has(x.host[0])) moment(s, { title: `They came back to ${the(x.host[0])}`, learn: 'incident-response', good: false, weight: 12, tag: `back:${x.host[0]}`, lesson: `At ${clock(s.minute)} they got in again. ${say(s, x.title)}. Cleaning a machine throws them out, and the way they came in needs closing too.` });
   const effects = [...(x.host ? infect(s, x.host[0], x.host[1], a.from && a.from !== 'internet' ? a.from : undefined) : []), ...(x.effects?.(s) ?? [])];
   x.gives.forEach((f) => s.facts.add(f));
   storyOf(s)?.update?.(s);

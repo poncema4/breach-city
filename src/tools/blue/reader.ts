@@ -81,7 +81,7 @@ function openRecords(given: ToolJob, stage: HTMLElement, done: Parameters<Tool['
   const seen = new Set<number>(); let misses = 0;
   const none = h('button', { class: 'k-key', disabled: true, onclick: () => { if (b.over) return; if (odd < 0) desk.solved(-1); else desk.miss('One line still breaks its habit. Go through them again.'); } }, `0 of ${list.length} read`);
   const desk: Desk = {
-    b, list, job, none, words: (l) => [l.at && h('b', {}, l.at), h('span', {}, l.who && h('strong', {}, l.who), ` ${l.what}`)], hit() {},
+    b, list, job, none, words: (l) => [l.at && h('b', {}, l.at), h('span', {}, l.who && (l.who === 'It' ? 'It' : h('strong', {}, l.who)), ` ${l.what}`)], hit() {},
     read(i) { if (seen.has(i)) return; seen.add(i); b.progress(); const all = seen.size === list.length; none.disabled = !all; none.textContent = all ? 'Nothing odd' : `${seen.size} of ${list.length} read`; },
     clip(i) { if (b.over) return; if (list[i].odd) desk.solved(i); else desk.miss(`${list[i].who || 'That line'} does this: ${list[i].usual}. It fits.`); },
     miss(text) { misses++; job.sound.bad(); b.say(text); if (misses === 3) b.after(900, () => b.stuck()); },

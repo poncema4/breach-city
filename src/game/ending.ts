@@ -41,8 +41,9 @@ const lastSign = (b: string) => (/^[A-Z]/.test(b) ? `What gave you away in the e
 function closing(s: State, reason: Reason): void {
   const { alerts, machines } = leftOpen(s), late = alerts > 1 ? `${alerts} alerts are still unanswered` : alerts ? 'One alert is still unanswered' : '';
   const off = machines.length ? `${machines.length < 4 ? listed(machines.map(the)) : plural(machines.length, 'machine')} still ${machines.length > 1 ? 'wait' : 'waits'} to be rebuilt` : '';
-  const rest = late && off ? `${late}, and ${off}. The night shift takes over from here.` : late || off ? `${cap(late || off)}. The night shift takes over from here.` : 'Nothing is left open on your desk.';
-  const why = reason === 'gave-up' ? ['They pack up and leave', 'The strange traffic stops, and nobody knocks any more.'] : reason === 'time' ? ['The outside experts arrive', 'They go through every machine, and they find no way back in for the attackers.']
+  const inside = alive(s), found = inside.length ? `They find somebody still inside ${listed(inside.map(the))} and throw them out.` : '';
+  const rest = found ? `${found}${late ? ` ${cap(late)}.` : ''}${off ? ` ${cap(off)}.` : ''}` : late && off ? `${late}, and ${off}. The night shift takes over from here.` : late || off ? `${cap(late || off)}. The night shift takes over from here.` : 'Nothing is left open on your desk.';
+  const why = reason === 'gave-up' ? ['They pack up and leave', 'The strange traffic stops, and nobody knocks any more.'] : reason === 'time' ? ['The outside experts arrive', inside.length ? 'They go through every machine.' : 'They go through every machine, and they find no way back in for the attackers.']
     : reason === 'settled' ? ['They take what they can and leave', 'After that, the strange traffic stops.'] : ['The company calls it a day', 'Too much has been switched off for too long, and people are sent home.'];
   emit(s, 'defender', 'info', { title: why[0], detail: `${why[1]} ${rest}`, from: 'soc', to: 'soc', seen: true });
 }
@@ -81,7 +82,7 @@ function tale(s: State, won: boolean, how: NonNullable<Ending['outcome']>, work:
   }
   const promise = s.task.kept ? (broken(s) ? s.task.sorry! : won ? s.task.proud! : '') : '';
   if (won) {
-    const story = first ? `It began at ${first}, and ${lost.length ? `you cut off ${lost.length === 1 ? the(last!) : plural(lost.length, 'machine')} ${inside.length ? `along the way. They still held ${listed(inside.map(the))} when the day ended` : 'to end it'}` : inside.length ? `they still held ${listed(inside.map(the))} when the day ended` : 'it ended there'}.` : s.entriesUsed ? `They tried ${plural(s.entriesUsed, 'way')} in within ${time}.` : `They never found a way in within ${time}.`;
+    const story = first ? `It began at ${first}, and ${lost.length ? `you cut off ${lost.length === 1 ? the(last!) : plural(lost.length, 'machine')} ${inside.length ? `along the way. ${inside.some((h) => lost.includes(h)) ? `They came back later, and they still held ${listed(inside.map(the))} when the day ended` : `They still held ${listed(inside.map(the))} when the day ended`}` : 'to end it'}` : inside.length ? `they still held ${listed(inside.map(the))} when the day ended` : 'it ended there'}.` : s.entriesUsed ? `They tried ${plural(s.entriesUsed, 'way')} in within ${time}.` : `They never found a way in within ${time}.`;
     return { ...(how === 'price' ? { title: broken(s) ? 'You won the day and lost the promise' : 'Saved, with a few scars' } : {}), text: `${story} ${promise || (work < 80 ? `Only ${work}% of the work got done.` : '')}`.trim() };
   }
   if (how === 'near') { const h = [...s.knewAt.entries()].at(-1); return { title: 'So close', text: `${h ? `You had found them on ${the(h[0])} after ${span(h[1])}, and they were still faster.` : `You knew who was behind it, and they were still faster.`} ${promise}`.trim() }; }
@@ -206,8 +207,11 @@ function attackerMoments(s: State, winner: Side, r: Reason): void {
   if (r === 'settled') moment(s, { title: 'You stopped early', learn: 'T1486', good: false, weight: 8, tag: 'end', lesson: 'Locking a few laptops hurts, but the company goes on. That is why defenders work so hard to keep one lost laptop from becoming a lost company.' });
   if (winner === 'attacker' && s.peakHeat < 50) moment(s, { title: 'Nobody noticed', learn: 'logging', good: true, weight: 6, tag: 'quiet', lesson: `Suspicion never went above ${Math.round(s.peakHeat)} out of 100. Some real intruders stay inside for weeks this way, which is why defenders search without waiting for an alarm.` });
   else if (s.peakHeat > 60) moment(s, { title: 'It got warm', learn: 'threat-hunting', good: false, weight: 5, tag: 'warm', lesson: `Suspicion climbed to ${Math.round(s.peakHeat)} out of 100. A few quieter choices would have kept the security team busy with something else.` });
-  fill(s, { title: 'One machine was never the point', learn: 'segmentation', good: winner === 'attacker', weight: 1, lesson: 'The first machine you touched was worth almost nothing. The danger is in what it can reach, and that is exactly what walls inside a network limit.' });
-  fill(s, { title: 'Real logins did most of the work', learn: 'least-privilege', good: winner === 'attacker', weight: 0.5, lesson: 'Once inside, an attacker mostly uses ordinary logins that belong to someone else. The fewer powerful logins lie around, the harder the next step gets.' });
+  if (!s.everInfected.size) {
+    fill(s, { title: 'It was about people', learn: 'call-back', good: winner === 'attacker', weight: 1, lesson: 'You did not break into a single computer. Everything depended on what people believed, and one call to a number they already know can end that.' });
+    fill(s, { title: 'Trust runs out', learn: 'deepfakes', good: false, weight: 0.5, lesson: 'A false name works only while nobody asks the real person. The longer it is used, the more likely that somebody does.' });
+  } else fill(s, { title: 'One machine was never the point', learn: 'segmentation', good: winner === 'attacker', weight: 1, lesson: 'The first machine you touched was worth almost nothing. The danger is in what it can reach, and that is exactly what walls inside a network limit.' });
+  if (s.everInfected.size) fill(s, { title: 'Real logins did most of the work', learn: 'least-privilege', good: winner === 'attacker', weight: 0.5, lesson: 'Once inside, an attacker mostly uses ordinary logins that belong to someone else. The fewer powerful logins lie around, the harder the next step gets.' });
   fill(s, { title: 'Someone was watching', learn: 'logging', good: false, weight: 0.4, lesson: 'Every step leaves a trace somewhere. If the records are kept in one safe place, the whole story can be read later.' });
 }
 

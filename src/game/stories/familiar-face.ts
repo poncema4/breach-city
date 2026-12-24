@@ -134,9 +134,10 @@ export const familiarFace: Story = {
   ],
   verdict: (s, a) => {
     if (!['odd-request', 'new-number', 'new-payee', 'big-pay', 'split-pay'].includes(a.kind) || !a.real || a.stopped || !inTouch(s) && !['exe-01', 'itd-01'].includes(a.host)) return undefined;
-    if (a.kind === 'big-pay' || a.kind === 'split-pay') return { finding: `${FAKE} Money was sent on a false order${s.facts.has('gone') ? ', and it is gone' : '. The bank may still be able to stop it'}.`, said: 'Margot asked me to, on a video call. She said to keep it between us.' };
-    return { finding: `${FAKE} ${s.facts.has('paid') ? 'A payment has already been made.' : 'No money has left yet.'}`, said: 'Margot wrote to me about a quiet deal. She said not to tell anyone. Is that a problem?', then: () => expose(s) };
+    if (a.kind === 'big-pay' || a.kind === 'split-pay') return { finding: `${FAKE} Money was sent on a false order${s.facts.has('gone') ? ', and it is gone' : '. The bank may still be able to stop it'}.`, name: 'a fake Margot', cure: s.facts.has('gone') ? 'warn:finance' : 'recall:bank', said: 'Margot asked me to, on a video call. She said to keep it between us.' };
+    return { finding: `${FAKE} ${s.facts.has('paid') ? 'A payment has already been made.' : 'No money has left yet.'}`, name: 'a fake Margot', cure: s.facts.has('paid') ? 'recall:bank' : 'warn:finance', said: 'Margot wrote to me about a quiet deal. She said not to tell anyone. Is that a problem?', then: () => expose(s) };
   },
+  ring: { move: 'ring:margot', kinds: ['odd-request', 'new-number', 'new-payee', 'big-pay', 'split-pay'] },
   falseAlarms: [['odd-request', ['fin-01', 'fin-02', 'exe-01', 'fin-05']], ['new-number', ['fin-02', 'fin-04']], ['new-payee', ['fin-01', 'fin-02']], ['split-pay', ['fin-02', 'fin-04']], ['big-pay', ['fin-02']], ['login', ['fin-01', 'fin-04']], ['report', ['fin-02', 'exe-01']]],
   outage: (s) => (s.paymentsHeld ? 18 : 0),
   harm: (s) => (s.facts.has('gone') ? 60 : s.facts.has('paid') ? 30 : (s.tries.get('exposed') ?? 0) * 6 + (s.facts.has('saved') ? 6 : 0) + (s.facts.has('contact') ? 6 : 0)),

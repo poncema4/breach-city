@@ -137,6 +137,7 @@ function weakness(m: Move, v: GameView): string[] {
   switch (kind) {
     case 'isolate':
       if (h.facts.some((f) => f.label === 'Evidence')) return ['The evidence points there, and it was not confirmed yet.', 'Likely, and still a guess.'];
+      if (alerts.some((a) => a.cure && a.state === 'confirmed')) return ['The alert was real, and the trouble is a stolen name and not this machine.', 'They use a name here, so cutting off the machine does not stop them.'];
       return fresh.length ? ['You cut it off before anyone had looked at the alert.', 'One alert is a question, not an answer.', 'People there lost their tools on a guess.', 'It may have been the right machine, and you do not know that yet.'] : ['No alert pointed at this machine.', 'You cut off a machine that nothing had pointed at.'];
     case 'check': return fresh.some((a) => a.urgent) ? ['Checking takes longer than the damage on this one.', 'This was the kind of alarm where you cut first.'] : ['That alert needed a look too.', 'It had to be checked sooner or later.', 'Looking is never wrong, and the order matters.', 'You will want to know that one as well.'];
     case 'call': return fresh.length ? ['A person sees only part of what a computer does.', 'They may not have noticed anything.', 'Quick and friendly, and this alert needs the records.', 'The records know more than the person here.'] : ['Nobody had a reason to notice anything.', 'A friendly call, and no question to ask.'];

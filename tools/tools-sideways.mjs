@@ -1,13 +1,13 @@
-// Opens every tool on phones held sideways and upright, and makes sure that each button can be seen and really pressed.
+// Opens every tool on phones held sideways and upright and on laptops, and makes sure that each button can be seen and really pressed.
 import { createRequire } from 'node:module';
 import path from 'node:path';
 const { chromium } = createRequire(path.join(process.env.LOCALAPPDATA, 'claude-web-tools', 'package.json'))('playwright-core');
 const url = process.env.BREACH_URL ?? 'http://localhost:5198/?capture&flat', pics = process.env.PICS, browser = await chromium.launch({ channel: 'msedge', headless: true });
-const sizes = (process.env.SIZES ?? '844x390,667x375,740x360,390x844').split(',').map((s) => s.split('x').map(Number)), STORIES = ['invoice', 'forgotten-login', 'trusted-update', 'helpful-assistant', 'unlocked-window', 'familiar-face', 'help-desk-call', 'cold-port'];
+const sizes = (process.env.SIZES ?? '844x390,667x375,740x360,390x844,1366x768,1280x640').split(',').map((s) => s.split('x').map(Number)), STORIES = ['invoice', 'forgotten-login', 'trusted-update', 'helpful-assistant', 'unlocked-window', 'familiar-face', 'help-desk-call', 'cold-port'];
 let bad = 0;
 for (const [w, h] of sizes) {
-  const page = await (await browser.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true })).newPage(), seen = new Map(); page.on('pageerror', (e) => { bad++; console.log('error', e.message); });
-  for (const [k, side] of [['attacker'], ['defender']].entries()) for (const [n, scenario] of STORIES.entries()) for (const seed of [11, 12]) {
+  const page = await (await browser.newContext({ viewport: { width: w, height: h }, ...(w < 1000 ? { isMobile: true, hasTouch: true } : {}) })).newPage(), seen = new Map(); page.on('pageerror', (e) => { bad++; console.log('error', e.message); });
+  for (const [k, side] of [['attacker'], ['defender']].entries()) if ((process.env.SIDES ?? 'attacker,defender').includes(side[0])) for (const [n, scenario] of STORIES.entries()) for (const seed of [11, 12]) {
     await page.goto(`${url}&seed=${seed + n + k}`); await page.waitForSelector('html[data-ready="1"]', { state: 'attached' });
     const ok = await page.evaluate(([s, c, l]) => { try { const a = window.__breach.app; a.set({ side: s, scenario: c, level: l }); a.begin(); return a.state().view.scenario.id === c; } catch { return false; } }, [side[0], scenario, seed % 2 ? 'guided' : 'standard']); if (!ok) continue;
     await page.waitForTimeout(250);
@@ -15,7 +15,7 @@ for (const [w, h] of sizes) {
       const ids = await page.evaluate(() => { const a = window.__breach.app; a.settle(); a.step(0.1, false); const t = a.state(); return t.view.phase === 'live' ? [...new Map(t.moves.filter((m) => !m.locked && m.id !== 'settle').map((m) => [m.family ?? m.id.split(':')[0], m.id])).values()] : t.view.phase === 'over' ? null : []; }); if (!ids) break;
       for (const id of ids) {
         const kind = await page.evaluate((i) => { const a = window.__breach.app, m = a.state().moves.find((x) => x.id === i); if (m) a.work(m); const q = document.querySelector('#bench .stage > *'); return q ? `${q.className} ${q.querySelector('[class*="k-"]')?.className ?? ''}` : ''; }, id); if (!kind) break;
-        if ((seen.get(kind) ?? 0) < 2) {
+        if ((seen.get(kind) ?? 0) < (/r-copy/.test(kind) ? 5 : 2)) {
           seen.set(kind, (seen.get(kind) ?? 0) + 1); await page.waitForTimeout(380);
           const wrong = await page.evaluate(() => {
             const out = [], box = document.querySelector('#bench'), stage = box.querySelector('.stage'), over = stage.scrollHeight - stage.clientHeight, name = (e) => `"${(e.getAttribute('aria-label') ?? e.textContent ?? '').trim().slice(0, 34)}"`;
@@ -35,6 +35,6 @@ for (const [w, h] of sizes) {
       await page.evaluate(() => { const a = window.__breach.app; a.settle(); const t = a.state(), m = t.moves.find((x) => x.id === t.view.hint?.move && !x.locked) ?? t.moves.find((x) => !x.locked && x.id !== 'settle' && x.id !== 'lay-low'); if (t.view.phase === 'prepare' || t.view.side === 'attacker' || t.view.hint?.move) { if (m) a.act(m, { skill: 0.9, note: '' }); } else { a.resume(); for (let q = 0; q < 40; q++) a.step(0.1, false); } a.settle(); });
     }
   }
-  console.log(`${w}x${h}: ${seen.size} kinds of work opened`); if (seen.size < 25) { bad++; console.log('   too few, so this check did not do its job'); } await page.context().close();
+  console.log(`${w}x${h}: ${seen.size} kinds of work opened`); if (seen.size < (process.env.SIDES ? 9 : 25)) { bad++; console.log('   too few, so this check did not do its job'); } await page.context().close();
 }
 console.log(bad ? `${bad} problems` : 'every button can be pressed at every size'); await Promise.race([browser.close(), new Promise((r) => setTimeout(r, 3000))]); process.exit(bad ? 1 : 0);

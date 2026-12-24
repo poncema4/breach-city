@@ -14,6 +14,7 @@ import type { GameView, HostView, Side } from './types';
 export function viewFor(s: State, side: Side, rooms = false): GameView {
   const attacker = side === 'attacker', over = s.phase === 'over', open = new Map<string, number>();
   if (!attacker) for (const a of s.alerts) if (a.state === 'new') open.set(a.host, (open.get(a.host) ?? 0) + 1);
+  const ring = storyOf(s)?.ring, risk = attacker && s.phase === 'live' ? storyOf(s)?.waiting?.(s) : undefined;
   const mine = attacker ? s.aim : s.task, text = mine.later?.(s) ?? mine.text, toll = attacker || s.phase !== 'live' ? undefined : tollOf(s);
   return {
     // The goal is the one of this game, and not the usual one of the story.
@@ -30,11 +31,12 @@ export function viewFor(s: State, side: Side, rooms = false): GameView {
     // A full bar means caught, so it never looks full a moment too early.
     heat: attacker ? Math.min(Math.round(s.heat), over || s.heat >= 100 ? 100 : 99) : 0,
     alerts: attacker ? [] : s.alerts.map((a) => ({
-      id: a.id, minute: a.minute, host: a.host, title: a.title, raw: a.raw, plain: a.plain, severity: a.severity, state: a.state, ...(a.urgent ? { urgent: true } : {}), ...(a.ask ? { ask: true } : {}), ...(a.finding ? { finding: a.finding } : {}), ...(a.about ? { about: a.about } : {}), ...(rooms ? { mentions: mentionsIn(a.title, a.raw, a.plain, a.finding) } : {}) })),
+      id: a.id, minute: a.minute, host: a.host, title: a.title, raw: a.raw, plain: a.plain, severity: a.severity, state: a.state, ...(a.urgent ? { urgent: true } : {}), ...(a.ask ? { ask: true } : {}), ...(a.finding ? { finding: a.finding } : {}), ...(a.about ? { about: a.about } : {}), ...(a.beside ? { beside: true } : {}), ...(a.cure ? { cure: a.cure } : {}), ...(a.state === 'new' && ring?.kinds.includes(a.kind as never) ? { ring: ring.move } : {}), ...(rooms ? { mentions: mentionsIn(a.title, a.raw, a.plain, a.finding) } : {}) })),
     budget: attacker ? 0 : s.budget,
     uptime: uptime(s),
     ...(toll ? { toll } : {}),
     ...(attacker ? { goals: goals(s), timeLeft: Math.max(0, s.deadline - s.minute) } : {}),
+    ...(risk ? { risk } : {}),
     ...(rooms ? { rooms: Object.fromEntries(HOSTS.filter((h) => !attacker || s.known.has(h.id)).map((h) => [h.id, roomFor(s, h.id, side)])) } : {}),
     ...(storyOf(s)?.meters ? { meters: storyOf(s)!.meters!(s, attacker) } : {}),
     links: { bridge: !s.bridgeUp, cables: !s.cablesStopped, outside: !s.outsideBlocked },
