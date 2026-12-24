@@ -309,3 +309,7 @@ details { margin-top: 16px; } summary { cursor: pointer; font-size: 14.5px; font
 }
 @media (max-width: 760px) and (max-height: 500px) and (orientation: landscape) { .panel.debrief { width: calc(100% - 288px); } }
 .debrief .sources a, .page .sources a, .story .sources a { display: inline-block; padding: 7px 0; }
+/* A headline never sits tight under the story above it. */
+.left > .now + h2, .left > .result + h2 { margin-top: 18px; }
+.top .when small { display: block; font-size: 13px; line-height: 1.2; font-weight: 700; color: var(--amber); white-space: nowrap; } .top .when small[data-last=true] { color: #ff9b80; }
+.acts { flex-wrap: wrap; } .acts button { padding: 6px; }

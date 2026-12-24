@@ -95,7 +95,7 @@ export const helpDeskCall: Story = {
   cares: [
     { id: 'ring:ruben', family: 'call-person', group: 'investigate', to: 'itd-02', label: 'Ring Ruben on the number you know', why: 'Ask if he lost his phone, or if he signed in last night. One call shows who is real.', lesson: 'desk-checks', minutes: 5, disruption: 0, spot: ['itd-02', 'person'], shown: (s) => s.alerts.some((a) => ['desk', 'push', 'new-phone', 'role', 'login', 'account'].includes(a.kind)),
       run: (s, say) => {
-        if (s.facts.has('admin')) { s.facts.add('seen-admin'); s.suspected.add('vault'); for (const a of s.alerts) if (a.real && !a.stopped && a.state === 'new' && ['itd-01', 'itd-02', 'vault'].includes(a.host)) { a.state = 'confirmed'; a.handled = s.minute; a.finding = STOLEN; } say('Ruben lost nothing', '"My phone is right here. Who says that I called?" Somebody else is using his name, and his login still opens the key vault.', 'call'); }
+        if (s.facts.has('admin')) { s.facts.add('seen-admin'); s.suspected.add('vault'); for (const a of s.alerts) if (a.real && !a.stopped && a.state === 'new' && ['itd-01', 'itd-02', 'vault'].includes(a.host)) { a.state = 'confirmed'; a.handled = s.minute; a.finding = STOLEN; a.cure = 'signout:admins'; } say('Ruben lost nothing', '"My phone is right here. Who says that I called?" Somebody else is using his name, and his login still opens the key vault.', 'call'); }
         else if (s.alerts.some((a) => a.state === 'new' && a.real && ['desk', 'push', 'login'].includes(a.kind))) { explain(s, ['desk', 'push', 'new-phone', 'role', 'account'], 'Ruben did this himself at {t}, and he has a ticket for it.', 'Ruben never asked for this. Somebody tried to use his name, and your people said no.'); say('Ruben never called anyone', '"Me? I have been in the server room all day." Somebody tried to use his name, and it did not work.', 'call'); }
         else { explain(s, ['desk', 'push', 'new-phone', 'role', 'account'], 'Ruben did this himself at {t}, and he has a ticket for it.', ''); say('Ruben is fine', '"Yes, that was me. Thank you for asking, really."', 'call'); }
       },
@@ -118,10 +118,11 @@ export const helpDeskCall: Story = {
   },
   verdict: (s, a) => {
     if (!a.real || a.stopped || !['desk', 'push', 'new-phone', 'role', 'login', 'copy', 'bulk', 'account'].includes(a.kind)) return undefined;
-    if (s.facts.has('admin') && ['itd-01', 'itd-02', 'vault', 'data', 'partner', 'jump'].includes(a.host)) return { finding: STOLEN, said: 'I got a very tired call from Ruben, so I gave him new keys. That was Ruben, right?', then: () => s.facts.add('seen-admin') };
-    if (s.facts.has('clerk')) return { finding: `${FAKE} Yusuf's login. Somebody asked the help desk for it on the phone.`, said: 'Yusuf rang because he was locked out. He sounded a bit different, now that you say it.' };
+    if (s.facts.has('admin') && ['itd-01', 'itd-02', 'vault', 'data', 'partner', 'jump'].includes(a.host)) return { finding: STOLEN, name: 'a stolen login', cure: 'signout:admins', said: 'I got a very tired call from Ruben, so I gave him new keys. That was Ruben, right?', then: () => s.facts.add('seen-admin') };
+    if (s.facts.has('clerk')) return { finding: `${FAKE} Yusuf's login. Somebody asked the help desk for it on the phone.`, name: 'a stolen login', cure: 'signout:admins', said: 'Yusuf rang because he was locked out. He sounded a bit different, now that you say it.' };
     return undefined;
   },
+  ring: { move: 'ring:ruben', kinds: ['desk', 'push', 'new-phone', 'role', 'account'] },
   falseAlarms: [['desk', ['itd-01']], ['push', ['itd-02', 'itd-03', 'fin-04']], ['new-phone', ['itd-02', 'itd-03']], ['login', ['itd-03', 'fin-04', 'jump']], ['copy', ['data', 'files']], ['role', ['vault']], ['report', ['itd-02', 'fin-04']], ['cloudkey', ['data', 'build']], ['web', ['itd-01', 'itd-03']]],
   outage: (s) => (s.phonesFrozen ? 1 : 0),
   harm: (s) => (s.facts.has('out') ? 25 : 0),

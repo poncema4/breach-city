@@ -15,7 +15,9 @@ export interface Evidence {
   /** Machine and person it is about, in the words the player sees. */
   where: string; who?: string;
   /** Real lines: who did what and when, what is usual for them, and whether it breaks the habit. */
-  lines: { at?: string; who?: string; what: string; usual?: string; odd?: boolean; /** Why an odd line is harmless after all, or what gives it away. Shown when the work is done. */ because?: string }[];
+  lines: { at?: string; who?: string; what: string; usual?: string; odd?: boolean; /** Why an odd line is harmless after all, or what gives it away. Shown when the work is done. */ because?: string; /** Odd with a plain reason, on a machine where somebody was found as well. */ plain?: boolean }[];
+  /** The alert was harmless, and an intruder was found beside it. */
+  beside?: boolean;
   /** For letters and messages. */
   letter?: { from: string; reallyFrom: string; asks: string; link?: string; leadsTo?: string; file?: string; fileIs?: string };
   /** What a careful look leads to. The engine will say the same in its own words. */

@@ -104,6 +104,12 @@ export interface Alert {
   finding?: string;
   /** The machine to deal with, when the finding is about another one than the alert. */
   about?: string;
+  /** The alert itself was harmless, and somebody was found on that machine all the same. */
+  beside?: boolean;
+  /** The move that really helps, when the trouble is a stolen name and not a machine. */
+  cure?: string;
+  /** The move that asks the person whose name was used. */
+  ring?: string;
 }
 
 /** What a player may know about a machine. Never contains the truth when the player should not have it. */
@@ -230,6 +236,8 @@ export interface GameView {
   goals?: { id: string; text: string; done: boolean }[];
   /** Attacker only: minutes until the attack is certain to be found. */
   timeLeft?: number;
+  /** Attacker only: why waiting is the dangerous choice right now. */
+  risk?: string;
   /** Which connections are open right now. False means raised, stopped or blocked. */
   links?: { bridge: boolean; cables: boolean; outside: boolean };
   /** What the other side did since the player's last move, and what it costs. */
