@@ -1,7 +1,6 @@
 // Is every text easy to read on every screen? Finds text that is too small, squeezed, cut off, too tight or too wide. node tools/text-check.mjs [url] [WxH,WxH]
-import { createRequire } from 'node:module';
-import path from 'node:path';
-const { chromium } = createRequire(path.join(process.env.LOCALAPPDATA, 'claude-web-tools', 'package.json'))('playwright-core');
+import { chromium } from './browser.mjs';
+
 const url = process.argv[2] ?? 'http://localhost:5198/?capture&flat&seed=11', sizes = (process.argv[3] ?? '320x568,360x740,390x664,430x932,844x390,768x1024,1024x768,1280x720,1440x900,1920x1080,2560x1440').split(',').map((s) => s.split('x').map(Number));
 const play = (side, scenario, n) => `(() => { const a = window.__breach.app; a.set({ side: '${side}', scenario: '${scenario}', level: 'guided' }); a.begin(); for (let k = 0; k < ${n}; k++) { a.settle(); a.step(0.1, false); const t = a.state(); if (t.view.phase === 'over') break; if ('${side}' === 'defender' && t.view.alerts.length) break; const m = t.moves.find((x) => x.id === t.view.hint?.move && !x.locked); if (m) a.act(m); else { a.resume(); for (let q = 0; q < 30; q++) a.step(0.1, false); } } a.settle(); })()`;
 const click = (sel) => `document.querySelector(${JSON.stringify(sel)})?.click()`, byText = (t) => `[...document.querySelectorAll('button')].find((b) => b.getBoundingClientRect().width && (b.textContent + (b.getAttribute('aria-label') ?? '')).includes(${JSON.stringify(t)}))?.click()`;

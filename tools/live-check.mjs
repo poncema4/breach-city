@@ -1,7 +1,6 @@
 // Opens the published site the way a visitor does: how fast, how big, any errors, any request that leaves the site. node tools/live-check.mjs [url]
-import { createRequire } from 'node:module';
-import path from 'node:path';
-const { chromium } = createRequire(path.join(process.env.LOCALAPPDATA, 'claude-web-tools', 'package.json'))('playwright-core');
+import { chromium } from './browser.mjs';
+
 const url = process.argv[2] ?? 'https://breach-city.vercel.app/', b = await chromium.launch({ channel: 'msedge', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] }), p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage(), c = await p.context().newCDPSession(p);
 let bytes = 0; const errors = [], away = new Set(); await c.send('Network.enable'); c.on('Network.loadingFinished', (e) => { bytes += e.encodedDataLength; });
 p.on('request', (r) => { const h = new URL(r.url()); if (/^https?:$/.test(h.protocol) && h.origin !== new URL(url).origin) away.add(h.origin); }); p.on('response', (r) => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); }); p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); }); p.on('pageerror', (e) => errors.push(e.message));

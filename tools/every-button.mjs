@@ -1,8 +1,7 @@
 // Presses every button on every screen, on a phone and on a desktop, and reports anything that breaks or does nothing.
 // node tools/every-button.mjs [url] [phone|desktop]
-import { createRequire } from 'node:module';
-import path from 'node:path';
-const { chromium } = createRequire(path.join(process.env.LOCALAPPDATA, 'claude-web-tools', 'package.json'))('playwright-core');
+import { chromium } from './browser.mjs';
+
 const url = process.argv[2] ?? 'http://localhost:5198/?capture&flat&seed=11', only = process.argv[3], part = process.argv[4]?.split(','), browser = await chromium.launch({ channel: 'msedge', headless: true }); let bad = 0, pressed = 0, gone = 0;
 const SCREENS = {
   title: () => window.__breach.app.go('title'),

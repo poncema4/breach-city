@@ -1,9 +1,8 @@
 // Plays whole games through the real interface, following the hints, and reports errors and dead ends.
 // node tools/playthrough.mjs [outDir] [scenario:side ...]
-import { createRequire } from 'node:module';
+import { chromium } from './browser.mjs';
 import { mkdirSync } from 'node:fs';
-import path from 'node:path';
-const { chromium } = createRequire(path.join(process.env.LOCALAPPDATA, 'claude-web-tools', 'package.json'))('playwright-core');
+
 const out = process.argv[2] ?? 'media/play', all = ['invoice', 'forgotten-login', 'trusted-update', 'helpful-assistant', 'cold-port', 'help-desk-call', 'familiar-face', 'unlocked-window'].flatMap((s) => [`${s}:attacker`, `${s}:defender`]), jobs = process.argv.slice(3).length ? process.argv.slice(3) : all;
 const url = process.env.BREACH_URL ?? 'http://localhost:5198/?capture&flat&seed=11'; mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--force-color-profile=srgb'] });

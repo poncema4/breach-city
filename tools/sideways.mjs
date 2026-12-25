@@ -1,8 +1,7 @@
 // Nothing but the phone's tool belt and page tabs may move left or right. Pushes every box on every screen sideways and sees what gives way.
 // node tools/sideways.mjs [url]   (needs a build with VITE_TOOLS=1)
-import { createRequire } from 'node:module';
-import path from 'node:path';
-const { chromium } = createRequire(path.join(process.env.LOCALAPPDATA, 'claude-web-tools', 'package.json'))('playwright-core');
+import { chromium } from './browser.mjs';
+
 const url = process.argv[2] ?? 'http://localhost:5198/?capture&flat&seed=11', b = await chromium.launch({ channel: 'msedge', headless: true }); let bad = 0, looked = 0; const MAY = '.belt, #howto .pages';
 const A = (side, scenario, n) => `const a = window.__breach.app; a.set({ side: '${side}', scenario: '${scenario}', level: 'guided' }); a.begin(); for (let k = 0, d = 0; k < 200 && d < ${n}; k++) { a.settle(); a.step(0.1, false); const t = a.state(); if (t.view.phase === 'over') break; const m = t.moves.find((x) => x.id === t.view.hint?.move && !x.locked); if (m) { a.act(m); d++; } else { a.resume(); for (let q = 0; q < 30; q++) a.step(0.1, false); } } a.settle();`;
 const open = (sel) => `document.querySelector('${sel}').click();`, G = `window.__breach.app.go('title');`;

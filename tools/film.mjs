@@ -1,8 +1,7 @@
 // Films the real game frame by frame, headless. node tools/film.mjs <part a|b|c> <out.mp4>
+import { chromium, need } from './browser.mjs';
 import { spawn } from 'node:child_process';
-import { createRequire } from 'node:module';
-import path from 'node:path';
-const req = createRequire(path.join(process.env.LOCALAPPDATA, 'claude-web-tools', 'package.json')), { chromium } = req('playwright-core'), ffmpeg = req('ffmpeg-static');
+const ffmpeg = need('ffmpeg-static');
 const [part, out] = process.argv.slice(2), FPS = 30, url = process.env.BREACH_URL ?? 'http://localhost:5198/?capture&seed=11&quality=high';
 const b = await chromium.launch({ channel: 'msedge', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--hide-scrollbars', '--force-color-profile=srgb'] });
 const p = await (await b.newContext({ viewport: { width: 1600, height: 900 } })).newPage(); p.on('pageerror', (e) => console.log(e.message)); await p.goto(url); await p.waitForSelector('html[data-ready="1"]', { state: 'attached', timeout: 90000 });

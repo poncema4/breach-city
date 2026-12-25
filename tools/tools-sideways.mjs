@@ -1,7 +1,6 @@
 // Opens every tool on phones held sideways and upright and on laptops, and makes sure that each button can be seen and really pressed.
-import { createRequire } from 'node:module';
-import path from 'node:path';
-const { chromium } = createRequire(path.join(process.env.LOCALAPPDATA, 'claude-web-tools', 'package.json'))('playwright-core');
+import { chromium } from './browser.mjs';
+
 const url = process.env.BREACH_URL ?? 'http://localhost:5198/?capture&flat', pics = process.env.PICS, browser = await chromium.launch({ channel: 'msedge', headless: true });
 const sizes = (process.env.SIZES ?? '844x390,667x375,740x360,390x844,1366x768,1280x640').split(',').map((s) => s.split('x').map(Number)), STORIES = ['invoice', 'forgotten-login', 'trusted-update', 'helpful-assistant', 'unlocked-window', 'familiar-face', 'help-desk-call', 'cold-port'];
 let bad = 0;

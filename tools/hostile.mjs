@@ -1,7 +1,6 @@
 // Browsers that block storage, and storage full of nonsense. Neither may cost anyone their game. node tools/hostile.mjs [url]
-import { createRequire } from 'node:module';
-import path from 'node:path';
-const { chromium } = createRequire(path.join(process.env.LOCALAPPDATA, 'claude-web-tools', 'package.json'))('playwright-core');
+import { chromium } from './browser.mjs';
+
 const url = process.argv[2] ?? 'http://localhost:5198/', b = await chromium.launch({ channel: 'msedge', headless: true }); let bad = 0; const say = (ok, t) => { console.log(ok ? 'ok  ' : 'FAIL', t); if (!ok) bad++; };
 const open = async (init, arg, q = '') => { const c = await b.newContext({ viewport: { width: 1280, height: 760 }, reducedMotion: 'reduce' }), p = await c.newPage(), errors = []; p.on('pageerror', (e) => errors.push(e.message)); if (init) await p.addInitScript(init, arg); await p.goto(`${url}?capture&flat&seed=11${q}`); await p.waitForSelector('html[data-ready="1"]', { state: 'attached', timeout: 30000 }); return { p, errors }; };
 { // storage blocked: play a whole game

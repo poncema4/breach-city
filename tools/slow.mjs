@@ -1,7 +1,6 @@
 // The game on a slow processor. node tools/slow.mjs [times slower] [quality]
-import { createRequire } from 'node:module';
-import path from 'node:path';
-const { chromium } = createRequire(path.join(process.env.LOCALAPPDATA, 'claude-web-tools', 'package.json'))('playwright-core');
+import { chromium } from './browser.mjs';
+
 const rate = Number(process.argv[2] ?? 4), q = process.argv[3] ?? 'low', base = process.env.BREACH_URL ?? 'http://localhost:5198/', b = await chromium.launch({ channel: 'msedge', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] }), p = await (await b.newContext({ viewport: { width: 390, height: 664 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 })).newPage(), c = await p.context().newCDPSession(p); await c.send('Emulation.setCPUThrottlingRate', { rate });
 const t = Date.now(); await p.goto(`${base}?quality=${q}&seed=11`); await p.waitForSelector('.brand.big', { timeout: 90000 }); await p.waitForSelector('#loader', { state: 'detached', timeout: 90000 }); console.log(`${rate}x slower, ${q} detail: ready in ${((Date.now() - t) / 1000).toFixed(1)} s`);
 await p.evaluate(() => { window.__t = []; let last = performance.now(); const f = (n) => { window.__t.push(n - last); last = n; requestAnimationFrame(f); }; requestAnimationFrame(f); });

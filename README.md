@@ -51,18 +51,29 @@ This teaches how attacks work and what stops them. It contains no exploit code, 
 - **It adapts.** The site picks a detail level for your device and lowers it if frames take too long. You can choose your own in the settings. Without 3D it draws the same game as a map.
 - **Real models.** Buildings, bridges, cars, trees, boats, people and the loading picture were made in Blender by scripts in `art/`. Moving parts are Blender clips too, read into small tables for the graphics card. When a bridge goes up is still up to the game. The boats, keys, pipes and faces inside the tools are photos of Blender models as well, taken by the scripts in `art/tools`.
 - **Proven to be solvable.** Test players that see only the screen, with a normal hand and a normal reaction time, play every kind of every tool.
+- **Reports tell the truth.** The tests play hundreds of games in very different styles and hold every report against what really happened in them.
 
 ## Run it
+
+You need [Node.js](https://nodejs.org) 22.12 or newer.
 
 ```
 npm install
 npm run dev
 ```
 
+Then open http://localhost:5198.
+
 | Command | What it does |
 |---|---|
 | `npm test` | Rules, balance, tools, content, city plan and every 3D model |
-| `npm run build` | Type check and production build |
+| `npm run build` | Type check and production build, ready to be served from `dist` |
+| `npm run preview` | Serves that build |
+
+These play the game in a real browser, Edge or Chrome. Keep `npm run dev` running in another window.
+
+| Command | What it does |
+|---|---|
 | `node tools/smoke.mjs` | Plays like a first-time visitor, on a computer and on a phone |
 | `node tools/tutorial-check.mjs` | Plays the whole tutorial by mouse or by touch |
 | `node tools/every-button.mjs` | Presses every button on every screen |
@@ -70,6 +81,11 @@ npm run dev
 | `node tools/text-check.mjs` | Is every text easy to read, from a small phone to a very large monitor? |
 | `node tools/flicker.mjs` | Counts pixels that flash while the view moves |
 | `node tools/playthrough.mjs` | Plays all sixteen games from start to finish |
+
+Only needed to change the art. The Blender scripts are in `art`. Run one like this: `blender -b --factory-startup -P art/props/harbor.py -- jetty`.
+
+| Command | What it does |
+|---|---|
 | `node tools/pack-models.mjs` | Repacks Blender exports from `art/export` into `models` |
 | `node art/tools/pack.mjs` | Packs the photos from `media/tools-art` into `src/tools/art` |
 

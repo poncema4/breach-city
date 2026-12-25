@@ -1,7 +1,6 @@
 // Measures every screen at several sizes: nothing overlaps, nothing is cut off, buttons are big enough.
-import { createRequire } from 'node:module';
-import path from 'node:path';
-const { chromium } = createRequire(path.join(process.env.LOCALAPPDATA, 'claude-web-tools', 'package.json'))('playwright-core');
+import { chromium } from './browser.mjs';
+
 const url = process.env.BREACH_URL ?? 'http://localhost:5198/?capture&flat&seed=11', browser = await chromium.launch({ channel: 'msedge', headless: true });
 const sizes = [[320, 640], [360, 740], [390, 844], [768, 1024], [1024, 768], [1280, 720], [1440, 900], [1920, 1080], [844, 390], [667, 375], [740, 360]]; let bad = 0;
 await Promise.all(sizes.map(async ([w, h]) => {

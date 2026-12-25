@@ -7,9 +7,6 @@ media/
 *.log
 __pycache__/
 *.pyc
-
 .vercel
 .env*
 .vitest/
-__pycache__/
-*.pyc

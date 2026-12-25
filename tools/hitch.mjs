@@ -1,7 +1,6 @@
 // Looks for stutter: records real frame times while flying to a building, stepping inside and leaving.
-import { createRequire } from 'node:module';
-import path from 'node:path';
-const { chromium } = createRequire(path.join(process.env.LOCALAPPDATA, 'claude-web-tools', 'package.json'))('playwright-core');
+import { chromium } from './browser.mjs';
+
 const base = process.env.BREACH_URL ?? 'http://localhost:5198/', browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const page = await (await browser.newContext({ viewport: { width: 1440, height: 810 } })).newPage(); await page.goto(`${base}?quality=${process.argv[2] ?? 'medium'}`); await page.waitForSelector('#loader', { state: 'detached', timeout: 60000 });
 await page.evaluate(() => { window.__t = []; let last = performance.now(); const f = (n) => { window.__t.push(n - last); last = n; requestAnimationFrame(f); }; requestAnimationFrame(f); });

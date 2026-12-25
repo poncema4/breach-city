@@ -1,8 +1,7 @@
 // Takes the pictures for "How to play" and the README from the game itself. node tools/howto-pics.mjs  (needs the preview on 5198 and ffmpeg)
-import { createRequire } from 'node:module';
+import { chromium, need } from './browser.mjs';
 import { execFileSync } from 'node:child_process';
-import path from 'node:path';
-const at = createRequire(path.join(process.env.LOCALAPPDATA, 'claude-web-tools', 'package.json')), { chromium } = at('playwright-core'), ffmpeg = at('ffmpeg-static');
+const ffmpeg = need('ffmpeg-static');
 const b = await chromium.launch({ channel: 'msedge', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--hide-scrollbars', '--force-color-profile=srgb'] });
 const p = await (await b.newContext({ viewport: { width: 1520, height: 760 } })).newPage(); await p.goto(`${process.env.BREACH_URL ?? 'http://localhost:5198/'}?capture&seed=7&quality=high`); await p.waitForSelector('html[data-ready="1"]', { state: 'attached', timeout: 60000 });
 const run = (s) => p.evaluate((n) => { for (let k = 0; k < n * 20; k++) window.__breach.step(1 / 20); }, s), webp = (from, to, w) => execFileSync(ffmpeg, ['-y', '-loglevel', 'error', '-i', from, '-vf', `scale=${w}:-1:flags=lanczos`, '-quality', '80', to]);
