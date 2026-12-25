@@ -17,6 +17,9 @@ function play(g: Game, skill: number, wild: boolean, look: (t: Turn) => void = (
 }
 const all = (seeds: number, run: (g: Game, where: string, wild: boolean, seed: number) => void) => { for (const s of SCENARIOS) for (const difficulty of LEVELS) for (let seed = 0; seed < seeds; seed++) for (const wild of [false, true]) run(newGame({ scenario: s.id, side: 'attacker', difficulty, seed }), `${s.id} ${difficulty} ${seed}${wild ? ' wild' : ''}`, wild, seed); };
 
+/** During a meeting or a drill nobody begins to search, so the announcement waits until it is over. */
+const BUSY = (v: GameView) => /^(meeting|drill)$/.test(v.now?.id ?? '');
+
 describe('the suspicion bar', () => {
   it('is full whenever security wins, and the ending says caught and by what', () => {
     let caught = 0, late = 0;
@@ -24,6 +27,8 @@ describe('the suspicion bar', () => {
       const seen: string[] = [], v = play(g, [0.9, 0.5, 0.2][seed % 3], wild, ({ events }) => { seen.push(...events.map((e) => e.title)); }), e = v.ending!;
       if (e.winner === 'attacker') return;
       if (v.timeLeft! <= 0) { late++; expect(seen, where).toContain('Three hours left'); expect(seen, where).toContain('One hour left'); return; }
+      // A closed way ends a plan as well, and nobody has to catch anybody for that.
+      if (e.summary.startsWith('The hole is closed for good')) return;
       caught++; expect(v.heat, `${where}: ${e.summary}`).toBe(100); if (!/without finishing the job/.test(e.summary)) expect(e.summary, where).toMatch(/^They caught you\. (What gave you away in the end was trying (?:to )?[a-z]|It was over when [a-z])[^:]+?\. /);
     });
     expect(caught).toBeGreaterThan(80); expect(late).toBeLessThan(caught / 3);
@@ -45,10 +50,20 @@ describe('the suspicion bar', () => {
     let lines = 0;
     all(6, (g, where, wild) => play(g, 0.3, wild, ({ was, now, events }) => {
       const said = events.map((e) => e.title);
-      if (now.phase === 'live') for (const [at, title] of [[35, 'Somebody looks into it'], [60, 'They are searching for you'], [85, 'This is the last warning']] as [number, string][]) if (was.heat < at - 12 && now.heat > at && now.heat < [60, 85, 100][[35, 60, 85].indexOf(at)] && events.length) { lines++; expect(said, `${where} ${was.heat} > ${now.heat}`).toContain(title); }
+      if (now.phase === 'live') for (const [at, title] of [[35, 'Somebody looks into it'], [60, 'They are searching for you'], [85, 'This is the last warning']] as [number, string][]) if (was.heat < at - 12 && now.heat > at && now.heat < [60, 85, 100][[35, 60, 85].indexOf(at)] && events.length && !BUSY(now) && !BUSY(was)) { lines++; expect(said, `${where} ${was.heat} > ${now.heat}`).toContain(title); }
       if (now.heat === 100 && was.heat < 85 && !/without finishing the job|way in was closed|no way back in|way in is shut|nobody gives you|Every door|security|Finance knows the trick|believes you/.test(now.ending!.title + now.ending!.summary)) expect(said.some((t) => /last warning|cuts off|changes/.test(t)), `${where} ${was.heat} > 100`).toBe(true);
     }));
     expect(lines).toBeGreaterThan(60);
+  });
+  it('says after a meeting or a drill what had to wait', () => {
+    let waited = 0;
+    all(10, (g, where, wild) => { let due = false; play(g, 0.3, wild, ({ was, now, events }) => {
+      const said = events.some((e) => /^(Somebody looks into it|They are searching for you|This is the last warning)$/.test(e.title));
+      if (now.phase !== 'live') return;
+      if (due && !BUSY(now)) { if (now.heat >= 60) { waited++; expect(said, `${where} ${was.heat} > ${now.heat}`).toBe(true); } due = false; }
+      if (BUSY(now) && was.heat < 48 && now.heat >= 60 && now.heat < 85 && !said) due = true;
+    }); });
+    expect(waited).toBeGreaterThan(0);
   });
   it('announces one line for each move, the highest one, and never less than the bar shows', () => {
     const names = ['', 'Somebody looks into it', 'They are searching for you', 'This is the last warning']; let said = 0, jumps = 0;

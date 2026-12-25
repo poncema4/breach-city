@@ -48,7 +48,7 @@ describe('the situation of the day', () => {
     // Each day is held against all the others in the same story, with the same seeds and the same task.
     for (const s of ['invoice', 'cold-port', 'unlocked-window'] as ScenarioId[]) for (const side of SIDES) {
       const seen = new Map<string, string>();
-      for (const d of daysOf(s)) { const h = JSON.stringify((side === 'attacker' ? [3, 4] : [3]).map((seed) => { const r = follow(s, side, seed, { task: 'classic' }, d.id); return [r.history, r.heat]; })); expect(seen.get(h), `${s} ${side} ${d.id}`).toBeUndefined(); seen.set(h, d.id); }
+      for (const d of daysOf(s)) { const h = JSON.stringify((side === 'attacker' ? [3, 4, 5, 6] : [3]).map((seed) => { const r = follow(s, side, seed, { task: 'classic' }, d.id); return [r.history, r.heat]; })); expect(seen.get(h), `${s} ${side} ${d.id}`).toBeUndefined(); seen.set(h, d.id); }
     }
     expect(DAYS.filter((d) => !d.fits.some((x) => ['invoice', 'cold-port', 'unlocked-window'].includes(x)))).toEqual([]);
   }, 60000);
