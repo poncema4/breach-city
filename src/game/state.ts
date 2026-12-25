@@ -137,6 +137,10 @@ export interface State {
   portUp: boolean; onPaper: boolean; paymentsHeld: boolean; phonesFrozen: boolean;
   /** Things that are true in stories that run on steps, and how often each step was tried. */
   facts: Set<string>; tries: Map<string, number>;
+  /** Everything a step ever made true, also when it was taken away again later. Reports about the whole day read this. */
+  ever: Set<string>;
+  /** Why no step can reach the goal any more. */
+  deadEnd?: string;
   /** Moments that come by themselves in some stories. */
   noticeAt: number; fixAt: number; coldMinutes: number;
   backupsLocked: boolean; backupsChecked: boolean;
@@ -191,7 +195,7 @@ export function createState(o: Choice, over: Overrides = {}): State {
     heat: 0, peakHeat: 0, repaired: REPAIRED[Math.floor(roll() * REPAIRED.length)],
     deskFooled: false, updatePoisoned: false, backupsDead: false, entriesUsed: 0, waits: 0, hops: [], doors: [], shutFor: 0, shutAll: 0, workTold: 0, wiped: new Set(), stolen: new Map(), proven: new Map(), excuses: new Set(), everInfected: new Set(),
     alerts: [], arriving: [], confirmed: new Set(), knewAt: new Map(), cutAt: new Map(), suspected: new Set(), accountsChecked: false, checked: new Map(), staffSaid: new Map(), closed: new Set(), oldLoginFound: false,
-    bridgeUp: false, cablesStopped: false, outsideBlocked: false, updatesOff: false, portUp: false, onPaper: false, paymentsHeld: false, phonesFrozen: false, coldMinutes: 0, facts: new Set(prior.filter((x) => !x.startsWith('done:'))), tries: new Map(), noticeAt: Math.round(WINDOW[o.difficulty].notice * (0.8 + (o.seed * 37 % 40) / 100)), fixAt: Math.round(WINDOW[o.difficulty].fix * (0.85 + (o.seed * 53 % 30) / 100)), backupsLocked: false, backupsChecked: false, lostWork: 0, usual: new Map(),
+    bridgeUp: false, cablesStopped: false, outsideBlocked: false, updatesOff: false, portUp: false, onPaper: false, paymentsHeld: false, phonesFrozen: false, coldMinutes: 0, facts: new Set(prior.filter((x) => !x.startsWith('done:'))), tries: new Map(), ever: new Set(), noticeAt: Math.round(WINDOW[o.difficulty].notice * (0.8 + (o.seed * 37 % 40) / 100)), fixAt: Math.round(WINDOW[o.difficulty].fix * (0.85 + (o.seed * 53 % 30) / 100)), backupsLocked: false, backupsChecked: false, lostWork: 0, usual: new Map(),
     attackIdleUntil: 2 + Math.floor(roll() * 10), defendIdleUntil: Math.floor(tuning.respond / 2), defendLast: new Map(),
     events: [], moments: [],
   };
@@ -236,6 +240,15 @@ export const commandable = (s: State, id: string) => !(id === 'partner' && s.fac
 /** One call can explain several alarms at once. This closes the ones it explains. {t} becomes the time of each. */
 export function explain(s: State, kinds: string[], innocent: string, stopped: string): void {
   for (const a of s.alerts) if (a.state === 'new' && kinds.includes(a.kind)) { a.state = a.real ? 'closed' : 'false-alarm'; a.handled = s.minute; a.finding = a.real ? stopped : innocent.replace('{t}', clock(a.minute)); }
+}
+/** How somebody on the phone names the thing an alert is about. */
+const THING: Record<string, string> = { desk: 'the call to the help desk', push: 'the sign-in requests', 'new-phone': 'the new sign-in phone', role: 'the higher role', account: 'the new account', login: 'the login', 'odd-request': 'the odd message', 'new-number': 'the new number', 'new-payee': 'the new bank account', 'big-pay': 'the large payment', 'split-pay': 'the small payments' };
+/** Settles every open question about somebody's name in one call. Each record gets its own answer, and what is said aloud covers all of them. */
+export function answered(s: State, kinds: string[], text: { mine: (a: TrueAlert) => string; tried: (a: TrueAlert) => string; over: (a: TrueAlert) => string }): { honest: string; false: string; over: boolean; count: number } {
+  const open = s.alerts.filter((a) => a.state === 'new' && kinds.includes(a.kind));
+  for (const a of open) { a.state = a.real ? 'closed' : 'false-alarm'; a.handled = s.minute; a.finding = (a.real ? (a.stopped ? text.tried(a) : text.over(a)) : text.mine(a)).replace('{t}', clock(a.minute)); }
+  const said = (xs: TrueAlert[]) => listed(xs.map((a) => `${THING[a.kind] ?? 'that'} at ${clock(a.minute)}`));
+  return { honest: said(open.filter((a) => !a.real)), false: said(open.filter((a) => a.real)), over: open.some((a) => a.real && !a.stopped), count: open.length };
 }
 /** A beginner who does the first jobs properly is not stopped by bad luck. Defenses still count. */
 export const spared = (s: State) => s.side === 'attacker' && s.difficulty === 'guided' && s.skill >= 0.5 && s.workCount <= 3;

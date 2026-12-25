@@ -9,6 +9,7 @@ import type { Story, Wall } from '../story';
 /** Days on which the borrowed login belongs to a bigger partner, who may see two folders. */
 const BIG = new Set(['leak', 'visit', 'customer', 'audit']);
 const KINDS = ['pay', 'customs', 'quotes'];
+const sentKinds = (s: State) => KINDS.filter((k) => s.done.has(`sent-${k}`)).length;
 const taken = (s: State) => KINDS.filter((k) => s.facts.has(`got-${k}`)).length;
 const shut = (s: State) => (s.facts.has('shielded') ? 'They shut the partner door. Nothing goes in or out until they open it.' : undefined);
 /** New logins for every partner, handed out by somebody who rings them first. */
@@ -34,7 +35,20 @@ function noticed(s: State): { cure: string; finding: string } {
 export const unlockedWindow: Story = {
   id: 'unlocked-window', classic: false, cast: ['partner', 'files', 'leg-02', 'exe-01', 'proxy', 'website', 'erp-db', 'intranet'],
   tools: ['check', 'look', 'call', 'isolate', 'reconnect', 'restore', 'hunt', 'outside'],
-  update: (s) => { if (taken(s) >= 2) s.facts.add('two'); },
+  update: (s) => {
+    if (taken(s) >= 2) s.facts.add('two');
+    if (s.facts.has('out') && !s.done.has('sent')) { s.done.add('sent'); for (const k of KINDS) if (s.facts.has(`got-${k}`)) s.done.add(`sent-${k}`); }
+  },
+  dead: (s) => {
+    const f = s.facts, gone = f.has('fixed') || fixed(s) || s.defenses.has('emergency-patching') && f.has('public'), full = f.has('inside') || f.has('page') || !gone && (s.tries.get('climb:partner') ?? 0) < 4;
+    if (full || s.minute < 5) return undefined;
+    // A partner's login still opens one folder, or two on some days.
+    const guest = f.has('guest') || !f.has('guests-new') && ((s.tries.get('pass:partner') ?? 0) < 2 || (s.tries.get('link:leg-02') ?? 0) < 1), two = f.has('two') || guest && BIG.has(s.day.id) || guest && KINDS.filter((k) => f.has(`got-${k}`) || k === 'customs').length >= 2;
+    if (s.aim.id === 'guest') return 'The hole is closed for good, and your hidden page is not in there. Nobody can leave a page behind now.';
+    if (f.has('out')) return undefined;
+    if (s.aim.id === 'payslips' && !f.has('got-pay')) return 'The hole is closed for good, and a partner\'s login never shows the payslips.';
+    return two ? undefined : 'The hole is closed for good, and a partner\'s login shows only one folder. One kind of file is not enough.';
+  },
   tick: (s) => {
     if (s.minute === s.noticeAt) s.facts.add('public');
     if (s.minute === s.fixAt) s.facts.add('fix-out');
@@ -86,10 +100,10 @@ export const unlockedWindow: Story = {
       walls: [{ by: 'segmentation', title: 'The gateway leads nowhere', detail: 'A wall separates the gateway from everything behind it. That is the whole idea of a gateway.', known: 'The gateway is walled off from the rest of the company.', alert: 'blocked', at: 'partner' }],
       title: '{They} reach the file server', detail: 'It worked. It also woke up every alarm between the harbor gate and the server island.', gives: ['deep'], host: ['files', 'user'], maps: ['files'], alert: { kind: 'login', at: 'files' }, spot: ['files', 'door'], want: 30,
       words: { ask: 'You could stay with the gateway or go deeper. Which one?', hint: 'What you need is already on the gateway.', good: ['It opened a new shelf.', 'A bold step.'], weak: ['Everything you needed was on the gateway already.', 'Greed is how quiet jobs get loud.'], because: 'what you came for is already within reach' } },
-    { id: 'send-fast:proxy', family: 'send-out', group: 'finish', to: 'proxy', at: ['partner'], label: 'Send the bundle out at once', why: 'It is over in minutes. The gateway sends files all day, and never this many.', lesson: 'T1567', minutes: 20, noise: 3, needs: [['two', 'One kind of file is not enough. Copy at least two.']], until: ['out'], closed: shut,
+    { id: 'send-fast:proxy', family: 'send-out', group: 'finish', to: 'proxy', at: ['partner'], label: 'Send the bundle out at once', why: 'It is over in minutes. The gateway sends files all day, and never this many.', lesson: 'T1567', minutes: 20, noise: 3, needs: [['two', 'One kind of file is not enough. Copy at least two.']], until: ['out'], closed: (s) => (s.aim.id === 'payslips' && !s.facts.has('got-pay') ? 'Your client wants the payslips. Copy those before anything leaves.' : shut(s)),
       title: 'The files leave the city', detail: 'A stolen copy cannot be called back.', gives: ['out'], alert: { kind: 'bulk', at: 'partner' }, spot: ['partner', 'pipe'], want: (v) => (v.heat < 45 || (v.meters?.[0]?.value ?? 0) > 60 ? 950 : 800),
       words: { ask: 'The bundle is ready. How does it leave?', hint: 'The fix could come at any time, and a fast transfer is over in minutes.', good: ['Gone before anyone looked up.', 'Speed was the point of this whole job.'], weak: ['Loud, with people already watching.', 'It is quick, and it is easy to see.'], because: 'every minute brings the fix closer' } },
-    { id: 'send-slow:proxy', family: 'send-out', group: 'finish', to: 'proxy', at: ['partner'], label: 'Mix the bundle into the normal deliveries', why: 'The gateway sends files to partners all day. A few more each hour look normal.', lesson: 'T1567', minutes: 75, noise: 1, needs: [['two', 'One kind of file is not enough. Copy at least two.']], until: ['out'], closed: shut,
+    { id: 'send-slow:proxy', family: 'send-out', group: 'finish', to: 'proxy', at: ['partner'], label: 'Mix the bundle into the normal deliveries', why: 'The gateway sends files to partners all day. A few more each hour look normal.', lesson: 'T1567', minutes: 75, noise: 1, needs: [['two', 'One kind of file is not enough. Copy at least two.']], until: ['out'], closed: (s) => (s.aim.id === 'payslips' && !s.facts.has('got-pay') ? 'Your client wants the payslips. Copy those before anything leaves.' : shut(s)),
       title: 'The files slip out with the evening post', detail: 'They left between hundreds of honest parcels. A stolen copy cannot be called back.', gives: ['out'], alert: { kind: 'bulk', at: 'partner' }, spot: ['partner', 'pipe'], want: (v) => (v.heat >= 45 ? 940 : 805),
       words: { ask: 'The bundle is ready. How does it leave?', hint: 'A trickle among normal deliveries is hard to see, even when people are looking.', good: ['It looked like work.', 'Quiet was worth the extra hour.'], weak: ['More than an hour is a long time when a fix is coming.', 'Safe from eyes, and not from the clock.'], because: 'a trickle hides among normal deliveries' } },
     { id: 'demand:exe-01', family: 'write-message', group: 'finish', from: 'internet', to: 'exe-01', label: 'Write to the chief executive', why: 'Nothing is locked and nothing is broken. The threat is that everyone will read it.', lesson: 'T1657', minutes: 10, noise: 2, after: ['out'], show: 'message',
@@ -131,13 +145,14 @@ export const unlockedWindow: Story = {
   outage: (s) => (s.facts.has('shielded') ? 14 : s.status.partner === 'isolated' && s.minute - (s.cutAt.get('partner') ?? s.minute) > 90 ? 9 : 0),
   harm: (s) => (s.facts.has('out') ? 45 : taken(s) * 4),
   report: (s, work, lost) => [
-    { value: `${s.facts.has('out') ? taken(s) : 0} of 3`, label: s.facts.has('out') || !taken(s) ? 'kinds of private files stolen' : `kinds of private files stolen. ${taken(s)} copied, and never sent` },
+    { value: `${s.facts.has('out') ? sentKinds(s) : 0} of 3`, label: s.facts.has('out') || !taken(s) ? 'kinds of private files stolen' : `kinds of private files stolen. ${taken(s)} copied, and never sent` },
     { value: s.defenses.has('data-cleanup') ? 'Cleared' : 'Still there', label: 'old files on the gateway' },
     { value: String(lost), label: lost === 1 ? 'machine in their hands' : 'machines in their hands' }, { value: `${work}%`, label: 'work kept running' }],
   ending: (s, won, reason) => {
     if (reason === 'goal') return { title: 'Everything works, and everything is out', summary: `${s.side === 'attacker' ? `It took ${span(s.minute)}.` : `It was over in ${span(s.minute)}.`} No machine was locked and nothing is broken. The files are simply no longer secret, and nobody can change that. ${s.defenses.has('data-cleanup') ? '' : 'Most of them should have been deleted long ago.'}`.trim() };
-    if (won && s.side === 'defender') return { title: 'The window is closed', summary: 'You could not know about the hole before anyone else did. You could decide what stood behind it and how fast you moved, and that was enough.' };
-    if (reason === 'locked-out') return { title: 'Every door is closed', summary: 'You lost the gateway, and the way in is shut. The files you wanted are still theirs.' };
+    const end = s.facts.has('out') ? `${sentKinds(s) > 2 ? 'Three' : 'Two'} kinds of files are out, though, and nothing brings them back.` : '';
+    if (won && s.side === 'defender') return s.facts.has('fixed') ? { title: 'The window is closed', summary: `You could not know about the hole before anyone else did. You could decide what stood behind it and how fast you moved${end ? '.' : ', and that was enough.'} ${end}`.trim() } : { title: 'You got through the day', summary: `${s.facts.has('fix-out') ? 'The fix for the hole in your program is out, so install it first thing tomorrow.' : s.facts.has('public') ? 'The hole in your program is still open, so install the fix on the day it comes out.' : 'What the strangers used was a hole that nobody has written about yet.'} ${end}`.trim() };
+    if (reason === 'locked-out') return { title: 'Every door is closed', summary: `You lost the gateway, and the way in is shut. ${end ? 'The files you sent are yours, and the rest of the job was not done.' : 'The files you wanted are still theirs.'}` };
     return undefined;
   },
   meters: (s, attacker) => {

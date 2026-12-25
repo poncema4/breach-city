@@ -20,6 +20,8 @@ export interface Evidence {
   beside?: boolean;
   /** For letters and messages. */
   letter?: { from: string; reallyFrom: string; asks: string; link?: string; leadsTo?: string; file?: string; fileIs?: string };
+  /** It was no mere attempt: somebody was here, and is not any more. */
+  over?: boolean;
   /** What a careful look leads to. The engine will say the same in its own words. */
   leads: 'intruder' | 'harmless' | 'unclear' | /** A real attempt that got nowhere. Nobody is inside because of it. */ 'tried';
   /** Word for word what the game will write in the log for work of 0.5 or better. */

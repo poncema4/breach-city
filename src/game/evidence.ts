@@ -63,12 +63,14 @@ function look(s: State, a: Act): Evidence | undefined {
   if (a.kind === 'check') {
     const alert = s.alerts.find((x) => x.id === a.id.slice(6))!, x = after(alert), k = byKind(alert), tr = TRACES[alert.kind as AlertKind], letter = letterFor(s, alert), lines = [...k.ordinary];
     if (!alert.real) lines.push({ ...k.odd, because: said(harmlessFor(s, alert).why, alert), ...(x.beside ? { plain: true } : {}) });
-    else lines.push({ ...k.odd, because: alert.stopped && x.state === 'confirmed' ? 'This try was stopped. Somebody got in another way since then.' : alert.stopped || x.state === 'closed' ? (alert.stopped ? 'It was a real attempt, and it was stopped before anyone got in.' : 'It was real, and the way in is closed by now.') : tr.bad });
+    else lines.push({ ...k.odd, because: alert.stopped && x.state === 'confirmed' ? 'This try was stopped. Somebody got in another way since then.' : alert.stopped || x.state === 'closed' ? (alert.stopped ? 'It was a real attempt, and it was stopped before anyone got in.' : 'It was real, and nobody is on this machine now.') : tr.bad });
     if (s.day.marks?.includes(alert.kind)) lines.unshift({ what: `note for today: ${DAY_LINE[s.day.id] ?? s.day.title.toLowerCase()}`, usual: 'only today' });
     const intruder = x.state === 'confirmed' || wasIn(alert.host);
-    if (intruder && s.infected.has(alert.host)) lines.push(...spots(s, alert.host));
+    // The trail can lead to another machine, and then its records are the ones that tell the story.
+    const there = x.about ?? alert.host;
+    if (intruder && s.infected.has(there)) lines.push(...spots(s, there));
     if (intruder && !alert.real && !spots(s, alert.host).length) lines.push(STRANGER);
-    return { kind: tr.kind, where, ...(k.who ? { who: k.who } : {}), lines, ...(letter ? { letter } : {}), ...(x.beside ? { beside: true } : {}), leads: intruder ? 'intruder' : alert.real ? 'tried' : 'harmless', says: told.detail };
+    return { kind: tr.kind, where, ...(k.who ? { who: k.who } : {}), lines, ...(letter ? { letter } : {}), ...(x.beside ? { beside: true } : {}), leads: intruder ? 'intruder' : alert.real ? 'tried' : 'harmless', ...(alert.real && !alert.stopped && !intruder ? { over: true } : {}), says: told.detail };
   }
   if (a.kind === 'look') {
     const found = wasIn(to) || told.title.includes('intruder'), gap = told.detail.includes('diary'), pick = host(to).lot[0] + s.seed;
@@ -96,8 +98,8 @@ function look(s: State, a: Act): Evidence | undefined {
   const bad = wasIn(to) || [...t.facts].some((f) => f.startsWith('seen-') && !s.facts.has(f)) || closed.some((x) => after(x).state === 'confirmed') || told.detail.includes('Someone is pretending') || told.detail.includes('Somebody else is using');
   const tried = !bad && closed.some((x) => x.real);
   // What turned out to be harmless gives nobody away, so it does not stand beside the proof.
-  const telling = bad ? closed.filter((x) => after(x).state === 'confirmed') : closed;
-  return { kind: 'call', where, ...(who ? { who } : {}), says: told.detail, leads: bad ? 'intruder' : tried ? 'tried' : /not pick up/.test(told.title) ? 'unclear' : 'harmless',
+  const telling = bad ? closed.filter((x) => after(x).state === 'confirmed') : [...closed].sort((x, y) => Number(y.real) - Number(x.real));
+  return { kind: 'call', where, ...(who ? { who } : {}), says: told.detail, ...(tried && closed.some((x) => x.real && !x.stopped) ? { over: true } : {}), leads: bad ? 'intruder' : tried ? 'tried' : /not pick up/.test(told.title) ? 'unclear' : 'harmless',
     lines: [...telling.slice(0, 2).map((x): Line => ({ ...byKind(x).odd, because: after(x).finding })), { who: who ? personAt(to) : cap(where), what: quote, ...(bad ? { odd: true, because: 'That does not fit, and somebody else is behind it.' } : {}) }] };
 }
 /** What a log says about a special day. It explains a lot, and it proves nothing. */

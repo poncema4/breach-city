@@ -24,7 +24,7 @@ describe('the suspicion bar', () => {
       const seen: string[] = [], v = play(g, [0.9, 0.5, 0.2][seed % 3], wild, ({ events }) => { seen.push(...events.map((e) => e.title)); }), e = v.ending!;
       if (e.winner === 'attacker') return;
       if (v.timeLeft! <= 0) { late++; expect(seen, where).toContain('Three hours left'); expect(seen, where).toContain('One hour left'); return; }
-      caught++; expect(v.heat, `${where}: ${e.summary}`).toBe(100); if (!/without finishing the job/.test(e.summary)) expect(e.summary, where).toMatch(/^They caught you\. (What gave you away in the end was trying to [a-z]|It was over when [a-z])[^:]+?\. /);
+      caught++; expect(v.heat, `${where}: ${e.summary}`).toBe(100); if (!/without finishing the job/.test(e.summary)) expect(e.summary, where).toMatch(/^They caught you\. (What gave you away in the end was trying (?:to )?[a-z]|It was over when [a-z])[^:]+?\. /);
     });
     expect(caught).toBeGreaterThan(80); expect(late).toBeLessThan(caught / 3);
   });

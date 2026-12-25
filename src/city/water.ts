@@ -22,7 +22,7 @@ export function createWater(size: number, swap: (mirror: boolean) => void): { me
           float calm = 1.0 / (1.0 + dist * 0.006);
           vec3 nrm = normalize(vec3((w0 - wx) * 0.42 * calm, e, (w0 - wz) * 0.42 * calm));
           vec3 view = normalize(cameraPosition - vPos);
-          float fres = 0.06 + 0.94 * pow(1.0 - max(dot(view, nrm), 0.0), 4.0);
+          float fres = 0.06 + 0.94 * pow(1.0 - clamp(dot(view, nrm), 0.0, 1.0), 4.0);
           float close = smoothstep(260.0, 60.0, dist); // near water smears light into long soft streaks instead of breaking it into bits
           vec2 uv = vUv.xy / vUv.w + nrm.xz * mix(vec2(0.035, 0.075), vec2(0.012, 0.05), close);
           vec3 dir = reflect(-view, nrm); float west = pow(max(dot(normalize(dir.xz + 1e-5), normalize(vec2(-0.62, -0.78))) * 0.5 + 0.5, 0.0), 7.0);

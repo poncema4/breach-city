@@ -5,7 +5,7 @@ import { storyOf } from './stories';
 import { goals, uptime } from './rules';
 import type { Ending, Side } from './types';
 
-export type Reason = 'goal' | 'lights-out' | 'settled' | 'caught' | 'time' | 'locked-out' | 'gave-up' | 'stopped-work';
+export type Reason = 'goal' | 'lights-out' | 'settled' | 'caught' | 'time' | 'locked-out' | 'gave-up' | 'stopped-work' | 'no-way';
 
 export function finishGame(s: State, winner: Side, reason: Reason): void {
   if (s.phase === 'over') return;
@@ -40,13 +40,13 @@ export function finishGame(s: State, winner: Side, reason: Reason): void {
 }
 
 /** What tipped the scales. A step is named by its label, and everything else is a sentence of its own. */
-const lastSign = (b: string) => (/^[A-Z]/.test(b) ? `What gave you away in the end was trying to ${b[0].toLowerCase()}${b.slice(1)}.` : `It was over when ${b}.`);
+const lastSign = (b: string) => (/^[A-Z]/.test(b) ? `What gave you away in the end was ${b.startsWith('Try ') ? `trying ${b.slice(4)}` : `trying to ${b[0].toLowerCase()}${b.slice(1)}`}.` : `It was over when ${b}.`);
 
 /** The day never just stops. Somebody says why it is over, and what still lies on the desk. */
 function closing(s: State, reason: Reason): void {
   const { alerts, machines } = leftOpen(s), late = alerts > 1 ? `${alerts} alerts are still unanswered` : alerts ? 'One alert is still unanswered' : '';
   const off = machines.length ? `${machines.length < 4 ? listed(machines.map(the)) : plural(machines.length, 'machine')} still ${machines.length > 1 ? 'wait' : 'waits'} to be rebuilt` : '';
-  const inside = alive(s), found = inside.length ? `They find somebody still inside ${listed(inside.map(the))} and throw them out.` : '';
+  const inside = alive(s), found = inside.length ? `Your own people find somebody still inside ${listed(inside.map(the))} and throw them out.` : '';
   const rest = found ? `${found}${late ? ` ${cap(late)}.` : ''}${off ? ` ${cap(off)}.` : ''}` : late && off ? `${late}, and ${off}. The night shift takes over from here.` : late || off ? `${cap(late || off)}. The night shift takes over from here.` : 'Nothing is left open on your desk.';
   const why = reason === 'gave-up' ? ['They pack up and leave', 'The strange traffic stops, and nobody knocks any more.'] : reason === 'time' ? ['The outside experts arrive', inside.length ? 'They go through every machine.' : 'They go through every machine, and they find no way back in for the attackers.']
     : reason === 'settled' ? ['They take what they can and leave', 'After that, the strange traffic stops.'] : ['The company calls it a day', 'Too much has been switched off for too long, and people are sent home.'];
@@ -59,7 +59,9 @@ function core(s: State, winner: Side, reason: Reason): { title: string; summary:
   return storyOf(s)?.ending?.(s, winner === s.side, reason) ?? words(s, winner, reason);
 }
 const cuts = (s: State) => s.events.filter((e) => e.side === 'defender' && e.effects[0]?.status === 'isolated' && s.everInfected.has(e.effects[0].host));
-const broken = (s: State) => !!s.task.kept && !s.task.kept(s);
+const broken = (s: State) => !!s.task.kept && (!s.task.kept(s) || s.task.floor !== undefined && Math.round(uptime(s)) < s.task.floor);
+/** Something was taken back from the attacker on the way, a machine aside: a password, a phone, somebody's trust. */
+const tookBack = (s: State) => [...s.ever].some((f) => !s.facts.has(f)) || s.facts.has('thrown-out') || (s.tries.get('exposed') ?? 0) > 0 || s.moments.some((m) => m.tag === 'reset');
 
 /** Five ways a game can go. Read from what really happened in it. */
 function outcome(s: State, won: boolean, reason: Reason, work: number): NonNullable<Ending['outcome']> {
@@ -70,16 +72,16 @@ function outcome(s: State, won: boolean, reason: Reason, work: number): NonNulla
   }
   if (won) return broken(s) || work < 80 || s.everInfected.size >= 5 || s.facts.has('saved') ? 'price' : 'clean';
   if (reason === 'stopped-work') return 'over';
-  return s.knewAt.size || s.facts.has('seen-admin') || s.alerts.some((a) => a.state === 'confirmed' || a.finding?.includes('Someone')) ? 'near' : 'early';
+  return s.knewAt.size || s.facts.has('seen-admin') || s.alerts.some((a) => a.real && a.kind !== 'notice' && (a.state === 'confirmed' || a.finding?.includes('Someone else controls') || a.finding?.includes('Someone is pretending'))) ? 'near' : 'early';
 }
 
 /** Why nobody knew. An alert that was answered is never called a riddle, and a try that was stopped is not what lost the day. */
 function unread(s: State, time: string): string {
-  const real = s.alerts.filter((a) => a.real), worked = real.filter((a) => !a.stopped), open = worked.find((a) => a.state === 'new'), stopped = real.length - worked.length;
+  const real = s.alerts.filter((a) => a.real && a.kind !== 'notice'), worked = real.filter((a) => !a.stopped), open = worked.find((a) => a.state === 'new'), stopped = real.length - worked.length;
   if (open) return `The alert that mattered came after ${span(open.minute)}, from ${the(open.host)}. Nobody ever found out what it meant.`;
   if (worked.length) return 'You dealt with the alerts that mattered, and they still found another way.';
   if (stopped) return `${stopped === 1 ? 'One try was' : `${cap(plural(stopped, 'try', 'tries'))} were`} stopped. The one that worked never rang a bell, so nobody knew about it.`;
-  return `No alarm rang in ${time}, and nobody went looking.`;
+  return s.alerts.length ? `Only harmless alarms rang in ${time}. What they did made no sound at all.` : `No alarm rang in ${time}.`;
 }
 
 /** One or two sentences that belong to this game and to no other. */
@@ -88,16 +90,17 @@ function tale(s: State, won: boolean, how: NonNullable<Ending['outcome']>, work:
   const open = s.aim.goals!(s).find((g) => !g.done), low = (t: string) => t[0].toLowerCase() + t.slice(1), plain = s.aim.id === 'classic';
   if (s.side === 'attacker') {
     const took = plain && won ? '' : ` It took ${time}.`;
-    if (how === 'clean') return { text: `${took} ${lost.length ? `They cut you off once, at ${the(last!)}, and it changed nothing.` : peak < 45 ? `Suspicion never went above ${peak} of 100, and nobody ever cut you off.` : 'Nobody ever cut you off.'}`.trim() };
+    if (how === 'clean') return { text: `${took} ${lost.length ? `They cut you off once, at ${the(last!)}, and it changed nothing.` : tookBack(s) ? 'They took something back from you on the way, and it changed nothing.' : peak < 45 ? `Suspicion never went above ${peak} of 100, and nobody ever cut you off.` : 'Nobody ever cut you off.'}`.trim() };
     if (how === 'price') return { title: 'You did it, and they will remember you', text: `${took} ${lost.length ? `They threw you out of ${plural(lost.length, 'machine')} on the way, the last time out of ${the(last!)}.` : `Suspicion reached ${peak} of 100, and somebody has your traces on a list.`}`.trim() };
     if (how === 'near') return { title: 'One step short', text: `It ended after ${time}, ${s.facts.has('saved') ? 'and the bank had called the money back' : `and this was still open: ${low(open!.text)}`}.${last && reason === 'locked-out' && !s.blame ? ` Losing ${the(last)} decided it.` : ''}` };
-    if (how === 'early') return { title: s.everInfected.size ? 'Over before it began' : 'You never got in', text: s.everInfected.size ? `After ${time} you had ${plural(s.everInfected.size, 'machine')} behind you and nothing in your hands.` : `After ${time} no door had opened for you.` };
+    const talked = !s.everInfected.size && ['contact', 'believes', 'clerk', 'admin', 'guest'].some((f) => s.ever.has(f));
+    if (how === 'early') return { title: s.everInfected.size || talked ? 'Over before it began' : 'You never got in', text: talked ? `After ${time} somebody had believed you, and you had nothing in your hands.` : s.everInfected.size ? `After ${time} you had ${plural(s.everInfected.size, 'machine')} behind you and nothing in your hands.` : `After ${time} no door had opened for you.` };
     return { text: `After all that time you were still busy with this: ${low(s.aim.plan[s.reached])}.` };
   }
-  const promise = s.task.kept ? (broken(s) ? s.task.sorry! : won ? s.task.proud! : '') : '';
+  const promise = s.task.kept ? (broken(s) ? (won ? s.task.sorry! : s.task.lost ?? s.task.sorry!) : won ? (!s.first && s.task.none) || s.task.proud! : '') : '';
   if (won) {
     const later = [...new Set(s.doors)].filter((h) => h !== s.first).at(-1);
-    const story = first ? `It began at ${first}${later ? `, they found another way in at ${the(later)}` : ''}, and ${lost.length ? `you cut off ${lost.length === 1 ? the(last!) : plural(lost.length, 'machine')} ${inside.length ? `along the way. ${inside.some((h) => lost.includes(h)) ? `They came back later, and they still held ${listed(inside.map(the))} until the very end` : `They still held ${listed(inside.map(the))} until the very end`}` : 'to end it'}` : inside.length ? `they still held ${listed(inside.map(the))} until the very end` : 'it ended there'}.` : s.entriesUsed ? `They tried ${plural(s.entriesUsed, 'way')} in within ${time}.` : `They never found a way in within ${time}.`;
+    const story = first ? `It began at ${first}${later ? `, they found another way in at ${the(later)}` : ''}, and ${lost.length ? `you cut off ${lost.length === 1 ? the(last!) : plural(lost.length, 'machine')} ${inside.length ? `along the way. ${inside.some((h) => lost.includes(h)) ? `They came back later, and they still held ${listed(inside.map(the))} until the very end` : `They still held ${listed(inside.map(the))} until the very end`}` : reason === 'gave-up' ? 'to end it' : 'along the way'}` : inside.length ? `they still held ${listed(inside.map(the))} until the very end` : Object.values(s.status).includes('encrypted') ? 'they locked what they could reach before they left' : 'it ended there'}.` : s.entriesUsed ? `They tried ${plural(s.entriesUsed, 'way')} in within ${time}.` : `They never found a way in within ${time}.`;
     return { ...(how === 'price' ? { title: broken(s) ? 'You won the day and lost the promise' : 'Saved, with a few scars' } : {}), text: `${story} ${promise || (work < 80 ? `Only ${work}% of the work got done.` : '')}`.trim() };
   }
   if (how === 'near') { const h = [...s.knewAt.entries()].at(-1); return { title: 'So close', text: `${h ? `You had found them on ${the(h[0])} after ${span(h[1])}, and they were still faster.` : `You knew who was behind it, and they were still faster.`} ${promise}`.trim() }; }
@@ -161,17 +164,21 @@ function grade(s: State, winner: Side, encrypted: number, work: number, how: End
 
 function words(s: State, winner: Side, r: Reason): { title: string; summary: string } {
   const me = s.side === 'attacker', t = span(s.minute), n = plural(s.everInfected.size, 'machine'), dark = Object.values(s.status).filter((x) => x === 'encrypted').length;
+  const dark0 = me && s.backupsDead, open = me ? s.aim.goals!(s).find((g) => !g.done)?.text : undefined;
   const toll = s.done.has('encrypted') ? `${n} to break in, ${dark} locked` : n;
   switch (r) {
     case 'goal':
       if (me) return { title: s.done.has('encrypted') ? 'The city goes dark' : 'You got what you came for', summary: `It took ${t}: ${toll}. ${backups(s)}Now look at the moments where one ordinary defense would have ended it.` };
       return { title: s.done.has('encrypted') ? 'The city goes dark' : 'They got what they came for', summary: `The attack took ${t}: ${toll}. ${s.done.has('encrypted') ? 'Every screen shows the same message.' : 'The stolen data cannot be called back.'} ${backups(s)}There were moments when it could have been stopped.` };
-    case 'lights-out': return me ? { title: 'Dark, but not beaten', summary: 'You locked the machines without finishing the job. They restore from clean copies and never pay you.' } : { title: 'Dark, but not beaten', summary: 'The machines were locked, but the attackers did not get everything they needed. You have clean copies, so the company rebuilds instead of paying.' };
-    case 'settled': return me ? { title: 'You settle for scraps', summary: `You lock ${plural(Object.values(s.status).filter((x) => x === 'encrypted').length, 'machine')} and leave. It is a bad day for a few people and not the end of the company.` } : { title: 'They leave with little', summary: 'Every way forward was closed, so they locked what they could reach and left. The company keeps going.' };
+    case 'no-way': return { title: 'The way is closed', summary: s.deadEnd ?? 'Nothing you can still do leads to your goal.' };
+    case 'lights-out': if (s.backupsDead) return dark0 ? { title: 'Dark, and too early', summary: `The machines are locked and the backups are gone. But one thing was still open: ${open![0].toLowerCase()}${open!.slice(1)}. Nobody gets another step after the lights go out.` } : { title: 'Dark, but not beaten', summary: 'The machines were locked and the backups are gone. Still, the attackers left without what they came for, and the company builds everything up again by hand.' };
+      return me ? { title: 'Dark, but not beaten', summary: 'You locked the machines without finishing the job. They restore from clean copies and never pay you.' } : { title: 'Dark, but not beaten', summary: 'The machines were locked, but the attackers did not get everything they needed. You have clean copies, so the company rebuilds instead of paying.' };
+    case 'settled': if (!dark) return me ? { title: 'You settle for scraps', summary: 'You leave with what you have. It is a bad day for a few people and not the end of the company.' } : { title: 'They leave with little', summary: 'Every way forward was closed, so they gave up and left. The company keeps going.' };
+      return me ? { title: 'You settle for scraps', summary: `You lock ${plural(Object.values(s.status).filter((x) => x === 'encrypted').length, 'machine')} and leave. It is a bad day for a few people and not the end of the company.` } : { title: 'They leave with little', summary: 'Every way forward was closed, so they locked what they could reach and left. The company keeps going.' };
     case 'caught': return { title: 'They found you', summary: `The security team had seen enough. They cut every line at once, and you are out.` };
     case 'time': return me ? { title: 'The night is over', summary: 'You ran out of time. A full check of every machine found what you left behind.' } : { title: 'You held on', summary: 'Outside experts arrive and sweep the city from end to end. The attackers never reached their goal.' };
-    case 'locked-out': return { title: 'Every door is closed', summary: `You held ${n} and lost ${s.everInfected.size === 1 ? 'it' : 'them all'}, and no way back in is left.` };
-    case 'gave-up': return { title: 'They gave up', summary: alive(s).length ? `They got into ${n} and found no way to go on. After ${t} they went looking for an easier city.` : s.everInfected.size ? `They got into ${n}, and you pushed them out of ${s.everInfected.size === 1 ? 'it' : 'every one'}. After ${t} they went looking for an easier city.` : `They tried ${plural(s.entriesUsed, 'way')} in and ${s.entriesUsed === 1 ? 'it did not work' : 'none of them worked'}. After ${t} they went looking for an easier city.` };
+    case 'locked-out': return { title: 'Every door is closed', summary: s.everInfected.size ? `You held ${n} and lost ${s.everInfected.size === 1 ? 'it' : 'them all'}, and no way back in is left.` : 'You never held a machine, and no way in is left.' };
+    case 'gave-up': return { title: 'They gave up', summary: alive(s).length ? `They got into ${n} and found no way to go on. After ${t} they went looking for an easier city.` : s.everInfected.size ? `They got into ${n}, and you pushed them out again.${dark ? ` ${plural(dark, 'machine')} ${dark === 1 ? 'stays' : 'stay'} locked until somebody rebuilds ${dark === 1 ? 'it' : 'them'}.` : ''} After ${t} they went looking for an easier city.` : `They tried ${plural(s.entriesUsed, 'way')} in and ${s.entriesUsed === 1 ? 'it did not work' : 'none of them worked'}. After ${t} they went looking for an easier city.` };
     case 'stopped-work': return { title: 'The city stopped itself', summary: 'So much was switched off for so long that the company could not work. The attackers did not need to do it for you.' };
   }
   return winner === 'attacker' ? { title: 'The attack succeeds', summary: '' } : { title: 'The attack fails', summary: '' };
@@ -206,7 +213,8 @@ function defenderMoments(s: State, winner: Side, work: number, reason: Reason): 
       waits++; moment(s, { minute: a.minute, title: `${cap(the(a.host))} had to wait`, learn: 'incident-response', good: false, weight: 6 + spread, tag, lesson: `The alert about ${the(a.host)} waited ${span(wait)}. ${more}` }); }
     else if (a.handled !== undefined && a.finding?.includes('Someone else controls')) moment(s, { minute: until, title: `Quick eyes on ${the(a.host)}`, learn: 'incident-response', good: true, weight: 5, tag: 'quick', lesson: `The alert about ${the(a.host)} was checked within ${span(Math.max(1, wait))}. The faster you know, the less there is to clean up.` });
   }
-  if (s.shutAll >= 180) moment(s, { title: 'You kept the city shut', learn: 'network-isolation', good: false, weight: 12, tag: 'shut', lesson: `For ${span(s.shutAll)} the big switches were off. That stops an attack, and it does not end one, because attackers simply wait. The quiet is there to clean machines and change passwords, and then the city has to open again.` });
+  // Guided advice keeps doors shut for a while, and nobody is blamed for following it.
+  if (s.shutAll >= 180 && s.difficulty !== 'guided') moment(s, { title: 'You kept the city shut', learn: 'network-isolation', good: false, weight: 12, tag: 'shut', lesson: `For ${span(s.shutAll)} the big switches were off. That stops an attack, and it does not end one, because attackers simply wait. The quiet is there to clean machines and change passwords, and then the city has to open again.` });
   // Silence is not safety, and nobody can know that from the silence itself.
   const rang = new Set(s.alerts.filter((a) => a.real).map((a) => a.host)), silent = [...s.everInfected].filter((h) => !rang.has(h));
   if (silent.length >= 2 && !s.defenses.has('edr')) moment(s, { title: `Silence took ${plural(silent.length, 'machine')}`, learn: 'edr', good: false, weight: 9, tag: 'silent', lesson: `Nothing rang when they took ${listed(silent.slice(0, 4).map(the))}${silent.length > 4 ? ' and others' : ''}. Endpoint detection watches every machine and would have reported most of it. During the day, a hunt is the way to look where nothing rings.` });
@@ -216,7 +224,7 @@ function defenderMoments(s: State, winner: Side, work: number, reason: Reason): 
   const last = s.moments.filter((m) => m.tag?.startsWith('cut:')).at(-1);
   if (reason === 'gave-up' && last && !alive(s).length) { last.lesson = last.lesson.replace(/That ended their hold.*$/, 'By the end they had nothing left to hold on to.'); last.weight += 2; }
   const dark = Object.values(s.status).filter((x) => x === 'encrypted' || x === 'damaged').length;
-  if (work < 80 && s.lostWork < (100 - work) / 2) moment(s, { title: 'The attackers stopped the work', learn: 'immutable-backups', good: false, weight: 7, tag: 'work', lesson: `They locked ${plural(dark, 'machine')}, and only ${work}% of normal work got done. ${s.backupsDead ? 'The backups were gone as well, so there was no quick way back.' : 'Safe backups shorten a day like this from weeks to days.'}` });
+  if (work < 80 && s.lostWork < (100 - work) / 2) moment(s, { title: 'The attackers stopped the work', learn: 'immutable-backups', good: false, weight: 7, tag: 'work', lesson: `${dark ? `They locked ${plural(dark, 'machine')}, and only` : 'Only'} ${work}% of normal work got done. ${s.backupsDead ? 'The backups were gone as well, so there was no quick way back.' : 'Safe backups shorten a day like this from weeks to days.'}` });
   else if (work < 80) moment(s, { title: 'The company paid for the safety', learn: 'network-isolation', good: false, weight: 7, tag: 'work', lesson: `Only ${work}% of normal work got done. Cutting everything off does stop an attacker, and it stops everyone else too. Cut small, cut early, and reconnect clean machines quickly.` });
   else if (winner === 'defender') moment(s, { title: 'Work went on', learn: 'incident-response', good: true, weight: 3, tag: 'work', lesson: `${work}% of normal work got done during an attack. Most people went home without knowing how close it was.` });
   if (!s.defenses.has('logging')) fill(s, { title: 'Too many alarms, too little detail', learn: 'logging', good: false, weight: 1, lesson: 'Without central logging every tool tells its own small story, and false alarms eat the time you need for real ones.' });
@@ -227,10 +235,12 @@ function defenderMoments(s: State, winner: Side, work: number, reason: Reason): 
 function attackerMoments(s: State, winner: Side, r: Reason): void {
   if (r === 'caught') moment(s, { title: 'The noise added up', learn: 'edr', good: false, weight: 9, tag: 'end', lesson: `By ${clock(s.minute)} too many loud steps had come too close together. Lying low, or choosing the slower move, would have let the alerts grow old.` });
   if (r === 'time') moment(s, { title: 'Too slow', learn: 'threat-hunting', good: false, weight: 9, tag: 'end', lesson: 'Waiting is safe for a while. But every hour inside is another hour in which somebody might look, and sooner or later somebody does.' });
-  if (r === 'lights-out') moment(s, { title: 'They had a way back', learn: 'immutable-backups', good: false, weight: 9, tag: 'end', lesson: 'You turned out the lights while clean backups still existed and nothing had been stolen. A company that can restore does not have to pay.' });
-  if (r === 'locked-out') moment(s, { title: 'No second way in', learn: 'incident-response', good: false, weight: 9, tag: 'end', lesson: `At ${clock(s.minute)} the last machine was cut off and there was nothing to fall back on. Defenders win by finding every foothold, not only the first.` });
+  if (r === 'lights-out' && s.backupsDead) moment(s, { title: 'Too early', learn: 'T1486', good: false, weight: 9, tag: 'end', lesson: 'You turned out the lights before the job was done. It is the loudest step of all, and there is nothing after it.' });
+  else if (r === 'lights-out') moment(s, { title: 'They had a way back', learn: 'immutable-backups', good: false, weight: 9, tag: 'end', lesson: 'You turned out the lights while clean backups still existed. A company that can restore does not have to pay.' });
+  if (r === 'no-way') moment(s, { title: 'The door closed for good', learn: 'emergency-patching', good: false, weight: 9, tag: 'end', lesson: 'An attack that lives from one hole ends with the fix. Whoever leaves nothing behind in time has to start over somewhere else.' });
+  if (r === 'locked-out') moment(s, { title: 'No second way in', learn: 'incident-response', good: false, weight: 9, tag: 'end', lesson: `At ${clock(s.minute)} ${cuts(s).length ? 'the last machine was cut off' : 'the last way in was closed'} and there was nothing to fall back on. Defenders win by finding every foothold, not only the first.` });
   if (r === 'settled') moment(s, { title: 'You stopped early', learn: 'T1486', good: false, weight: 8, tag: 'end', lesson: 'Locking a few laptops hurts, but the company goes on. That is why defenders work so hard to keep one lost laptop from becoming a lost company.' });
-  if (winner === 'attacker' && s.peakHeat < 50) moment(s, { title: 'Nobody noticed', learn: 'logging', good: true, weight: 6, tag: 'quiet', lesson: `Suspicion never went above ${Math.round(s.peakHeat)} out of 100. Some real intruders stay inside for weeks this way, which is why defenders search without waiting for an alarm.` });
+  if (winner === 'attacker' && s.peakHeat < 50 && !s.events.some((e) => e.side === 'defender' && e.seen && /^Security (finds you|cuts off)/.test(e.title))) moment(s, { title: 'Nobody noticed', learn: 'logging', good: true, weight: 6, tag: 'quiet', lesson: `Suspicion never went above ${Math.round(s.peakHeat)} out of 100. Some real intruders stay inside for weeks this way, which is why defenders search without waiting for an alarm.` });
   else if (s.peakHeat > 60) moment(s, { title: 'It got warm', learn: 'threat-hunting', good: false, weight: 5, tag: 'warm', lesson: `Suspicion climbed to ${Math.round(s.peakHeat)} out of 100. A few quieter choices would have kept the security team busy with something else.` });
   if (!s.everInfected.size) {
     fill(s, { title: 'It was about people', learn: 'call-back', good: winner === 'attacker', weight: 1, lesson: 'You did not break into a single computer. Everything depended on what people believed, and one call to a number they already know can end that.' });
@@ -247,7 +257,8 @@ const untimed = (t: string) => cap(t.replace(/^(At|By) \d+h \d\dm,? /, ''));
 
 /** The heaviest six, never all of one kind, in the order they happened. */
 function choose(all: Moment[], won: boolean): Moment[] {
-  const sorted = [...all].sort((a, b) => b.weight - a.weight || a.minute - b.minute), out: Moment[] = [];
+  // The same headline twice says nothing new, so the heavier one stays.
+  const sorted = [...all].sort((a, b) => b.weight - a.weight || a.minute - b.minute).filter((m, i, xs) => xs.findIndex((x) => x.title === m.title) === i), out: Moment[] = [];
   for (const good of [won, !won]) out.push(...sorted.filter((m) => m.good === good).slice(0, good === won ? 3 : 2));
   for (const m of sorted) if (out.length < 5 && !out.includes(m)) out.push(m);
   return out.sort((a, b) => a.minute - b.minute);

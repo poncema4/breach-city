@@ -128,6 +128,8 @@ export interface Story {
   /** Who to ask about which alerts: the person whose name was used. */
   ring?: { move: string; kinds: AlertKind[] };
   falseAlarms?: [AlertKind, string[]][];
+  /** Defender: something that is proven by now. It gets a place on the list with its cure, also when no alarm had rung for it. */
+  proven?: (s: State) => { kind: AlertKind; host: string; finding: string; cure: string } | undefined;
   /** Where the account shows up that can be stolen here. While a stranger uses it, no news from there is harmless. */
   stolen?: string[];
   /** The defender keeps the only way shut for now. An attacker waits for it to open, and does not go home. */
@@ -140,6 +142,8 @@ export interface Story {
   overlooked?: (s: State) => { minute: number; title: string; learn: LessonId; lesson: string } | undefined;
   /** Why waiting is the dangerous choice right now, when it is. */
   waiting?: (s: State) => string | undefined;
+  /** Attacker: why the assignment can never be finished any more, when that is so. The game ends then, because nobody should wait for a door that stays shut. */
+  dead?: (s: State) => string | undefined;
   /** Works out facts that follow from others. Called after every step. */
   update?: (s: State) => void;
   /** Things that happen by themselves. Called once a minute. */

@@ -12,7 +12,7 @@ export function createBeacons(heights: number[]): { group: Group; update(looks: 
     transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending, uniforms: { uTime: { value: 0 } },
     vertexShader: 'attribute float aPower, aKind; varying float vY, vP, vK; varying vec3 vN, vV; void main(){ vY = position.y; vP = aPower; vK = aKind; vN = normalize(normalMatrix * mat3(instanceMatrix) * normal); vec4 v = modelViewMatrix * instanceMatrix * vec4(position, 1.0); vV = normalize(-v.xyz); gl_Position = projectionMatrix * v; }',
     fragmentShader: `uniform float uTime; varying float vY, vP, vK; varying vec3 vN, vV;
-      void main(){ float core = pow(abs(dot(normalize(vN), normalize(vV))), 2.2), fade = pow(1.0 - vY, 1.6), rise = 0.7 + 0.3 * sin(vY * 26.0 - uTime * 6.0);
+      void main(){ float core = pow(abs(dot(normalize(vN), normalize(vV))), 2.2), fade = pow(max(0.0, 1.0 - vY), 1.6), rise = 0.7 + 0.3 * sin(vY * 26.0 - uTime * 6.0);
         vec3 c = mix(vec3(1.5, 0.82, 0.14), vec3(1.9, 0.16, 0.05), vK); gl_FragColor = vec4(c * core * fade * rise * vP * 0.85, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
