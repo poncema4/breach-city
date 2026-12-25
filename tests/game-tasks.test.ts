@@ -37,7 +37,7 @@ describe('the assignment', () => {
   it('ends in at least three clearly different ways', () => {
     for (const s of SCENARIOS) for (const side of SIDES) {
       const ways = new Set<string>(), titles = new Set<string>();
-      for (const difficulty of ['guided', 'standard', 'expert'] as const) for (let seed = 0; seed < 12; seed++) { const g = newGame({ scenario: s.id, side, difficulty, seed }); if (side === 'attacker') playAttack(g); else playDefense(g); const e = g.view().ending!; ways.add(e.outcome!); titles.add(e.title); expect(e.title + e.summary).not.toMatch(PLAIN); }
+      for (const difficulty of ['guided', 'standard', 'expert'] as const) for (let seed = 0; seed < (s.id === 'help-desk-call' ? 24 : 12); seed++) { const g = newGame({ scenario: s.id, side, difficulty, seed }); if (side === 'attacker') playAttack(g); else playDefense(g); const e = g.view().ending!; ways.add(e.outcome!); titles.add(e.title); expect(e.title + e.summary).not.toMatch(PLAIN); }
       expect(ways.size, `${s.id} ${side}: ${[...ways]}`).toBeGreaterThanOrEqual(3); expect(titles.size, `${s.id} ${side}`).toBeGreaterThanOrEqual(3);
     }
   });

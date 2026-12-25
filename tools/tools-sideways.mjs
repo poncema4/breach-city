@@ -16,7 +16,7 @@ for (const [w, h] of sizes) {
       for (const id of ids) {
         const kind = await page.evaluate((i) => { const a = window.__breach.app, m = a.state().moves.find((x) => x.id === i); if (m) a.work(m); const q = document.querySelector('#bench .stage > *'); return q ? `${q.className} ${q.querySelector('[class*="k-"]')?.className ?? ''}` : ''; }, id); if (!kind) break;
         if ((seen.get(kind) ?? 0) < (/r-copy/.test(kind) ? 5 : 2)) {
-          seen.set(kind, (seen.get(kind) ?? 0) + 1); await page.waitForTimeout(380);
+          seen.set(kind, (seen.get(kind) ?? 0) + 1); await page.waitForTimeout(380); await page.waitForFunction(() => !(document.querySelector('#bench')?.getAnimations() ?? []).some((a) => a.playState === 'running'), null, { timeout: 8000 }); // a slow laptop may still be sliding it in
           const wrong = await page.evaluate(() => {
             const out = [], box = document.querySelector('#bench'), stage = box.querySelector('.stage'), over = stage.scrollHeight - stage.clientHeight, name = (e) => `"${(e.getAttribute('aria-label') ?? e.textContent ?? '').trim().slice(0, 34)}"`;
             if (over > 6) out.push(`the work is ${over} px too tall`);

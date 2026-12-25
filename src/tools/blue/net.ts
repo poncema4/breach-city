@@ -66,7 +66,7 @@ export const net: Tool = {
     const roads = draw('0 0 100 100', '', 'n-roads'), wide = new Map<string, number>(); roads.setAttribute('preserveAspectRatio', 'none'); p.walks.forEach((w) => w.slice(1).forEach((z, k) => { const key = `${w[k]},${z}`; wide.set(key, (wide.get(key) ?? 0) + 1); }));
     const way = (a: Spot, z: Spot) => (face === 'streams' ? `M${a.x} ${a.y}C${a.x} ${(a.y + z.y) / 2} ${z.x} ${(a.y + z.y) / 2} ${z.x} ${z.y}` : `M${a.x} ${a.y}L${z.x} ${z.y}`);
     for (const inside of [false, true]) for (const [key, n] of wide) { const [a, z] = key.split(',').map(Number); paint(roads, 'path', { d: way(p.spots[a], p.spots[z]), class: inside ? 'in' : 'out', 'stroke-width': 4 + n * 3.4 - (inside ? 3 : 0) }); }
-    const posts: number[] = [], map = h('div', { class: 'n-map', 'data-face': face }, roads), nodes: HTMLButtonElement[] = [], load = (i: number) => p.walks.filter((w) => w.includes(i)).length, node = (id: number) => nodes.find((x) => x.dataset.id === String(id));
+    const posts: number[] = [], map = h('div', { class: 'n-map', 'data-face': face }, roads), nodes: HTMLButtonElement[] = [], good = () => caught(p, posts) >= p.best, load = (i: number) => p.walks.filter((w) => w.includes(i)).length, node = (id: number) => nodes.find((x) => x.dataset.id === String(id));
     p.spots.forEach((s, i) => {
       const n = load(i); if (!n) return; const style = `left:${s.x}%;top:${s.y}%`;
       if (s.kind !== 'spot') map.append(h('i', { class: s.kind === 'gate' ? 'n-gate' : 'n-goal', style }), ...(face === 'streets' ? [h('b', { class: `n-name${s.kind === 'goal' ? ' n-far' : ''}`, style }, (s.kind === 'gate' ? ways : goals)[s.row])] : []));
@@ -77,7 +77,7 @@ export const net: Tool = {
     const tell = () => { const got = caught(p, posts), ok = got >= p.best; go.disabled = !ok; left.textContent = !posts.length ? 'Touch a corner to put a post there' : ok ? `${got} people pass your posts. That is enough.` : posts.length < 2 ? `${got} pass this post. One more to place.` : `${got} pass your posts. Move one and get to ${p.best === all ? `all ${all}` : p.best}.`; };
     const toggle = (id: number, el: HTMLElement) => {
       if (b.over) return; const before = caught(p, posts), i = posts.indexOf(id); if (i >= 0) posts.splice(i, 1); else { placed++; if (posts.length === 2) node(posts.shift()!)?.setAttribute('aria-pressed', 'false'); posts.push(id); }
-      el.setAttribute('aria-pressed', String(i < 0)); job.sound.tap(); if (caught(p, posts) > before && placed < 7 && !b.root.hasAttribute('data-help')) b.progress(); tell();
+      el.setAttribute('aria-pressed', String(i < 0)); job.sound.tap(); if (good() || caught(p, posts) > before && placed < 7 && !b.root.hasAttribute('data-help')) b.progress(); tell();
     };
     const listen = () => {
       const got = caught(p, posts); if (b.over || got < p.best) return; const k = b.grade(netSkill(placed)); go.disabled = true; nodes.forEach((x) => x.setAttribute('disabled', '')); b.progress();
@@ -93,7 +93,8 @@ export const net: Tool = {
       const v = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key], from = p.spots[Number((document.activeElement as HTMLElement)?.dataset?.id ?? -1)]; if (!v || !from) return; e.preventDefault();
       const near = nodes.map((el) => { const s = p.spots[Number(el.dataset.id)], dx = s.x - from.x, dy = s.y - from.y, along = dx * v[0] + dy * v[1]; return { el, along, d: along + Math.abs(dx * v[1] + dy * v[0]) * 1.6 }; }).filter((q) => q.along > 3).sort((q, w) => q.d - w.d)[0]; near?.el.focus();
     });
-    b.help(() => { const top = Math.max(...nodes.map((x) => load(Number(x.dataset.id)))); return { say: `Start with a corner where the widest ${face === 'streams' ? 'streams' : 'roads'} meet. Then find the second one on ${face === 'streams' ? 'streams' : 'roads'} that miss the first.`, ring: nodes.filter((x) => load(Number(x.dataset.id)) === top).slice(0, 2) }; }, () => ({ say: 'Put your posts on the two marked corners.', ring: bestPosts(p).at.map(node) }));
+    const enough = () => ({ say: 'Your posts stand well. Press "Listen for a night".', ring: go });
+    b.help(() => { if (good()) return enough(); const top = Math.max(...nodes.map((x) => load(Number(x.dataset.id)))); return { say: `Start with a corner where the widest ${face === 'streams' ? 'streams' : 'roads'} meet. Then find the second one on ${face === 'streams' ? 'streams' : 'roads'} that miss the first.`, ring: nodes.filter((x) => load(Number(x.dataset.id)) === top).slice(0, 2) }; }, () => (good() ? enough() : { say: 'Put your posts on the two marked corners.', ring: bestPosts(p).at.map(node) }));
     const mid = p.spots[Number(nodes[Math.floor(nodes.length / 2)].dataset.id)]; tell(); guide(b, map, [mid.x, mid.y], 'press'); nodes[0].focus({ preventScroll: true });
     return { stop: b.stop };
   },

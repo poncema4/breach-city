@@ -99,8 +99,9 @@ function computerDefends(s: State): void {
     return;
   }
   if (s.minute < s.defendIdleUntil) return;
+  // Whoever was sent to delete the backups can never win once a copy is out of reach, so nobody takes one offline in that game.
   // The bar says what they do. Nobody searches while nobody worries, and nobody locks anything before they are sure that somebody is here.
-  const may = (m: Act) => m.group === 'recover' || (m.group === 'investigate' ? s.heat >= LOOK || s.facts.has('public') : s.heat >= LOCK || s.facts.has('public') && m.id === 'shield:partner' || s.alerts.some((a) => a.urgent && a.state === 'new' && a.host === m.to));
+  const may = (m: Act) => !(m.id === 'lock-backups' && s.aim.not?.includes('immutable-backups')) && (m.group === 'recover' || (m.group === 'investigate' ? s.heat >= LOOK || s.facts.has('public') : s.heat >= LOCK || s.facts.has('public') && m.id === 'shield:partner' || s.alerts.some((a) => a.urgent && a.state === 'new' && a.host === m.to)));
   const calm = !s.confirmed.size && !s.alerts.some((a) => a.state === 'new' || a.finding?.includes('Someone else controls')) && !Object.values(s.status).includes('isolated')
     && !s.facts.has('shielded') && !s.paymentsHeld && !s.portUp && !s.onPaper && !(s.facts.has('fix-out') && !s.facts.has('fixed'));
   if (calm) return;

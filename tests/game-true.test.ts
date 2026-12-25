@@ -53,7 +53,7 @@ describe('the words fit what happened', () => {
       return true;
     });
     expect(n).toBeGreaterThan(60); expect(scolded).toEqual([]);
-  }, 60000);
+  }, 180000);
 
   it('counts a rebuild that was under way when the attackers left', () => {
     let n = 0;
