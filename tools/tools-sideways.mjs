@@ -30,7 +30,7 @@ for (const [w, h] of sizes) {
           if (pics) await page.screenshot({ path: `${pics}/${w}x${h}-${kind.trim().replace(/[^a-z0-9]+/gi, '-').slice(0, 50)}-${seen.get(kind)}.png` });
           if (wrong.length) { bad += wrong.length; console.log(`${w}x${h} ${kind.trim()} (${id}, ${scenario})\n   ${wrong.slice(0, 4).join('\n   ')}`); }
         }
-        await page.evaluate(() => { const d = document.querySelector('#bench'); d.close?.(); }); await page.waitForTimeout(30);
+        await page.evaluate(() => { const d = document.querySelector('#bench'); d.close?.(); }); await page.waitForFunction(() => !document.querySelector('#bench'), null, { timeout: 5000 }); await page.waitForTimeout(30);
       }
       await page.evaluate(() => { const a = window.__breach.app; a.settle(); const t = a.state(), m = t.moves.find((x) => x.id === t.view.hint?.move && !x.locked) ?? t.moves.find((x) => !x.locked && x.id !== 'settle' && x.id !== 'lay-low'); if (t.view.phase === 'prepare' || t.view.side === 'attacker' || t.view.hint?.move) { if (m) a.act(m, { skill: 0.9, note: '' }); } else { a.resume(); for (let q = 0; q < 40; q++) a.step(0.1, false); } a.settle(); });
     }

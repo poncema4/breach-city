@@ -32,7 +32,7 @@ function confirm(s: State, h: string): void {
   if (!s.knewAt.has(h)) s.knewAt.set(h, s.minute);
   s.cutAt.delete(h);
   if (!hidden(s, h)) s.proven.set(h, [...(s.stolen.get(h) ?? [])]);
-  for (const a of s.alerts) if (a.host === h && a.state === 'new' && a.real) { a.state = 'confirmed'; a.handled ??= s.minute; a.finding ??= story(s, h); }
+  for (const a of s.alerts) if (a.host === h && a.state === 'new' && a.real) { a.state = 'confirmed'; a.handled ??= s.minute; a.finding ??= `${a.stopped ? 'This try was stopped. Somebody got in another way since then. ' : ''}${story(s, h)}`; }
 }
 
 /** Whether the records of a machine say where somebody went next. */
@@ -333,7 +333,7 @@ function verdict(s: State, alert: TrueAlert, say: Say): void {
     return say('A false alarm', alert.finding, s.side === 'defender');
   }
   if (inside) {
-    alert.finding ??= story(s, h);
+    alert.finding ??= `${alert.real && alert.stopped ? 'This try was stopped. Somebody got in another way since then. ' : ''}${story(s, h)}`;
     alert.state = 'confirmed';
     confirm(s, h);
     note(s, h, 'Intruder found', false);
