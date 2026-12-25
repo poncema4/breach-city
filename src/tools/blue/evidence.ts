@@ -9,6 +9,9 @@ const JOINED = new Set(['login', 'proof', 'traffic', 'blocked']);
 export const doer = (l: Real, kind: Evidence['kind']) => (l.who && JOINED.has(kind) && !l.what.startsWith(l.who) && !/^(an?|the|one|\d+) /i.test(l.what) ? l.who : '');
 /** "1h 05m, Nadia signed in from the VPN gateway" */
 export const spoken = (l: Real, kind: Evidence['kind']) => { const who = doer(l, kind), text = kind === 'call' && !l.odd ? `"${l.what}"` : `${who ? `${who} ` : ''}${l.what}`; return `${l.at ? `${l.at}, ${text}` : text[0].toUpperCase() + text.slice(1)}`; };
+/** A busy day has many honest alerts, and the same sentence after each of them would be tiring. */
+const PLAIN_ENDS = ['Odd is not the same as bad.', 'Now you know, and nobody has to worry.', 'Most strange things at work turn out like this.', 'You can close it and look at the next one.', 'It was worth a look, and it was honest.'];
+const plainEnd = (ev: Evidence) => PLAIN_ENDS[[...`${ev.where}${odds(ev)[0]?.what ?? ''}${odds(ev)[0]?.at ?? ''}`].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7) % PLAIN_ENDS.length];
 /** What the finished work adds up to. It agrees with what the game says next. */
 export function told(ev: Evidence, found: boolean): string {
   if (!found) return 'You looked, and you cannot be sure yet. Reading it once more costs less than being wrong.';
@@ -16,7 +19,7 @@ export function told(ev: Evidence, found: boolean): string {
   if (!odds(ev).length) return ev.leads === 'intruder' ? 'The records show nothing odd, and still something is wrong here.' : 'You looked at everything, and nothing is out of place. Knowing that for certain is worth the time.';
   if (ev.letter && ev.leads === 'harmless') return 'Every part of the letter matches the list. A strange letter can still be an honest one.';
   if (ev.beside) return 'The alert has a plain reason. Beside it you found something that does not belong.';
-  return ev.leads === 'intruder' ? 'You found the part that does not belong, and no honest reason explains it.' : ev.leads === 'tried' ? 'You found a real attempt, and it was stopped. Nobody got in this way.' : ev.leads === 'harmless' ? 'You found the odd part, and it has a plain reason. Odd is not the same as bad.' : 'You found the odd part. The records do not say why it is there, so somebody has to ask.';
+  return ev.leads === 'intruder' ? 'You found the part that does not belong, and no honest reason explains it.' : ev.leads === 'tried' ? 'You found a real attempt, and it was stopped. Nobody got in this way.' : ev.leads === 'harmless' ? `You found the odd part, and it has a plain reason. ${plainEnd(ev)}` : 'You found the odd part. The records do not say why it is there, so somebody has to ask.';
 }
 /** From here on the engine trusts the work. Below it, a careful person would say "I am not sure". */
 export const SURE = 0.5;
@@ -25,7 +28,7 @@ export function summary(job: ToolJob, skill: number): { title: string; lines: { 
   if (ev) {
     if (skill < SURE) return { title: 'Not sure yet', lines: [{ text: 'Something was missed, so this proves nothing either way.' }] };
     const said = ev.kind === 'call' ? ev.lines.filter((l) => !l.odd && !ev.lines.some((o) => o.because?.includes(l.what))) : [], found = [...odds(ev), ...said], title = ev.kind === 'call' && ev.leads === 'harmless' ? 'What you wrote down' : !found.length ? 'Nothing out of place' : ev.beside ? 'A harmless alert, and an intruder' : ev.leads === 'intruder' ? 'What gives them away' : ev.leads === 'tried' ? 'A real attempt, stopped in time' : ev.leads === 'harmless' ? (ev.letter ? 'Strange, and honest' : 'Odd, with a plain reason') : 'Odd, and still open';
-    return { title, lines: found.length ? found.slice(0, 3).map((l) => ({ text: ev.letter && ev.kind === 'mail' ? `${ev.letter.from}, sent from ${ev.letter.reallyFrom}` : ev.kind === 'account' && l.who && /^review/.test(job.move.id) ? `${l.who}, ${l.what}` : ev.kind === 'search' && /^hunt/.test(job.move.id) && l.who ? `${l.who} ${l.what}` : spoken(l, ev.kind), because: l.because, odd: ev.leads === 'intruder' && !l.plain })) : [{ text: /^hunt/.test(job.move.id) ? `Nothing strange passed your posts on ${ev.where}.` : `Everything about ${ev.where} is as it should be.` }] };
+    return { title, lines: found.length ? found.slice(0, 3).map((l, i) => ({ text: ev.letter && ev.kind === 'mail' ? `${ev.letter.from}, sent from ${ev.letter.reallyFrom}` : ev.kind === 'account' && l.who && /^review/.test(job.move.id) ? `${l.who}, ${l.what}` : ev.kind === 'search' && /^hunt/.test(job.move.id) && l.who ? `${l.who} ${l.what}` : spoken(l, ev.kind), because: found.findIndex((x) => x.because === l.because) === i ? l.because : undefined, odd: ev.leads === 'intruder' && !l.plain })) : [{ text: /^hunt/.test(job.move.id) ? `Nothing strange passed your posts on ${ev.where}.` : `Everything about ${ev.where} is as it should be.` }] };
   }
   const lines = (job.move.clues ?? []).slice(0, 4).map((c) => ({ text: /^Line \d/.test(c.label) ? c.text : `${c.label}: ${c.text}`, odd: c.odd }));
   return lines.length ? { title: /^check/.test(job.move.id) ? 'What the records say' : 'What you know so far', lines } : undefined;

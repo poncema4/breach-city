@@ -84,7 +84,10 @@ export function makeAlert(s: State, kind: AlertKind, h: string, real: boolean, s
 
 export function deliver(s: State, a: TrueAlert): void {
   // Tools group repeats, so one noisy machine does not bury the list.
-  if (s.alerts.some((x) => x.state === 'new' && x.kind === a.kind && x.host === a.host)) return;
+  const open = s.alerts.find((x) => x.state === 'new' && x.kind === a.kind && x.host === a.host);
+  // A real one must never vanish behind a harmless one, or the defender reads that all is well while somebody is inside.
+  if (open && s.side === 'defender' && a.real && !a.stopped && !open.real && s.status[a.host] !== 'isolated') { Object.assign(open, a, { id: open.id, minute: s.minute }); s.glimpses.delete(`check:${open.id}`); }
+  if (open) return;
   // Nothing new can be learned from a machine that is already off the network.
   if (s.status[a.host] === 'isolated') return;
   // A record can arrive after its source was switched off, and then it has to say so.
@@ -120,6 +123,9 @@ function tryFalseAlarm(s: State): boolean {
   // A machine that is off the network sends nothing.
   const awake = (own ? ['fin-02', 'itd-03', 'dsp-02'] : OFFICE).filter((x) => s.status[x] !== 'isolated' && s.status[x] !== 'encrypted'), source = awake.length ? pick(awake) : undefined;
   if (pointless(s, kind, h, source)) return false;
+  // News about an account that a stranger is using right now is not harmless, so it rings as what it is.
+  const real = makeAlert(s, kind, h, true);
+  if (s.side === 'defender' && storyOf(s)?.stolen?.includes(h) && storyOf(s)?.verdict?.(s, real)) { deliver(s, real); return true; }
   // A false alarm on a machine that really is infected is not false, so leave it out.
   if (!s.infected.has(h)) deliver(s, makeAlert(s, kind, h, false, source === h ? undefined : source));
   return true;

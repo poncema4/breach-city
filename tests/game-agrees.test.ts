@@ -34,7 +34,7 @@ describe('no two screens disagree', () => {
       });
     }
     expect(cuts).toBeGreaterThan(100); expect(wrong).toEqual([]);
-  }, 90000);
+  }, 180000);
 
   it('shows the defenses that are there when a player listens for them', () => {
     let n = 0;

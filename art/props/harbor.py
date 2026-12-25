@@ -79,7 +79,7 @@ def jetty():
         for a, b in zip(P, P[1:]): n = 6; q = [a.lerp(b, i / n) - Z * (1 - (2 * i / n - 1) ** 2) * (.05 + .02 * (b - a).length) for i in range(n + 1)]; m.tube(q, .028, 'Rope', 5) if s > 0 or a.y > -4 else None
     # ladder and fenders on the side where the boat lies
     for y0 in (-6.1, -9.2):
-        for dy in (-.2, .2): m.tube([(-2.34, y0 + dy, .5), (-2.36, y0 + dy, -3.7)], .03, 'Iron', 5)
+        for dy in (-.2, .2): m.tube([(-2.0, y0 + dy, -.06), (-2.0, y0 + dy, .5), (-2.34, y0 + dy, .5), (-2.36, y0 + dy, -3.7)], .03, 'Iron', 5); m.tube([(-2.35, y0 + dy, -.12), (-2.05, y0 + dy, -.12)], .03, 'Iron', 4, False)
         for i in range(9): m.tube([(-2.35, y0 - .2, .2 - i * .42), (-2.35, y0 + .2, .2 - i * .42)], .022, 'Iron', 4, False)
     for y0 in (-2.9, -5.3, -8.3, -11.3): m.lathe((-2.42, y0, -.95), [(0, 0), (.12, .04), (.15, .15), (.15, .65), (.12, .76), (0, .8)], 8, 'White'); m.tube([(-2.42, y0, -.15), (-2.24, y0, .02)], .018, 'Rope', 3, False)
     # lamp posts, bollards, mail crates, barrel, trolley, rope coil, life ring board, notice
@@ -191,7 +191,7 @@ def crane():
             m.bar((t * 1.3, s * 1.35, .42), (t * .72, s * .72, zt - .1), .24, .24, G); f = Frame((t * 1.3 - .13, s * 1.35 + (-.14 if s < 0 else .14), 0), (1, 0, 0) if s < 0 else (-1, 0, 0))
             m.bar((t * 1.3, s * 1.35, .5), (t * .1, s * 1.05, 1.95), .08, .1, G)
         m.bar((-1.0, s * 1.06, 1.95), (1.0, s * 1.06, 1.95), .16, .2, G); m.bar((s * 1.0, -1.06, 1.95), (s * 1.0, 1.06, 1.95), .16, .2, G)
-    m.loft(ngon(10, .98), [(0, zt - .12), (.08, zt - .06), (.08, zt + .06), (0, zt + .1)], 'Iron', 'Iron'); m.railing([(p[0], p[1], zt + .1) for p in ngon(8, 1.02)], .42, 'Iron', 1.2, .022, closed=True); m.ladder((1.45, -.55, .3), (1, 0, 0), zt, 'Iron', 1.4, .34)
+    m.loft(ngon(10, .98), [(0, zt - .12), (.08, zt - .06), (.08, zt + .06), (0, zt + .1)], 'Iron', 'Iron'); m.railing([(p[0], p[1], zt + .1) for p in ngon(8, 1.02)], .42, 'Iron', 1.2, .022, closed=True); m.ladder((1.18, -.55, .12), (1, 0, 0), zt, 'Iron', 1.4, .34, .2)
     o = V((0, 0, zt + .1)); jl, je = V((0, -.62, zt + .9)), V((0, -6.6, zt + 6.3)); tip = je
     with m.part('top', o):
         m.lathe(o, [(.7, 0), (.7, .18), (0, .18)], 14, 'Steel', smooth=False); z = zt + .28

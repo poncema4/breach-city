@@ -128,12 +128,16 @@ export interface Story {
   /** Who to ask about which alerts: the person whose name was used. */
   ring?: { move: string; kinds: AlertKind[] };
   falseAlarms?: [AlertKind, string[]][];
+  /** Where the account shows up that can be stolen here. While a stranger uses it, no news from there is harmless. */
+  stolen?: string[];
   /** The defender keeps the only way shut for now. An attacker waits for it to open, and does not go home. */
   held?: (s: State) => boolean;
   /** Keeping it shut is the right thing to do for now, so nobody is told to open again. */
   advised?: (s: State) => boolean;
   /** Closes alerts whose trouble has ended, and keeps the words of the others up to date. Called once a minute and after every defender job. */
   settle?: (s: State) => void;
+  /** Defender, after a loss: something real that nobody noticed, and what would have shown it during the day. */
+  overlooked?: (s: State) => { minute: number; title: string; learn: LessonId; lesson: string } | undefined;
   /** Why waiting is the dangerous choice right now, when it is. */
   waiting?: (s: State) => string | undefined;
   /** Works out facts that follow from others. Called after every step. */

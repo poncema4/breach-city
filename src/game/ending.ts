@@ -26,7 +26,7 @@ export function finishGame(s: State, winner: Side, reason: Reason): void {
   const facts = storyOf(s)?.report?.(s, work, lost);
   if (facts) e.facts = facts;
   e.outcome = how;
-  const said = tale(s, winner === s.side, how, work);
+  const said = tale(s, winner === s.side, how, work, reason);
   if (said.title) e.title = said.title;
   // The day gets a word when it really changed something.
   // The first words after an attack that worked say so, and say what it was all for.
@@ -73,15 +73,24 @@ function outcome(s: State, won: boolean, reason: Reason, work: number): NonNulla
   return s.knewAt.size || s.facts.has('seen-admin') || s.alerts.some((a) => a.state === 'confirmed' || a.finding?.includes('Someone')) ? 'near' : 'early';
 }
 
+/** Why nobody knew. An alert that was answered is never called a riddle, and a try that was stopped is not what lost the day. */
+function unread(s: State, time: string): string {
+  const real = s.alerts.filter((a) => a.real), worked = real.filter((a) => !a.stopped), open = worked.find((a) => a.state === 'new'), stopped = real.length - worked.length;
+  if (open) return `The alert that mattered came after ${span(open.minute)}, from ${the(open.host)}. Nobody ever found out what it meant.`;
+  if (worked.length) return 'You dealt with the alerts that mattered, and they still found another way.';
+  if (stopped) return `${stopped === 1 ? 'One try was' : `${cap(plural(stopped, 'try', 'tries'))} were`} stopped. The one that worked never rang a bell, so nobody knew about it.`;
+  return `No alarm rang in ${time}, and nobody went looking.`;
+}
+
 /** One or two sentences that belong to this game and to no other. */
-function tale(s: State, won: boolean, how: NonNullable<Ending['outcome']>, work: number): { title?: string; text: string } {
+function tale(s: State, won: boolean, how: NonNullable<Ending['outcome']>, work: number, reason: Reason): { title?: string; text: string } {
   const lost = [...new Set(cuts(s).map((e) => e.effects[0].host))], last = cuts(s).at(-1)?.effects[0].host, inside = alive(s), first = s.first ? the(s.first) : undefined, time = span(s.minute), peak = Math.round(s.peakHeat);
   const open = s.aim.goals!(s).find((g) => !g.done), low = (t: string) => t[0].toLowerCase() + t.slice(1), plain = s.aim.id === 'classic';
   if (s.side === 'attacker') {
     const took = plain && won ? '' : ` It took ${time}.`;
     if (how === 'clean') return { text: `${took} ${lost.length ? `They cut you off once, at ${the(last!)}, and it changed nothing.` : peak < 45 ? `Suspicion never went above ${peak} of 100, and nobody ever cut you off.` : 'Nobody ever cut you off.'}`.trim() };
     if (how === 'price') return { title: 'You did it, and they will remember you', text: `${took} ${lost.length ? `They threw you out of ${plural(lost.length, 'machine')} on the way, the last time out of ${the(last!)}.` : `Suspicion reached ${peak} of 100, and somebody has your traces on a list.`}`.trim() };
-    if (how === 'near') return { title: 'One step short', text: `It ended after ${time}, ${s.facts.has('saved') ? 'and the bank had called the money back' : `and this was still open: ${low(open!.text)}`}.${last ? ` Losing ${the(last)} decided it.` : ''}` };
+    if (how === 'near') return { title: 'One step short', text: `It ended after ${time}, ${s.facts.has('saved') ? 'and the bank had called the money back' : `and this was still open: ${low(open!.text)}`}.${last && reason === 'locked-out' && !s.blame ? ` Losing ${the(last)} decided it.` : ''}` };
     if (how === 'early') return { title: s.everInfected.size ? 'Over before it began' : 'You never got in', text: s.everInfected.size ? `After ${time} you had ${plural(s.everInfected.size, 'machine')} behind you and nothing in your hands.` : `After ${time} no door had opened for you.` };
     return { text: `After all that time you were still busy with this: ${low(s.aim.plan[s.reached])}.` };
   }
@@ -92,7 +101,7 @@ function tale(s: State, won: boolean, how: NonNullable<Ending['outcome']>, work:
     return { ...(how === 'price' ? { title: broken(s) ? 'You won the day and lost the promise' : 'Saved, with a few scars' } : {}), text: `${story} ${promise || (work < 80 ? `Only ${work}% of the work got done.` : '')}`.trim() };
   }
   if (how === 'near') { const h = [...s.knewAt.entries()].at(-1); return { title: 'So close', text: `${h ? `You had found them on ${the(h[0])} after ${span(h[1])}, and they were still faster.` : `You knew who was behind it, and they were still faster.`} ${promise}`.trim() }; }
-  if (how === 'early') { const a = s.alerts.find((x) => x.real); return { title: 'They were faster', text: `${a ? `The first real alert came after ${span(a.minute)}, from ${the(a.host)}. Nobody ever found out what it meant.` : `No alarm rang in ${time}, and nobody went looking.`} ${promise}`.trim() }; }
+  if (how === 'early') return { title: 'They were faster', text: `${unread(s, time)} ${promise}`.trim() };
   return { text: promise };
 }
 
@@ -193,13 +202,16 @@ function defenderMoments(s: State, winner: Side, work: number, reason: Reason): 
     const tried = s.glimpses.get(`check:${a.id}`)?.times;
     if (a.handled === undefined && tried && wait >= 10) { waits++; moment(s, { minute: a.minute, title: `${cap(the(a.host))} stayed a question`, learn: 'incident-response', good: false, weight: 8 + spread, tag, lesson: `At ${clock(a.minute)} an alert about ${the(a.host)} came in, and it was real. You read it ${tried > 1 ? `${tried} times` : 'once'} in a hurry and never knew for certain. ${spread ? more : 'A slower look would have told you.'}` }); }
     else if (a.handled === undefined && wait >= 10) { waits++; moment(s, { minute: a.minute, title: `Nobody looked at ${the(a.host)}`, learn: 'incident-response', good: false, weight: 8 + spread, tag, lesson: `At ${clock(a.minute)} an alert about ${the(a.host)} came in, and it was real. It was never checked. ${spread ? more : 'The attackers were free to carry on.'}` }); }
-    else if (a.handled !== undefined && wait >= 20) { waits++; moment(s, { minute: a.minute, title: `${cap(the(a.host))} had to wait`, learn: 'incident-response', good: false, weight: 6 + spread, tag, lesson: `The alert about ${the(a.host)} waited ${span(wait)}. ${more}` }); }
+    else if (a.handled !== undefined && wait >= (s.difficulty === 'guided' ? 45 : 20)) { // guided advice takes one thing at a time, and nobody is blamed for following it
+      waits++; moment(s, { minute: a.minute, title: `${cap(the(a.host))} had to wait`, learn: 'incident-response', good: false, weight: 6 + spread, tag, lesson: `The alert about ${the(a.host)} waited ${span(wait)}. ${more}` }); }
     else if (a.handled !== undefined && a.finding?.includes('Someone else controls')) moment(s, { minute: until, title: `Quick eyes on ${the(a.host)}`, learn: 'incident-response', good: true, weight: 5, tag: 'quick', lesson: `The alert about ${the(a.host)} was checked within ${span(Math.max(1, wait))}. The faster you know, the less there is to clean up.` });
   }
   if (s.shutAll >= 180) moment(s, { title: 'You kept the city shut', learn: 'network-isolation', good: false, weight: 12, tag: 'shut', lesson: `For ${span(s.shutAll)} the big switches were off. That stops an attack, and it does not end one, because attackers simply wait. The quiet is there to clean machines and change passwords, and then the city has to open again.` });
   // Silence is not safety, and nobody can know that from the silence itself.
   const rang = new Set(s.alerts.filter((a) => a.real).map((a) => a.host)), silent = [...s.everInfected].filter((h) => !rang.has(h));
-  if (silent.length >= 2 && !s.defenses.has('edr')) moment(s, { title: `Silence took ${plural(silent.length, 'machine')}`, learn: 'edr', good: false, weight: 9, tag: 'silent', lesson: `Nothing rang when they took ${listed(silent.slice(0, 4).map(the))}${silent.length > 4 ? ' and others' : ''}. Endpoint detection watches every machine and would have reported most of it.` });
+  if (silent.length >= 2 && !s.defenses.has('edr')) moment(s, { title: `Silence took ${plural(silent.length, 'machine')}`, learn: 'edr', good: false, weight: 9, tag: 'silent', lesson: `Nothing rang when they took ${listed(silent.slice(0, 4).map(the))}${silent.length > 4 ? ' and others' : ''}. Endpoint detection watches every machine and would have reported most of it. During the day, a hunt is the way to look where nothing rings.` });
+  const blind = winner === 'attacker' ? storyOf(s)?.overlooked?.(s) : undefined;
+  if (blind) moment(s, { ...blind, good: false, weight: 12, tag: 'overlooked' });
   // Only the last cut ends an attack, and only when it really did.
   const last = s.moments.filter((m) => m.tag?.startsWith('cut:')).at(-1);
   if (reason === 'gave-up' && last && !alive(s).length) { last.lesson = last.lesson.replace(/That ended their hold.*$/, 'By the end they had nothing left to hold on to.'); last.weight += 2; }

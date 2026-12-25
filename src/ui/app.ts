@@ -395,7 +395,8 @@ export function createApp(city: City, reduced: boolean) {
     return out;
   }
 
-  const heatWord = (x: number, risk = false) => (x < 12 && !risk ? 'Nobody has noticed you' : x < 35 ? 'Someone saw something odd' : x < 60 ? 'Somebody looks into it' : x < 85 ? 'They are searching for you' : 'They are about to catch you');
+  /** Whoever has lost a machine to security was noticed, however quiet it is by now. */
+  const heatWord = (x: number, risk = false) => (x < 12 && log.some((e) => e.title.startsWith('Security cuts off')) ? 'They have lost your trail' : x < 12 && !risk ? 'Nobody has noticed you' : x < 35 ? 'Someone saw something odd' : x < 60 ? 'Somebody looks into it' : x < 85 ? 'They are searching for you' : 'They are about to catch you');
 
   const CURES: Record<string, string> = { 'signout:admins': 'Sign everyone out', 'recall:bank': 'Ask the bank', 'warn:finance': 'Warn finance', 'shield:partner': 'Shut the door', 'fix:partner': 'Install the fix' };
   /** One alert, with everything you can do about it right on the card. */
@@ -449,7 +450,7 @@ export function createApp(city: City, reduced: boolean) {
     // While something is still on its way, the desk keeps showing what was true before. No spoilers.
     const v = busy && stale ? { ...stale.view, minute: attack ? stale.view.minute : view!.minute } : view!, list = busy && stale ? stale.moves : moves, prep = v.phase === 'prepare';
     root.dataset.tab = small ? tab : ''; root.dataset.busy = String(busy); root.dataset.phase = view!.phase;
-    regions.get('top')!.draw(JSON.stringify([v.heat, Math.round(v.uptime), Math.round(v.minute), paused, speed, skipping, prep, v.goals, v.timeLeft, v.meters, bump]), () => [
+    regions.get('top')!.draw(JSON.stringify([v.heat, attack && heatWord(v.heat, !!v.risk), Math.round(v.uptime), Math.round(v.minute), paused, speed, skipping, prep, v.goals, v.timeLeft, v.meters, bump]), () => [
       h('div', { class: 'mission' }, h('b', {}, v.scenario.title, h('small', {}, LEVELS.find(([id]) => id === level)?.[1] ?? '')), h('span', {}, v.task.text)),
       attack ? h('div', { class: 'meter', 'data-hot': v.heat >= 60, 'data-bump': !!bump?.bad }, tag('heat', heatWord(v.heat, !!v.risk)), bump && h('b', { class: 'bump', 'data-bad': bump.bad }, bump.text), h('div', { class: 'track2', role: 'meter', 'aria-label': 'How close security is to catching you', 'aria-valuenow': Math.round(v.heat), 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: `transform:scaleX(${v.heat / 100})` })))
         : h('div', { class: 'meter good', 'data-hot': v.uptime < 70, 'data-bump': !!bump?.bad }, tag('uptime', `${Math.round(v.uptime)}% of work running`), bump && h('b', { class: 'bump', 'data-bad': bump.bad }, bump.text), h('div', { class: 'track2', role: 'meter', 'aria-label': 'Work still running', 'aria-valuenow': Math.round(v.uptime), 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: `transform:scaleX(${v.uptime / 100})` }))),

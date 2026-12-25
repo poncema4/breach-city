@@ -124,6 +124,7 @@ export const helpDeskCall: Story = {
     return undefined;
   },
   ring: { move: 'ring:ruben', kinds: ['desk', 'push', 'new-phone', 'role', 'account'] },
+  stolen: ['itd-02', 'vault'],
   falseAlarms: [['desk', ['itd-01']], ['push', ['itd-02', 'itd-03', 'fin-04']], ['new-phone', ['itd-02', 'itd-03']], ['login', ['itd-03', 'fin-04', 'jump']], ['copy', ['data', 'files']], ['role', ['vault']], ['report', ['itd-02', 'fin-04']], ['cloudkey', ['data', 'build']], ['web', ['itd-01', 'itd-03']]],
   outage: (s) => (s.phonesFrozen ? 1 : 0),
   harm: (s) => (s.facts.has('out') ? 25 : 0),
@@ -140,6 +141,10 @@ export const helpDeskCall: Story = {
     if (reason === 'time' && s.side === 'attacker') return { title: 'The night is over', summary: `In the morning, every administrator signs in again in person. Your borrowed name stops working.${list}` };
     return undefined;
   },
+  overlooked: (s) => {
+    const e = s.facts.has('admin') && !s.facts.has('seen-admin') ? s.events.filter((x) => x.side === 'attacker' && OPENS.includes(x.title)).at(-1) : undefined;
+    return e && { minute: e.at, title: 'Nobody rang Ruben', learn: 'desk-checks', lesson: 'From this minute a stranger worked under Ruben\'s name, and nobody found out in time. One call to the number you know takes five minutes and would have shown it. Signing out every administrator would have thrown the stranger out.' };
+  },
   meters: (s, attacker) => attacker ? [{ id: 'power', label: 'What your borrowed name can do', value: s.facts.has('top') ? 100 : s.facts.has('admin') ? 65 : s.facts.has('clerk') ? 25 : 0, text: s.facts.has('top') ? 'Everything' : s.facts.has('admin') ? 'An administrator\'s work' : s.facts.has('clerk') ? 'An office worker\'s chat and files' : 'Nothing yet', good: true }] : [],
   shop: ['desk-checks', 'phishing-resistant', 'cloud-permissions', 'segmentation', 'logging', 'incident-response', 'edr', 'immutable-backups', 'email-filtering', 'patching'],
   buys: [
@@ -148,4 +153,6 @@ export const helpDeskCall: Story = {
     { id: 'cloud-permissions', text: 'One account should never be able to crown itself.', because: 'one stolen login should not reach everything' }],
   fits: ['desk-checks', 'phishing-resistant', 'cloud-permissions', 'segmentation', 'logging', 'incident-response', 'immutable-backups', 'edr'],
 };
+/** The ways to Ruben's login, by the title of the step that worked. */
+const OPENS = helpDeskCall.steps.filter((x) => x.gives.includes('admin')).map((x) => x.title);
 const STOLEN = `${FAKE} Ruben's administrator login. The help desk or a tired tap gave it away.`;

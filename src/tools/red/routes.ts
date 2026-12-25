@@ -62,7 +62,7 @@ export const LIMIT = 30;
 /** The last words about a walk. They are true for the way that was really taken. */
 export function walkNote(p: Plan, w: Walk, money = false): string {
   const over = w.quiet - p.best.quiet, roads = `${w.quiet === 1 ? 'one' : w.quiet} quiet road${w.quiet === 1 ? '' : 's'}`;
-  if (w.at !== p.goal) return 'You wandered too long, and every extra step inside a network is one more chance to be noticed.';
+  if (w.at !== p.goal) return 'You used up all your steps, and every extra step inside a network is one more chance to be noticed.';
   if (money) return w.seen ? 'A bank check crossed the money on its way, and a fast call to the bank is often what brings it back.' : over > 0 ? `The money is through, and it used ${roads}. Accounts that are hardly ever used stand out, and a bank may look there first.` : 'The money hopped through ordinary looking accounts, and after a few hops it is very hard to call back.';
   if (w.seen) return 'A guard crossed your path, and checkpoints inside a network are what stop one lost laptop from becoming a lost company.';
   if (over > 0) return 'You got there on quiet roads, and two laptops that never talk to each other suddenly talking is a strong alarm.';
@@ -84,7 +84,7 @@ const open: Open = (job, stage, done) => {
   const end = () => { b.say(w.at === p.goal ? 'You are at the green door.' : 'No steps are left.'); b.end(walkSkill(p, w), walkNote(p, w, money)); };
   function go(i: number) {
     if (life.over || performance.now() < lock) return; const q = w.quiet, s = w.seen; if (!step(p, w, i)) return; lock = performance.now() + (job.calm ? 90 : 170); b.progress(); show(); spots[w.at].focus({ preventScroll: true });
-    if (w.seen > s) { job.sound.bad(); map.classList.remove('hit'); void map.offsetWidth; map.classList.add('hit'); b.say(money ? 'The bank looked at that one. Keep moving.' : 'A guard saw you. Keep moving, the door is still open.'); } else { job.sound.tap(); if (w.quiet > q && told < 1) { told++; b.say('A quiet road. That stands out a little.'); } } if (w.at === p.goal || (b.timed && w.steps >= LIMIT)) end();
+    if (w.seen > s) { job.sound.bad(); map.classList.remove('hit'); void map.offsetWidth; map.classList.add('hit'); b.say(money ? 'The bank looked at that one. Keep moving.' : 'A guard saw you. Keep moving, the door is still open.'); } else { job.sound.tap(); if (w.quiet > q && told < 1) { told++; b.say('A quiet road. That stands out a little.'); } } if (b.timed && w.at !== p.goal && [10, 4].includes(LIMIT - w.steps)) b.say(`${LIMIT - w.steps} steps are left. Waiting counts as a step too.`); if (w.at === p.goal || (b.timed && w.steps >= LIMIT)) end();
   }
   b.assist(() => b.say('Wait when a lantern blocks the way. Each lantern walks its yellow line and points where it goes next.'), () => { const way = solve(p, false, w.at, w.t); if (!way) return; const to = way.path[1]; if (to === w.at) { b.say('Wait one step now. Then the way is free.'); hint(wait); } else { b.say('The place that glows is a safe next step.'); hint(spots[to]); } });
   // Drawing the way with one finger is the same as walking it. A single press walks one step.

@@ -77,7 +77,7 @@ export const phone: Tool = {
       drag(b, top, { down() { base = 0; }, move(q) { const n = Math.round(-q.dy / 46); if (n !== base) { roll(Math.sign(n - base)); base += Math.sign(n - base); } } }); b.on(top, 'wheel', (e: WheelEvent) => { e.preventDefault(); if (Math.abs(e.deltaY) > 20) roll(Math.sign(e.deltaY)); });
       b.on(top, 'keydown', (e: KeyboardEvent) => { const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); roll(d); } else if (e.key === 'Enter') { e.preventDefault(); reach(cards[on].number, top, () => {}); } }); show();
     }
-    b.root.append(desk); if (face === 'cards') guide(b, desk, [50, 66], [50, 24]); else if (face === 'keypad') guide(b, list, [88, 20 + (p.right + 1) * 22], 'press'); else guide(b, desk, [18, 88], [72, 50]);
+    b.root.append(desk); if (face === 'cards') guide(b, desk, [50, 66], [50, 24]); else if (face === 'keypad') guide(b, list, [52, 20 + (p.right + 1) * 22], 'press'); else guide(b, desk, [18, 88], [72, 50]);
     b.help(() => (face === 'cards' ? { say: `Turn on until the card says ${bank ? 'The bank' : name} and "Your own list".`, ring: desk.querySelector('.p-roll') } : { say: `Find ${who} on your phone list. The number stands beside the name.`, ring: rows[p.right] }), () => ({ say: `The number of ${who} is ${target.number}.`, ring: face === 'switchboard' ? desk.querySelector(`[aria-label="Socket ${target.number}"]`) : face === 'keypad' ? rows[p.right] : desk.querySelector('.p-roll') }));
     desk.querySelector<HTMLElement>('button, [tabindex]')?.focus({ preventScroll: true });
 

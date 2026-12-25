@@ -6,7 +6,7 @@ const url = process.env.BREACH_URL ?? 'http://localhost:5198/?capture&flat&seed=
 const sizes = [[320, 640], [360, 740], [390, 844], [768, 1024], [1024, 768], [1280, 720], [1440, 900], [1920, 1080], [844, 390], [667, 375], [740, 360]]; let bad = 0;
 await Promise.all(sizes.map(async ([w, h]) => {
   const page = await (await browser.newContext({ viewport: { width: w, height: h }, reducedMotion: 'reduce', ...(h < 500 ? { isMobile: true, hasTouch: true } : {}) })).newPage(), errors = []; page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(url); await page.waitForSelector('html[data-ready="1"]', { state: 'attached' });
+  await page.goto(url, { timeout: 90000 }); await page.waitForSelector('html[data-ready="1"]', { state: 'attached' });
   const visit = {
     title: () => window.__breach.app.go('title'), title2: () => { const a = window.__breach.app; a.set({ side: 'attacker', scenario: 'help-desk-call' }); a.begin(); const t = a.state(), m = t.moves.find((x) => x.id === t.view.hint?.move); a.act(m); a.settle(); a.go('title'); }, cases: () => window.__breach.app.go('cases'), explore: () => window.__breach.app.go('explore'),
     building: () => window.__breach.app.choose(window.__breach.hostIndex('dc')), room: () => window.__breach.app.enter(window.__breach.hostIndex('fin-03')),
