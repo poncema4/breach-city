@@ -36,7 +36,7 @@ describe('one event has one story', () => {
           const move = `check:${a.id}`, ev = g.moves().some((m) => m.id === move && !m.locked) ? g.evidence(move) : undefined;
           if (!ev?.lines.some((l) => /This try was stopped/.test(l.because ?? ''))) continue;
           n++; done = true; g.play(move, { skill: 0.9 }); const f = g.view().alerts.find((x) => x.id === a.id)!.finding ?? '';
-          if (!/^This try was stopped\. Somebody got in another way since then\. Someone else controls/.test(f)) wrong.push(`${id} ${seed} ${f}`); break;
+          if (!/^This try was stopped, and somebody got in another way\. Someone else controls/.test(f)) wrong.push(`${id} ${seed} ${f}`); break;
         }
       }
     }

@@ -126,7 +126,7 @@ export interface Story {
   /** What an alert about a person or an account turns out to be. */
   verdict?: (s: State, a: TrueAlert) => { finding: string; said?: string; /** The machine that has to be dealt with, when it is not the one in the alert. */ about?: string; /** What to call the trouble, when it is not a machine. */ name?: string; /** The defender move that ends it. */ cure?: string; then?: () => void } | undefined;
   /** Who to ask about which alerts: the person whose name was used. */
-  ring?: { move: string; kinds: AlertKind[] };
+  ring?: { move: string; kinds: AlertKind[]; /** The player knows that nobody would pick up right now. */ off?: (s: State) => boolean };
   falseAlarms?: [AlertKind, string[]][];
   /** Defender: something that is proven by now. It gets a place on the list with its cure, also when no alarm had rung for it. */
   proven?: (s: State) => { kind: AlertKind; host: string; finding: string; cure: string } | undefined;

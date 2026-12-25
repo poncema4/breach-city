@@ -472,7 +472,7 @@ export function createApp(city: City, reduced: boolean) {
       if (attack && v.goals && level !== 'guided') out.push(h('h3', {}, 'What is left to do'), h('ul', { class: 'goals' }, ...v.goals.map((g) => h('li', { class: g.done ? 'done' : '' }, g.text))));
       if (attack && v.keys.length) out.push(h('h3', {}, 'Logins you have stolen'), h('ul', { class: 'keys' }, ...v.keys.map((k) => h('li', {}, icon('key'), h('div', {}, h('b', {}, k.name), h('span', {}, k.opens))))));
       if (log.length > 1) out.push(h('details', {}, h('summary', {}, 'Everything so far'), h('ol', { class: 'log' }, ...[...log].reverse().slice(1).map((e) => h('li', { 'data-o': e.outcome }, h('span', { class: 'num' }, clock(e.at)), e.title)))));
-      if (unread && latest) out.push(h('div', { class: 'stick' }, h('button', { class: 'primary', 'data-key': 'on', onclick: () => { readTo = log.length; tab = 'moves'; } }, 'Go on')));
+      if (unread && latest) out.push(h('div', { class: 'stick' }, h('button', { class: 'primary', 'data-key': 'on', onclick: () => { readTo = log.length; tab = 'moves'; const next = moves.find((m) => m.id === view?.hint?.move)?.to; if (next && selected >= 0 && !room && HOSTS[selected].id !== next) choose(-1, false); } }, 'Go on')));
       return out;
     });
 

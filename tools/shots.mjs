@@ -1,10 +1,9 @@
 // Headless screenshots of named moments. node tools/shots.mjs <outDir> <shot...> [--phone] ; shots are defined below.
-import { createRequire } from 'node:module';
+import { chromium } from './browser.mjs';
 import { mkdirSync } from 'node:fs';
-import path from 'node:path';
-const { chromium } = createRequire(path.join(process.env.LOCALAPPDATA, 'claude-web-tools', 'package.json'))('playwright-core');
+
 const args = process.argv.slice(2), phone = args.includes('--phone'), [out, ...names] = args.filter((a) => !a.startsWith('--'));
-const url = process.env.BREACH_URL ?? 'http://localhost:5199/?capture&seed=7';
+const url = process.env.BREACH_URL ?? 'http://localhost:5198/?capture&seed=7';
 const run = (page, s) => page.evaluate((n) => { for (let k = 0; k < n * 20; k++) window.__breach.step(1 / 20); }, s);
 const app = (page, fn, ...a) => page.evaluate(([f, x]) => window.__breach.app[f](...x), [fn, a]);
 const host = (page, id) => page.evaluate((x) => window.__breach.hostIndex(x), id);

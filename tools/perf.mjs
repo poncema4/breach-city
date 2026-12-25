@@ -1,8 +1,7 @@
 // Real frame rate on this machine, per quality level. node tools/perf.mjs [quality...]
-import { createRequire } from 'node:module';
-import path from 'node:path';
-const { chromium } = createRequire(path.join(process.env.LOCALAPPDATA, 'claude-web-tools', 'package.json'))('playwright-core');
-const base = process.env.BREACH_URL ?? 'http://localhost:5199/', browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit'] });
+import { chromium } from './browser.mjs';
+
+const base = process.env.BREACH_URL ?? 'http://localhost:5198/', browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit'] });
 for (const q of process.argv.slice(2).length ? process.argv.slice(2) : ['high', 'medium', 'low']) {
   const page = await (await browser.newContext({ viewport: { width: 1536, height: 864 } })).newPage(), t = Date.now();
   await page.goto(`${base}?quality=${q}`); await page.waitForSelector('#loader', { state: 'detached', timeout: 60000 }); const load = Date.now() - t;

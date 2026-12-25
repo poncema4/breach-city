@@ -1,4 +1,5 @@
-import { clock as at, answered, explain, moment, span as clock, type State } from '../state';
+import { answered } from '../answered';
+import { clock as at, moment, span as clock, type State } from '../state';
 import { whoLong } from '../names';
 import type { Story } from '../story';
 import type { GameView } from '../types';
@@ -9,6 +10,9 @@ import type { GameView } from '../types';
  */
 
 const GRACE = whoLong('fin-01'), WARY = (s: State) => (s.facts.has('warned') ? 0.25 : 0) + (s.tries.get('exposed') ?? 0) * 0.08;
+/** The stranger may have picked the day of Margot's flight. She lands at one certain minute, and until then nobody reaches her. */
+const lands = (s: State) => (s.events.find((e) => e.side === 'attacker' && e.title === 'The front desk is helpful')?.at ?? 0) + (s.side === 'attacker' ? 330 : 270);
+const flies = (s: State) => s.facts.has('away') && s.minute < lands(s);
 const inTouch = (s: State) => s.facts.has('contact') || s.facts.has('paid');
 const FAKE = 'Someone is pretending to be Margot.';
 
@@ -109,10 +113,10 @@ export const familiarFace: Story = {
     { id: 'ring:margot', family: 'call-person', group: 'investigate', to: 'fin-05', label: 'Ring the real Margot on the number you know', why: 'One call to a trusted number settles it. Never use the number in the message.', lesson: 'call-back', minutes: 10, disruption: 0, spot: ['fin-05', 'person'],
       shown: (s) => s.alerts.some((a) => ['odd-request', 'new-number', 'new-payee', 'big-pay', 'split-pay'].includes(a.kind)),
       run: (s, say) => {
-        // Whoever found out when Margot travels has bought something that lasts: most calls do not reach her.
-        const flying = inTouch(s) && s.facts.has('away') && s.roll() < (s.side === 'attacker' ? 0.85 : 0.6);
+        // Whoever found out when Margot travels has bought a few hours in which nobody can ask her.
+        const flying = flies(s); if (flying) s.facts.add('heard-flying');
         if (inTouch(s) && !flying) { expose(s); for (const a of s.alerts) if (a.real && a.state === 'new') { a.state = 'confirmed'; a.handled = s.minute; a.finding = `${FAKE} The real Margot has never heard of any secret deal.`; a.cure = cureFor(s); } const more = margotExplains(s).honest; say('The real Margot has no idea', `"What secret deal? I have not written to Grace all week." ${FAKE}${more ? ` She does know about ${more}, and that was really her.` : ''}`, 'call'); }
-        else if (flying) say('Margot does not pick up', 'She is on a plane until evening. Somebody chose this day well. Ask Grace instead, or stop the payments.', 'call');
+        else if (flying) say('Margot does not pick up', `She is on a plane and lands at about ${at(Math.ceil(lands(s) / 10) * 10)}. Until then, check each alert yourself or call the person it is about. You can also pause the payments until she lands.`, 'call');
         else {
           const r = margotExplains(s), end = r.over ? 'It was a stranger, and nobody here trusts that voice any more.' : 'Somebody tried to use her name, and it did not work.';
           if (r.false && r.honest) say('One part is real, and one is not', `"I know about ${r.honest}. I never asked for ${r.false}." ${end}`, 'call');
@@ -130,10 +134,13 @@ export const familiarFace: Story = {
       run: (s, say) => { s.paymentsHeld = false; say('Payments go out again', 'Finance breathes out.'); },
       want: (v) => (v.alerts.some((a) => a.state === 'new' && MONEY.test(a.title)) || fresh(v) ? 5 : 640),
       words: { ask: 'Payments are paused, and people are waiting. What now?', hint: 'The danger is dealt with, so let honest payments go out.', good: ['A pause should end when its reason ends.', 'People get paid again.'], weak: ['Too early, because you do not know yet what is fake.', 'The question that made you pause is still open.'], because: 'suppliers are waiting and nothing is open any more' } },
-    { id: 'recall:bank', family: 'recall-money', group: 'recover', to: 'fin-01', label: 'Ask the bank to call the money back', why: 'Banks can often stop a fresh payment. Every minute lowers the chance.', lesson: 'T1657', minutes: 12, disruption: 0, spot: ['fin-01', 'person'], shown: (s) => s.alerts.some((a) => a.kind === 'big-pay' || a.kind === 'split-pay'),
+    { id: 'recall:bank', family: 'recall-money', group: 'recover', to: 'fin-01', label: 'Ask the bank to call the money back', why: 'Banks can often stop a fresh payment. Every minute lowers the chance.', lesson: 'T1657', minutes: 12, disruption: 0, spot: ['fin-01', 'person'], shown: (s) => s.alerts.some((a) => a.kind === 'big-pay' || a.kind === 'split-pay' || a.state === 'confirmed' && a.cure === 'recall:bank'),
       run: (s, say) => {
         if (s.facts.has('paid') && !s.facts.has('gone')) { for (const f of ['paid', 'big', 'parts', 'calm']) s.facts.delete(f); expose(s); s.facts.add('saved'); for (const a of s.alerts) if (a.real && a.state === 'new') { a.state = 'confirmed'; a.handled = s.minute; a.finding = `${FAKE} The bank stopped the payment in time.`; a.cure = 'warn:finance'; } say('The bank stops the payment', `The money was still on its way, and it is coming home. ${FAKE}`, 'money-back'); }
-        else { explain(s, ['big-pay', 'split-pay', 'new-payee'], 'The bank checked the payment from {t}, and it belongs to somebody real.', 'The payment never left. Somebody said no in time.'); say('The bank finds nothing to stop', 'Every payment of the last hours belongs to somebody real.'); }
+        else {
+          const gone = s.facts.has('gone'), r = answered(s, PAID, { mine: () => 'The bank checked the payment from {t}, and it belongs to somebody real.', tried: () => 'The payment never left. Somebody said no in time.', over: () => (gone ? 'The money went through other accounts, and no bank can call it back.' : 'That was the stranger, and no money is on its way any more.') });
+          say(gone && r.over ? 'The bank is too late' : 'The bank finds nothing to stop', [r.honest && `The bank checked ${r.honest}, and that belongs to somebody real.`, r.false && (r.over ? `As for ${r.false}, ${gone ? 'the money is gone for good' : 'no money is on its way any more'}.` : `As for ${r.false}, nothing ever left.`)].filter(Boolean).join(' ') || (s.facts.has('saved') ? 'The false payment is on its way home already, and the rest belongs to somebody real.' : 'Every payment of the last hours belongs to somebody real.'));
+        }
       },
       want: (v) => { const pay = v.alerts.find((a) => a.state === 'new' && MONEY.test(a.title)); return pay ? 960 : 5; },
       words: { ask: 'A payment looks wrong, and it already left. What do you do?', hint: 'The bank can still stop a fresh payment. Ring them before you do anything else.', good: ['The first hour is when banks can still help.', 'You went for the money and not for the blame.'], weak: ['The bank needs a payment to stop, and you do not know of one.', 'It costs goodwill when nothing is wrong.'], because: 'a fresh payment can still be stopped' } },
@@ -150,10 +157,15 @@ export const familiarFace: Story = {
   settle: (s) => {
     for (const a of s.alerts) if (a.state === 'confirmed' && a.cure) {
       a.cure = cureFor(s);
+      // What the card says about the money keeps up with the money.
+      const money = s.facts.has('gone') ? 'The money is gone.' : s.facts.has('paid') ? 'A payment has already been made.' : s.facts.has('saved') ? 'The bank sent the money back.' : 'No money has left yet.';
+      a.finding = a.finding?.replace(/No money has left yet\.|A payment has already been made\.|The bank sent the money back\.|The money is gone\./, money);
       if (a.cure === 'warn:finance' && s.facts.has('warned')) { a.state = 'closed'; a.finding += ' Everyone in finance knows the trick now, so there is nothing left to do here.'; }
     }
   },
-  ring: { move: 'ring:margot', kinds: ['odd-request', 'new-number', 'new-payee', 'big-pay', 'split-pay'] },
+  // Paused payments are the right answer while nobody can ask her.
+  advised: (s) => s.paymentsHeld && s.facts.has('heard-flying') && flies(s),
+  ring: { off: (s) => s.facts.has('heard-flying') && flies(s), move: 'ring:margot', kinds: ['odd-request', 'new-number', 'new-payee', 'big-pay', 'split-pay'] },
   falseAlarms: [['odd-request', ['fin-01', 'fin-02', 'exe-01', 'fin-05']], ['new-number', ['fin-02', 'fin-04']], ['new-payee', ['fin-01', 'fin-02']], ['split-pay', ['fin-02', 'fin-04']], ['big-pay', ['fin-02']], ['login', ['fin-01', 'fin-04']], ['report', ['fin-02', 'exe-01']]],
   outage: (s) => (s.paymentsHeld ? 18 : 0),
   harm: (s) => (s.facts.has('gone') ? 60 : s.facts.has('paid') ? 30 : (s.tries.get('exposed') ?? 0) * 6 + (s.facts.has('saved') ? 6 : 0) + (s.facts.has('contact') ? 6 : 0)),

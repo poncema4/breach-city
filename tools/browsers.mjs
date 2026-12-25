@@ -1,9 +1,8 @@
 // The published site in the engines behind Safari and Firefox: does it load, play, make sound, stay put, and look right.
 // node tools/browsers.mjs [webkit|firefox] [url]   (npx playwright-core install webkit firefox)
-import { createRequire } from 'node:module';
+import { pw } from './browser.mjs';
 import { mkdirSync } from 'node:fs';
-import path from 'node:path';
-const pw = createRequire(path.join(process.env.LOCALAPPDATA, 'claude-web-tools', 'package.json'))('playwright-core'), engine = process.argv[2] ?? 'webkit', url = process.argv[3] ?? 'https://breach-city.vercel.app/'; mkdirSync('media/engines', { recursive: true });
+const engine = process.argv[2] ?? 'webkit', url = process.argv[3] ?? 'https://breach-city.vercel.app/'; mkdirSync('media/engines', { recursive: true });
 const b = await pw[engine].launch({ headless: true }); let bad = 0; const say = (ok, t) => { console.log(ok ? 'ok  ' : 'FAIL', engine, t); if (!ok) bad++; };
 const phone = engine === 'webkit' ? pw.devices['iPhone 15'] : { viewport: { width: 1280, height: 760 } }, p = await (await b.newContext(phone)).newPage(), t0 = Date.now(), press = (l) => (engine === 'webkit' ? l.tap() : l.click()), shot = (n) => p.screenshot({ path: `media/engines/${engine}-${n}.png` });
 p.on('pageerror', (e) => say(false, `error: ${e.message.slice(0, 200)}`)); p.on('console', (m) => { if (m.type() === 'error') say(false, `console: ${m.text().slice(0, 220)}`); else if (m.type() === 'warning') console.log('     warning:', m.text().slice(0, 200)); });

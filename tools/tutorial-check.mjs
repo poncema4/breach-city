@@ -1,8 +1,7 @@
 // Plays the whole tutorial by hand: drags, zooms, presses what the card asks for. node tools/tutorial-check.mjs [url] [desk|phone] [picture folder]
-import { createRequire } from 'node:module';
+import { chromium } from './browser.mjs';
 import { mkdirSync } from 'node:fs';
-import path from 'node:path';
-const { chromium } = createRequire(path.join(process.env.LOCALAPPDATA, 'claude-web-tools', 'package.json'))('playwright-core');
+
 const url = process.argv[2] ?? 'http://localhost:5198/', phone = process.argv[3] === 'phone', dir = process.argv[4]; if (dir) mkdirSync(dir, { recursive: true });
 const b = await chromium.launch({ channel: 'msedge', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] }), c = await b.newContext({ viewport: phone ? { width: 390, height: 780 } : { width: 1366, height: 768 }, isMobile: phone, hasTouch: phone }), p = await c.newPage(); let bad = 0, n = 0;
 const say = (ok, t) => { console.log(ok ? 'ok  ' : 'FAIL', t); if (!ok) bad++; }, wait = (ms) => p.waitForTimeout(ms); p.on('pageerror', (e) => say(false, e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/AudioContext/.test(m.text())) say(false, m.text().slice(0, 200)); });

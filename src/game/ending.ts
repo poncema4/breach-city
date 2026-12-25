@@ -138,7 +138,7 @@ function missedBy(s: State, winner: Side, encrypted: number, work: number, mark:
   } else {
     const open = leftOpen(s), left = open.alerts + open.machines.length, n = s.everInfected.size;
     cost.push([n * 2.5 + encrypted * 2, `They got into ${plural(n, 'machine')}, and that kept you from ${next}.`], [(100 - work) * 0.9, `Only ${work}% of the work got done, and that kept you from ${next}.`], [Math.min(12, left * 2), `${left === 1 ? 'One alert or machine was' : `${left} alerts and machines were`} still open at the end, and that kept you from ${next}.`], [broken(s) ? 14 : 0, `You had promised something and could not keep it, and that kept you from ${next}.`],
-      [s.sent.size * 20 + (storyOf(s)?.harm?.(s) ?? 0), `Something got lost that you cannot get back, and that kept you from ${next}.`]);
+      [s.sent.size * 20 + (storyOf(s)?.harm?.(s) ?? 0), s.sent.size || ['out', 'gone', 'paid', 'spare-gone', 'got-pay', 'got-customs', 'got-quotes'].some((f) => s.facts.has(f)) ? `Something got lost that you cannot get back, and that kept you from ${next}.` : `The strangers were believed for a while before you found out, and that kept you from ${next}.`]);
   }
   return cost.sort((a, b) => b[0] - a[0])[0][1];
 }
@@ -193,7 +193,7 @@ function backups(s: State): string {
 
 function defenderMoments(s: State, winner: Side, work: number, reason: Reason): void {
   // Knowing and not acting costs more than never having seen it, so say which one it was.
-  const known = [...s.knewAt].filter(([h, at]) => s.infected.has(h) && !s.cutAt.has(h) && s.minute - at >= 10)
+  const known = [...s.knewAt].filter(([h, at]) => s.infected.has(h) && !s.cutAt.has(h) && s.minute - at >= 10 && !cuts(s).some((e) => e.effects[0].host === h))
     .map(([h, at]) => ({ h, at, since: new Set(s.hops.filter((x) => x.from === h && x.minute > at).map((x) => x.to)).size })).sort((a, b) => b.since - a.since);
   for (const { h, at, since } of known.slice(0, 2)) moment(s, { minute: at, title: `You knew about ${the(h)}, and left it connected`, learn: 'network-isolation', good: false, weight: 10 + since, tag: `knew:${h}`,
     lesson: `At ${clock(at)} you had proof of an intruder on ${the(h)}. It was still connected ${span(s.minute - at)} later. ${since ? `From there they reached ${plural(since, 'more machine')}.` : 'Cutting it off takes a few minutes.'}` });

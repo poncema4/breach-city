@@ -1,7 +1,6 @@
 // Does anything in the city sparkle while the camera moves? Counts pixels that flash for one frame while the view moves by a fraction of a pixel. node tools/flicker.mjs url [quality]
-import { createRequire } from 'node:module';
-import path from 'node:path';
-const { chromium } = createRequire(path.join(process.env.LOCALAPPDATA, 'claude-web-tools', 'package.json'))('playwright-core');
+import { chromium } from './browser.mjs';
+
 const url = process.argv[2] ?? 'http://localhost:5198/', q = process.argv[3] ?? 'medium', b = await chromium.launch({ channel: 'msedge', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const p = await (await b.newContext({ viewport: { width: 1280, height: 720 } })).newPage(); await p.goto(`${url}?capture&seed=11&quality=${q}`); await p.waitForSelector('html[data-ready="1"]', { state: 'attached', timeout: 60000 });
 const r = await p.evaluate(() => { // the title screen turns slowly by itself

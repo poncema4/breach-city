@@ -106,6 +106,7 @@ function pointless(s: State, kind: AlertKind, h: string, source?: string): boole
   if (s.status[h] === 'isolated' || s.status[h] === 'encrypted') return true;
   if (s.side !== 'defender') return false;
   if (s.alerts.some((x) => !x.real && x.kind === kind && x.host === h && s.minute - x.minute < 200)) return true;
+  if (s.paymentsHeld && ['big-pay', 'split-pay'].includes(kind)) return true; // nothing is paid while payments wait
   const far = kind === 'vendor-login' || kind === 'weblog' || ['login', 'cloudkey', 'remote'].includes(kind) && (!source || source === h);
   return far && s.outsideBlocked && host(h).segment !== 'cloud' || h === 'vpn' && !!s.day.shut?.some((x) => x.move === 'hole:' && s.minute < x.until);
 }
