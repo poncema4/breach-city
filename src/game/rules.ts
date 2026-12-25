@@ -78,7 +78,7 @@ export function stage(s: State, to: string, p: Protocol): { from?: string; why?:
   const good = open.find((id) => pathAllowed(id, to, p, s.knownDefenses));
   if (good) return { from: good };
   if (PUBLIC_CLOUD.has(to)) return { from: 'internet' };
-  if (!bases.length) return { why: 'You need a machine inside first.' };
+  if (!bases.length) return { why: held(s).includes(to) ? 'You need a second machine to do this from.' : held(s).length ? 'You need a computer to work from. A database or a cloud shelf cannot do this.' : 'You need a machine inside first.' };
   if (!open.length) return { why: cutOff(s, bases[0], to) === 'cables' ? 'The cable cars are stopped. Nothing gets up to the cloud.' : cutOff(s, bases[0], to) === 'port' ? 'The port bridge is up. Nothing crosses until they lower it.' : 'The server bridge is up. Nothing crosses until they lower it.' };
   if (open.every((id) => portWall(id, to, s.knownDefenses))) return { why: 'The port bridge has a guard. Only the admin jump server may cross.' };
   return { why: to === 'jump' ? 'Only IT laptops may use this door. You need one of those first.' : 'Network segmentation stops this kind of traffic from where you are.' };

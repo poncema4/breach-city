@@ -100,7 +100,7 @@ function tale(s: State, won: boolean, how: NonNullable<Ending['outcome']>, work:
   const promise = s.task.kept ? (broken(s) ? (won ? s.task.sorry! : s.task.lost ?? s.task.sorry!) : won ? (!s.first && s.task.none) || s.task.proud! : '') : '';
   if (won) {
     const later = [...new Set(s.doors)].filter((h) => h !== s.first).at(-1);
-    const story = first ? `It began at ${first}${later ? `, they found another way in at ${the(later)}` : ''}, and ${lost.length ? `you cut off ${lost.length === 1 ? the(last!) : plural(lost.length, 'machine')} ${inside.length ? `along the way. ${inside.some((h) => lost.includes(h)) ? `They came back later, and they still held ${listed(inside.map(the))} until the very end` : `They still held ${listed(inside.map(the))} until the very end`}` : reason === 'gave-up' ? 'to end it' : 'along the way'}` : inside.length ? `they still held ${listed(inside.map(the))} until the very end` : Object.values(s.status).includes('encrypted') ? 'they locked what they could reach before they left' : 'it ended there'}.` : s.entriesUsed ? `They tried ${plural(s.entriesUsed, 'way')} in within ${time}.` : `They never found a way in within ${time}.`;
+    const story = first ? `It began at ${first}${later ? `, they found another way in at ${the(later)}` : ''}, and ${lost.length ? `you cut off ${lost.length === 1 ? the(last!) : plural(lost.length, 'machine')} ${inside.length ? `along the way. ${inside.some((h) => lost.includes(h)) ? `They came back later, and they still held ${listed(inside.map(the))} until the very end` : `They still held ${listed(inside.map(the))} until the very end`}` : reason === 'gave-up' ? 'to end it' : 'along the way'}` : inside.length ? `they still held ${listed(inside.map(the))} until the very end` : Object.values(s.status).includes('encrypted') ? 'they locked what they could reach before they left' : 'it ended there'}.` : s.entriesUsed ? `They tried ${plural(s.entriesUsed, 'time')} to get in during ${time}.` : `They never found a way in during ${time}.`;
     return { ...(how === 'price' ? { title: broken(s) ? 'You won the day and lost the promise' : 'Saved, with a few scars' } : {}), text: `${story} ${promise || (work < 80 ? `Only ${work}% of the work got done.` : '')}`.trim() };
   }
   if (how === 'near') { const h = [...s.knewAt.entries()].at(-1); return { title: 'So close', text: `${h ? `You had found them on ${the(h[0])} after ${span(h[1])}, and they were still faster.` : `You knew who was behind it, and they were still faster.`} ${promise}`.trim() }; }
@@ -119,6 +119,8 @@ const PAR: Record<State['scenario']['id'], Record<Side, number>> = {
 };
 /** Defending gets much harder with the level, so the same result is worth more there. A win by ordinary work is a C, and clean work makes it an A or a B. */
 const HARDER: Record<State['difficulty'], number> = { guided: 0, standard: 16, expert: 20 };
+/** On Standard the attackers spread quickly in these two, whatever anybody does, so machines lost there weigh a little less. */
+const SPREADS: Partial<Record<State['scenario']['id'], number>> = { 'forgotten-login': 9, 'trusted-update': 6 };
 /** Alerts nobody answered and machines nobody cleaned, when the day ends. */
 export const leftOpen = (s: State) => ({ alerts: s.alerts.filter((a) => a.state === 'new').length, machines: Object.entries(s.status).filter(([, x]) => x === 'isolated').map(([h]) => h) });
 
@@ -155,7 +157,7 @@ function grade(s: State, winner: Side, encrypted: number, work: number, how: End
   } else {
     if (!won) return !s.backupsDead && s.sent.size === 0 && !s.facts.has('gone') && !s.facts.has('out') && work > 60 ? 'C' : 'D';
     const open = leftOpen(s);
-    x = 100 - s.everInfected.size * 2.5 - encrypted * 2 - s.sent.size * 20 - (storyOf(s)?.harm?.(s) ?? 0) - (100 - work) * 0.9 - Math.min(12, (open.alerts + open.machines.length) * 2) - (broken(s) ? 14 : 0) + own + HARDER[s.difficulty];
+    x = 100 - s.everInfected.size * 2.5 - encrypted * 2 - s.sent.size * 20 - (storyOf(s)?.harm?.(s) ?? 0) - (100 - work) * 0.9 - Math.min(12, (open.alerts + open.machines.length) * 2) - (broken(s) ? 14 : 0) + own + HARDER[s.difficulty] + (s.difficulty === 'standard' ? SPREADS[s.scenario.id] ?? 0 : 0);
   }
   // The best grade asks for all of it: a good result, clean hands and good choices.
   if (x >= 85 && hands(s) >= 0.7 && sense(s) >= 0.75) return 'S';
@@ -208,7 +210,7 @@ function defenderMoments(s: State, winner: Side, work: number, reason: Reason): 
     const tag = `wait:${waits < 2 ? a.host : 'more'}`;
     const tried = s.glimpses.get(`check:${a.id}`)?.times;
     if (a.handled === undefined && tried && wait >= 10) { waits++; moment(s, { minute: a.minute, title: `${cap(the(a.host))} stayed a question`, learn: 'incident-response', good: false, weight: 8 + spread, tag, lesson: `At ${clock(a.minute)} an alert about ${the(a.host)} came in, and it was real. You read it ${tried > 1 ? `${tried} times` : 'once'} in a hurry and never knew for certain. ${spread ? more : 'A slower look would have told you.'}` }); }
-    else if (a.handled === undefined && wait >= 10) { waits++; moment(s, { minute: a.minute, title: `Nobody looked at ${the(a.host)}`, learn: 'incident-response', good: false, weight: 8 + spread, tag, lesson: `At ${clock(a.minute)} an alert about ${the(a.host)} came in, and it was real. It was never checked. ${spread ? more : 'The attackers were free to carry on.'}` }); }
+    else if (a.handled === undefined && wait >= 25) { waits++; moment(s, { minute: a.minute, title: `Nobody looked at ${the(a.host)}`, learn: 'incident-response', good: false, weight: 8 + spread, tag, lesson: `At ${clock(a.minute)} an alert about ${the(a.host)} came in, and it was real. It was never checked. ${spread ? more : 'The attackers were free to carry on.'}` }); }
     else if (a.handled !== undefined && wait >= (s.difficulty === 'guided' ? 45 : 20)) { // guided advice takes one thing at a time, and nobody is blamed for following it
       waits++; moment(s, { minute: a.minute, title: `${cap(the(a.host))} had to wait`, learn: 'incident-response', good: false, weight: 6 + spread, tag, lesson: `The alert about ${the(a.host)} waited ${span(wait)}. ${more}` }); }
     else if (a.handled !== undefined && a.finding?.includes('Someone else controls')) moment(s, { minute: until, title: `Quick eyes on ${the(a.host)}`, learn: 'incident-response', good: true, weight: 5, tag: 'quick', lesson: `The alert about ${the(a.host)} was checked within ${span(Math.max(1, wait))}. The faster you know, the less there is to clean up.` });
@@ -241,7 +243,7 @@ function attackerMoments(s: State, winner: Side, r: Reason): void {
   if (r === 'locked-out') moment(s, { title: 'No second way in', learn: 'incident-response', good: false, weight: 9, tag: 'end', lesson: `At ${clock(s.minute)} ${cuts(s).length ? 'the last machine was cut off' : 'the last way in was closed'} and there was nothing to fall back on. Defenders win by finding every foothold, not only the first.` });
   if (r === 'settled') moment(s, { title: 'You stopped early', learn: 'T1486', good: false, weight: 8, tag: 'end', lesson: 'Locking a few laptops hurts, but the company goes on. That is why defenders work so hard to keep one lost laptop from becoming a lost company.' });
   if (winner === 'attacker' && s.peakHeat < 50 && !s.events.some((e) => e.side === 'defender' && e.seen && /^Security (finds you|cuts off)/.test(e.title))) moment(s, { title: 'Nobody noticed', learn: 'logging', good: true, weight: 6, tag: 'quiet', lesson: `Suspicion never went above ${Math.round(s.peakHeat)} out of 100. Some real intruders stay inside for weeks this way, which is why defenders search without waiting for an alarm.` });
-  else if (s.peakHeat > 60) moment(s, { title: 'It got warm', learn: 'threat-hunting', good: false, weight: 5, tag: 'warm', lesson: `Suspicion climbed to ${Math.round(s.peakHeat)} out of 100. A few quieter choices would have kept the security team busy with something else.` });
+  else if (s.peakHeat > 60) moment(s, { title: 'It got warm', learn: 'threat-hunting', good: false, weight: 5, tag: 'warm', lesson: `Suspicion climbed to ${Math.round(s.peakHeat)} out of 100. Quieter moves and a pause now and then keep the security team busy with something else.` });
   if (!s.everInfected.size) {
     fill(s, { title: 'It was about people', learn: 'call-back', good: winner === 'attacker', weight: 1, lesson: 'You did not break into a single computer. Everything depended on what people believed, and one call to a number they already know can end that.' });
     fill(s, { title: 'Trust runs out', learn: 'deepfakes', good: false, weight: 0.5, lesson: 'A false name works only while nobody asks the real person. The longer it is used, the more likely that somebody does.' });

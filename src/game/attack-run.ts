@@ -228,7 +228,7 @@ function carryAttack(s: State, a: Act): void {
     }
     case 'research':
       s.done.add('research');
-      return emit(s, 'attacker', 'info', { title: `${They(s)} read up on the company`, detail: 'The website lists the teams, the suppliers and who to ask for what. All of it is public, and all of it helps a fake email sound real.', from: 'internet', to: 'website' });
+      return emit(s, 'attacker', 'info', { title: `${They(s)} read up on the company`, detail: s.day.id === 'leak' && s.scenario.id === 'forgotten-login' ? 'The profile names old teams, old projects and the people who still write to this contractor. All of it is public, and all of it helps a fake email sound real.' : 'The website lists the teams, the suppliers and who to ask for what. All of it is public, and all of it helps a fake email sound real.', from: 'internet', to: 'website' });
     case 'probe':
       s.done.add('probe');
       ['cloud-app', 'assistant'].forEach((h) => s.known.add(h));

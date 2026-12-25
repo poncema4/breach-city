@@ -61,7 +61,7 @@ const GOOD_DEFEND: Record<string, string[]> = {
   restore: ['Clean it first, then give it back.', 'People get their work back, and nothing hides in it.', 'A fresh start is the only sure one.', 'Every machine you return safely keeps the company moving.'],
   hunt: ['One intruder on one machine is rare.', 'You did not wait for an alarm to tell you.', 'Quiet intruders are found by people who go looking.'],
   reset: ['The stolen passwords are worthless now.', 'You changed the locks after they were out of the house.', 'Old keys no longer open anything.', 'That closes the doors they had copied keys for.'],
-  disable: ['An account without an owner helps only an intruder.', 'It costs nobody anything.'], 'lock-backups': ['Whatever happens next, you can rebuild.', 'One copy out of reach changes the whole story.'], 'stop-updates': ['Sleeping copies stay asleep.', 'What came in with an update cannot wake up now.'],
+  disable: ['An account without an owner helps only an intruder.', 'It costs nobody anything.'], 'lock-backups': ['Whatever happens next, you can rebuild.', 'One copy out of reach changes the whole story.'], 'stop-updates': ['If something sleeps in there, it stays asleep.', 'Whatever may hide in that update cannot wake up now.'],
   open: ['The danger there has passed, and people need to work.', 'Safety that lasts longer than the danger is only damage.'],
   buy: ['It answers the way this attack is known to work.', 'It covers a step this story depends on.', 'An attacker here will have to go around it.', 'It is money spent where the danger is.'],
 };
@@ -104,7 +104,7 @@ function because(m: Move, v: GameView): string {
     case 'isolate': return v.hosts[at].status === 'compromised' ? 'you have proof of an intruder there' : 'that alert leaves no time for checking';
     case 'look': return 'the evidence points there'; case 'call': return 'one question to the person there would settle it'; case 'restore': return 'people are waiting to work on it again';
     case 'reset': return 'stolen passwords keep working until you change them'; case 'hunt': return 'one intruder is rarely alone'; case 'lock-backups': return 'a copy out of reach survives whatever comes next';
-    case 'disable': return 'nobody needs that account except the intruder'; case 'stop-updates': return 'more copies could wake up while that program runs';
+    case 'disable': return 'nobody needs that account except the intruder'; case 'stop-updates': return 'whatever hides in that update could wake up while the program runs';
     default: return 'the danger there has passed and people need to work';
   }
 }
@@ -158,6 +158,8 @@ const UNSEEN = /hard to (spot|see|tell|miss)|blends? in|silen|quiet|nobody|no on
 /** Praise and the bar agree. When a move was expensive, the feedback says why, and nothing in it claims that nobody noticed. */
 export function feedbackFor(voice: Voice, v: GameView, moves: Move[], id: string, bestId: string, events: GameEvent[], miss?: 'hands' | 'luck', after?: GameView, cost?: string): { good: boolean; text: string; held?: boolean } {
   const f = judge(voice, v, moves, id, bestId, events, miss, after);
+  // Nothing is called quiet in the same minute in which security finds the player.
+  if (!cost && f.good && v.side === 'attacker' && events.some((e) => e.side === 'defender' && e.seen && /^Security (finds you|cuts off)/.test(e.title))) { const kept = f.text.split(/(?<=\.) /).filter((t) => !UNSEEN.test(t)); return { ...f, text: kept.length ? kept.join(' ') : 'It worked, and they are close behind you now.' }; }
   if (!cost) return f;
   const said = f.text.split(/(?<=\.) /);
   // A weak choice keeps the sentence that names the stronger move.
@@ -196,13 +198,18 @@ function judge(voice: Voice, v: GameView, moves: Move[], id: string, bestId: str
   // A job that settled the very alert the advice points at was no weaker way to do it.
   if (!good && v.side === 'defender' && ['call', 'look', 'ring'].includes(kind) && proved && kindOf(bestId) === 'check' && top.to === m.to) good = true;
   if (!good && (v.side === 'attacker' ? took : ['check', 'call', 'look', 'hunt', 'ring'].includes(kind) && (proved || events.some((e) => /hunt finds an? ?intruder|hunt finds intruders/.test(e.title))))) return { good: true, text: voice.pick(['That worked.', 'It worked out.', 'That brought you something.', 'It did the job.'], ['Even stronger was', 'The strongest move was', 'Better still was'].map((t) => `${t} to ${small(top.label)}, because ${because(top, v)}.`)) };
+  if (!good && /does not pick up$/.test(events[0]?.title ?? '')) return { good, text: voice.pick(['She is on her plane, so nobody picks up.', 'Nobody answers a phone in the air.'], [`The stronger move is to ${small(top.label)}, because that works while she is in the air.`]) };
+  if (!good && v.side === 'attacker' && events.some((e) => e.side === 'attacker' && e.failed)) return { good, text: voice.pick(['It did not work this time.', 'That attempt got you nowhere.'], [`The stronger move was to ${small(top.label)}, because ${because(top, v)}.`]) };
   if (good) {
     // Nobody is praised for something that did not work. The choice and the result are two things.
     if (miss) return { good, text: voice.pick(['The choice was sound.', 'The idea was right.', 'It was worth a try.'], miss === 'hands' ? ['Your hands let you down, and steadier work would have passed.', 'It failed because the work was hasty.', 'The rushed work gave you away.'] : ['It did not work this time, because people are not machines.', 'This person was careful today, and that can happen.', 'Even good work fails now and then.']) };
     if (events.some((e) => /You were hasty|slipped through your fingers|still unread/.test(e.detail))) return { good, text: voice.pick(['The choice was sound.', 'The right thing to do.', 'The idea was right.'], ['Your hands got only a part of it, and the rest is still there for a second try.', 'You rushed it, so some of it stayed behind.', 'Steadier work would have found all of it.']) };
+    if (/does not pick up$/.test(events[0]?.title ?? '')) return { good, text: voice.pick(['The right person to ask.', 'The idea was right.'], ['She is in the air, and now you know when she lands.', 'Nobody could know that she is on a plane, and now you do.']) };
+    if (events.some((e) => /come away with nothing/i.test(e.title))) return { good, text: voice.pick(['The choice was sound.', 'The right thing to take.'], ['Your hands let you down, so try it once more and take your time.', 'The work was hasty, and the bundle is empty.']) };
     if (events.some((e) => /^That did not work/.test(e.title))) return { good, text: voice.pick(['The choice was sound.', 'The right thing to try.'], ['Your hands let you down, so do it once more and take your time.', 'One step was skipped, and a second try can fix that.', 'The work was hasty, and nothing has changed yet.']) };
     if (events.some((e) => /^You are not sure/.test(e.title))) return { good, text: voice.pick(['The right place to look.', 'The choice was sound.'], ['You read too quickly, and the question is still open.', 'The work was hasty, so look again before you decide.', 'Take your time, because the answer is still in there.']) };
     if (v.side === 'attacker' && events.some((e) => / had doubts and /.test(e.detail))) return { good, text: voice.pick(['The choice was sound.', 'The right person to try.', 'The idea was right.'], ['It worked in spite of the doubts, and cleaner work raises fewer questions.', 'They nearly caught the mistake, so take your time with the next one.', 'It was close, because the rushed work made them wonder.']) };
+    if (v.side === 'attacker' && events.some((e) => e.title === 'The connection drops') && (v.now?.id === 'restart' || after?.now?.id === 'restart')) return { good, text: voice.pick(['A sensible choice, and a restart came in between.', 'The plan was fine, and the machine went down for its update.']) };
     if (v.side === 'attacker' && events.some((e) => e.title === 'The connection drops')) return { good, text: voice.pick(['A sensible choice, and they were faster.', 'The plan was fine, and they cut you off before it was done.', 'Right idea, bad luck with the clock.', 'It was worth trying, and they got there first.']) };
     return { good, text: voice.pick(YES, (stepFor(v.scenario.id, id) ?? careFor(v.scenario.id, id))?.words.good ?? (v.side === 'attacker' ? GOOD_ATTACK[book] : GOOD_DEFEND[book] && [...FITTING[book]?.[foundBy(m, v, after, events)] ?? [], ...GOOD_DEFEND[book]]) ?? ['It moves you forward.', 'It fits the moment.']) };
   }

@@ -123,7 +123,7 @@ function secondLook(s: State, d: number): string {
   const m = live.at(-1)!, before = s.alerts.length;
   s.missed = s.missed.filter((x) => x !== m);
   deliver(s, makeAlert(s, m.kind as AlertKind, m.at, true, m.from));
-  return s.alerts.length > before ? ` You read carefully, and one more line catches your eye. It is about ${the(m.at)}, and no tool had reported it.` : '';
+  return s.alerts.length > before ? ` You take your time, and one more thing catches your eye. It is about ${the(m.at)}, and no tool had reported it.` : '';
 }
 
 export function carryOut(s: State, a: Act): void {
@@ -170,6 +170,7 @@ export function carryOut(s: State, a: Act): void {
       return say(`${cap(the(to))} looks clean`, missed ? 'Nothing found. Part of the diary on this machine is missing, which is strange.' : 'Every corner was searched. Nobody is hiding here.', visible(s, to));
     }
     case 'call': {
+      const gone = storyOf(s)?.absent?.(s, to); if (gone) { s.facts.add(gone.fact); return say(gone.title, gone.detail, mine); }
       for (const x of s.alerts) if (x.host === to && x.state === 'new') { const v = storyOf(s)?.verdict?.(s, x); if (v?.said) {
         s.staffSaid.set(to, v.said); prove(s, x, v);
         // One call is enough for everything this person was asked about.

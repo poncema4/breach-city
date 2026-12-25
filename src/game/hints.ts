@@ -47,7 +47,7 @@ const LOGIN: Record<string, string> = {
 };
 const DEFEND: Record<string, string> = {
   call: '{to} would know. One phone call is faster than an hour of searching.', isolate: 'Someone else is in control of {to}. I would cut it off now.', check: 'I would look at this alert before the others. It is about {to}.', look: 'The trail leads to {to}. Somebody should go through it.', disable: 'Nobody needs this account any more. Close it before someone borrows it.',
-  reset: 'They took powerful passwords. Change them, and what they stole is worthless.', restore: 'People are waiting for {to}. It is cut off, so we can clean it safely.', 'lock-backups': 'Someone is inside, and I worry about the backups. Put one copy out of reach.', 'stop-updates': 'It came in with an update. Switch that program off before more copies wake up.',
+  reset: 'They took powerful passwords. Change them, and what they stole is worthless.', restore: 'People are waiting for {to}. It is cut off, so we can clean it safely.', 'lock-backups': 'Somebody is after this company, and I worry about the backups. Put one copy out of reach.', 'stop-updates': 'They may have come in with the supplier\'s update. Switch that program off, so that nothing in it can wake up.',
   hunt: 'We found one of them here. I do not believe that it was the only one.', 'lower-bridge': 'It is quiet again, and people want to work. Lower the bridge.', 'open-outside': 'It is quiet again. Let people reach the outside world.', 'start-cables': 'It is quiet again. Start the cable cars.',
 };
 const fill = (text: string, m: Move) => text.replace(/\{(to|from)\}/g, (_, end: 'to' | 'from') => { const id = m[end] ?? ''; return end === 'to' && personAt(id) && /^(mail|thread|call)/.test(m.id) ? whoLong(id) : the(id); }).replace(/(^|[.] )([a-z])/g, (_, gap: string, c: string) => gap + c.toUpperCase());
@@ -64,7 +64,7 @@ export function hintFor(v: GameView, moves: Move[], turn = 0, last?: GameEvent, 
 /** The first advice of a game says what is special about today. Later on, a surprise gets a word as long as it is new. */
 function told(v: GameView, nudge: GameView['hint'], step?: Move): GameView['hint'] {
   const day = DAY_BY_ID.get(v.today.id), first = v.side === 'attacker' ? v.minute === 0 : v.phase === 'prepare' && !v.defenses.length;
-  const word = first ? day?.tip[v.side === 'attacker' ? 0 : 1] : v.now?.fresh ? (step ? tipFor(v.now, step) : v.now.tip) : v.side === 'defender' && v.task.id !== 'classic' && nudge?.move?.startsWith('check:') && v.alerts.find((a) => `check:${a.id}` === nudge.move)?.host === v.want ? 'This is about the one place you promised to protect.' : undefined;
+  const word = first ? day?.tip[v.side === 'attacker' ? 0 : 1] : v.now?.fresh ? (step ? tipFor(v.now, step, v.now.until - v.minute) : v.now.tip) : v.side === 'defender' && v.task.id !== 'classic' && nudge?.move?.startsWith('check:') && v.alerts.find((a) => `check:${a.id}` === nudge.move)?.host === v.want ? 'This is about the one place you promised to protect.' : undefined;
   return nudge && word ? { ...nudge, text: `${word} ${nudge.text}` } : nudge;
 }
 

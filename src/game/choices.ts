@@ -106,7 +106,7 @@ export function questionFor(v: GameView, best: Move, last?: GameEvent): string {
     case 'reset': return 'They stole passwords, and those still work. What do you do?';
     case 'disable': return 'They came in with an account nobody needs. What now?';
     case 'hunt': return 'You found one intruder. Are there more?';
-    case 'lock-backups': return 'Someone has been inside. What do you protect next?';
+    case 'lock-backups': return 'Somebody is after this company. What do you protect next?';
     case 'stop-updates': return 'The danger may have come in with an update. What now?';
     default: return 'It looks calmer now. What do you do?';
   }

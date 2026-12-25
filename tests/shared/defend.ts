@@ -4,6 +4,7 @@ import { playDefense } from '../../src/game/bots';
 import { newGame } from '../../src/game/game';
 import { SCENARIOS as ALL } from '../../src/game/scenarios';
 import type { Difficulty, Game, ScenarioId } from '../../src/game/types';
+import { playBeginner } from './beginner';
 
 /** Bots play the defender through the public interface only. */
 
@@ -15,6 +16,10 @@ const roads = new Map<string, number>();
 const road = (a: string, b: string) => { const k = `${a}>${b}`; if (!roads.has(k)) roads.set(k, route(a, b).points.length); return roads.get(k)!; };
 const LEVELS: Difficulty[] = ['guided', 'standard', 'expert'];
 const RANGE: Record<Difficulty, [number, number]> = { guided: [85, 100], standard: [55, 85], expert: [30, 65] };
+/** At the help desk one warning settles the matter, so whoever does everything right wins there. Beginners still lose every second game. */
+const most = (id: ScenarioId, d: Difficulty) => (id === 'help-desk-call' && d === 'standard' ? 100 : RANGE[d][1]);
+/** Somebody new wins nearly every guided game, and has a real chance on Standard. Expert is not made for them. */
+const NEW: Record<Difficulty, number> = { guided: 85, standard: 15, expert: 0 };
 const watch = (g: Game) => { let n = 0; for (; n < 200 && g.view().phase !== 'over'; n++) g.advance(20); return n; };
 
 /** Split over several test files, so they run side by side. */
@@ -24,7 +29,7 @@ describe(`playing the defender`, () => {
   const table: string[] = [];
   for (const s of SCENARIOS) it(`${s.id}: good play wins, watching loses, panic loses`, () => {
     for (const difficulty of LEVELS) {
-      let good = 0, idle = 0, shopper = 0, panic = 0;
+      let good = 0, fresh = 0, idle = 0, shopper = 0, panic = 0;
       for (let seed = 0; seed < SEEDS; seed++) {
         const at = { scenario: s.id, side: 'defender', difficulty, seed } as const, label = `${s.id} ${difficulty} ${seed}`;
         const g = newGame(at);
@@ -38,6 +43,8 @@ describe(`playing the defender`, () => {
           if (e.outcome === 'blocked' && !e.by) throw new Error(`${label} ${e.title} names no defense`);
         }
         if (v.ending!.winner === 'defender') good++;
+
+        if (seed % 2) { const f = newGame(at); playBeginner(f, seed); if (f.view().ending?.winner === 'defender') fresh++; }
 
         const p = newGame(at); p.play('open-doors'); watch(p);
         expect(p.view().phase, label).toBe('over');
@@ -60,9 +67,10 @@ describe(`playing the defender`, () => {
       }
       for (let seed = SEEDS; seed < CAREFUL; seed++) { const g = newGame({ scenario: s.id, side: 'defender', difficulty, seed }); playDefense(g); if (g.view().ending!.winner === 'defender') good++; }
       const pc = (n: number) => (n / SEEDS) * 100, rate = (good / CAREFUL) * 100;
-      table.push(`${s.id.padEnd(18)} ${difficulty.padEnd(9)} careful ${rate.toFixed(0).padStart(3)}%  nothing at all ${pc(idle).toFixed(0).padStart(3)}%  buys then sleeps ${pc(shopper).toFixed(0).padStart(3)}%  cuts everything ${panic}/8`);
+      table.push(`${s.id.padEnd(18)} ${difficulty.padEnd(9)} careful ${rate.toFixed(0).padStart(3)}%  beginner ${(pc(fresh) * 2).toFixed(0).padStart(3)}%  nothing at all ${pc(idle).toFixed(0).padStart(3)}%  buys then sleeps ${pc(shopper).toFixed(0).padStart(3)}%  cuts everything ${panic}/8`);
       expect(rate, `${s.id} ${difficulty}`).toBeGreaterThanOrEqual(RANGE[difficulty][0]);
-      expect(rate, `${s.id} ${difficulty}`).toBeLessThanOrEqual(RANGE[difficulty][1]);
+      expect(rate, `${s.id} ${difficulty}`).toBeLessThanOrEqual(most(s.id, difficulty));
+      expect(pc(fresh) * 2, `${s.id} ${difficulty} beginner`).toBeGreaterThanOrEqual(NEW[difficulty]);
       expect(pc(idle), `${s.id} ${difficulty} idle`).toBe(0);
       expect(pc(shopper), `${s.id} ${difficulty} shopper`).toBeLessThanOrEqual(50);
     }

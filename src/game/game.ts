@@ -3,7 +3,7 @@ import { READY } from './ready';
 import { deliver, falseAlarm, makeAlert } from './alerts';
 import { attackMoves } from './attack-moves';
 import { beginAttack, finishAttack } from './attack-run';
-import { attackScore, best, defendScore, FITS, REPEAT, unclear } from './bots';
+import { attackScore, best, defendScore, FITS, REPEAT, resting, unclear } from './bots';
 import { spokenName } from './defenses';
 import { defendMoves, START } from './defend-moves';
 import { buy, colleagueLooks, finishDefend, finishUnsure, HELP_AFTER, sell } from './defend-run';
@@ -75,6 +75,9 @@ function computerAttacks(s: State): void {
 function computerDefends(s: State): void {
   // A beginner who gives the last order gets to see it work. Nothing is raised or cut in those few minutes.
   if (s.lastOrder) return;
+  // While the team sits in its meeting or stands outside for the drill, nobody follows up on anything.
+  // What they had begun is left on the desk, and afterwards they decide anew.
+  if (s.now?.id === 'meeting' || s.now?.id === 'drill') { if (s.defendJob) { s.defendLast.delete(s.defendJob.act.id); s.defendJob = undefined; } return; }
   const job = s.defendJob;
   if (job) {
     if (s.minute < job.doneAt) return;
@@ -147,6 +150,8 @@ function tellBar(s: State): void {
   // The screen shows whole numbers, so the lines are crossed by whole numbers too.
   const now = LINES.filter(([at]) => Math.round(s.heat) >= at).length;
   if (now <= s.told || s.heat >= 100 || goals(s).every((g) => g.done)) return;
+  // Nobody starts to search in the middle of a meeting or a drill. The last warning is about the player and cannot wait.
+  if (now < LINES.length && (s.now?.id === 'meeting' || s.now?.id === 'drill')) return;
   s.told = now;
   // One turn, one announcement: the highest line it reached. A lower one that was said on the way there is taken back.
   const old = lineIn(s);
@@ -245,10 +250,13 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
     for (const act of before.moves) if (!there.has(act.id) && takenAway(s, act)) ghosts.set(act.id, { act, until: s.minute + 60 });
   };
   /** Whether a choice was close to the best one, for the grade. Any look around is fine while nothing is urgent. */
-  const choose = (act: Act, v: GameView, all: Act[]) => {
+  const choose = (act: Act, v: GameView, all: Act[], advised?: string) => {
     if (['start', 'sell'].includes(act.kind)) return;
     s.picks++;
     if (act.kind === 'buy') { if (FITS[s.scenario.id].includes(act.id.slice(4) as DefenseId)) s.wise++; return; }
+    // Whoever follows the advice has chosen well, and what was done a moment ago is no better choice.
+    if (act.id === advised) { s.wise++; return; }
+    if (s.side === 'defender') all = all.filter((m) => m.id === act.id || !resting(v, m.id, lastDone.get(m.id)));
     const score = (m: Move) => (s.side === 'attacker' ? attackScore(m, v) : defendScore(m, v)), top = best(all, score).score, own = score(act);
     if (own >= top * 0.86 || (s.side === 'defender' && top < 100 && act.group === 'investigate')) s.wise++;
   };
@@ -276,7 +284,7 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
       const v = viewFor(s, s.side, true), hint = nudge(v);
       // The card about a surprise and the marked step stand side by side, so its advice has to fit that step.
       const step = hint?.move && v.now ? list().find((m) => m.id === hint.move) : undefined;
-      if (step) v.now = { ...v.now!, tip: tipFor(v.now!, step) };
+      if (step) v.now = { ...v.now!, tip: tipFor(v.now!, step, v.now!.until - v.minute) };
       return { ...v, news: s.phase === 'prepare' ? [] : newsFor(s, before, list()), ...(hint ? { hint: { ...hint, text: words.explain(hint.text, false) } } : {}) };
     },
     moves: () => list().map(publicMove),
@@ -294,7 +302,7 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
       if (act.locked) throw new Error(`That move is locked: ${act.locked}`);
       const was = viewFor(s, s.side), options = s.difficulty === 'guided' ? list().map(publicMove) : [], hint = nudge(was);
       if (hint) words.explain(hint.text, true);
-      choose(act, was, list());
+      choose(act, was, list(), hint?.move);
       s.miss = undefined;
       before = remember(s, list());
       ready = undefined;
@@ -351,6 +359,7 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
           const known = new Set(s.knewAt.keys());
           s.glimpses.delete(act.id); finishDefend(s, act); run(s, minutes);
           for (const h of s.knewAt.keys()) if (!known.has(h)) s.knewAt.set(h, s.minute);
+          for (const a of s.alerts) if (a.state === 'confirmed' && a.handled === s.turnAt) a.handled = s.minute; // proof counts from the minute in which it is read
         }
         else { s.atWork = act; run(s, minutes); s.atWork = undefined; if (s.phase === 'live') { finishDefend(s, act); if (s.side === 'defender') storyOf(s)?.settle?.(s); } }
       }

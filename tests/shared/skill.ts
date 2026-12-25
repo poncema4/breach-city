@@ -28,7 +28,7 @@ export const handsMatter = (side: Side, ids: ScenarioId[]) => describe('your han
       const [clumsy, plain, clean] = [0.3, 0.5, 0.9].map((k) => measure(s.id, side, level, k, 50)), where = `${s.id} ${side} ${level}: ${[clumsy, plain, clean].map((x) => Math.round(x.wins)).join(' / ')}`;
       steps.push(plain.wins - clumsy.wins);
       expect(clean.wins, where).toBeGreaterThanOrEqual(clumsy.wins + 8);
-      expect(clean.wins, where).toBeGreaterThanOrEqual(plain.wins + (level === 'expert' && side === 'defender' ? 10 : 2));
+      expect(clean.wins, where).toBeGreaterThanOrEqual(Math.min(100, plain.wins + (level === 'expert' && side === 'defender' ? 10 : 2)));
       expect(clean.grade, where).toBeGreaterThan(plain.grade); expect(clean.grade, where).toBeGreaterThan(clumsy.grade);
     }
     // The lower step is the smaller one, and fifty games are noisy, so both levels count together.

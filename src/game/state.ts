@@ -139,6 +139,8 @@ export interface State {
   facts: Set<string>; tries: Map<string, number>;
   /** Everything a step ever made true, also when it was taken away again later. Reports about the whole day read this. */
   ever: Set<string>;
+  /** The login that ended on the day of the month when old passwords end. Security had nothing to do with it. */
+  ended?: KeyId;
   /** Why no step can reach the goal any more. */
   deadEnd?: string;
   /** Moments that come by themselves in some stories. */

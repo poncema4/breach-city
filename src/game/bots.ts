@@ -211,7 +211,7 @@ export function defendScore(m: Move, v: GameView): number {
     }
     case 'restore': return v.hosts[at].status === 'isolated' ? 600 + (varied(v) ? [0, 0, 150, 260] : [0, 0, 100, 200])[disruptionOf(at)] : 5;
     case 'lock-backups': return trouble && v.scenario.id !== 'helpful-assistant' && v.scenario.id !== 'trusted-update' ? 680 : 20;
-    case 'stop-updates': return v.scenario.id === 'trusted-update' && trouble ? 690 : 1;
+    case 'stop-updates': return v.scenario.id === 'trusted-update' && trouble && !v.defenses.includes('vendor-risk') && !/first got in/.test(findings) ? 690 : 1; // who has tested the updates, or has found another door, looks elsewhere
     case 'hunt': return trouble ? (cut.concat(hot).some((h) => ZONE.get(h.id) === arg) ? 640 : 400) : v.scenario.id === 'cold-port' && (arg === 'port' || arg === 'edge') ? 92 : 90;
     case 'lower-bridge': case 'start-cables': case 'open-outside': return hot.length ? 5 : 650;
     default: return 1;

@@ -103,7 +103,7 @@ export function attackMoves(s: State): Act[] {
       label: 'Come back with your own account', why: 'You made this account while you were inside. If nobody noticed it, the gate still opens.', ...lockedBy('mfa'), ...shut('vpn') });
     if (!s.done.has('research') && !s.everInfected.size && (id === 'invoice' || id === 'forgotten-login')) add({
       kind: 'research', id: 'research', group: 'look-around', from: 'internet', to: 'website', minutes: 20, noise: 0, lesson: 'phishing',
-      ...(s.day.id === 'leak' && id === 'forgotten-login' ? { label: 'Find out how the contractor picks passwords', why: 'The leaked one is a year old. A public profile often shows the habit behind it.' }
+      ...(s.day.id === 'leak' && id === 'forgotten-login' ? { label: 'Read the public profile of the contractor', why: 'The leaked password is a year old. A profile shows who this person is and whom they write to, and that helps with every next step.' }
         : { label: 'Read what the company says about itself', why: 'Names, jobs and suppliers are all public. An email that knows them is much easier to believe.' }) });
     if (!port && !s.done.has('flaw:website') && up('website')) add({
       kind: 'flaw', group: 'get-in', from: 'internet', to: 'website', minutes: 30, noise: 2, lesson: 'patching',
