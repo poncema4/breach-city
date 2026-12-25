@@ -1,4 +1,5 @@
-import { clock as at, answered, moment, span as clock, type State } from '../state';
+import { answered } from '../answered';
+import { clock as at, moment, span as clock, type State } from '../state';
 import { whoLong } from '../names';
 import type { Story } from '../story';
 import type { GameView } from '../types';
@@ -9,6 +10,9 @@ import type { GameView } from '../types';
  */
 
 const GRACE = whoLong('fin-01'), WARY = (s: State) => (s.facts.has('warned') ? 0.25 : 0) + (s.tries.get('exposed') ?? 0) * 0.08;
+/** The stranger may have picked the day of Margot's flight. She lands at one certain minute, and until then nobody reaches her. */
+const lands = (s: State) => (s.events.find((e) => e.side === 'attacker' && e.title === 'The front desk is helpful')?.at ?? 0) + (s.side === 'attacker' ? 330 : 270);
+const flies = (s: State) => s.facts.has('away') && s.minute < lands(s);
 const inTouch = (s: State) => s.facts.has('contact') || s.facts.has('paid');
 const FAKE = 'Someone is pretending to be Margot.';
 
@@ -109,10 +113,10 @@ export const familiarFace: Story = {
     { id: 'ring:margot', family: 'call-person', group: 'investigate', to: 'fin-05', label: 'Ring the real Margot on the number you know', why: 'One call to a trusted number settles it. Never use the number in the message.', lesson: 'call-back', minutes: 10, disruption: 0, spot: ['fin-05', 'person'],
       shown: (s) => s.alerts.some((a) => ['odd-request', 'new-number', 'new-payee', 'big-pay', 'split-pay'].includes(a.kind)),
       run: (s, say) => {
-        // Whoever found out when Margot travels has bought something that lasts: most calls do not reach her.
-        const flying = inTouch(s) && s.facts.has('away') && s.roll() < (s.side === 'attacker' ? 0.85 : 0.6);
+        // Whoever found out when Margot travels has bought a few hours in which nobody can ask her.
+        const flying = flies(s); if (flying) s.facts.add('heard-flying');
         if (inTouch(s) && !flying) { expose(s); for (const a of s.alerts) if (a.real && a.state === 'new') { a.state = 'confirmed'; a.handled = s.minute; a.finding = `${FAKE} The real Margot has never heard of any secret deal.`; a.cure = cureFor(s); } const more = margotExplains(s).honest; say('The real Margot has no idea', `"What secret deal? I have not written to Grace all week." ${FAKE}${more ? ` She does know about ${more}, and that was really her.` : ''}`, 'call'); }
-        else if (flying) say('Margot does not pick up', 'She is on a plane until evening. Somebody chose this day well. Ask Grace instead, or stop the payments.', 'call');
+        else if (flying) say('Margot does not pick up', `She is on a plane and lands at about ${at(Math.ceil(lands(s) / 10) * 10)}. Until then, check each alert yourself or call the person it is about. You can also pause the payments until she lands.`, 'call');
         else {
           const r = margotExplains(s), end = r.over ? 'It was a stranger, and nobody here trusts that voice any more.' : 'Somebody tried to use her name, and it did not work.';
           if (r.false && r.honest) say('One part is real, and one is not', `"I know about ${r.honest}. I never asked for ${r.false}." ${end}`, 'call');
@@ -159,7 +163,9 @@ export const familiarFace: Story = {
       if (a.cure === 'warn:finance' && s.facts.has('warned')) { a.state = 'closed'; a.finding += ' Everyone in finance knows the trick now, so there is nothing left to do here.'; }
     }
   },
-  ring: { move: 'ring:margot', kinds: ['odd-request', 'new-number', 'new-payee', 'big-pay', 'split-pay'] },
+  // Paused payments are the right answer while nobody can ask her.
+  advised: (s) => s.paymentsHeld && s.facts.has('heard-flying') && flies(s),
+  ring: { off: (s) => s.facts.has('heard-flying') && flies(s), move: 'ring:margot', kinds: ['odd-request', 'new-number', 'new-payee', 'big-pay', 'split-pay'] },
   falseAlarms: [['odd-request', ['fin-01', 'fin-02', 'exe-01', 'fin-05']], ['new-number', ['fin-02', 'fin-04']], ['new-payee', ['fin-01', 'fin-02']], ['split-pay', ['fin-02', 'fin-04']], ['big-pay', ['fin-02']], ['login', ['fin-01', 'fin-04']], ['report', ['fin-02', 'exe-01']]],
   outage: (s) => (s.paymentsHeld ? 18 : 0),
   harm: (s) => (s.facts.has('gone') ? 60 : s.facts.has('paid') ? 30 : (s.tries.get('exposed') ?? 0) * 6 + (s.facts.has('saved') ? 6 : 0) + (s.facts.has('contact') ? 6 : 0)),

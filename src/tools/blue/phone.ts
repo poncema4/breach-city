@@ -20,17 +20,20 @@ const BANK: [string, string[]][] = [
   ['Until when', ['We can act until five today.', 'The next cut-off is at noon.', 'After six it gets much harder.']],
 ];
 /** Small talk is only ever about the call itself, so nobody can take it for an answer. */
-const TALK = ['One second, the kettle is on.', 'Sorry, the other line rang.', 'You sound far away.', 'Hold on, I need my glasses.', 'Let me close the window first.', 'Can you speak up a little?', 'Let me put my coffee down.', 'Let me find a chair.', 'Say that again, please?', 'There, now I can hear you.', 'Sorry, my mouth was full.'];
+const TALK = ['One second, the kettle is on.', 'Sorry, the other line rang.', 'You sound far away.', 'Hold on, I need my glasses.', 'Let me close the window first.', 'Can you speak up a little?', 'Let me put my coffee down.', 'Let me find a chair.', 'Say that again, please?', 'There, now I can hear you.', 'Sorry, my mouth was full.', 'Who is this? Ah, security.', 'Let me step out of the meeting.', 'The lift is noisy, one moment.', 'I will put you on speaker.', 'Wait, I am at the wrong desk.', 'The line crackled just now.', 'Good that you ring me yourself.', 'I have two minutes for you.'];
 const BUSY = ['Please hold for a moment.', 'I am looking for the right screen.', 'Let me turn the music down.', 'You are the ninth caller today.', 'Let me fetch a pen.', 'Is it raining there too?', 'Thank you for waiting.', 'I have to spell that slowly.', 'My colleague waves hello.', 'One more second, please.'];
+/** A number belongs to a person, so the list says the same one all day. */
+const numberOf = (name: string) => String(200 + ([...name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 7919, 11) * 37) % 800);
 export function call(seed: number, level: 0 | 1 | 2, name: string, bank = false, ev?: Evidence): Call {
   const r = dice(seed), number = () => String(200 + Math.floor(r() * 800)), used = new Set<string>(), fresh = (like?: string) => { for (;;) { const n = like ? shuffle([...like], r).join('') : number(), m = used.has(n) || new Set(n).size < 2 ? number() : n; if (!used.has(m)) { used.add(m); return m; } } };
-  const target = fresh(), others = shuffle(PEOPLE.filter((x) => x !== name), r).slice(0, 2).map((n) => ({ name: bank ? pick(['Port office', 'Insurance', 'Tax office', 'Fuel company'], r) : n, number: fresh(level === 2 ? target : undefined) }));
+  const own = (n: string) => { const x = numberOf(n), m = used.has(x) ? fresh() : x; used.add(m); return m; };
+  const target = own(name), others = shuffle(PEOPLE.filter((x) => x !== name), r).slice(0, 2).map((n) => { const who = bank ? pick(['Port office', 'Insurance', 'Tax office', 'Fuel company'], r) : n; return { name: who, number: own(who) }; });
   if (bank && others[0].name === others[1].name) others[1].name = 'Print shop';
   const list = shuffle([{ name, number: target }, ...others], r), real = !bank && ev ? spokenBy(ev) : undefined, facts = real ? real.map((text, i) => ({ text, fact: i })) : (bank ? BANK : FACTS).map(([, t], i) => ({ text: pick(t, r), fact: i })), talk = shuffle(bank ? BUSY : TALK, r).slice(0, [3, 4, 6][level]).map((text) => ({ text }));
   // Something small comes first, so nobody has to catch a fact in the first second.
   if (real && !real.length) return { list, right: list.findIndex((x) => x.name === name), said: [], heads: [], bank };
   const said: Said[] = [talk[0], ...(real ? weave(facts, talk.slice(1), r) : shuffle([...facts, ...talk.slice(1)], r))];
-  return { list, right: list.findIndex((x) => x.name === name), ...(level > 0 ? { note: fresh() } : {}), said, heads: real ? real.map((_, i) => `Answer ${i + 1}`) : (bank ? BANK : FACTS).map(([k]) => k), bank };
+  return { list, right: list.findIndex((x) => x.name === name), ...(level > 0 ? { note: fresh(level === 2 ? target : undefined) } : {}), said, heads: real ? real.map((_, i) => `Answer ${i + 1}`) : (bank ? BANK : FACTS).map(([k]) => k), bank };
 }
 /** The words of the person, sentence by sentence. A question belongs to what was said before it. Nothing when nobody picks up. */
 export const spokenBy = (ev: Evidence): string[] => (ev.says && !ev.says.includes('"') ? [] : (ev.lines.at(-1)?.what ?? '').match(/[^.!?]+[.!?]+/g)?.map((x) => x.trim()).filter(Boolean).reduce<string[]>((all, x) => { if (all.length && (x.endsWith('?') || /^[^.!]*\?$/.test(all[all.length - 1]))) all[all.length - 1] += ` ${x}`; else all.push(x); return all; }, []).slice(0, 4) ?? []);

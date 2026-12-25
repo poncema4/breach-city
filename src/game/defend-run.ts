@@ -279,7 +279,9 @@ export function carryOut(s: State, a: Act): void {
 const note = (s: State, h: string, text: string, good: boolean) => s.checked.set(h, { minute: s.minute, note: text, good });
 const stoppedText = (s: State, a: TrueAlert) => (s.side === 'attacker' ? 'They found traces of your attempt. It got you nowhere, and now they know that somebody tried.' : a.kind === 'report' ? `The letter said "${letterFor(s, a)?.from}", and somebody else had sent it. A person stopped it, and nobody got in this way.` : a.kind === 'desk' ? 'A real attack, and a person stopped it. Nobody got in this way.' : 'A real attack, and it did not work. Nobody got in this way. They may try another.');
 /** A real alert whose cause is gone was still real, and nobody may call it stopped or harmless. */
-const pastText = (s: State, a: TrueAlert) => (s.side === 'attacker' || a.stopped ? stoppedText(s, a) : inside(s) ? `It was real. Nobody is on ${the(a.host)} now, and whoever did it may still be somewhere else.` : 'It was real, and nobody is inside because of it now.');
+/** What was carried out does not come back, and nobody may be told that all is well again. */
+const carried = (s: State, a: TrueAlert) => a.kind === 'bulk' && !a.stopped && (s.sent.size > 0 || s.facts.has('out'));
+const pastText = (s: State, a: TrueAlert) => (s.side === 'attacker' || a.stopped ? stoppedText(s, a) : carried(s, a) ? `It was real, and what left then is gone for good. ${inside(s) ? 'Whoever took it may still be somewhere else.' : 'Nobody is inside any more.'}` : inside(s) ? `It was real. Nobody is on ${the(a.host)} now, and whoever did it may still be somewhere else.` : 'It was real, and nobody is inside because of it now.');
 /** Whether the attackers hold anything at all, a machine or somebody's trust. */
 const inside = (s: State) => alive(s).length > 0 || !!storyOf(s)?.foothold?.(s);
 const sorry = (a: TrueAlert) => (['odd-request', 'new-number', 'desk', 'new-payee', 'split-pay', 'big-pay'].includes(a.kind) ? 'Somebody asked me for something, and I helped. Now I think it was a stranger.' : 'That was not me. It has not happened again since.');
@@ -376,5 +378,5 @@ function verdict(s: State, alert: TrueAlert, say: Say): void {
   // The records name the machine it came from, and somebody may still be sitting there.
   if (settleReal(s, alert)) return say(`The alert is real, and it leads to ${the(alert.about!)}`, alert.finding!, seen);
   if (s.side === 'attacker') alarm(s, 2, `security followed an alert about ${the(h)}`); else addHeat(s, 3 * s.tuning.heat);
-  return say(`Someone tried ${the(h)}`, alert.finding!, s.side === 'defender');
+  return say(carried(s, alert) ? `Files were stolen from ${the(h)}` : alert.stopped || !mine ? `Someone tried ${the(h)}` : `The alert was real: ${the(h)}`, alert.finding!, s.side === 'defender');
 }

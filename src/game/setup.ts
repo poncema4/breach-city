@@ -67,7 +67,7 @@ export const FOE: Record<ScenarioId, Record<Difficulty, { loud: number; entries:
   'trusted-update': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 0.85, entries: 6 }, expert: { loud: 1.45, entries: 4 } },
   'helpful-assistant': { guided: { loud: 1.4, entries: 3 }, standard: { loud: 0.85, entries: 5 }, expert: { loud: 0.75, entries: 5 } },
   'cold-port': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 1.15, entries: 6, haste: 1.15 }, expert: { loud: 1.2, entries: 8 } },
-  'help-desk-call': { guided: { loud: 0.9, entries: 4 }, standard: { loud: 0.1, entries: 10, haste: 0.25, charm: 0.35, think: 0.4 }, expert: { loud: 0, entries: 10, haste: 0.3, charm: 0.45, think: 0.9 } },
+  'help-desk-call': { guided: { loud: 0.9, entries: 4 }, standard: { loud: 0.05, entries: 10, haste: 0.18, charm: 0.35, think: 0.35 }, expert: { loud: 0, entries: 10, haste: 0.3, charm: 0.45, think: 0.9 } },
   'familiar-face': { guided: { loud: 0.9, entries: 5, haste: 0.7 }, standard: { loud: 0.3, entries: 8, haste: 0.52, charm: 0.1 }, expert: { loud: 0.17, entries: 9, haste: 0.37, charm: 0.23 } },
   'unlocked-window': { guided: { loud: 0.9, entries: 4 }, standard: { loud: 0.17, entries: 7, haste: 0.38, think: 0.3, charm: 0.12 }, expert: { loud: 0.15, entries: 7, haste: 0.35, think: 0.45, charm: 0.17 } },
 };

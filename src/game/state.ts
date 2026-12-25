@@ -237,15 +237,6 @@ export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n ==
 export const held = (s: State): string[] => [...s.infected.keys()].filter((id) => s.status[id] === 'compromised' && commandable(s, id));
 /** Blocking the outside cuts the strings to everything except the cloud, which has its own door to the internet. */
 export const commandable = (s: State, id: string) => !(id === 'partner' && s.facts.has('shielded')) && !(s.portUp && host(id).segment === 'port') && !(s.now?.id === 'restart' && s.now.host === id) && (!s.outsideBlocked || host(id).segment === 'cloud');
-/** How somebody on the phone names the thing an alert is about. */
-const THING: Record<string, string> = { desk: 'the call to the help desk', push: 'the sign-in requests', 'new-phone': 'the new sign-in phone', role: 'the higher role', account: 'the new account', login: 'the login', 'odd-request': 'the odd message', 'new-number': 'the new number', 'new-payee': 'the new bank account', 'big-pay': 'the large payment', 'split-pay': 'the small payments' };
-/** Settles every open question about somebody's name in one call. Each record gets its own answer, and what is said aloud covers all of them. */
-export function answered(s: State, kinds: string[], text: { mine: (a: TrueAlert) => string; tried: (a: TrueAlert) => string; over: (a: TrueAlert) => string }): { honest: string; false: string; over: boolean; count: number } {
-  const open = s.alerts.filter((a) => a.state === 'new' && kinds.includes(a.kind));
-  for (const a of open) { a.state = a.real ? 'closed' : 'false-alarm'; a.handled = s.minute; a.finding = (a.real ? (a.stopped ? text.tried(a) : text.over(a)) : text.mine(a)).replace('{t}', clock(a.minute)); }
-  const said = (xs: TrueAlert[]) => listed(xs.map((a) => `${THING[a.kind] ?? 'that'} at ${clock(a.minute)}`));
-  return { honest: said(open.filter((a) => !a.real)), false: said(open.filter((a) => a.real)), over: open.some((a) => a.real && !a.stopped), count: open.length };
-}
 /** A beginner who does the first jobs properly is not stopped by bad luck. Defenses still count. */
 export const spared = (s: State) => s.side === 'attacker' && s.difficulty === 'guided' && s.skill >= 0.5 && s.workCount <= 3;
 /** Whether a person falls for it. Remembers if a better hand would have made the difference. */

@@ -205,7 +205,7 @@ function run(s: State, minutes: number, stop: () => boolean = () => false): void
       s.shutNow = big || own;
       if (s.shutNow) s.deadline++;
       // A door that has to stay shut until a fix is out is good work, and nobody is told off for it.
-      if (big || own && !storyOf(s)?.advised?.(s)) tellShut(s); else s.shutFor = 0;
+      if ((big || own) && !storyOf(s)?.advised?.(s)) tellShut(s); else s.shutFor = 0;
     }
     tellTime(s);
     surprise(s);
