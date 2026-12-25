@@ -22,6 +22,15 @@ const WALLS: Wall[] = [
   { by: 'patching', when: fixed, title: 'The fix is in', detail: 'The supplier published a fix, and they installed it. The window is a wall now.', known: 'The fix is installed. The window is a wall now.', alert: 'weblog', at: 'partner' }];
 const walled = (s: State) => (s.facts.has('fixed') ? 'They installed the fix. The window is a wall now.' : shut(s));
 
+/** What the warning about the hole means right now, and what can be done about it today. */
+function noticed(s: State): { cure: string; finding: string } {
+  const own = 'It is true, and it is your program.';
+  if (s.facts.has('fix-out')) return { cure: 'fix:partner', finding: `${own} The supplier has a fix, so install it now.` };
+  if (s.facts.has('shielded')) return { cure: 'fix:partner', finding: `${own} You shut the partner door, so nobody climbs in there now. Install the fix as soon as it is out, and then open the door again.` };
+  if (s.defenses.has('emergency-patching')) return { cure: 'fix:partner', finding: `${own} Your emergency patching holds a shield in front of the hole. Install the fix as soon as it is out. Until then, you can clear old files away.` };
+  return { cure: 'shield:partner', finding: `${own} There is no fix yet. You can shut the partner door, and you can clear old files away.` };
+}
+
 export const unlockedWindow: Story = {
   id: 'unlocked-window', classic: false, cast: ['partner', 'files', 'leg-02', 'exe-01', 'proxy', 'website', 'erp-db', 'intranet'],
   tools: ['check', 'look', 'call', 'isolate', 'reconnect', 'restore', 'hunt', 'outside'],
@@ -94,7 +103,7 @@ export const unlockedWindow: Story = {
       want: () => 940, words: { ask: 'The fix is out. What do you do first?', hint: 'The supplier published the fix. Install it before anything else, then look for guests.', good: ['The window is closed for good.', 'You did not let the fix sit in a mailbox.'], weak: ['Right thing, and something was burning.', 'It closes the hole and finds nobody.'], because: 'the window stays open until you do' } },
     { id: 'shield:partner', family: 'patch-hole', group: 'contain', to: 'partner', label: 'Shut the partner door until the hole is fixed', why: 'Nobody can climb in through a closed door. Partners will ring and complain.', lesson: 'zero-day', minutes: 8, disruption: 2, spot: ['partner', 'door'], shown: (s) => s.facts.has('public') && !s.facts.has('fixed') && !s.facts.has('shielded'),
       run: (s, say) => { s.facts.add('shielded'); say('You shut the partner door', 'Nobody from outside gets in, friend or stranger. Customs calls after four minutes.'); },
-      want: (v) => (v.alerts.some((a) => a.title.includes('made public') && a.state !== 'new') ? 930 : 20), words: { ask: 'Strangers can get in, and there is no fix. What do you do?', hint: 'You cannot fix it yet. You can close the door and tell partners why.', good: ['No fix is not the same as no choice.', 'An angry partner is better than a stolen one.'], weak: ['It stops partners, and nothing pointed at this door.', 'A closed door costs money every hour.'], because: 'anyone can climb in until the fix comes' } },
+      want: (v) => (!v.defenses.includes('emergency-patching') && v.alerts.some((a) => a.title.includes('made public') && a.state !== 'new') ? 930 : 20), words: { ask: 'Strangers can get in, and there is no fix. What do you do?', hint: 'You cannot fix it yet. You can close the door and tell partners why.', good: ['No fix is not the same as no choice.', 'An angry partner is better than a stolen one.'], weak: ['It stops partners, and nothing pointed at this door.', 'A closed door costs money every hour.'], because: 'anyone can climb in until the fix comes' } },
     { id: 'unshield:partner', family: 'patch-hole', group: 'recover', to: 'partner', label: 'Open the partner door again', why: 'Trucks and customs need it. Make sure that the hole is fixed first.', lesson: 'zero-day', minutes: 2, disruption: 0, spot: ['partner', 'door'], shown: (s) => s.facts.has('shielded'),
       run: (s, say) => { s.facts.delete('shielded'); say('The partner door opens', s.facts.has('fixed') ? 'The queue of customs papers starts to move, and the window is a wall.' : 'The queue moves again. The hole is still there.'); },
       want: (v) => (v.meters?.some((m) => m.id === 'fix' && m.value === 100) ? 650 : 5), words: { ask: 'The hole is fixed, and partners are waiting. What now?', hint: 'The fix is in, so let partners back in.', good: ['A closed door should open when the danger ends.', 'Customs is speaking to you again.'], weak: ['The hole is still open, and now the door is too.', 'You opened the door before you fixed the lock.'], because: 'partners are waiting and the hole is fixed' } },
@@ -108,8 +117,15 @@ export const unlockedWindow: Story = {
   ],
   tied: { rebuilt: { partner: ['inside', 'guest', 'returned', 'page', 'list', 'got-pay', 'got-customs', 'got-quotes', 'two', 'fresh'] } },
   losses: { page: { title: 'They found your hidden page', text: 'The gateway was wiped and rebuilt. You need a new way in, and the window may be closed.' } },
-  verdict: (s, a) => (a.kind === 'notice' ? { cure: s.facts.has('fix-out') ? 'fix:partner' : 'shield:partner', finding: s.facts.has('fix-out') ? 'It is true, and it is your program. The supplier has a fix, so install it now.' : 'It is true, and it is your program. There is no fix yet. You can shut the partner door, and you can clear old files away.' } : a.kind === 'odd-request' && a.real && !a.stopped && s.facts.has('guest') ? { finding: 'Somebody pretended to be a partner and got a link. ' + GUEST, about: 'partner', said: 'A man from the customs office lost his link, so I sent a new one. He was very polite.', then: () => s.suspected.add('partner') } : undefined),
+  verdict: (s, a) => (a.kind === 'notice' ? noticed(s) : a.kind === 'odd-request' && a.real && !a.stopped && s.facts.has('guest') ? { finding: 'Somebody pretended to be a partner and got a link. ' + GUEST, about: 'partner', said: 'A man from the customs office lost his link, so I sent a new one. He was very polite.', then: () => s.suspected.add('partner') } : undefined),
   falseAlarms: [['weblog', ['partner', 'website', 'intranet']], ['copy', ['files', 'partner']], ['login', ['partner', 'leg-02']], ['webpage', ['website', 'intranet']], ['bulk', ['proxy', 'partner']], ['odd-request', ['leg-02']], ['report', ['leg-02', 'exe-01']], ['blocked', ['partner', 'website']]],
+  settle: (s) => {
+    for (const a of s.alerts) if (a.kind === 'notice' && a.state === 'confirmed') {
+      if (s.facts.has('fixed')) { a.state = 'closed'; a.finding = 'It was true, and it was your program. The fix is in, and the hole is closed.'; }
+      else Object.assign(a, noticed(s));
+    }
+  },
+  advised: (s) => s.facts.has('shielded') && !s.facts.has('fix-out'),
   held: (s) => s.facts.has('shielded') || s.status.partner === 'isolated',
   // Customs can wait an hour or two. After that, trucks stand at the border, whichever way the gateway was closed.
   outage: (s) => (s.facts.has('shielded') ? 14 : s.status.partner === 'isolated' && s.minute - (s.cutAt.get('partner') ?? s.minute) > 90 ? 9 : 0),

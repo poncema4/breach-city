@@ -35,7 +35,7 @@ export function viewFor(s: State, side: Side, rooms = false): GameView {
     budget: attacker ? 0 : s.budget,
     uptime: uptime(s),
     ...(toll ? { toll } : {}),
-    ...(attacker ? { goals: goals(s), timeLeft: Math.max(0, s.deadline - s.minute) } : {}),
+    ...(attacker ? { goals: goals(s) } : {}), timeLeft: Math.max(0, s.deadline - s.minute),
     ...(risk ? { risk } : {}),
     ...(rooms ? { rooms: Object.fromEntries(HOSTS.filter((h) => !attacker || s.known.has(h.id)).map((h) => [h.id, roomFor(s, h.id, side)])) } : {}),
     ...(storyOf(s)?.meters ? { meters: storyOf(s)!.meters!(s, attacker) } : {}),

@@ -2,6 +2,7 @@ import { h } from '../../ui/dom';
 import { dice, shuffle } from '../kit';
 import type { Tool } from '../types';
 import { bench, clamp, covers, drag, draw, guide, LEVELS, shake } from './parts';
+import { photo } from './pics';
 import { turn } from './variety';
 
 /** The rewind: nightly copies on one long strip. The right one is the last night before a change nobody planned. */
@@ -23,15 +24,14 @@ export const rewindSkill = (early: number, late: number) => clamp(1 - early * 0.
 /** The three faces: jars on a shelf with a slide, a house whose windows change with a dial, and sheets that are peeled off one by one. */
 export const FACES = ['jars', 'house', 'sheets'] as const;
 
-const BODY = ['<path d="M13 18h30v30H13z"/><path class="l" d="M16 11h24v7H16z"/>', '<path d="M16 15c-5 6-6 24-1 33h26c5-9 4-27-1-33z"/><path class="l" d="M19 8h18v7H19z"/>', '<path d="M9 22h38v26H9z"/><path class="l" d="M6 15h44v7H6z"/>', '<path d="M18 9h20l5 39H13z"/><path class="l" d="M22 5h12v4H22z"/>'];
 export const rewind: Tool = {
   id: 'rewind', name: 'Rewind', what: 'Winds back through the nightly copies to the last good one.', side: 'defender', icon: 'M10 4a6 6 0 1 1-6 6M4 5v5h5M10 7v3l2 1.5',
   fits: covers(['rebuild'], /^restore:/),
   open(job, stage, done) {
     const p = reel(job.seed, LEVELS[job.level]), face = FACES[turn('rewind', job.seed, 3)], W = { jars: ['jar', 'jars', 'Slide back in time'], house: ['window', 'windows', 'Turn the dial back'], sheets: ['stamp', 'stamps', 'Lift sheet after sheet'] }[face];
     const b = bench(job, stage, done, `rewind b-${face}`, `Red ${W[1]} changed, and nobody knows why. ${W[2]} until nothing is red, and not one night further. Then restore that night.`); let n = p.nights - 1, early = 0, late = 0;
-    const flagged = (i: number) => p.changes.some((c) => c.item === i && !!p.planned[c.night]), body = (x: number, i: number) => (face === 'jars' ? `${BODY[(x >> 2) % 4]}<path class="band" d="M20 27h16v10H20z"/>` : face === 'house' ? `<path d="M8 6h40v42H8z"/><path class="band" d="M13 11h30v32H13z"/><path class="l" d="M26.5 11h3v32h-3zM13 25.500h30v3H13z"/>`.replace('25.500', '25.5') : `<path class="paper" d="M10 5h36v44H10z"/><path class="line" d="M15 12h26M15 18h${14 + ((x + i) % 3) * 6}"/><path class="band" d="M18 25h20v18H18z"/>`);
-    const items = p.looks.map((x, i) => h('div', { class: 'e-item', 'data-tone': x % 3, 'data-flag': flagged(i) }, draw('0 0 56 52', `${body(x, i)}<path class="flag" d="M44 3v18M44 3l11 4-11 5"/><path class="tk" d="m23 32 3 3 7-6"/>`)));
+    const flagged = (i: number) => p.changes.some((c) => c.item === i && !!p.planned[c.night]), body = (x: number) => { const both = (fine: string, red: string, ...at: [number, number, number, number]) => photo(`rewind-${fine}`, ...at) + photo(`rewind-${red}`, ...at, 'red'), jar = `jar-${(x >> 2) % 4}`; return face === 'jars' ? both(`${jar}-${x % 3}`, `${jar}-red`, 6, 0, 44, 52) : face === 'house' ? both('window', 'window-red', 0, 0, 56, 52) : both('sheet', 'sheet-red', 6, 0, 44, 52); };
+    const items = p.looks.map((x, i) => h('div', { class: 'e-item', 'data-tone': x % 3, 'data-flag': flagged(i) }, draw('0 0 56 52', `${body(x)}<path class="band" d="M20 26.5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H22a2 2 0 0 1-2-2z"/>${photo('desk-flag-amber', 38, -3, 18, 25.5, 'flag')}<path class="tk" d="m23 32 3 3 7-6"/>`))); items.forEach((x) => x.firstElementChild?.setAttribute('preserveAspectRatio', 'xMidYMax meet')); // they stand on the shelf
     const day = h('b', {}), what = h('span', {}), go = h('button', { class: 'k-key b-main', onclick: () => finish() }, 'Restore this night'), older = h('button', { class: 'k-key e-step', 'aria-label': 'One night earlier', onclick: () => set(n - 1) }, face === 'sheets' ? 'Lift a sheet' : 'Earlier'), newer = h('button', { class: 'k-key e-step', 'aria-label': 'One night later', onclick: () => set(n + 1) }, face === 'sheets' ? 'Lay it back' : 'Later');
     const glass = h('div', { class: 'e-glass k-screen' }, h('div', { class: 'e-shelf', 'aria-hidden': 'true' }, ...items), h('p', { class: 'e-day' }, day, what)), name = (k: number) => { const ago = p.nights - k; return ago > 1 ? `${ago} nights ago` : 'Last night'; }, reds = (k: number) => p.changes.filter((c) => c.night <= k && !p.planned[c.night]).length;
     let lead: HTMLElement = older, turned = () => {}, told = '';

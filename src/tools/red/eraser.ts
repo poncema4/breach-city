@@ -1,8 +1,9 @@
 import { h } from '../../ui/dom';
 import { dice, shuffle } from '../kit';
+import { photo } from './art';
 import { redTool } from './match';
 import { personOf } from './people';
-import { bench, clamp, drag, hint, pick, rank, stopper, svg, variant, type Open, type Spot, type Tool } from './shared';
+import { bench, clamp, drag, hint, pick, rank, stopper, variant, type Open, type Spot, type Tool } from './shared';
 
 /**
  * Rub your own traces out and leave everybody else's.
@@ -60,13 +61,14 @@ const openBook: Open = (job, stage, done) => {
   return stopper(b);
 };
 
-const SOLE = ['M-7-9H7M-7-3H7M-7 3H7M-7 9H7', 'M-5-8v.1M5-8v.1M0-3v.1M-5 2v.1M5 2v.1M0 8v.1', 'M-7-7L0-12L7-7M-7 0L0-5L7 0M-7 7L0 2L7 7', 'M-6-6L6 6M6-6L-6 6M0-9V9'], TIP = ['M-8 8A9 10 0 0 1 8 8M-4 9A5 6 0 0 1 4 9M-11 5A12 14 0 0 1 11 5', 'M0 0A2 2 0 1 1 0 .1M0 0M5 0A5 6 0 1 1 5-.1M9 0A9 11 0 1 1 9-.1', 'M-9 4Q-4-9 0-2T9-3M-9 9Q-3-3 1 3T9 3M-8-2Q-4-13 1-7T8-9', 'M-9-6Q0 4 9-6M-9 0Q0 10 9 0M-9-11Q0-1 9-11'], SHAPE = ['stripes', 'dots', 'arrows', 'crosses'], WHORL = ['arches', 'circles', 'waves', 'bowls'];
+/** The four patterns, in the order of the photos eraser-sole-1 to 4 and eraser-tip-1 to 4. */
+const SHAPE = ['stripes', 'dots', 'arrows', 'crosses'], WHORL = ['arches', 'circles', 'waves', 'bowls'];
 const openRoom = (kind: 'floor' | 'keypad'): Open => (job, stage, done) => {
   const m = makeRoom(job.seed, rank(job.level), kind), floor = kind === 'floor', word = (floor ? SHAPE : WHORL)[m.mark], own = m.prints.filter((p) => p.mine), b = bench('room', job, stage, done, `Your ${floor ? 'soles' : 'fingers'} leave ${word}. Rub out all ${own.length} prints with ${word}, then press Leave. The others are not yours.`), { life } = b; let time = 0, last: Spot | undefined;
-  const art = (mark: number, mine = false) => svg('svg', { viewBox: '-17 -21 34 42', 'aria-hidden': 'true', class: mine ? 'mine' : '' }, ...(floor ? [svg('path', { class: 'sole', d: 'M-9-9C-10-20 10-20 9-9C8-2 7 2 8 9C9 19-9 19-8 9C-7 2-8-2-9-9Z' })] : [svg('ellipse', { class: 'sole', rx: 13, ry: 16 })]), svg('path', { class: 'mark', d: (floor ? SOLE : TIP)[mark] }));
+  const art = (mark: number) => photo(`eraser-${floor ? 'sole' : 'tip'}-${mark + 1}`);
   const map = h('div', { class: `r-room2 ${kind}`, role: 'group', 'aria-label': floor ? 'Floor' : 'Keypad' }, ...(floor ? [] : Array.from({ length: COLS * ROWS }, (_, i) => h('i', { class: 'cap', 'aria-hidden': 'true', style: `left:${((i % COLS) / COLS) * 100}%;top:${(Math.floor(i / COLS) / ROWS) * 100}%` }, '123A456B789C'[i]))));
-  const els = m.prints.map((p) => { const el = h('button', { class: 'r-print', type: 'button', style: `left:${p.x * 100}%;top:${p.y * 100}%;--t:${p.turn}deg` }); el.append(art(p.mark)); el.addEventListener('click', (e) => { if (!e.detail) wipe(p, 0.36); }); map.append(el); return el; }), rag = h('div', { class: 'r-rubber', 'aria-hidden': 'true' }); map.append(rag);
-  const sample = h('div', { class: 'r-sample' }, h('span', {}, 'Yours'), art(m.mark, true) as unknown as Node), count = h('p', { class: 'r-count' }), clockBar = h('div', { class: 'r-crew' }, h('span', {}, b.timed ? 'Patrol' : 'No hurry'), h('i')), leave = h('button', { class: 'k-key', type: 'button', onclick: () => end() }, 'Leave'); b.root.toggleAttribute('data-slow', !b.timed);
+  const els = m.prints.map((p) => { const el = h('button', { class: 'r-print', type: 'button', style: `left:${p.x * 100}%;top:${p.y * 100}%;--t:${p.turn}deg` }); el.append(art(p.mark)); el.addEventListener('click', (e) => { if (!e.detail) wipe(p, 0.36); }); map.append(el); return el; }), rag = h('div', { class: 'r-rubber rag', 'aria-hidden': 'true' }); map.append(rag);
+  const sample = h('div', { class: `r-sample ${kind}` }, h('span', {}, 'Yours'), art(m.mark)), count = h('p', { class: 'r-count' }), clockBar = h('div', { class: 'r-crew' }, h('span', {}, b.timed ? 'Patrol' : 'No hurry'), h('i')), leave = h('button', { class: 'k-key', type: 'button', onclick: () => end() }, 'Leave'); b.root.toggleAttribute('data-slow', !b.timed);
   b.root.append(h('div', { class: 'r-work' }, map), h('div', { class: 'r-foot' }, sample, clockBar, count, leave));
   const paint = () => { m.prints.forEach((p, i) => { els[i].style.opacity = String(0.06 + clamp(p.ink) * 0.94); els[i].setAttribute('aria-label', `Print with ${(floor ? SHAPE : WHORL)[p.mark]}${gone(p) ? ', gone' : ''}. Press to rub.`); }); count.replaceChildren(h('b', {}, String(own.filter(gone).length)), ` of ${own.length}`); }; paint();
   function wipe(p: Print, amount: number) { if (life.over || gone(p)) return; const was = p.ink; p.ink = Math.max(0, p.ink - amount); if (was >= 0.7 && p.ink < 0.7 && !p.mine) { job.sound.bad(); b.say(`That one has ${(floor ? SHAPE : WHORL)[p.mark]}, so it is not yours. Leave it.`); } if (gone(p)) { job.sound.tap(); if (p.mine) { b.progress(); b.say(own.every(gone) ? 'All of yours are gone. Press Leave.' : 'Gone. Next one.'); } } paint(); }

@@ -316,3 +316,7 @@ details { margin-top: 16px; } summary { cursor: pointer; font-size: 14.5px; font
 .left > .now + h2, .left > .result + h2 { margin-top: 18px; }
 .top .when small { display: block; font-size: 13px; line-height: 1.2; font-weight: 700; color: var(--amber); white-space: nowrap; } .top .when small[data-last=true] { color: #ff9b80; }
 .acts { flex-wrap: wrap; } .acts button { padding: 6px; }
+.top .when .ends { display: block; min-width: 46px; text-align: left; min-height: 32px; padding: 2px 0; font: 600 13px/1.2 'Overpass Variable', sans-serif; color: var(--soft); white-space: nowrap; }
+.tabs .count { display: inline-block; min-width: 22px; margin-left: 7px; padding: 1px 6px; border-radius: 11px; background: var(--amber); color: #1b2530; font-size: 13.5px; font-weight: 750; }
+.alarm + .alarm { margin-top: 8px; }
+@media (min-width: 1181px) and (max-width: 1500px) { [data-side=defender] .top { grid-template-columns: minmax(0, 1fr) 180px auto auto; gap: 16px; } }

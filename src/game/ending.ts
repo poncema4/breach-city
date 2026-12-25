@@ -79,7 +79,7 @@ function tale(s: State, won: boolean, how: NonNullable<Ending['outcome']>, work:
   const open = s.aim.goals!(s).find((g) => !g.done), low = (t: string) => t[0].toLowerCase() + t.slice(1), plain = s.aim.id === 'classic';
   if (s.side === 'attacker') {
     const took = plain && won ? '' : ` It took ${time}.`;
-    if (how === 'clean') return { text: `${took} ${lost.length ? `They cut you off once, at ${the(last!)}, and it changed nothing.` : peak < 45 ? `Suspicion never went above ${peak} of 100, and nobody ever cut you off.` : `Suspicion climbed to ${peak} of 100, and nobody ever cut you off.`}`.trim() };
+    if (how === 'clean') return { text: `${took} ${lost.length ? `They cut you off once, at ${the(last!)}, and it changed nothing.` : peak < 45 ? `Suspicion never went above ${peak} of 100, and nobody ever cut you off.` : 'Nobody ever cut you off.'}`.trim() };
     if (how === 'price') return { title: 'You did it, and they will remember you', text: `${took} ${lost.length ? `They threw you out of ${plural(lost.length, 'machine')} on the way, the last time out of ${the(last!)}.` : `Suspicion reached ${peak} of 100, and somebody has your traces on a list.`}`.trim() };
     if (how === 'near') return { title: 'One step short', text: `It ended after ${time}, and this was still open: ${low(open!.text)}.${last ? ` Losing ${the(last)} decided it.` : ''}` };
     if (how === 'early') return { title: s.everInfected.size ? 'Over before it began' : 'You never got in', text: s.everInfected.size ? `After ${time} you had ${plural(s.everInfected.size, 'machine')} behind you and nothing in your hands.` : `After ${time} no door had opened for you.` };
@@ -103,7 +103,7 @@ const sense = (s: State) => (s.picks ? s.wise / s.picks : 1);
 /** What the same work is worth in each story, so that ordinary work with good choices is a B everywhere. */
 const PAR: Record<State['scenario']['id'], Record<Side, number>> = {
   invoice: { attacker: 0, defender: -23 }, 'forgotten-login': { attacker: 1, defender: -23 }, 'trusted-update': { attacker: 1, defender: -24 }, 'helpful-assistant': { attacker: -11, defender: -26 },
-  'cold-port': { attacker: -1, defender: -25 }, 'help-desk-call': { attacker: 1, defender: -28 }, 'familiar-face': { attacker: -11, defender: -12 }, 'unlocked-window': { attacker: -5, defender: -23 },
+  'cold-port': { attacker: -1, defender: -25 }, 'help-desk-call': { attacker: 1, defender: -28 }, 'familiar-face': { attacker: -11, defender: -19 }, 'unlocked-window': { attacker: -5, defender: -27 },
 };
 /** Defending gets much harder with the level, so the same result is worth more there. A win by ordinary work is a C, and clean work makes it an A or a B. */
 const HARDER: Record<State['difficulty'], number> = { guided: 0, standard: 16, expert: 20 };

@@ -183,7 +183,9 @@ export function carryOut(s: State, a: Act): void {
         return say(`${personAt(to) ? whoLong(to) : cap(the(to)).replace(' laptop', '')} answers the phone`, `"${said}"`, mine);
       }
       const bad = s.infected.has(to) && s.status[to] === 'compromised', first = !s.hops.some((h) => h.to === to), tells = bad && (first || luck(s, a.id) < 0.5);
-      const said = !tells ? 'Nothing strange today. The computer works fine.' : first ? 'I opened a document this morning. It was blank, so I closed it. Is that bad?' : 'The mouse moved by itself for a second. I thought it was the battery.';
+      // Somebody who has already told everything does not say that nothing ever happened.
+      const told = !tells && s.staffSaid.has(to) && s.alerts.some((x) => x.host === to && x.real && x.ask && (x.state === 'confirmed' || x.state === 'closed'));
+      const said = told ? 'I have told you everything I know. Nothing new has happened since then.' : !tells ? 'Nothing strange today. The computer works fine.' : first ? 'I opened a document this morning. It was blank, so I closed it. Is that bad?' : 'The mouse moved by itself for a second. I thought it was the battery.';
       s.staffSaid.set(to, said);
       if (tells) confirm(s, to);
       const left = !tells && s.alerts.some((x) => x.host === to && x.state === 'new');
@@ -272,7 +274,7 @@ export function carryOut(s: State, a: Act): void {
 const note = (s: State, h: string, text: string, good: boolean) => s.checked.set(h, { minute: s.minute, note: text, good });
 const stoppedText = (s: State, a: TrueAlert) => (s.side === 'attacker' ? 'They found traces of your attempt. It got you nowhere, and now they know that somebody tried.' : a.kind === 'report' ? `The letter said "${letterFor(s, a)?.from}", and somebody else had sent it. A person stopped it, and nobody got in this way.` : a.kind === 'desk' ? 'A real attack, and a person stopped it. Nobody got in this way.' : 'A real attack, and your defenses stopped it. Nobody got in this way. They may try another.');
 /** A real alert whose cause is gone was still real, and nobody may call it stopped or harmless. */
-const pastText = (s: State, a: TrueAlert) => (s.side === 'attacker' || a.stopped ? stoppedText(s, a) : 'It was real, but the machine has been dealt with since.');
+const pastText = (s: State, a: TrueAlert) => (s.side === 'attacker' || a.stopped ? stoppedText(s, a) : 'It was real, and the trouble behind it has been dealt with since.');
 const sorry = (a: TrueAlert) => (['odd-request', 'new-number', 'desk', 'new-payee', 'split-pay', 'big-pay'].includes(a.kind) ? 'Somebody asked me for something, and I helped. Now I think it was a stranger.' : 'That was not me. It has not happened again since.');
 
 /** A person or an account turned out to be the way in. There is no machine to cut off, and the story decides what follows. */
@@ -340,7 +342,7 @@ function verdict(s: State, alert: TrueAlert, say: Say): void {
   }
   alert.state = 'closed';
   alert.finding = stoppedText(s, alert);
-  if (!alert.stopped) alert.finding = 'It was real, but the machine has been dealt with since.';
+  if (!alert.stopped) alert.finding = 'It was real, and the trouble behind it has been dealt with since.';
   if (s.side === 'attacker') alarm(s, 2, `security followed an alert about ${the(h)}`); else addHeat(s, 3 * s.tuning.heat);
   return say(`Someone tried ${the(h)}`, alert.finding, s.side === 'defender');
 }

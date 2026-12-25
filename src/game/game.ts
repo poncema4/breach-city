@@ -39,7 +39,7 @@ function judge(s: State): void {
     if (s.heat >= 100) return finishGame(s, 'defender', 'caught');
     // Whoever has been thrown out for good has been caught, and the bar says the same.
     if (!alive(s).length && !canContinue(s)) { addHeat(s, 100); return finishGame(s, 'defender', 'locked-out'); }
-  } else if (100 - s.lostWork <= WORK_FLOOR) return finishGame(s, 'attacker', 'stopped-work');
+  } else if (100 - s.lostWork <= WORK_FLOOR && s.workTold >= WORRIES.length) return finishGame(s, 'attacker', 'stopped-work');
   if (s.minute >= s.deadline) finishGame(s, 'defender', 'time');
 }
 
@@ -168,6 +168,17 @@ function tellTime(s: State): void {
   if (s.facts.has('fix-out') && !before.has('fix-out')) emit(s, 'defender', 'info', { title: 'The supplier publishes a fix', detail: 'It closes the hole for everyone who installs it. It does not throw anyone out.', from: 'internet', to: 'partner', show: 'fix-arrives', seen: true });
 }
 
+/** Nobody loses a day because too much was switched off without hearing about it twice first. */
+const WORRIES: [lost: number, title: string, detail: string][] = [
+  [36, 'Too much work stands still', 'More than a third of the day\'s work is already lost. If this goes on, the company sends everybody home, and then you have lost the day. Look at what is switched off, clean it, and switch it on again.'],
+  [50, 'The company is about to close for today', 'Half of the day\'s work is lost, and this is the last warning. If a little more gets lost, everybody goes home and the day is over for you. Bring back whatever you can.']];
+function tellWork(s: State): void {
+  const next = WORRIES[s.workTold];
+  if (!next || s.lostWork < next[0]) return;
+  s.workTold++;
+  emit(s, 'defender', 'info', { title: next[1], detail: next[2], from: 'soc', to: 'soc', seen: true });
+}
+
 /** A city that is shut is quiet, and a player who waits for the end has to hear that it will not come by itself. */
 function tellShut(s: State): void {
   s.shutAll++;
@@ -182,7 +193,13 @@ function run(s: State, minutes: number, stop: () => boolean = () => false): void
     s.minute++;
     s.lostWork += outage(s) / 240;
     // Holding everything shut does not make an attacker go home, it only makes them wait.
-    if (s.side === 'defender' && (s.bridgeUp || s.outsideBlocked || s.portUp || s.paymentsHeld || storyOf(s)?.held?.(s))) { s.deadline++; tellShut(s); } else s.shutFor = 0;
+    if (s.side === 'defender') {
+      tellWork(s);
+      const big = s.bridgeUp || s.outsideBlocked || s.portUp || s.paymentsHeld, own = !!storyOf(s)?.held?.(s);
+      if (big || own) s.deadline++;
+      // A door that has to stay shut until a fix is out is good work, and nobody is told off for it.
+      if (big || own && !storyOf(s)?.advised?.(s)) tellShut(s); else s.shutFor = 0;
+    }
     tellTime(s);
     surprise(s);
     // Cold goods forgive an hour without orders, and not much more.
@@ -195,6 +212,7 @@ function run(s: State, minutes: number, stop: () => boolean = () => false): void
     const quiet = s.defenses.has('logging') ? 0.45 : 1;
     if (s.roll() < (s.tuning.noise * quiet) / 60) { falseAlarm(s); if (s.side === 'defender' && s.roll() < 0.15) falseAlarm(s); }
     if (s.side === 'defender') computerAttacks(s); else { computerDefends(s); tellBar(s); }
+    if (s.side === 'defender') storyOf(s)?.settle?.(s);
     judge(s);
   }
 }
@@ -326,7 +344,7 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
           s.glimpses.delete(act.id); finishDefend(s, act); run(s, minutes);
           for (const h of s.knewAt.keys()) if (!known.has(h)) s.knewAt.set(h, s.minute);
         }
-        else { s.atWork = act; run(s, minutes); s.atWork = undefined; if (s.phase === 'live') finishDefend(s, act); }
+        else { s.atWork = act; run(s, minutes); s.atWork = undefined; if (s.phase === 'live') { finishDefend(s, act); if (s.side === 'defender') storyOf(s)?.settle?.(s); } }
       }
       s.skill = 0.5;
       // A job with an unclear result is not done, so nothing speaks against doing it again.

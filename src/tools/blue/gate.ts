@@ -49,26 +49,27 @@ export function rule(seed: number, level: 0 | 1 | 2, road: Road): Rule {
 export const ruleRight = (p: Rule, set: number[]) => p.carts.every((c) => fitsRule(c, p, set) === c.good);
 export const ruleSkill = (tries: number) => [1, 0.72, 0.5, 0.3][Math.min(3, tries)];
 
+/* Everything you see here is a picture of a Blender model, made by art/tools/gate.py. The numbers are the places in the drawing that each one was photographed for. */
+const PICS = import.meta.glob<string>('../art/gate-*.webp', { eager: true, query: '?url', import: 'default' });
+const pic = (name: string, x: number, y: number, w: number, z: number) => `<image href="${PICS[`../art/gate-${name}.webp`] ?? ''}" x="${x}" y="${y}" width="${w}" height="${z}" preserveAspectRatio="none"/>`;
 const CAR = {
-  bridge: '<path d="M-21-8h27v-19h-27z"/><path class="c" d="M8-8v-14h8l6 8v6z"/><path class="g" d="M11-19h4l3.5 5H11z"/><path class="s" d="M-14-23v11M-7-23v11M0-23v11"/><circle class="k" cx="-13" cy="-5" r="5.5"/><circle class="k" cx="13" cy="-5" r="5.5"/>',
-  cables: '<path d="M-19-2h38l2-15h-42z"/><path class="g" d="M-20-31h40l1 13h-42z"/><path class="c" d="M-20-36h40v5h-40zM-2-32h4v15h-4z"/><path class="s" d="M0-36v-20M-7-57H7"/>',
-  outside: '<path d="M-22-10h44l-9 15h-28z"/><path class="c" d="M-12-23H4v12h-16z"/><path class="g" d="M-9-20h4v5h-4zM-2-20h4v5h-4z"/><path class="k" d="M7-29h6v18H7z"/>',
-  money: '<path d="M-21-29h42V-2h-42z"/><path class="s" d="m-21-28 21 15 21-15"/><circle class="c" cy="-13" r="5"/>',
+  bridge: (i: number) => pic(`truck-${i}`, -30, -44, 60, 49), cables: (i: number) => pic(`cabin-${i}`, -30, -64, 60, 70),
+  outside: (i: number) => pic(`boat-${i}`, -30, -48, 60, 54) + `<g class="mirror" transform="matrix(1 0 0 -.45 0 1)">${pic(`boat-${i}`, -30, -48, 60, 48)}</g>`, money: (i: number) => pic(`pay-${i}`, -30, -44, 60, 49),
 };
 type Lane = keyof typeof CAR;
-const row = (y: number, from: number, to: number, seed: number, cls: string) => { const r = dice(seed); let d = '', x = from, lit = ''; while (x < to) { const w = 22 + r() * 34, t = 18 + r() * 42, gable = r() < 0.4 ? `L${(x + w / 2).toFixed(0)} ${(y - t - 11).toFixed(0)}` : ''; d += `M${x.toFixed(0)} ${y}V${(y - t).toFixed(0)}${gable}L${(x + w).toFixed(0)} ${(y - t).toFixed(0)}V${y}z`; for (let q = x + 6; q < x + w - 6; q += 10) if (r() < 0.45) lit += `M${q.toFixed(0)} ${(y - t + 7 + Math.floor(r() * 2) * 11).toFixed(0)}h4v5h-4z`; x += w + r() * 8; } return `<path class="${cls}" d="${d}"/><path class="lit" d="${lit}"/>`; };
-const FAR = `<circle class="moon" cx="374" cy="0" r="15"/>${row(150, -20, 178, 5, 'house')}${row(150, 424, 640, 9, 'house')}`, WAVES = '<path class="wave" d="M205 200h34M262 214h48M344 198h30M226 236h60M330 244h52"/>';
+const back = (name: string) => pic(name, -20, -70, 640, 382);
 const SCENE: Record<Lane, string> = {
-  bridge: `${FAR}<path class="sea" d="M-20 178h640v400H-20z"/>${WAVES}<path class="land" d="M-20 150h210v428H-20zM410 150h210v428H410z"/><path class="road" d="M-20 150h210v7H-20zM410 150h210v7H410z"/><path class="stone" d="M168 157h22v421h-22zM410 157h22v421h-22z"/><g class="leaf lf"><path class="deck" d="M190 150h110v10H190z"/><path class="truss" d="M194 160h100l-34 13h-52z"/></g><g class="leaf rt"><path class="deck" d="M300 150h110v10H300z"/><path class="truss" d="M406 160H306l34 13h52z"/></g>`,
-  cables: `${FAR}<path class="land" d="M-20 206h210v372H-20zM410 206h210v372H410z"/><path class="sea" d="M190 222h220v356H190z"/><path class="stone" d="M168 206h22v372h-22zM410 206h22v372h-22z"/><path class="rope" d="M-20 93h660"/><path class="tower" d="M184 92h12v114h-12zM404 92h12v114h-12zM174 84h32v9h-32zM394 84h32v9h-32zM196 20h208v7H196zM196 20h8v66h-8zM396 20h8v66h-8z"/><g class="clamp"><path class="tower" d="M296-34h8v92h-8z"/><path class="shut" d="M278 56h44v28h-44z"/></g>`,
-  outside: `${FAR}<path class="sea" d="M-20 146h640v432H-20z"/><path class="wave" d="M20 176h50M110 200h40M230 210h60M330 190h40M470 184h60M540 214h40M70 240h60M440 250h60"/><g class="boom"><path class="chain" d="M196 152h208"/><path class="float" d="M206 143h18v18h-18zM240 143h18v18h-18zM274 143h18v18h-18zM308 143h18v18h-18zM342 143h18v18h-18zM376 143h18v18h-18z"/></g><path class="stone" d="M178 112h24v466h-24zM398 112h24v466h-24z"/><path class="tower" d="M174 104h32v9h-32zM394 104h32v9h-32z"/>`,
-  money: `<path class="wall" d="M-20-200h640v360H-20z"/><path class="lit" d="M30 20h60v44H30zM470 20h60v44h-60z"/><path class="land" d="M-20 226h640v352H-20z"/><path class="stone" d="M-20 160h640v12H-20z"/><path class="deck" d="M-20 150h640v10H-20z"/><path class="tower" d="M30 172h10v54H30zM120 172h10v54h-10zM470 172h10v54h-10zM560 172h10v54h-10zM186 66h12v160h-12zM402 66h12v160h-12z"/><g class="blind"><path class="shut" d="M198 0h204v84H198z"/><path class="s" d="M198 20h204M198 40h204M198 60h204"/></g><path class="tower" d="M178 44h244v24H178z"/>`,
+  bridge: `${back('bridge')}<g class="leaf lf"><g transform="translate(190 150)">${pic('leaf-l', -8, -16, 120, 42)}</g></g><g class="leaf rt"><g transform="translate(410 150)">${pic('leaf-r', -112, -16, 120, 42)}</g></g>`,
+  cables: `${back('cables')}<g class="clamp"><g transform="translate(300 0)">${pic('clamp', -30, -100, 60, 190)}</g></g>`,
+  outside: `${back('outside')}<g class="boom">${pic('boom', 196, 138, 208, 30)}</g>${pic('piers', 160, 70, 280, 90)}<g class="mirror" transform="matrix(1 0 0 -.6 0 249)">${pic('piers', 160, 70, 280, 90)}</g>`,
+  money: `${back('money')}<g class="blind">${pic('blind', 198, 0, 204, 86)}</g>${pic('blindbox', 174, 40, 252, 34)}`,
 };
 const LANE: Record<Lane, { over: string; hold: string; thing: string; close: string }> = {
   bridge: { over: 'the bridge', close: 'raise the bridge', hold: 'Hold to raise the bridge', thing: 'truck' }, cables: { over: 'the rope', close: 'brake the rope', hold: 'Hold the brake', thing: 'cabin' },
   outside: { over: 'the harbor mouth', close: 'lift the chain', hold: 'Hold to lift the chain', thing: 'boat' }, money: { over: 'the belt', close: 'shut the blind', hold: 'Hold to shut the blind', thing: 'payment' },
 };
-const ARM = (x: number, turn: number) => `<g class="post"><path class="tower" d="M${x - 6} 96h12v54h-12z"/></g><g class="arm" data-x="${x}" data-turn="${turn}"><path d="M${x} 100h${-86 * turn}v9h${86 * turn}z"/><path class="w" d="M${x - 18 * turn} 100h${-18 * turn}v9h${18 * turn}zM${x - 54 * turn} 100h${-18 * turn}v9h${18 * turn}z"/></g>`;
+/** The barrier. In the harbor it turns on the pier itself, everywhere else it has a post of its own. */
+const ARM = (x: number, turn: number, lane: Lane) => `${lane === 'outside' ? '' : pic('post', x - 14, 90, 28, 64)}<g class="arm" data-x="${x}" data-turn="${turn}"><g transform="translate(${x} 104) scale(${turn} 1)">${pic('arm', -98, -12, 124, 24)}</g></g>`;
 const FAR_GATE = 422;
 
 function close(job: ToolJob, stage: HTMLElement, done: Parameters<Tool['open']>[2], lane: Lane) {
@@ -78,7 +79,7 @@ function close(job: ToolJob, stage: HTMLElement, done: Parameters<Tool['open']>[
   interface Car { at: number; way: 1 | -1; el?: SVGGElement; hit?: SVGElement } const near = traffic(job.seed, lv), cars: Car[] = near.map((at) => ({ at, way: 1 })); if (both) traffic(job.seed ^ 909, lv).forEach((at) => cars.push({ at: at - 40, way: -1 }));
   const where = (c: Car) => (c.way === 1 ? c.at : 600 - c.at), blocks = (way: 1 | -1) => cars.some((c) => c.way === way && Math.abs(c.at - SPAN.gate) < HALF + 3);
   const tall = (stage.clientWidth || 700) < 520, box = both ? (tall ? '60 -52 480 362' : '0 -40 600 280') : tall ? '28 -62 400 362' : '0 -40 600 280';
-  const art = draw(box, `${SCENE[lane]}<g class="cars">${cars.map((c) => `<g><g class="look${c.way < 0 ? ' other' : ''}">${CAR[lane]}</g></g>`).join('')}</g>${ARM(178, 1)}${both ? ARM(FAR_GATE, -1) : ''}`, `g-art ${lane}`);
+  const art = draw(box, `${SCENE[lane]}<g class="cars">${cars.map((c, i) => `<g><g class="look${c.way < 0 ? ' other' : ''}">${CAR[lane](i % 3 + 1)}</g></g>`).join('')}</g>${ARM(178, 1, lane)}${both ? ARM(FAR_GATE, -1, lane) : ''}`, `g-art ${lane}`);
   [...art.querySelectorAll<SVGGElement>('.cars > g')].forEach((g, i) => { cars[i].el = g; }); const arms = [...art.querySelectorAll<SVGGElement>('.arm')], moving = [...art.querySelectorAll<SVGGElement>('.leaf, .clamp, .boom, .blind')];
   const state = h('p', { class: 'g-state', role: 'status' }, 'The road is open'), scene = h('div', { class: 'g-scene' }, art), key = h('button', { class: 'k-key b-main', 'data-raw': true }), second = h('button', { class: 'k-key b-main', 'data-raw': true });
   art.setAttribute('preserveAspectRatio', both ? 'xMidYMid slice' : tall ? 'xMinYMid slice' : 'xMidYMid slice'); b.root.append(scene, h('div', { class: 'k-row b-foot' }, !both && state, both && second, key));
@@ -88,7 +89,9 @@ function close(job: ToolJob, stage: HTMLElement, done: Parameters<Tool['open']>[
   const put = () => {
     for (const c of cars) if (c.el) c.el.style.transform = `translate(${where(c).toFixed(1)}px, 150px)`;
     arms.forEach((a, i) => a.setAttribute('transform', `rotate(${(1 - swing[i]) * 78 * Number(a.getAttribute('data-turn'))} ${a.getAttribute('data-x')} 104)`));
-    for (const m of moving) m.setAttribute('transform', m.classList.contains('lf') ? `rotate(${-lift * 62} 190 155)` : m.classList.contains('rt') ? `rotate(${lift * 62} 410 155)` : m.classList.contains('clamp') ? `translate(0 ${lift * 8 - 24 * (1 - lift)})` : m.classList.contains('boom') ? `translate(0 ${(1 - lift) * 60})` : `translate(0 66) scale(1 ${0.02 + lift * 0.98})`);
+    // The chain lies under water until it is lifted.
+    for (const m of moving) if (m.classList.contains('boom')) m.style.opacity = String(0.22 + 0.78 * lift);
+    for (const m of moving) m.setAttribute('transform', m.classList.contains('lf') ? `rotate(${-lift * 62} 190 155)` : m.classList.contains('rt') ? `rotate(${lift * 62} 410 155)` : m.classList.contains('clamp') ? `translate(0 ${lift * 8 - 24 * (1 - lift)})` : m.classList.contains('boom') ? `translate(0 ${(1 - lift) * 34})` : `translate(0 66) scale(1 ${0.02 + lift * 0.98})`);
   };
   const drop = (side: 0 | 1) => {
     if (b.over || down[side]) return; const way = side ? -1 : 1;
@@ -115,7 +118,7 @@ function close(job: ToolJob, stage: HTMLElement, done: Parameters<Tool['open']>[
     // The road never runs empty while it is open, so nobody has to hurry and nobody waits for nothing.
     for (const way of [1, -1] as const) if (!down[way === 1 ? 0 : 1]) { const mine = cars.filter((c) => c.way === way); for (const c of mine) if (c.at > SPAN.end) { c.at = Math.min(...mine.map((v) => v.at)) - (cars.indexOf(c) % 2 ? 160 : 178); c.el?.classList.remove('last'); } }
     if (cutAt && !down[0] && cutAt.at > SPAN.gate + HALF + 6 && !blocks(1)) drop(0);
-    const full = busy(); if (shut()) { key.classList.toggle('wait', full); state.textContent = full ? `A ${L.thing} is still on the way` : lift > 0 ? 'Closing' : 'Empty. Hold the button'; if (both && !full && !lift) b.say(`${L.over[0].toUpperCase() + L.over.slice(1)} is empty. Hold the button now.`); }
+    const full = busy(); if (shut()) { key.classList.toggle('wait', full); state.textContent = full ? `A ${L.thing} is still on the way` : lift > 0 ? 'Closing' : 'Empty. Hold the button'; if ((both || hits) && !full && !lift) b.say(`${L.over[0].toUpperCase() + L.over.slice(1)} is empty. Hold the button now.`); }
     if (held && full && shut() && !warned) { warned = true; hits++; job.sound.bad(); shake(b, art); b.say(`Somebody is still on it. Let the last ${L.thing} get across first.`); held = false; b.after(900, () => { warned = false; }); }
     if (held && !full && shut()) lift = Math.min(1, lift + dt / 0.9); else if (lift > 0 && lift < 1) lift = Math.max(0, lift - dt * 0.5);
     put();

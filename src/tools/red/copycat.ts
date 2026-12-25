@@ -1,9 +1,10 @@
 import { h } from '../../ui/dom';
 import { dice, shuffle } from '../kit';
 import type { Habits } from '../types';
+import { photo } from './art';
 import { family, kindOf } from './match';
 import { habitsOf, personOf, portrait } from './people';
-import { bench, cap, clamp, hint, holdButton, rank, stopper, svg, type Open } from './shared';
+import { bench, cap, clamp, hint, holdButton, rank, stopper, type Open } from './shared';
 
 /** Copy somebody's hand: a real earlier letter lies in a drawer. Lift it, remember how it looks, and repaint your own until nothing differs. */
 
@@ -27,7 +28,7 @@ export function makeCopy(seed: number, level: 0 | 1 | 2, q: Habits, sender: stri
 export const same = (t: Trait) => t.mine === t.real;
 export const copySkill = (t: Trait[]) => { const n = t.filter((x) => !same(x)).length; return clamp([1, 0.7, 0.42, 0.22, 0.12, 0.06, 0.03][n] ?? 0); };
 
-const seal = (kind: string) => svg('svg', { viewBox: '0 0 40 40', 'aria-hidden': 'true', class: 'r-seal' }, svg('circle', { cx: 20, cy: 20, r: 18, fill: '#a3301a' }), svg('path', { fill: 'none', stroke: '#f1e6cf', 'stroke-width': 3, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', d: kind === 'wave' ? 'M9 17q5.500-6 11 0t11 0M9 25q5.500-6 11 0t11 0' : kind === 'ring' ? 'M20 10a10 10 0 1 0 .1 0M20 17v6M17 20h6' : 'M20 9l3.300 7 7.700 1-5.600 5.300 1.400 7.700-6.800-3.700-6.800 3.700 1.400-7.700L9 17l7.700-1z' }));
+const seal = (kind: string) => photo(`seal-${kind}`, 'r-seal');
 const face = (t: Trait, way: number) => (t.id === 'seal' ? seal(t.ways[way]) : t.ways[way]);
 
 /** Only a name can sign a letter. People who trust "anyone with a ticket number" get one from the front desk. */

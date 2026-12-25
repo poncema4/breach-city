@@ -60,7 +60,7 @@ export function createApp(city: City, reduced: boolean) {
   let game: Game | undefined, view: GameView | undefined, moves: Move[] = [], world = new LiveCity(), film: Playback | undefined, filmTime = 0, filmOn = false;
   let selected = -1, hovered = -1, room: Inside | undefined, item: Item | null = null, hoverItem: Item | null = null;
   let tools: Tool[] = [], tool: Tool | undefined, bench = false, mapOn = false, workNote = '', /** On phones: how much of the story the player has already gone past. */ readTo = 0, /** Where to go once the building we are in has closed again. */ errand = -1, beltAt = '', inUse: string[] = [], /** What the last move did to the bar at the top, shown for a moment. */ bump: { text: string; bad: boolean } | undefined, bumpOff = 0, /** The idea may be right and the hands clumsy: then the card is not green. */ slipped = false, /** The tools of this side while they are still loading. */ arriving: Promise<void> | undefined;
-  let speed = 1, paused = true, owed = 0, skipping = false, stale: { view: GameView; moves: Move[] } | undefined, verdict: { good: boolean; text: string; held?: boolean } | undefined, flash = 0, story: SimEvent | undefined, alarm: SimEvent | undefined, log: SimEvent[] = [], follow = false, tab: 'story' | 'moves' = 'moves', endAt = 0;
+  let speed = 1, paused = true, owed = 0, skipping = false, stale: { view: GameView; moves: Move[] } | undefined, verdict: { good: boolean; text: string; held?: boolean } | undefined, flash = 0, story: SimEvent | undefined, alarms: SimEvent[] = [], log: SimEvent[] = [], follow = false, tab: 'story' | 'moves' = 'moves', endAt = 0;
   const calm: CityView = { hosts: HOSTS.map(blankLook), trails: [], lift: {}, beat: -1, minutes: 0 };
   let shown: CityView = calm;
 
@@ -261,7 +261,7 @@ export function createApp(city: City, reduced: boolean) {
   function begin(given?: unknown, dealt?: string) {
     const seed = typeof given === 'number' ? given : Number(new URLSearchParams(location.search).get('seed')) || Math.floor(Math.random() * 1e9);
     const last = `task:${scenario}:${side}`, first = level === 'guided' && !best(scenario, side) && !store.get(last), fresh = createGame({ scenario, side, difficulty: level, seed, task: dealt ?? (first ? 'classic' : undefined), avoid: dealt ? undefined : store.get(last) ?? undefined }); if (typeof given !== 'number') store.set(last, fresh.view().task.id); game = fresh; view = fresh.view(); moves = fresh.moves(); world = new LiveCity(); world.reset(statusOf);
-    story = undefined; alarm = undefined; stale = undefined; verdict = undefined; bump = undefined; justDid = false; skipping = false; log = []; owed = 0; paused = true; speed = 1; endAt = 0; tab = 'moves'; go('play'); city.overview(1.6); syncLinks(); saved = teaching ? undefined : { task: view.task.id, scenario, side, level, seed, did: [] }; if (saved) try { localStorage.setItem(SAVE, JSON.stringify(saved)); } catch { /* storage is blocked */ } workNote = ''; readTo = 0; tools = []; const mine = side; arriving = loadTools(mine).then((t) => { if (side === mine && game === fresh) tools = t; }).catch((e: unknown) => { console.error(e); }).finally(() => { if (game === fresh) arriving = undefined; }); if (history.state !== 'play') history.pushState('play', ''); if (typeof given !== 'number') opening();
+    story = undefined; alarms = []; stale = undefined; verdict = undefined; bump = undefined; justDid = false; skipping = false; log = []; owed = 0; paused = true; speed = 1; endAt = 0; tab = 'moves'; go('play'); city.overview(1.6); syncLinks(); saved = teaching ? undefined : { task: view.task.id, scenario, side, level, seed, did: [] }; if (saved) try { localStorage.setItem(SAVE, JSON.stringify(saved)); } catch { /* storage is blocked */ } workNote = ''; readTo = 0; tools = []; const mine = side; arriving = loadTools(mine).then((t) => { if (side === mine && game === fresh) tools = t; }).catch((e: unknown) => { console.error(e); }).finally(() => { if (game === fresh) arriving = undefined; }); if (history.state !== 'play') history.pushState('play', ''); if (typeof given !== 'number') opening();
   }
 
   function syncLinks() {
@@ -269,17 +269,24 @@ export function createApp(city: City, reduced: boolean) {
     if (!l.bridge) world.held.add('office-core'); if (!l.cables) { world.held.add('office-cloud'); world.held.add('core-cloud'); }
   }
 
-  function receive(events: GameEvent[]) {
+  /** What security did during your own job, the worst first: a machine lost, then you were seen, then the bar. */
+  const gravity = (e: SimEvent) => (/^Security cuts off|is dead$|cut off/.test(e.title) ? 3 : /^Security finds you|onto your story/.test(e.title) ? 2 : ALARMS.has(e.title) ? 1 : 0);
+  function receive(events: GameEvent[], own = false) {
     const before = view!; if (!world.busy) stale = { view: before, moves }; view = game!.view(); moves = game!.moves(); syncLinks();
     const seen = events.filter((e) => e.seen); if (seen.length) skipping = false;
+    // News that comes by itself never stands above the words of the last job.
+    if (!own && seen.length) { workNote = ''; slipped = false; }
+    const mine = side === 'attacker' && seen.some((e) => e.side === 'attacker'), last = seen.at(-1); let begun = false;
     const told = seen.find((e) => e.feedback)?.feedback; if (told) verdict = told; else if (seen.length) verdict = undefined; if (events.some((e) => e.failed)) workNote = ''; // the hands were done, the job was not
     if (before.phase === 'prepare') { for (const e of seen) { story = e; log.push(e); live.textContent = `${e.title}. ${e.detail}`; } stale = undefined; if (view.phase === 'prepare') return; } // shopping happens at once
     else world.push(seen, statusOf, side === 'attacker' ? 0.72 : 0.6, (e) => {
-      if (ALARMS.has(e.title) && story && seen.length > 1) alarm = e; else { story = e; alarm = undefined; } log.push(e); if (e.by) flash = world.time; live.textContent = `${e.title}. ${e.detail}`;
+      if (!begun) { begun = true; alarms = []; }
+      // The result of your own job keeps the headline, and what security did meanwhile stands right below it.
+      if (mine ? seen.some((x) => x.index === e.index && x.side === 'defender') && !(e.index === last?.index && game!.view().phase === 'over') : ALARMS.has(e.title) && story && seen.length > 1) alarms = [...alarms, e].sort((a, b) => gravity(b) - gravity(a)).slice(0, 2); else story = e; log.push(e); if (e.by) flash = world.time; live.textContent = `${e.title}. ${e.detail}`;
       if (e.effects.some((f) => f.status === 'encrypted')) sound.dark(); else if (e.outcome === 'blocked') sound.blocked(); else if (e.outcome === 'success' && e.effects.length) sound.spread(); else sound.tap();
     });
     const fresh = view.alerts.filter((a) => !before.alerts.some((b) => b.id === a.id));
-    if (fresh.length) {
+    if (fresh.length && view.phase !== 'over') {
       if (side === 'defender' && !seen.length) { verdict = undefined; workNote = ''; slipped = false; justDid = false; readTo = log.length; } // the alert is the news now, not the last job
       sound.alert(); skipping = false; setMap(false); const aim = moves.find((m) => m.id === view!.hint?.move)?.to, a = fresh.find((q) => q.host === aim) ?? fresh[0], at = hostIndex(view.alerts.some((q) => q.host === aim && q.state === 'new') ? aim! : a.host); live.textContent = `New alert. ${a.title}`;
       if (side === 'defender') {
@@ -290,7 +297,7 @@ export function createApp(city: City, reduced: boolean) {
     }
     if (seen.some((e) => e.from !== e.to || e.effects.length) && !room && side === 'attacker' && !reduced) { follow = true; city.mode = 'follow'; }
     if (view.now && view.now.id !== before.now?.id) { const n = view.now; later(() => { if (screen === 'play') { say(n.title); sound.tap(); } }); }
-    if (view.phase === 'over' && !endAt) endAt = world.timeline.end + 1.2;
+    if (view.phase === 'over') { notice.classList.remove('on'); if (!endAt) endAt = world.timeline.end + 1.2; }
     if (city.inside && selected >= 0) { const fresh = roomFor(selected); if (JSON.stringify(fresh) !== JSON.stringify(room)) { const i = selected; later(() => { if (city.inside && selected === i) { room = fresh; const did = city.refresh(fresh); if (did.includes('taken')) sound.taken(); else if (did.includes('locked')) sound.dark(); else if (did.length) sound.open(); } }); } city.setInsideStatus(insideStatus(selected)); }
   }
 
@@ -326,7 +333,7 @@ export function createApp(city: City, reduced: boolean) {
     if (room && m.to && m.to !== 'internet' && m.to !== HOSTS[selected]?.id) { leave(); selected = -1; city.setSelected(-1); root.removeAttribute('data-picked'); insets(); } // walk along to where it happens
     sound.tap(); if (innerWidth < 900 && view?.phase !== 'prepare') tab = 'story';
     if (m.item && room && m.item.room === HOSTS[selected]?.id && room.floors[m.item.floor]?.items[m.item.item]) { item = { floor: m.item.floor, item: m.item.item }; city.showItem(item, true); }
-    const skill = r ? Math.round(r.skill * 100) / 100 : undefined; const took = r?.took; keep(skill === undefined ? m.id : `${m.id}|${skill}${took ? `|${took.join(';')}` : ''}`); receive(game.play(m.id, skill === undefined ? undefined : { skill, ...(took ? { took } : {}) }));
+    const skill = r ? Math.round(r.skill * 100) / 100 : undefined; const took = r?.took; keep(skill === undefined ? m.id : `${m.id}|${skill}${took ? `|${took.join(';')}` : ''}`); receive(game.play(m.id, skill === undefined ? undefined : { skill, ...(took ? { took } : {}) }), true);
     if (m.id === START_ID) { paused = false; skipping = true; story = undefined; verdict = undefined; }
   }
 
@@ -381,7 +388,7 @@ export function createApp(city: City, reduced: boolean) {
   const CURES: Record<string, string> = { 'signout:admins': 'Sign everyone out', 'recall:bank': 'Ask the bank', 'warn:finance': 'Warn finance', 'shield:partner': 'Shut the door', 'fix:partner': 'Install the fix' };
   /** One alert, with everything you can do about it right on the card. */
   function alertCard(a: Alert, busy: boolean): Node {
-    const i = hostIndex(a.about ?? a.host), acts = moves.filter((m) => (m.to === a.host || m.to === a.about) && !m.locked && ['investigate', 'contain'].includes(m.group)), check = acts.find((m) => m.id === `check:${a.id}`), call = acts.find((m) => m.id.startsWith('call:')), target = a.about ?? a.host, cure = a.state === 'confirmed' ? moves.find((m) => m.id === a.cure && !m.locked) : undefined, ring = moves.find((m) => m.id === a.ring && !m.locked);
+    const i = hostIndex(a.about ?? a.host), acts = moves.filter((m) => (m.to === a.host || m.to === a.about) && !m.locked && ['investigate', 'contain'].includes(m.group)), check = acts.find((m) => m.id === `check:${a.id}`), call = a.state === 'new' ? acts.find((m) => m.id.startsWith('call:')) : undefined, target = a.about ?? a.host, cure = a.state === 'confirmed' ? moves.find((m) => m.id === a.cure && !m.locked) : undefined, ring = moves.find((m) => m.id === a.ring && !m.locked);
     // A stolen name is not a machine, so nothing offers to unplug one for it.
     const cut = a.state === 'confirmed' && a.cure && view?.hosts[target].status !== 'compromised' ? undefined : acts.find((m) => m.id === `isolate:${target}`);
     const button = (m: Move | undefined, text: string) => m && h('button', { 'data-key': `a:${m.id}`, disabled: busy, title: m.why, onclick: () => work(m) }, h('b', {}, text), h('small', {}, `${m.minutes} min`));
@@ -434,15 +441,15 @@ export function createApp(city: City, reduced: boolean) {
       h('div', { class: 'mission' }, h('b', {}, v.scenario.title, h('small', {}, LEVELS.find(([id]) => id === level)?.[1] ?? '')), h('span', {}, v.task.text)),
       attack ? h('div', { class: 'meter', 'data-hot': v.heat >= 60, 'data-bump': !!bump?.bad }, tag('heat', heatWord(v.heat, !!v.risk)), bump && h('b', { class: 'bump', 'data-bad': bump.bad }, bump.text), h('div', { class: 'track2', role: 'meter', 'aria-label': 'How close security is to catching you', 'aria-valuenow': Math.round(v.heat), 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: `transform:scaleX(${v.heat / 100})` })))
         : h('div', { class: 'meter good', 'data-hot': v.uptime < 70, 'data-bump': !!bump?.bad }, tag('uptime', `${Math.round(v.uptime)}% of work is running`), bump && h('b', { class: 'bump', 'data-bad': bump.bad }, bump.text), h('div', { class: 'track2', role: 'meter', 'aria-label': 'Work still running', 'aria-valuenow': Math.round(v.uptime), 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: `transform:scaleX(${v.uptime / 100})` }))),
-      h('div', { class: 'num when' }, clock(v.minute), attack && v.timeLeft !== undefined && v.timeLeft <= 180 && v.phase === 'live' ? h('small', { 'data-last': v.timeLeft <= 60 }, `${clock(v.timeLeft)} left`) : null),
+      h('div', { class: 'num when' }, clock(v.minute), v.timeLeft === undefined || v.phase !== 'live' ? null : attack && v.timeLeft <= 180 ? h('small', { 'data-last': v.timeLeft <= 60 }, `${clock(v.timeLeft)} left`) : tag(`ends:${side}`, `of ${clock(v.minute + v.timeLeft).replace(' 00m', '')}`, 'ends')),
       null,
       !attack && !prep ? h('div', { class: 'speeds', role: 'group', 'aria-label': 'Time' }, h('button', { 'data-key': 'pause', 'aria-pressed': String(paused), 'aria-label': paused ? 'Let time run' : 'Pause', onclick: () => { paused = !paused; skipping = false; } }, icon(paused ? 'play' : 'pause')), ...[1, 3].map((n) => h('button', { 'data-key': `x${n}`, 'aria-pressed': String(!paused && !skipping && speed === n), onclick: () => { speed = n; paused = false; skipping = false; } }, `${n}x`)), h('button', { class: 'skip', 'data-key': 'skip', 'aria-pressed': String(skipping && !paused), title: 'Skip ahead until something happens', 'aria-label': 'Skip ahead until something happens', onclick: () => { skipping = true; paused = false; } }, icon('next'))) : null,
     ]);
 
     const lit = world.time - flash < 3.5 ? story?.by : undefined;
-    regions.get('story')!.draw(JSON.stringify([story?.index, story?.title, alarm?.index, alarm?.title, log.length, v.alerts, v.keys, v.goals, prep, selected, busy, verdict, lit, v.defenses, v.meters, small, readTo, workNote, v.news, v.toll, justDid]), () => {
+    regions.get('story')!.draw(JSON.stringify([story?.index, story?.title, alarms.map((e) => e.index), log.length, v.alerts, v.keys, v.goals, prep, selected, busy, verdict, lit, v.defenses, v.meters, small, readTo, workNote, v.news, v.toll, justDid]), () => {
       const now = story, plan = h('ol', { class: 'plan', 'aria-label': 'Your plan' }, ...v.plan.steps.map((t, k) => h('li', { 'data-now': k === v.plan.done, 'data-done': k < v.plan.done }, t))), unread = small && !busy && !prep && v.phase === 'live' && log.length > readTo, told = unread ? result(v) : null, out: (Node | null)[] = [level !== 'guided' || small && unread && !tutorial.on ? null : plan, meters(v), v.toll && !v.news?.some((n) => n.text.includes(v.toll!)) ? h('p', { class: 'toll' }, v.toll) : null], open = v.alerts.filter((a) => a.state === 'new' || a.state === 'confirmed').reverse().sort((a, b) => Number(b.state === 'confirmed') - Number(a.state === 'confirmed')), done = v.alerts.filter((a) => a.state === 'closed' || a.state === 'false-alarm').reverse();
-      const latest = now && h('div', { class: 'now', 'data-o': now.outcome }, h('h2', {}, now.title), h('p', {}, ...rich(now.detail)), now.by && DEFENSE_BY_ID[now.by] ? h('p', { class: 'by' }, DEFENSE_BY_ID[now.by].name) : null, now.technique ? learn(now.technique.id, `Learn: ${plainName(now.technique.id)}`) : now.by ? learn(now.by, 'Learn how this works') : null, alarm && h('div', { class: 'alarm' }, h('b', {}, alarm.title), h('p', {}, ...rich(alarm.detail))));
+      const latest = now && h('div', { class: 'now', 'data-o': now.outcome }, h('h2', {}, now.title), h('p', {}, ...rich(now.detail)), now.by && DEFENSE_BY_ID[now.by] ? h('p', { class: 'by' }, DEFENSE_BY_ID[now.by].name) : null, now.technique ? learn(now.technique.id, `Learn: ${plainName(now.technique.id)}`) : now.by ? learn(now.by, 'Learn how this works') : null, ...alarms.filter((e) => !v.news?.some((n) => n.title === e.title.replace(' cuts off ', ' cut off '))).map((e) => h('div', { class: 'alarm' }, h('b', {}, e.title), h('p', {}, ...rich(e.detail)))));
       if (!attack && !prep) {
         const onTop = !told && justDid && latest; if (told && latest) out.push(latest, told); else if (onTop) out.push(latest); out.push(h('h2', {}, open.length ? plural(open.length, 'open alert') : 'No open alerts'), open.length ? null : h('p', { class: 'quiet' }, v.alerts.length ? 'Everything here has been checked. Quiet does not always mean safe.' : 'Nothing yet. Quiet does not always mean safe.'), ...open.map((a) => alertCard(a, busy)));
         if (latest && !told && !onTop) out.push(latest); if (done.length) out.push(h('details', {}, h('summary', {}, `${done.length} already checked`), ...done.map((a) => alertCard(a, busy))));
@@ -500,7 +507,7 @@ export function createApp(city: City, reduced: boolean) {
     belt.draw(JSON.stringify([ready, inUse, tool?.id, side, busy, best0(v, list)]), () => onBelt.map((t) => h('button', { 'data-key': `tool:${t.id}`, 'aria-pressed': String(tool === t), 'aria-disabled': busy || !ready[tools.indexOf(t)] ? 'true' : undefined, 'data-hint': !busy && best0(v, list) === t.id, title: t.what, onclick: () => { if (world.busy) return; if (!moves.some((m) => !m.locked && t.fits(m))) { sound.tap(); say(`${t.name}: nothing to use it on right now.`); return; } pickTool(t); } }, glyph(t.icon), h('span', {}, t.name))));
     const lead = busy || !small || tab !== 'moves' ? '' : tool?.id ?? best0(v, list) ?? ''; if (small && !busy && tab === 'moves' && lead !== beltAt) { beltAt = lead; const b = belt.el.querySelector<HTMLElement>(`[data-key="tool:${lead}"]`); if (b) belt.el.scrollTo({ left: b.offsetLeft - (belt.el.clientWidth - b.offsetWidth) / 2, behavior: reduced ? 'auto' : 'smooth' }); } // the tool that matters is never off screen
     if (!intro.on && !tutorial.on) aims = tool && !busy ? moves.filter((m) => !m.locked && tool!.fits(m)).map(spotOf).filter((x): x is string => !!x).map(hostIndex) : []; const key = aims.join(); if (!intro.on && !tutorial.on && key !== aimed) { aimed = key; city.setTargets(aims); }
-    if (small) regions.get('tabs')!.draw(`${tab}${v.alerts.length}`, () => [h('button', { 'data-key': 't1', 'aria-pressed': String(tab === 'story'), onclick: () => { tab = 'story'; } }, attack ? 'Story' : 'Alerts'), h('button', { 'data-key': 't2', 'aria-pressed': String(tab === 'moves'), onclick: () => { tab = 'moves'; readTo = log.length; } }, 'Tools')]);
+    if (small) regions.get('tabs')!.draw(`${tab}${v.alerts.map((a) => a.state)}`, () => [h('button', { 'data-key': 't1', 'aria-pressed': String(tab === 'story'), onclick: () => { tab = 'story'; } }, attack ? 'Story' : 'Alerts', !attack && v.alerts.some((a) => a.state === 'new' || a.state === 'confirmed') ? h('span', { class: 'count num' }, String(v.alerts.filter((a) => a.state === 'new' || a.state === 'confirmed').length)) : null), h('button', { 'data-key': 't2', 'aria-pressed': String(tab === 'moves'), onclick: () => { tab = 'moves'; readTo = log.length; } }, 'Tools')]);
   }
 
   /** Jumps to the start of a moment in the replay. */

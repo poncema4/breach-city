@@ -49,7 +49,7 @@ This teaches how attacks work and what stops them. It contains no exploit code, 
 - **The city is a view of the game.** Events become beats on a timeline, and what the city looks like at any second is worked out from that timeline. That is why an attack can be rewound.
 - **One mesh for every building.** A tiny data texture tells the graphics card whether each building is lit, red, dark, unknown, or opened up.
 - **It adapts.** The site picks a detail level for your device and lowers it if frames take too long. You can choose your own in the settings. Without 3D it draws the same game as a map.
-- **Real models.** Buildings, bridges, cars, trees, boats, people and the loading picture were made in Blender by scripts in `art/`. Moving parts are Blender clips too, read into small tables for the graphics card. When a bridge goes up is still up to the game.
+- **Real models.** Buildings, bridges, cars, trees, boats, people and the loading picture were made in Blender by scripts in `art/`. Moving parts are Blender clips too, read into small tables for the graphics card. When a bridge goes up is still up to the game. The boats, keys, pipes and faces inside the tools are photos of Blender models as well, taken by the scripts in `art/tools`.
 - **Proven to be solvable.** Test players that see only the screen, with a normal hand and a normal reaction time, play every kind of every tool.
 
 ## Run it
@@ -71,6 +71,7 @@ npm run dev
 | `node tools/flicker.mjs` | Counts pixels that flash while the view moves |
 | `node tools/playthrough.mjs` | Plays all sixteen games from start to finish |
 | `node tools/pack-models.mjs` | Repacks Blender exports from `art/export` into `models` |
+| `node art/tools/pack.mjs` | Packs the photos from `media/tools-art` into `src/tools/art` |
 
 | Folder | What is in it |
 |---|---|
