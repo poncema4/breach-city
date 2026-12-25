@@ -1,4 +1,5 @@
-import { explain, span } from '../state';
+import { makeAlert } from '../alerts';
+import { answered, span } from '../state';
 import { whoLong } from '../names';
 import type { Story, Wall } from '../story';
 import type { GameView } from '../types';
@@ -12,6 +13,8 @@ const THEO = whoLong('itd-01'), RUBEN = whoLong('itd-02');
 const ASKS: Wall = { by: 'desk-checks', title: 'Theo asks for proof', detail: 'The rule is short: Theo rings back on the number on file, or he wants to see a badge. {They} mumble something and hang up.', known: 'The help desk proves who is calling before it resets anything.', alert: 'desk', at: 'itd-01' };
 const KEYS_ONLY: Wall = { by: 'phishing-resistant', title: 'There is nothing to approve and nothing to type', detail: 'Sign-in here works with a key that checks the real address. It ignores fake pages, and it sends no questions to a tired person.', known: 'Sign-in works with physical keys here. There is no code to steal and no button to press.', alert: 'push', at: 'itd-02' };
 const FAKE = 'Someone else controls';
+/** Alerts that are about somebody's name, and the people beside Ruben whose names come up. */
+const NAMED = ['desk', 'push', 'new-phone', 'role', 'account'], OTHER: Record<string, string> = { 'fin-04': 'Yusuf', 'itd-03': 'Hana' };
 
 /** The defender knows that a stranger is using Ruben's name right now. */
 const borrowed = (v: GameView) => v.hosts.vault.facts.some((f) => f.label === 'Evidence') || v.alerts.some((a) => a.state === 'confirmed' && a.finding?.includes(STOLEN));
@@ -95,10 +98,18 @@ export const helpDeskCall: Story = {
   cares: [
     { id: 'ring:ruben', family: 'call-person', group: 'investigate', to: 'itd-02', label: 'Ring Ruben on the number you know', why: 'Ask if he lost his phone, or if he signed in last night. One call shows who is real.', lesson: 'desk-checks', minutes: 5, disruption: 0, spot: ['itd-02', 'person'], shown: (s) => s.alerts.some((a) => ['desk', 'push', 'new-phone', 'role', 'login', 'account'].includes(a.kind)),
       run: (s, say) => {
-        if (s.facts.has('admin')) { s.facts.add('seen-admin'); s.suspected.add('vault'); for (const a of s.alerts) if (a.real && !a.stopped && a.state === 'new' && ['itd-01', 'itd-02', 'vault'].includes(a.host)) { a.state = 'confirmed'; a.handled = s.minute; a.finding = STOLEN; a.cure = 'signout:admins'; } explain(s, ['desk', 'push', 'new-phone', 'role', 'account'], 'The IT team planned this change at {t} together, and it is on their list.', 'Ruben never asked for this. Somebody tried to use his name, and it did not work.'); say('Ruben lost nothing', '"My phone is right here. Who says that I called?" Somebody else is using his name, and his login still opens the key vault.', 'call'); }
-        else if (s.facts.has('clerk') && s.alerts.some((a) => a.state === 'new' && a.real && !a.stopped && ['desk', 'push', 'new-phone', 'role', 'account'].includes(a.kind))) { for (const a of s.alerts) if (a.state === 'new' && a.real && !a.stopped && ['desk', 'push', 'new-phone', 'role', 'account'].includes(a.kind)) { a.state = 'confirmed'; a.handled = s.minute; a.finding = `${FAKE} Yusuf's login. Somebody asked the help desk for it on the phone.`; a.cure = 'signout:admins'; } explain(s, ['desk', 'push', 'new-phone', 'role', 'account'], 'The IT team planned this change at {t} together, and it is on their list.', 'Ruben never asked for this. Somebody tried to use his name, and it did not work.'); say('It was not Ruben, and it was not Yusuf either', '"That was not me. The caller said that he was Yusuf, and I just asked him. He never rang." Somebody else is using Yusuf\'s login.', 'call'); }
-        else if (s.alerts.some((a) => a.state === 'new' && a.real && ['desk', 'push', 'login'].includes(a.kind))) { explain(s, ['desk', 'push', 'new-phone', 'role', 'account'], 'Ruben did this himself at {t}, and he has a ticket for it.', 'Ruben never asked for this. Somebody tried to use his name, and your people said no.'); say('Ruben never called anyone', '"Me? I have been in the server room all day." Somebody tried to use his name, and it did not work.', 'call'); }
-        else { explain(s, ['desk', 'push', 'new-phone', 'role', 'account'], 'Ruben did this himself at {t}, and he has a ticket for it.', ''); say('Ruben is fine', '"Yes, that was me. Thank you for asking, really."', 'call'); }
+        const names = (thief: string) => answered(s, NAMED, { mine: (a) => (OTHER[a.host] ? `Ruben asked ${OTHER[a.host]}, and it really was ${OTHER[a.host]}, at {t}.` : 'Ruben did this himself at {t}, and he has a ticket for it.'), tried: (a) => `Nobody here did this. Somebody tried to use ${OTHER[a.host] ?? 'Ruben'}'s name, and it did not work.`, over: () => thief });
+        const proof = (finding: string) => { let n = 0; for (const a of s.alerts) if (a.real && !a.stopped && a.state === 'new' && [...NAMED, 'login'].includes(a.kind) && (finding !== STOLEN || ['itd-01', 'itd-02', 'vault', 'partner', 'jump'].includes(a.host))) { a.state = 'confirmed'; a.handled = s.minute; a.finding = finding; a.cure = 'signout:admins'; n++; }
+          // What is proven needs a place on the list, also when no alarm had rung for it.
+          if (!n && s.side === 'defender' && !s.alerts.some((a) => a.state === 'confirmed' && a.cure === 'signout:admins')) { const a = makeAlert(s, 'login', 'vault', true); a.minute = s.minute; a.id = `a${s.alerts.length + 1}`; a.state = 'confirmed'; a.handled = s.minute; a.finding = finding; a.cure = 'signout:admins'; s.alerts.push(a); } };
+        if (s.facts.has('admin')) { s.facts.add('seen-admin'); s.suspected.add('vault'); proof(STOLEN); const r = names('This was the stranger who uses Ruben\'s name.'); say('A stranger is using Ruben\'s name', `"My phone is right here. Who says that I called?" Somebody else is using his name, and his login still opens the key vault. Sign every administrator out to end that.${r.honest ? ` He does know about ${r.honest}.` : ''}`, 'call'); }
+        else if (s.facts.has('clerk') && s.alerts.some((a) => a.state === 'new' && a.real && !a.stopped && NAMED.includes(a.kind))) { proof(`${FAKE} Yusuf's login. Somebody asked the help desk for it on the phone.`); const r = names('This was the stranger who uses Yusuf\'s name.'); say('It was not Ruben, and it was not Yusuf either', `"That was not me. The caller said that he was Yusuf, and I just asked him. He never rang." Somebody else is using Yusuf's login.${r.honest ? ` Ruben does know about ${r.honest}.` : ''}`, 'call'); }
+        else {
+          const r = names('This was the stranger, and that way in is dead by now.'), end = r.over ? 'It was a stranger, and that way in is dead by now.' : 'Somebody tried to use a name from here, and it did not work.';
+          if (r.false && r.honest) say('One part is real, and one is not', `"I know about ${r.honest}. Nobody here did ${r.false}." ${end}`, 'call');
+          else if (r.false) say('Ruben never called anyone', `"Me? I have been in the server room all day. Nobody here did ${r.false}." ${end}`, 'call');
+          else say('Ruben is fine', r.count ? `"Yes, I know about ${r.honest}. Thank you for asking, really."` : '"Nothing new from my side. Thank you for asking, really."', 'call');
+        }
       },
       want: (v) => (v.alerts.some((a) => a.state === 'new' && /security key by phone|new sign-in phone|sign-in requests|highest role/i.test(a.title)) ? 935 : 10),
       words: { ask: 'Somebody says that Ruben lost his phone. How do you know that it was Ruben?', hint: 'Ring Ruben on the number you have always used. It takes five minutes.', good: ['The real person is the best proof there is.', 'You checked the person and not the story.'], weak: ['Ruben has nothing to do with this one.', 'A friendly call without a question.'], because: 'only Ruben knows if it was him' } },
@@ -142,6 +153,8 @@ export const helpDeskCall: Story = {
     return undefined;
   },
   overlooked: (s) => {
+    const knew = s.facts.has('admin') && s.facts.has('seen-admin') ? s.alerts.filter((a) => a.cure === 'signout:admins' && a.finding?.startsWith(STOLEN)).at(-1) : undefined;
+    if (knew) return { minute: knew.handled ?? knew.minute, title: 'You knew, and the login still worked', learn: 'password-reset', lesson: 'From this minute you knew that a stranger used Ruben\'s login. Signing out every administrator takes 20 minutes and ends it. If they are already at the admin jump server, cut that off first, because it takes only a few minutes.' };
     const e = s.facts.has('admin') && !s.facts.has('seen-admin') ? s.events.filter((x) => x.side === 'attacker' && OPENS.includes(x.title)).at(-1) : undefined;
     return e && { minute: e.at, title: 'Nobody rang Ruben', learn: 'desk-checks', lesson: 'From this minute a stranger worked under Ruben\'s name, and nobody found out in time. One call to the number you know takes five minutes and would have shown it. Signing out every administrator would have thrown the stranger out.' };
   },

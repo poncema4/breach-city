@@ -73,6 +73,7 @@ export function finishStep(s: State, a: Act): void {
   // Somebody who was thrown out and got in again is the turn of the day, and the report has to tell it.
   if (s.side === 'defender' && x.host && s.everInfected.has(x.host[0]) && !s.infected.has(x.host[0])) moment(s, { title: `They came back to ${the(x.host[0])}`, learn: 'incident-response', good: false, weight: 12, tag: `back:${x.host[0]}`, lesson: `At ${clock(s.minute)} they got in again. ${say(s, x.title)}. Cleaning a machine throws them out, and the way they came in needs closing too.` });
   const effects = [...(x.host ? infect(s, x.host[0], x.host[1], a.from && a.from !== 'internet' ? a.from : undefined) : []), ...(x.effects?.(s) ?? [])];
+  const first = !['admin', 'clerk'].some((f) => s.ever.has(f));
   x.gives.forEach((f) => { s.facts.add(f); s.ever.add(f); });
   storyOf(s)?.update?.(s);
   if (x.keys) gain(s, x.keys);
@@ -81,8 +82,8 @@ export function finishStep(s: State, a: Act): void {
   emit(s, 'attacker', x.outcome ?? 'success', { title: say(s, x.title), detail: doubt(s, a) + say(s, x.detail), from: a.from, to: a.to, lesson: x.lesson, show: x.show, effects, ...(effects.some((e) => e.status !== 'compromised') ? { seen: true } : {}) });
   if (x.missing) worked(s, x.missing.by, x.missing.title, say(s, x.missing.what), x.missing.weight);
   if (x.heat) addHeat(s, x.heat);
-  // Beginners get a sign of every step that counts. What they make of it is up to them. After a stranger was thrown out once, everybody looks twice.
-  if (x.alert) noticed(s, a, x.alert.kind, x.alert.at, s.side === 'defender' && (s.difficulty === 'guided' && x.noise > 0 || !!x.entry && s.facts.has('thrown-out'))); else if (s.side === 'attacker') rise(s, x.noise, dayHeat(s, a), a.label, a.from === 'internet'); else addHeat(s, [0.5, 3, 7, 14][x.noise] * s.tuning.heat * dayHeat(s, a));
+  // Beginners get a sign of every step that counts. What they make of it is up to them. On the next level the first stolen name gives a sign a little more often, because nothing else shows it. After a stranger was thrown out once, everybody looks twice.
+  if (x.alert) noticed(s, a, x.alert.kind, x.alert.at, s.side === 'defender' && (s.difficulty === 'guided' && x.noise > 0 || !!x.entry && (s.facts.has('thrown-out') || s.difficulty === 'standard' && s.scenario.id === 'help-desk-call' && first && s.roll() < 0.15))); else if (s.side === 'attacker') rise(s, x.noise, dayHeat(s, a), a.label, a.from === 'internet'); else addHeat(s, [0.5, 3, 7, 14][x.noise] * s.tuning.heat * dayHeat(s, a));
 }
 
 /** Clean work makes less noise, clumsy work makes a lot more. At 0.5 nothing changes. */

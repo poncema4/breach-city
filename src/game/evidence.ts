@@ -98,8 +98,8 @@ function look(s: State, a: Act): Evidence | undefined {
   const bad = wasIn(to) || [...t.facts].some((f) => f.startsWith('seen-') && !s.facts.has(f)) || closed.some((x) => after(x).state === 'confirmed') || told.detail.includes('Someone is pretending') || told.detail.includes('Somebody else is using');
   const tried = !bad && closed.some((x) => x.real);
   // What turned out to be harmless gives nobody away, so it does not stand beside the proof.
-  const telling = bad ? closed.filter((x) => after(x).state === 'confirmed') : closed;
-  return { kind: 'call', where, ...(who ? { who } : {}), says: told.detail, leads: bad ? 'intruder' : tried ? 'tried' : /not pick up/.test(told.title) ? 'unclear' : 'harmless',
+  const telling = bad ? closed.filter((x) => after(x).state === 'confirmed') : [...closed].sort((x, y) => Number(y.real) - Number(x.real));
+  return { kind: 'call', where, ...(who ? { who } : {}), says: told.detail, ...(tried && closed.some((x) => x.real && !x.stopped) ? { over: true } : {}), leads: bad ? 'intruder' : tried ? 'tried' : /not pick up/.test(told.title) ? 'unclear' : 'harmless',
     lines: [...telling.slice(0, 2).map((x): Line => ({ ...byKind(x).odd, because: after(x).finding })), { who: who ? personAt(to) : cap(where), what: quote, ...(bad ? { odd: true, because: 'That does not fit, and somebody else is behind it.' } : {}) }] };
 }
 /** What a log says about a special day. It explains a lot, and it proves nothing. */

@@ -156,7 +156,7 @@ export function solidMaterial(u: Uniforms, quality: 'high' | 'medium' | 'low'): 
         vec3 red = vec3(1.0, 0.09, 0.035) * creep * (0.55 + 0.45 * sin(uTime * 1.7 + float(fl) * 0.9)) * (1.0 - uDark) * (0.35 + 0.65 * max(0.0, -N.y * 0.5 + 0.5)) * 0.9;
         float occ = ao * corner;
         vec3 diff = base * (1.0 - metal) * ((light * mix(0.62, 1.0, occ) + bounce * occ + fill * occ + red * occ) * contact + key * mix(0.75, 1.0, ao) * mix(0.6, 1.0, contact));
-        vec3 F0 = mix(vec3(gloss), base, metal); float fr = pow(1.0 - max(dot(N, V), 0.0), 5.0);
+        vec3 F0 = mix(vec3(gloss), base, metal); float fr = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 5.0);
         vec3 spec = F0 * shine * (metal > 0.5 ? 1.0 : 1.4) + mix(F0, vec3(1.0), fr * (1.0 - rough) * 0.5 * (1.0 - bend)) * mix(around(reflect(-V, N), level, warm), vec3(0.1, 0.085, 0.075) + warm * level * 0.3, bend * 0.85) * mix(0.35, 1.0, metal) * (1.0 - rough * 0.6) * occ * contact * (metal > 0.5 ? 1.5 : 1.0) * mix(1.0, 0.4, uDark);
         vec3 col = diff + spec + glow;
 
@@ -177,7 +177,7 @@ export function solidMaterial(u: Uniforms, quality: 'high' | 'medium' | 'low'): 
           c = mix(c, vec3(1.0, 0.14, 0.05), uThreat * step(e / 16.0, uThreat)); c = mix(c, vec3(0.2, 0.34, 0.5), uCold); col = mix(vec3(0.03, 0.045, 0.06) + spec, c, (1.0 - uDark) * 0.3 * step(0.22, h21(vec2(e, 9.0))));
         }
         col *= 1.0 - vMore.w * (k == 5 || k == 6 || k == 11 ? 1.5 : 0.8);
-        if (vMore.y > 0.001) { float rim = pow(1.0 - max(dot(N, V), 0.0), 2.2); col = col * (1.0 + vMore.y * 0.1) + vec3(1.0, 0.66, 0.28) * vMore.y * (rim * 0.55 + 0.03) * (1.0 - 0.8 * clamp(dot(col, vec3(0.4)), 0.0, 1.0)); }
+        if (vMore.y > 0.001) { float rim = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.2); col = col * (1.0 + vMore.y * 0.1) + vec3(1.0, 0.66, 0.28) * vMore.y * (rim * 0.55 + 0.03) * (1.0 - 0.8 * clamp(dot(col, vec3(0.4)), 0.0, 1.0)); }
         col = mix(col, vec3(dot(col, vec3(0.3, 0.5, 0.2))) * vec3(0.72, 0.9, 1.18), uCold * 0.5);
         gl_FragColor = vec4(min(col, vec3(k == 5 ? 2.2 : 1.7)), 1.0); // beside a very bright spot no edge can be smoothed
         #include <tonemapping_fragment>
@@ -194,7 +194,7 @@ export function glassMaterial(u: Uniforms): ShaderMaterial {
     fragmentShader: COMMON + /* glsl */ `
       varying vec3 vP, vN; varying vec4 vCol;
       void main() {
-        vec3 N = normalize(vN), V = normalize(uCam - vP), R = reflect(-V, N); float f = pow(1.0 - abs(dot(N, V)), 2.6), lv = uMean;
+        vec3 N = normalize(vN), V = normalize(uCam - vP), R = reflect(-V, N); float f = pow(max(0.0, 1.0 - abs(dot(N, V))), 2.6), lv = uMean;
         float streak = (1.0 - smoothstep(0.0, 0.1, abs(N.x + 0.52))) * 0.42 + (1.0 - smoothstep(0.0, 0.05, abs(N.x - 0.7))) * 0.2 + smoothstep(0.86, 0.97, R.y) * 0.5;
         vec3 c = vCol.rgb * (0.16 + lv * 0.34) + vec3(1.0, 0.86, 0.66) * streak * lv;
         gl_FragColor = vec4(c, clamp(0.05 + f * 0.5 + streak * 0.7, 0.0, 0.8));

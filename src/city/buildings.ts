@@ -394,7 +394,7 @@ export function createBuildings(models: ReadonlyMap<string, Object3D>): Building
         totalEmissiveRadiance += vec3(0.95, 0.12, 0.04) * infected * (1.0 - gone) * exp(-vRise * 5.0) * 0.32;
         totalEmissiveRadiance += vec3(0.85, 0.9, 1.0) * vS1.z * 0.035;
         // The tool in hand can be used here.
-        float brim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.0);
+        float brim = pow(max(0.0, 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)))), 2.0);
         totalEmissiveRadiance += vec3(1.0, 0.66, 0.2) * vS2.w * (0.05 + brim * 0.55) * (0.75 + 0.25 * sin(uTime * 3.0));
         totalEmissiveRadiance += vec3(1.25, 0.78, 0.4) * lip * 0.55;`);
   };

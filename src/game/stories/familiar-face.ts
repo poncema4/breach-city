@@ -1,4 +1,4 @@
-import { clock as at, explain, moment, span as clock, type State } from '../state';
+import { clock as at, answered, explain, moment, span as clock, type State } from '../state';
 import { whoLong } from '../names';
 import type { Story } from '../story';
 import type { GameView } from '../types';
@@ -27,12 +27,7 @@ const watched = (s: State) => inTouch(s) && s.alerts.some((a) => a.real && a.sta
 const cureFor = (s: State) => (s.facts.has('paid') && !s.facts.has('gone') ? 'recall:bank' : 'warn:finance');
 const ASKED = ['odd-request', 'new-number'], PAID = ['new-payee', 'big-pay', 'split-pay'];
 /** The real Margot knows which orders are hers, so one call answers every open question about her. */
-function margotExplains(s: State): number {
-  const open = s.alerts.filter((a) => a.state === 'new' && [...ASKED, ...PAID].includes(a.kind)).length;
-  explain(s, ASKED, 'Margot confirmed the message from {t} herself. Everything was as it should be.', 'Margot never wrote that. Your people did not fall for it.');
-  explain(s, PAID, 'Margot knows this payment from {t}, and she approved it herself.', 'Margot never ordered that. Nothing was lost.');
-  return open;
-}
+const margotExplains = (s: State) => answered(s, [...ASKED, ...PAID], { mine: (a) => (PAID.includes(a.kind) ? 'Margot knows this payment from {t}, and she approved it herself.' : 'Margot confirmed the message from {t} herself. Everything was as it should be.'), tried: (a) => (PAID.includes(a.kind) ? 'Margot never ordered that. Nothing was lost.' : 'Margot never wrote that. Your people did not fall for it.'), over: () => 'This was the stranger. Nobody here trusts that voice any more.' });
 const MONEY = /large payment|below the limit/;
 /** A trick that came to light within the last three quarters of an hour. */
 const fresh = (v: GameView) => v.alerts.some((a) => a.state === 'confirmed' && v.minute - a.minute < 45 && a.finding?.includes(FAKE));
@@ -116,9 +111,14 @@ export const familiarFace: Story = {
       run: (s, say) => {
         // Whoever found out when Margot travels has bought something that lasts: most calls do not reach her.
         const flying = inTouch(s) && s.facts.has('away') && s.roll() < (s.side === 'attacker' ? 0.85 : 0.6);
-        if (inTouch(s) && !flying) { expose(s); for (const a of s.alerts) if (a.real && a.state === 'new') { a.state = 'confirmed'; a.handled = s.minute; a.finding = `${FAKE} The real Margot has never heard of any secret deal.`; a.cure = cureFor(s); } const more = margotExplains(s); say('The real Margot has no idea', `"What secret deal? I have not written to Grace all week." ${FAKE}${more ? ' She knows about everything else you asked, and that was really her.' : ''}`, 'call'); }
+        if (inTouch(s) && !flying) { expose(s); for (const a of s.alerts) if (a.real && a.state === 'new') { a.state = 'confirmed'; a.handled = s.minute; a.finding = `${FAKE} The real Margot has never heard of any secret deal.`; a.cure = cureFor(s); } const more = margotExplains(s).honest; say('The real Margot has no idea', `"What secret deal? I have not written to Grace all week." ${FAKE}${more ? ` She does know about ${more}, and that was really her.` : ''}`, 'call'); }
         else if (flying) say('Margot does not pick up', 'She is on a plane until evening. Somebody chose this day well. Ask Grace instead, or stop the payments.', 'call');
-        else { margotExplains(s); say('Margot is busy, and all is well', '"No, nothing unusual from my side. Thank you for asking." She means it.', 'call'); }
+        else {
+          const r = margotExplains(s), end = r.over ? 'It was a stranger, and nobody here trusts that voice any more.' : 'Somebody tried to use her name, and it did not work.';
+          if (r.false && r.honest) say('One part is real, and one is not', `"I know about ${r.honest}. I never asked for ${r.false}." ${end}`, 'call');
+          else if (r.false) say('Margot never asked for that', `"I never asked for ${r.false}." ${end}`, 'call');
+          else say('Margot is busy, and all is well', r.count ? `"Yes, I know about ${r.honest}. Thank you for asking." She means it.` : '"No, nothing unusual from my side. Thank you for asking." She means it.', 'call');
+        }
       },
       want: (v) => { const odd = v.alerts.filter((a) => a.state === 'new' && /request|new number|payment|bank account/i.test(a.title)); return odd.length ? 930 : 20; },
       words: { ask: 'Somebody is writing in Margot\'s name. How do you find out if it is her?', hint: 'Only one person knows if Margot really asked for this. Ring her on the number you already have.', good: ['You asked the only person who could know.', 'One call beat a whole afternoon of guessing.'], weak: ['Margot is busy, and nothing pointed at her.', 'A good habit without a reason today.'], because: 'she can settle it in one minute' } },
