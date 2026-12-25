@@ -155,7 +155,7 @@ export const helpDeskCall: Story = {
     return undefined;
   },
   overlooked: (s) => {
-    const knew = s.facts.has('admin') && s.facts.has('seen-admin') ? s.alerts.filter((a) => a.cure === 'signout:admins' && a.finding?.startsWith(STOLEN)).at(-1) : undefined;
+    const knew = s.facts.has('admin') && s.facts.has('seen-admin') ? s.alerts.filter((a) => a.cure === 'signout:admins' && a.finding?.startsWith(STOLEN)).sort((a, b) => (a.handled ?? 0) - (b.handled ?? 0)).at(-1) : undefined;
     if (knew) return { minute: knew.handled ?? knew.minute, title: 'You knew, and the login still worked', learn: 'password-reset', lesson: 'From this minute you knew that a stranger used Ruben\'s login. Signing out every administrator takes 20 minutes and ends it. If they are already at the admin jump server, cut that off first, because it takes only a few minutes.' };
     const e = s.facts.has('admin') && !s.facts.has('seen-admin') ? s.events.filter((x) => x.side === 'attacker' && OPENS.includes(x.title)).at(-1) : undefined;
     return e && { minute: e.at, title: 'Nobody rang Ruben', learn: 'desk-checks', lesson: 'From this minute a stranger worked under Ruben\'s name, and nobody found out in time. One call to the number you know takes five minutes and would have shown it. Signing out every administrator would have thrown the stranger out.' };

@@ -185,7 +185,7 @@ export function carryOut(s: State, a: Act): void {
         if (inside) { confirm(s, to); note(s, to, 'Intruder found', false); for (const x of odd) if (x.state === 'new') { x.state = 'confirmed'; x.handled = s.minute; if (x.real) x.finding = story(s, to); else { x.beside = true; x.finding = `The alert itself was harmless. ${innocentReason(s, x)} But you found something else there. ${story(s, to)}`; } } }
         else for (const x of odd) if (x.real) settleReal(s, x); else { x.state = 'false-alarm'; x.handled = s.minute; x.finding = x === odd[0] && !failed ? `${personAt(to) ?? 'The person at the desk'} explained it. "${said}"` : innocentReason(s, x); }
         if (!inside) note(s, to, 'The person explained the alert', true);
-        return say(`${personAt(to) ? whoLong(to) : cap(the(to)).replace(' laptop', '')} answers the phone`, `"${said}"${odd.length > 1 ? ` That call settles all ${odd.length} questions about ${the(to)}.` : ''}`, mine);
+        return say(`${personAt(to) ? whoLong(to) : cap(the(to)).replace(' laptop', '')} answers the phone`, `"${said}"${odd.length > 1 ? ` That settles ${odd.length} alerts about ${the(to)}.` : ''}`, mine);
       }
       const bad = s.infected.has(to) && s.status[to] === 'compromised', first = !s.hops.some((h) => h.to === to), tells = bad && (first || luck(s, a.id) < 0.5);
       // Somebody who has already told everything does not say that nothing ever happened.
@@ -290,7 +290,7 @@ function prove(s: State, a: TrueAlert, v: { finding: string; about?: string; cur
   if (s.side === 'defender' && a.kind !== 'notice') note(s, a.host, 'An alert here was real', false);
   for (const x of s.alerts) if (x !== a && x.host === a.host && x.kind === a.kind && x.state === 'new' && x.real) { x.state = 'confirmed'; x.handled = s.minute; x.finding = v.finding; if (v.about) x.about = v.about; if (v.cure) x.cure = v.cure; }
   if (s.side === 'attacker') alarm(s, FOUND, `security understood an alert about ${the(a.host)}`);
-  if (s.side === 'defender' && a.kind !== 'notice') moment(s, { title: 'You asked the right question', learn: 'incident-response', good: true, weight: 7, tag: 'asked', lesson: `At ${clock(s.minute)} you found out that an alert about ${the(a.host)} was real. ${v.finding}` });
+  if (s.side === 'defender' && a.kind !== 'notice') moment(s, { title: 'You saw through it', learn: 'incident-response', good: true, weight: 7, tag: 'asked', lesson: `At ${clock(s.minute)} you found out that an alert about ${the(a.host)} was real. ${v.finding}` });
   v.then?.();
 }
 /** What an attacker can tell from the outside. They see that somebody acts, and never hear the answer. */
@@ -349,8 +349,11 @@ function verdict(s: State, alert: TrueAlert, say: Say): void {
   const own = storyOf(s)?.verdict?.(s, alert);
   if (own) {
     prove(s, alert, own);
-    // A stolen name and a taken machine are two problems, and each needs its own answer.
-    if (mine && s.infected.has(alert.host) && s.status[alert.host] === 'compromised') { const more = `The machine itself is taken as well. ${story(s, alert.host)}`; confirm(s, alert.host); note(s, alert.host, 'Intruder found', false); alert.finding += ` ${more}`; own.finding = alert.finding!; }
+    // A stolen name and a taken machine are two problems, so each gets its own card and its own way out.
+    if (mine && s.infected.has(alert.host) && s.status[alert.host] === 'compromised') {
+      const h = alert.host, what = story(s, h); confirm(s, h); note(s, h, 'Intruder found', false); own.finding = `${own.finding} The machine itself is taken as well. ${what}`;
+      if (!s.alerts.some((x) => x.host === h && x.state === 'confirmed' && !x.cure)) s.alerts.push({ ...makeAlert(s, 'remote', h, true), minute: s.minute, id: `a${s.alerts.length + 1}`, state: 'confirmed', handled: s.minute, finding: what });
+    }
     return say(mine ? (alert.kind === 'notice' ? 'The warning is about your program' : `The alert is real: ${own.name ?? the(alert.host)}`) : alert.kind === 'notice' ? 'Security read about the hole' : 'Security is onto your story', mine ? own.finding : 'They asked the right person the right question. Expect them to act.', true);
   }
   const h = alert.host, inside = s.infected.has(h) && s.status[h] === 'compromised', seen = visible(s, h);
