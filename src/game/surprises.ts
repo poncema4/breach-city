@@ -61,7 +61,8 @@ export function settleNow(s: State): void {
  * What a colleague says about a surprise when a certain step is marked. The first half is a fact and always true.
  * The counsel in the second half ("keep it quiet", "do it now") is only given when the marked step follows it.
  */
-export function tipFor(n: { id: string; tip: string; host?: string }, m: { id: string; group?: string; from?: string; to?: string; noise?: number; family?: string }): string {
+export function tipFor(n: { id: string; tip: string; host?: string }, m: { id: string; group?: string; from?: string; to?: string; noise?: number; family?: string }, left = 99): string {
+  if (left < 10 && (n.id === 'drill' || n.id === 'meeting')) return `The security team is back in ${left < 2 ? 'a minute' : `${Math.round(left)} minutes`}.`;
   const still = m.group === 'wait' || m.id.startsWith('clean:'), silent = still || !m.noise, talk = TO_PEOPLE.has(m.family ?? '');
   switch (n.id) {
     case 'drill': return talk ? 'There is a fire drill. People come back to their desks soon, so we get this ready for them.' : (m.noise ?? 0) >= 2 ? n.tip : 'There is a fire drill, and the security team stands outside for a while.';

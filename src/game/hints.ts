@@ -64,7 +64,7 @@ export function hintFor(v: GameView, moves: Move[], turn = 0, last?: GameEvent, 
 /** The first advice of a game says what is special about today. Later on, a surprise gets a word as long as it is new. */
 function told(v: GameView, nudge: GameView['hint'], step?: Move): GameView['hint'] {
   const day = DAY_BY_ID.get(v.today.id), first = v.side === 'attacker' ? v.minute === 0 : v.phase === 'prepare' && !v.defenses.length;
-  const word = first ? day?.tip[v.side === 'attacker' ? 0 : 1] : v.now?.fresh ? (step ? tipFor(v.now, step) : v.now.tip) : v.side === 'defender' && v.task.id !== 'classic' && nudge?.move?.startsWith('check:') && v.alerts.find((a) => `check:${a.id}` === nudge.move)?.host === v.want ? 'This is about the one place you promised to protect.' : undefined;
+  const word = first ? day?.tip[v.side === 'attacker' ? 0 : 1] : v.now?.fresh ? (step ? tipFor(v.now, step, v.now.until - v.minute) : v.now.tip) : v.side === 'defender' && v.task.id !== 'classic' && nudge?.move?.startsWith('check:') && v.alerts.find((a) => `check:${a.id}` === nudge.move)?.host === v.want ? 'This is about the one place you promised to protect.' : undefined;
   return nudge && word ? { ...nudge, text: `${word} ${nudge.text}` } : nudge;
 }
 

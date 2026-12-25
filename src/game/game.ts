@@ -76,7 +76,8 @@ function computerDefends(s: State): void {
   // A beginner who gives the last order gets to see it work. Nothing is raised or cut in those few minutes.
   if (s.lastOrder) return;
   // While the team sits in its meeting or stands outside for the drill, nobody follows up on anything.
-  if (s.now?.id === 'meeting' || s.now?.id === 'drill') return;
+  // What they had begun is left on the desk, and afterwards they decide anew.
+  if (s.now?.id === 'meeting' || s.now?.id === 'drill') { if (s.defendJob) { s.defendLast.delete(s.defendJob.act.id); s.defendJob = undefined; } return; }
   const job = s.defendJob;
   if (job) {
     if (s.minute < job.doneAt) return;
@@ -283,7 +284,7 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
       const v = viewFor(s, s.side, true), hint = nudge(v);
       // The card about a surprise and the marked step stand side by side, so its advice has to fit that step.
       const step = hint?.move && v.now ? list().find((m) => m.id === hint.move) : undefined;
-      if (step) v.now = { ...v.now!, tip: tipFor(v.now!, step) };
+      if (step) v.now = { ...v.now!, tip: tipFor(v.now!, step, v.now!.until - v.minute) };
       return { ...v, news: s.phase === 'prepare' ? [] : newsFor(s, before, list()), ...(hint ? { hint: { ...hint, text: words.explain(hint.text, false) } } : {}) };
     },
     moves: () => list().map(publicMove),

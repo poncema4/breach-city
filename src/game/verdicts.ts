@@ -104,7 +104,7 @@ function because(m: Move, v: GameView): string {
     case 'isolate': return v.hosts[at].status === 'compromised' ? 'you have proof of an intruder there' : 'that alert leaves no time for checking';
     case 'look': return 'the evidence points there'; case 'call': return 'one question to the person there would settle it'; case 'restore': return 'people are waiting to work on it again';
     case 'reset': return 'stolen passwords keep working until you change them'; case 'hunt': return 'one intruder is rarely alone'; case 'lock-backups': return 'a copy out of reach survives whatever comes next';
-    case 'disable': return 'nobody needs that account except the intruder'; case 'stop-updates': return 'more copies could wake up while that program runs';
+    case 'disable': return 'nobody needs that account except the intruder'; case 'stop-updates': return 'whatever hides in that update could wake up while the program runs';
     default: return 'the danger there has passed and people need to work';
   }
 }
@@ -198,6 +198,8 @@ function judge(voice: Voice, v: GameView, moves: Move[], id: string, bestId: str
   // A job that settled the very alert the advice points at was no weaker way to do it.
   if (!good && v.side === 'defender' && ['call', 'look', 'ring'].includes(kind) && proved && kindOf(bestId) === 'check' && top.to === m.to) good = true;
   if (!good && (v.side === 'attacker' ? took : ['check', 'call', 'look', 'hunt', 'ring'].includes(kind) && (proved || events.some((e) => /hunt finds an? ?intruder|hunt finds intruders/.test(e.title))))) return { good: true, text: voice.pick(['That worked.', 'It worked out.', 'That brought you something.', 'It did the job.'], ['Even stronger was', 'The strongest move was', 'Better still was'].map((t) => `${t} to ${small(top.label)}, because ${because(top, v)}.`)) };
+  if (!good && events.some((e) => /does not pick up$/.test(e.title))) return { good, text: voice.pick(['She is on her plane, so nobody picks up.', 'Nobody answers a phone in the air.'], ['Until she lands, there are other ways to find out.', `Until then, the stronger move is to ${small(top.label)}.`]) };
+  if (!good && v.side === 'attacker' && events.some((e) => e.side === 'attacker' && e.failed)) return { good, text: voice.pick(['It did not work this time.', 'That attempt got you nowhere.'], [`The stronger move was to ${small(top.label)}, because ${because(top, v)}.`]) };
   if (good) {
     // Nobody is praised for something that did not work. The choice and the result are two things.
     if (miss) return { good, text: voice.pick(['The choice was sound.', 'The idea was right.', 'It was worth a try.'], miss === 'hands' ? ['Your hands let you down, and steadier work would have passed.', 'It failed because the work was hasty.', 'The rushed work gave you away.'] : ['It did not work this time, because people are not machines.', 'This person was careful today, and that can happen.', 'Even good work fails now and then.']) };

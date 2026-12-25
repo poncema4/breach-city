@@ -50,3 +50,11 @@ describe('small events are what they say', () => {
     expect(n).toBeGreaterThan(5); expect(wrong).toEqual([]);
   }, 60000);
 });
+
+describe('the marked steps win', () => {
+  it('with clean hands, in every story and on both sides', () => {
+    const lost: string[] = []; let n = 0;
+    for (const s of SCENARIOS) for (const side of ['attacker', 'defender'] as const) for (const seed of side === 'attacker' && s.id === 'familiar-face' ? [...Array(120).keys()] : [...Array(10).keys()]) { const g = start(s.id, side, 'guided', seed); follow(g); n++; if (g.view().ending?.winner !== side) lost.push(`${s.id} ${side} ${seed}`); }
+    expect(n).toBeGreaterThan(260); expect(lost).toEqual([]);
+  }, 120000);
+});
