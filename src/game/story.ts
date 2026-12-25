@@ -128,6 +128,8 @@ export interface Story {
   /** Who to ask about which alerts: the person whose name was used. */
   ring?: { move: string; kinds: AlertKind[] };
   falseAlarms?: [AlertKind, string[]][];
+  /** Defender: something that is proven by now. It gets a place on the list with its cure, also when no alarm had rung for it. */
+  proven?: (s: State) => { kind: AlertKind; host: string; finding: string; cure: string } | undefined;
   /** Where the account shows up that can be stolen here. While a stranger uses it, no news from there is harmless. */
   stolen?: string[];
   /** The defender keeps the only way shut for now. An attacker waits for it to open, and does not go home. */

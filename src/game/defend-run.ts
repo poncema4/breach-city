@@ -138,6 +138,8 @@ export function carryOut(s: State, a: Act): void {
     const roll = s.roll; let n = 0;
     if (a.group === 'investigate') s.roll = () => luck(s, `${a.id}${n++}`);
     (a as StepAct).care!.run(s, show);
+    const p = mine ? storyOf(s)?.proven?.(s) : undefined;
+    if (p && !s.alerts.some((x) => x.state === 'confirmed' && x.cure === p.cure)) s.alerts.push({ ...makeAlert(s, p.kind, p.host, true), minute: s.minute, id: `a${s.alerts.length + 1}`, state: 'confirmed', handled: s.minute, finding: p.finding, cure: p.cure });
     s.roll = roll;
     if (!mine && [...kept].some((f) => !s.facts.has(f))) alarm(s, LOST, `security decided to ${a.label[0].toLowerCase()}${a.label.slice(1).replace('you know', 'they know')}`);
     return;

@@ -1,4 +1,3 @@
-import { makeAlert } from '../alerts';
 import { answered, span } from '../state';
 import { whoLong } from '../names';
 import type { Story, Wall } from '../story';
@@ -99,9 +98,7 @@ export const helpDeskCall: Story = {
     { id: 'ring:ruben', family: 'call-person', group: 'investigate', to: 'itd-02', label: 'Ring Ruben on the number you know', why: 'Ask if he lost his phone, or if he signed in last night. One call shows who is real.', lesson: 'desk-checks', minutes: 5, disruption: 0, spot: ['itd-02', 'person'], shown: (s) => s.alerts.some((a) => ['desk', 'push', 'new-phone', 'role', 'login', 'account'].includes(a.kind)),
       run: (s, say) => {
         const names = (thief: string) => answered(s, NAMED, { mine: (a) => (OTHER[a.host] ? `Ruben asked ${OTHER[a.host]}, and it really was ${OTHER[a.host]}, at {t}.` : 'Ruben did this himself at {t}, and he has a ticket for it.'), tried: (a) => `Nobody here did this. Somebody tried to use ${OTHER[a.host] ?? 'Ruben'}'s name, and it did not work.`, over: () => thief });
-        const proof = (finding: string) => { let n = 0; for (const a of s.alerts) if (a.real && !a.stopped && a.state === 'new' && [...NAMED, 'login'].includes(a.kind) && (finding !== STOLEN || ['itd-01', 'itd-02', 'vault', 'partner', 'jump'].includes(a.host))) { a.state = 'confirmed'; a.handled = s.minute; a.finding = finding; a.cure = 'signout:admins'; n++; }
-          // What is proven needs a place on the list, also when no alarm had rung for it.
-          if (!n && s.side === 'defender' && !s.alerts.some((a) => a.state === 'confirmed' && a.cure === 'signout:admins')) { const a = makeAlert(s, 'login', 'vault', true); a.minute = s.minute; a.id = `a${s.alerts.length + 1}`; a.state = 'confirmed'; a.handled = s.minute; a.finding = finding; a.cure = 'signout:admins'; s.alerts.push(a); } };
+        const proof = (finding: string) => { for (const a of s.alerts) if (a.real && !a.stopped && a.state === 'new' && [...NAMED, 'login'].includes(a.kind) && (finding !== STOLEN || ['itd-01', 'itd-02', 'vault', 'partner', 'jump'].includes(a.host))) { a.state = 'confirmed'; a.handled = s.minute; a.finding = finding; a.cure = 'signout:admins'; } };
         if (s.facts.has('admin')) { s.facts.add('seen-admin'); s.suspected.add('vault'); proof(STOLEN); const r = names('This was the stranger who uses Ruben\'s name.'); say('A stranger is using Ruben\'s name', `"My phone is right here. Who says that I called?" Somebody else is using his name, and his login still opens the key vault. Sign every administrator out to end that.${r.honest ? ` He does know about ${r.honest}.` : ''}`, 'call'); }
         else if (s.facts.has('clerk') && s.alerts.some((a) => a.state === 'new' && a.real && !a.stopped && NAMED.includes(a.kind))) { proof(`${FAKE} Yusuf's login. Somebody asked the help desk for it on the phone.`); const r = names('This was the stranger who uses Yusuf\'s name.'); say('It was not Ruben, and it was not Yusuf either', `"That was not me. The caller said that he was Yusuf, and I just asked him. He never rang." Somebody else is using Yusuf's login.${r.honest ? ` Ruben does know about ${r.honest}.` : ''}`, 'call'); }
         else {
@@ -135,6 +132,7 @@ export const helpDeskCall: Story = {
     return undefined;
   },
   ring: { move: 'ring:ruben', kinds: ['desk', 'push', 'new-phone', 'role', 'account'] },
+  proven: (s) => (s.facts.has('admin') && s.facts.has('seen-admin') ? { kind: 'login', host: 'vault', finding: STOLEN, cure: 'signout:admins' } : undefined),
   stolen: ['itd-02', 'vault'],
   falseAlarms: [['desk', ['itd-01']], ['push', ['itd-02', 'itd-03', 'fin-04']], ['new-phone', ['itd-02', 'itd-03']], ['login', ['itd-03', 'fin-04', 'jump']], ['copy', ['data', 'files']], ['role', ['vault']], ['report', ['itd-02', 'fin-04']], ['cloudkey', ['data', 'build']], ['web', ['itd-01', 'itd-03']]],
   outage: (s) => (s.phonesFrozen ? 1 : 0),
