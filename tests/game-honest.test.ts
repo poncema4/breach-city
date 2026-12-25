@@ -21,7 +21,8 @@ function watch(id: (typeof SCENARIOS)[number]['id'], difficulty: 'guided' | 'sta
     if (fix) {
       off.delete(fix.to!); g.play(fix.id, { skill: 0.9 });
       // A machine that was set up again has nothing left to deal with, and the list has to say the same.
-      if (g.view().phase === 'live') for (const a of g.view().alerts) if (a.state === 'confirmed' && (a.about ?? a.host) === fix.to && a.minute < g.view().minute - 40) d.stale.push(`${id} ${seed} ${a.title}`);
+      // The warning about the hole is the exception: a rebuilt gateway still has it until the fix is in.
+      if (g.view().phase === 'live') for (const a of g.view().alerts) if (a.state === 'confirmed' && (a.about ?? a.host) === fix.to && a.minute < g.view().minute - 40 && !(/made public/.test(a.title) && !g.history().some((e) => /You install the fix/.test(e.title)))) d.stale.push(`${id} ${seed} ${a.title}`);
       continue;
     }
     // People are asked first, because what they say has to be true as well.
