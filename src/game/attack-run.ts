@@ -313,7 +313,7 @@ function carryAttack(s: State, a: Act): void {
       if (w.by) return blocked(s, a, w.by, 'This login sees one small folder', 'An office worker can open only their own department\'s files here. The interesting ones are out of reach.', { from, to: from, kind: 'copy' });
       const more = w.keys.filter((k) => !s.keys.has(k)), got = more.slice(0, share(s, more.length)), rest = more.length - got.length, fresh = gain(s, [...w.keys.filter((k) => s.keys.has(k)), ...got], from);
       if (rest) s.done.delete(a.id);
-      emit(s, 'attacker', 'success', { title: `${They(s)} find ${fresh.length ? 'a password in plain text' : 'nothing useful'}`, from, to: from, lesson: 'T1552', detail: fresh.length ? `Someone wrote it into a file so a program could use it. ${They(s)} now hold ${listKeys(fresh)}.${rest ? ' Half of the pile is still unread.' : ''}` : 'Half an hour of old notes and lunch menus.' });
+      emit(s, 'attacker', 'success', { title: `${They(s)} find ${fresh.length ? 'a password in plain text' : 'nothing useful'}`, from, to: from, lesson: 'T1552', detail: fresh.length ? `Someone wrote it into a file so a program could use it. ${They(s)} now hold ${listKeys(fresh)}.${rest ? ' Half of the pile is still unread.' : ''}` : rest ? 'There is a password in this pile, and it slipped past you. You can try again.' : 'Half an hour of old notes and lunch menus.' });
       return noticed(s, a, 'copy', from!);
     }
     case 'ask-secrets': {

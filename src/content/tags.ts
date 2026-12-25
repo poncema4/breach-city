@@ -23,6 +23,8 @@ const PLAY: Tag[] = [
 
   tag('minutes', 'Minutes', 'How long a move takes on the clock inside the game. The other side keeps working during that time.', 'A slow and careful move can be right, but only if you can afford the wait.'),
   tag('clock', 'The clock', 'Time since the day began, in hours and minutes. It is game time, not real time.', 'The hours between a break-in and the moment someone notices decide how bad it gets.'),
+  tag('ends:attacker', 'When it ends', 'At this hour a full check of every machine begins, and it finds whatever you left behind. Reach your goal before that.', 'Lying low brings suspicion down, but it uses up this time.', 'threat-hunting'),
+  tag('ends:defender', 'When it ends', 'Hold out until this hour, and outside experts arrive and you have won. While a big door stays shut, this hour moves back.', 'You lose if the attackers reach their goal, or if too much work is lost, and the game warns you twice before that.', 'incident-response'),
   tag('points', 'Points', 'Your budget before the attack. Each defense costs points, and you cannot buy them all.', 'Real companies choose too, so spend where this attack would hurt most.'),
 
   tag('noise:0', 'Silent', 'This move leaves almost nothing to notice. The chance of an alarm is tiny, but it is never zero.', 'Reading and waiting look like normal life, which is why quiet intruders can stay for weeks.', 'threat-hunting'),

@@ -1,5 +1,6 @@
 import { h } from '../../ui/dom';
 import { dice } from '../kit';
+import { plate } from './art';
 import { kindOf, redTool } from './match';
 import { bench, clamp, drag, holdKeys, rank, stopper, svg, variant, type Open, type Spot, type Tool } from './shared';
 
@@ -46,11 +47,11 @@ export const wallSkill = (w: Wall, wrong: number, time: number, timed: boolean) 
 const open: Open = (job, stage, done) => {
   const kind = variant('tracing', job.seed, KINDS), fresh = ['climb', 'window'].includes(kindOf(job.move)), w = makeWall(job.seed, rank(job.level), kind), need = w.rings.length - 1, move = kind === 'disc' ? 'Turn' : 'Slide', b = bench('tracing', job, stage, done, `${move} the drawing until ${need} rings sit on rivets. One ring stays empty: that is the hole. Press it.`), { life } = b;
   let at = { ...w.start }, hits = 0, wrong = 0, time = 0, set = false, hold: Spot | undefined, moved = 0, close = false, best = Infinity;
-  const dot = (p: Spot) => svg('g', {}, svg('circle', { cx: p.x, cy: p.y + 1.2, r: 7, fill: '#1d2d38' }), svg('circle', { cx: p.x, cy: p.y, r: 6.5, fill: '#8ea3ae' }), svg('circle', { cx: p.x - 1.6, cy: p.y - 1.8, r: 2.4, fill: '#cfdadd' })), [sw, sh] = SIZE[kind];
-  const back = kind === 'disc' ? [svg('circle', { cx: CX, cy: CY, r: 97, fill: '#3b5565' }), svg('circle', { cx: CX, cy: CY, r: 58, fill: 'none', stroke: '#2a4150', 'stroke-width': 2.5 }), svg('circle', { cx: CX, cy: CY, r: 13, fill: '#2a4150' })] : kind === 'strip' ? [svg('rect', { y: STRIP_Y - 12, width: W, height: 100, fill: '#3b5565' }), svg('path', { d: `M0 ${STRIP_Y + 38}H300M60 ${STRIP_Y - 12}v100M150 ${STRIP_Y - 12}v100M240 ${STRIP_Y - 12}v100`, stroke: '#2a4150', 'stroke-width': 2.5 })] : [svg('rect', { width: W, height: H, fill: '#3b5565' }), svg('path', { d: 'M0 66H300M0 133H300M100 0V66M210 0V66M60 66V133M170 66V133M250 66V133M120 133V200M220 133V200', stroke: '#2a4150', 'stroke-width': 2.5, fill: 'none' })];
+  const dot = (p: Spot) => plate('tracing-rivet', p.x - 10, p.y - 10, 20, 20), [sw, sh] = SIZE[kind];
+  const back = kind === 'disc' ? plate('tracing-disc', CX - 100, CY - 100, 200, 200) : kind === 'strip' ? plate('tracing-strip', 0, STRIP_Y - 16, W, 108) : plate('tracing-sheet', 0, 0, W, H);
   const shape = (cls: string) => (kind === 'disc' ? svg('path', { class: cls, d: 'M0-94A94 94 0 1 1 0 94A94 94 0 1 1 0-94M-9-94L0-80L9-94' }) : svg('rect', { class: cls, width: sw, height: sh, rx: 4 })), pose = (el: Element, p: Pose) => el.setAttribute('transform', kind === 'disc' ? `translate(${CX} ${CY}) rotate(${(p.a * 180) / Math.PI})` : `translate(${p.x} ${p.y})`);
   const mid = kind === 'disc' ? { x: CX + Math.sin(w.home.a) * 80, y: CY - Math.cos(w.home.a) * 80 } : { x: w.home.x + sw / 2, y: w.home.y + sh / 2 }, glow = svg('ellipse', { class: 'glow', cx: mid.x, cy: mid.y, rx: kind === 'disc' ? 26 : sw * 0.52, ry: kind === 'disc' ? 26 : sh * 0.55 }), ghost = shape('ghost'), sheetArt = shape('paper'); pose(ghost, w.home);
-  const wall = svg('svg', { viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' }, ...back, ...w.rivets.map(dot), glow, ghost, sheetArt), rings = w.rings.map((_, i) => h('button', { class: 'r-ring', type: 'button', onclick: (e: MouseEvent) => { if (!e.detail) pry(i); } }, h('i')));
+  const wall = svg('svg', { viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' }, back, ...w.rivets.map(dot), glow, ghost, sheetArt), rings = w.rings.map((_, i) => h('button', { class: 'r-ring', type: 'button', onclick: (e: MouseEvent) => { if (!e.detail) pry(i); } }, h('i')));
   const box = h('div', { class: 'r-wall', tabindex: 0, role: 'group', 'aria-label': `Drawing of the fix over the wall. Arrow keys ${kind === 'disc' ? 'turn' : 'slide'} it. When ${need} rings sit on rivets, choose the empty one.` }, wall as unknown as Node, ...rings), info = h('p', { class: 'r-you' }), bar = h('div', { class: 'r-crew' }, h('span', {}, !b.timed ? 'No hurry' : fresh ? 'Someone may notice' : 'Repair crew'), h('i')); b.root.toggleAttribute('data-slow', !b.timed);
   b.root.append(h('div', { class: 'r-work' }, box), h('div', { class: 'r-foot' }, info, bar));
   const show = () => {

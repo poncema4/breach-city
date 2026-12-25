@@ -1,5 +1,6 @@
 import { h } from '../../ui/dom';
 import { dice, gauge, shuffle } from '../kit';
+import { film } from './art';
 import { family, kindOf, redTool } from './match';
 import { bench, clamp, drag, holdKeys, INK, MONO, rank, short, stopper, surface, variant, type Open, type Spot, type Tool } from './shared';
 
@@ -76,20 +77,23 @@ const open: Open = (job, stage, done) => {
   });
   function draw() {
     const { g, w, h: H } = c, r = R(), X = w / 2, Y = H / 2; g.clearRect(0, 0, w, H);
-    for (const [color, more] of [[INK.brassDark, 7], [INK.brass, 5], [INK.glass, 0]] as const) { g.fillStyle = color; g.beginPath(); g.arc(X, Y, r + more, 0, 7); g.fill(); }
+    const scope = film('scanner-scope'), eye = film('scanner-watch'), towers = [1, 2, 3].map((k) => film(`scanner-echo-${k}`)); if (scope) g.drawImage(scope, X - r * 1.06, Y - r * 1.06, r * 2.12, r * 2.12); else for (const [color, more] of [[INK.brassDark, 7], [INK.brass, 5], [INK.glass, 0]] as const) { g.fillStyle = color; g.beginPath(); g.arc(X, Y, r + more, 0, 7); g.fill(); }
     g.save(); g.beginPath(); g.arc(X, Y, r, 0, 7); g.clip(); g.strokeStyle = INK.grid; g.lineWidth = 1; for (const k of [0.33, 0.66, 0.985]) { g.beginPath(); g.arc(X, Y, r * k, 0, 7); g.stroke(); } g.beginPath(); g.moveTo(X - r, Y); g.lineTo(X + r, Y); g.moveTo(X, Y - r); g.lineTo(X, Y + r); g.stroke();
     for (let i = 0; i < 48; i++) { const a = (i / 48) * 6.283, k = i % 4 ? 0.95 : 0.9; g.beginPath(); g.moveTo(X + Math.cos(a) * r * k, Y + Math.sin(a) * r * k); g.lineTo(X + Math.cos(a) * r * 0.985, Y + Math.sin(a) * r * 0.985); g.stroke(); }
     const A = Math.atan2(s.aim.y, s.aim.x), D = Math.hypot(s.aim.x, s.aim.y), near = Math.max(0, ...real.filter((q) => q.focus < 1).map((q) => 1 - Math.hypot(q.x - s.aim.x, q.y - s.aim.y) / 0.5));
     const lost = aid && !life.over ? next() : undefined; if (lost && aid === 1) { const m = Math.atan2(lost.y, lost.x); g.fillStyle = 'rgba(240, 180, 92, .2)'; g.beginPath(); g.moveTo(X, Y); g.arc(X, Y, r, m - 0.45, m + 0.45); g.fill(); } if (lost && aid === 2) { g.strokeStyle = INK.amber; g.lineWidth = 3; g.setLineDash([6, 6]); g.beginPath(); g.arc(X + lost.x * r, Y + lost.y * r, r * 0.17, 0, 7); g.stroke(); g.setLineDash([]); }
     g.fillStyle = 'rgba(120, 200, 180, .1)'; g.beginPath(); g.moveTo(X, Y); g.arc(X, Y, r, A - 0.2, A + 0.2); g.fill();
+    const taken: [x: number, y: number, half: number][] = [];
     s.signals.forEach((q, i) => {
       const x = X + q.x * r, y = Y + q.y * r, ang = Math.abs(((Math.atan2(q.y, q.x) - A + 9.4248) % 6.2832) - 3.1416), lit = clamp(1 - ang / 0.7), blur = 1 - q.focus, size = r * 0.075;
-      if (q.watched) { const p = 0.5 + 0.5 * Math.sin(sweep * 7); g.globalAlpha = 0.28 + lit * 0.2 + q.focus * 0.5; g.strokeStyle = g.fillStyle = INK.red; g.lineWidth = 2; g.beginPath(); g.ellipse(x, y, size * 1.5, size * 0.95, 0, 0, 7); g.stroke(); g.beginPath(); g.arc(x, y, size * 0.45, 0, 7); g.fill(); g.setLineDash([3, 5]); g.lineWidth = 1; g.beginPath(); g.arc(x, y, r * WATCH, 0, 7); g.globalAlpha *= job.calm ? 0.6 : 0.4 + p * 0.4; g.stroke(); g.setLineDash([]); g.globalAlpha = 1; return; }
+      if (q.watched) { const p = 0.5 + 0.5 * Math.sin(sweep * 7); g.globalAlpha = 0.28 + lit * 0.2 + q.focus * 0.5; g.strokeStyle = g.fillStyle = INK.red; g.lineWidth = 2; if (eye) { g.globalAlpha = Math.min(1, g.globalAlpha * 1.6); g.drawImage(eye, x - size * 1.4, y - size * 1.4, size * 2.8, size * 2.8); } else { g.beginPath(); g.ellipse(x, y, size * 1.5, size * 0.95, 0, 0, 7); g.stroke(); g.beginPath(); g.arc(x, y, size * 0.45, 0, 7); g.fill(); } g.setLineDash([3, 5]); g.lineWidth = 1; g.beginPath(); g.arc(x, y, r * WATCH, 0, 7); g.globalAlpha *= job.calm ? 0.6 : 0.4 + p * 0.4; g.stroke(); g.setLineDash([]); g.globalAlpha = 1; return; }
       g.fillStyle = q.focus >= 1 ? INK.phosphor : '#9fd3c6'; const dark = s.kind === 'dark' && q.focus < 1 ? clamp(1.25 - Math.hypot(q.x - s.aim.x, q.y - s.aim.y) / 0.42) : 1;
       if (blur > 0) for (let k = 0; k < 16; k++) { const t = k * 2.4 + i, m = job.calm ? 0 : Math.sin(sweep * 3 + k * 1.7) * 0.15, d = (0.35 + (k % 5) * 0.28 + m) * blur * r * 0.13; g.globalAlpha = Math.min(1, [0.42, 0.34, 0.28][level] + lit * 0.45 + q.focus * 0.3) * dark; g.fillRect(x + Math.cos(t) * d - 1.3, y + Math.sin(t) * d - 1.3, 2.6, 2.6); }
-      if (q.focus > 0.15) { g.globalAlpha = q.focus; g.fillRect(x - size, y - size * 0.7, size * 2, size * 1.7); g.fillStyle = INK.glass; for (const o of [-0.55, 0.15]) g.fillRect(x + size * o, y - size * 0.3, size * 0.4, size * 0.4); }
+      if (q.focus > 0.15) { const tower = towers[i % 3]; g.globalAlpha = q.focus; if (tower) g.drawImage(tower, x - size * 1.45, y + size * 1.1 - size * 2.9, size * 2.9, size * 2.9); else { g.fillRect(x - size, y - size * 0.7, size * 2, size * 1.7); g.fillStyle = INK.glass; for (const o of [-0.55, 0.15]) g.fillRect(x + size * o, y - size * 0.3, size * 0.4, size * 0.4); } }
       g.globalAlpha = 1; if (q.focus > 0.03 && q.focus < 1) { g.strokeStyle = INK.amber; g.lineWidth = 3; g.beginPath(); g.arc(x, y, r * 0.17, -1.57, -1.57 + q.focus * 6.283); g.stroke(); }
-      if (q.focus >= 1) { g.font = `600 ${r > 130 ? 15 : 13}px ${MONO}`; g.textAlign = 'center'; const half = g.measureText(q.name).width / 2, ty = y + size + 16, room = Math.sqrt(Math.max(0, r * r - (ty - Y) ** 2)) - half - 8; g.fillStyle = INK.text; g.fillText(q.name, clamp(x, X - Math.max(0, room), X + Math.max(0, room)), ty); }
+      if (q.focus >= 1) { g.font = `600 ${r > 130 ? 15 : 13}px ${MONO}`; g.textAlign = 'center'; const half = g.measureText(q.name).width / 2, at = (ty: number) => { const room = Math.max(0, Math.sqrt(Math.max(0, r * r - (Math.abs(ty - Y) + 6) ** 2)) - half - 8); return clamp(x, X - room, X + room); }, free = (ty: number) => Math.abs(ty - Y) < r - 12 && !taken.some(([a, c, w2]) => Math.abs(a - at(ty)) < half + w2 + 6 && Math.abs(c - ty) < 18);
+        // Two names never lie on each other: below the echo, above it, or a line further down.
+        const spots = [y + size + 16, y - size - 8, y + size + 34, y - size - 26], ty = spots.find(free) ?? spots[0]; taken.push([at(ty), ty, half]); g.fillStyle = INK.text; g.fillText(q.name, at(ty), ty); }
     });
     // The beam is a wave: rough when it touches nothing, smooth when something is there.
     g.strokeStyle = s.speed > SAFE ? INK.red : INK.phosphor; g.lineWidth = 2; g.beginPath(); const len = D * r, amp = Math.min(9, len / 8), still = job.calm ? 0 : sweep;

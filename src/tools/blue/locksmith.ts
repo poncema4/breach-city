@@ -2,6 +2,7 @@ import { h } from '../../ui/dom';
 import { dice, shuffle } from '../kit';
 import type { Tool } from '../types';
 import { bench, clamp, covers, drag, draw, guide, LEVELS, shake } from './parts';
+import { photo } from './pics';
 import { turn } from './variety';
 
 /** The locksmith: find every door the old key still opens, then cut a long new one. */
@@ -22,10 +23,13 @@ export const lockSkill = (misses: number) => clamp(1 - misses * 0.12, 0.15);
 /** The three faces: key blades, strings of beads, and doors with a cover over the lock. Each one ends with another way to make a strong new key. */
 export const FACES = ['blades', 'beads', 'covers'] as const;
 /** Beads differ in form as well as color, so nobody has to tell colors apart. */
-export const beads = (cut: Cut) => cut.map((d, i) => { const x = 6 + i * 12; return [`<circle class="b0" cx="${x}" cy="17" r="5"/>`, `<path class="b1" d="M${x - 5} 12h10v10h-10z"/>`, `<path class="b2" d="M${x} 11l5.500 11h-11z"/>`, `<path class="b3" d="M${x - 5} 14h10v2h-10zM${x - 5} 19h10v2h-10z"/>`][d].replace('5.500', '5.5'); }).join('');
+export const beads = (cut: Cut) => cut.map((d, i) => { const x = 6 + i * 12; return photo(`lock-bead-${d}`, x - 6.6, 10.4, 13.2, 13.2); }).join('');
 const WORDS = ['anchor', 'teapot', 'violin', 'walnut', 'pepper', 'lantern', 'biscuit', 'meadow', 'button', 'glacier', 'saddle', 'ribbon', 'turnip', 'compass', 'feather', 'pickle'], POOR = ['Orlo', '1234', 'summer', 'password'];
 /** Four words from the bag make a key that is long and still easy to keep in mind. Two poor ones lie among them. */
 export function bag(seed: number): { words: { text: string; poor: boolean }[] } { const r = dice(seed ^ 4242); return { words: shuffle([...shuffle(WORDS, r).slice(0, 5).map((text) => ({ text, poor: false })), ...shuffle(POOR, r).slice(0, 3).map((text) => ({ text, poor: true }))], r) }; }
+/** A key of brass: a photographed bow, and a photographed bar that is cut to the outline. */
+let keys = 0;
+const metal = (outline: string, w: number) => { const id = `l-cut-${++keys}`; return `${photo('lock-bow', -48, 2, 50, 44)}<clipPath id="${id}"><path class="cut" d="${outline}"/></clipPath><g clip-path="url(#${id})">${photo('lock-blade', 0, 0, Math.max(w, 264), 34)}</g><path class="cut edge" d="${outline}"/>`; };
 /** The outline of a key blade. The same shape is the hole in the lock. */
 export const blade = (cut: Cut, w = 60) => { const s = w / cut.length; return `M0 34V14${cut.map((d, i) => `H${(i * s + s * 0.18).toFixed(1)}L${(i * s + s * 0.34).toFixed(1)} ${2 + d * 6.5}H${((i + 1) * s - s * 0.16).toFixed(1)}L${((i + 1) * s).toFixed(1)} 14`).join('')}H${w}V34z`; };
 
@@ -33,10 +37,10 @@ export const locksmith: Tool = {
   id: 'locksmith', name: 'Locksmith', what: 'Finds every door an old key still opens, and cuts a new one.', side: 'defender', icon: 'M7 6.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 3.3-2.5H17v3M14 11v2.5',
   fits: covers(['reset-passwords', 'close-account'], /^(reset|disable|close|signout):/),
   open(job, stage, done) {
-    const closing = job.move.family === 'close-account' || /^(disable|close)/.test(job.move.id), kind = closing ? 'other' : (job.move.id.split(':')[1] ?? 'staff'), p = cabinet(job.seed, LEVELS[job.level], kind), face = FACES[turn('lock', job.seed, 3)], art = (c: Cut) => (face === 'beads' ? `<path class="wire" d="M-4 17h68"/>${beads(c)}` : `<path d="${blade(c)}"/>`), sign = (c: Cut) => c.map((x) => (face === 'beads' ? ['ball', 'square', 'cone', 'two rings'][x] : String(x + 1))).join(', ');
+    const closing = job.move.family === 'close-account' || /^(disable|close)/.test(job.move.id), kind = closing ? 'other' : (job.move.id.split(':')[1] ?? 'staff'), p = cabinet(job.seed, LEVELS[job.level], kind), face = FACES[turn('lock', job.seed, 3)], string = (c: Cut) => `<path class="wire" d="M-5 17h70"/><path class="wire light" d="M-5 16.4h70"/>${beads(c)}`, hole = (c: Cut) => (face === 'beads' ? string(c) : `${photo('lock-plate', -6, -3, 72, 42)}<path class="lip" d="${blade(c)}"/><path class="hole" d="${blade(c)}"/>`), sign = (c: Cut) => c.map((x) => (face === 'beads' ? ['ball', 'square', 'cone', 'two rings'][x] : String(x + 1))).join(', ');
     const b = bench(job, stage, done, `lock b-${face}`, `The old key still opens ${p.opens} of these doors. ${{ blades: 'Find every lock with exactly the same shape', beads: 'Find every door with exactly the same beads', covers: 'Press a cover to take it off, find every lock with the same shape' }[face]}, and press ${face === 'covers' ? 'that lock' : 'it'}.`), found = new Set<number>(); let misses = 0;
-    const locks = p.locks.map((l, i) => h('button', { class: `l-lock${face === 'covers' ? ' shut' : ''}`, 'aria-label': face === 'covers' ? `${l.name}, covered` : `${l.name}. ${sign(l.cut)}.`, onclick: () => attempt(i) }, draw('-6 -3 72 42', art(l.cut)), h('span', {}, l.name)));
-    const key = h('div', { class: 'l-key' }, draw('-52 -10 118 58', face === 'beads' ? `<circle class="loop" cx="-24" cy="17" r="14"/>${art(p.old)}` : `<path fill-rule="evenodd" d="M-46 24a20 20 0 1 1 40 0 20 20 0 0 1-40 0zm9 0a8 8 0 1 0 16 0 8 8 0 0 0-16 0z"/><path d="M-10 14H0v20h-10z"/>${art(p.old)}`)), hooks = h('div', { class: 'l-hooks', 'aria-hidden': 'true' }, ...Array.from({ length: p.opens }, () => h('i')));
+    const locks = p.locks.map((l, i) => h('button', { class: `l-lock${face === 'covers' ? ' shut' : ''}`, 'aria-label': face === 'covers' ? `${l.name}, covered` : `${l.name}. ${sign(l.cut)}.`, onclick: () => attempt(i) }, draw('-6 -3 72 42', hole(l.cut)), h('span', {}, l.name)));
+    const key = h('div', { class: 'l-key' }, draw('-52 -10 118 58', face === 'beads' ? `${photo('lock-bow', -48, -5, 48, 42)}${string(p.old)}` : metal(blade(p.old), 60))), hooks = h('div', { class: 'l-hooks', 'aria-hidden': 'true' }, ...Array.from({ length: p.opens }, () => h('i')));
     const bar = h('div', { class: 'l-bar' }, key, h('p', { class: 'sr' }, `The old key: ${sign(p.old)}.`), hooks), wall = h('div', { class: 'l-wall' }, ...locks); b.root.append(bar, wall);
     const attempt = (i: number) => {
       if (b.over || found.has(i)) return; if (locks[i].classList.contains('shut')) { locks[i].classList.remove('shut'); locks[i].setAttribute('aria-label', `${p.locks[i].name}. ${sign(p.locks[i].cut)}.`); job.sound.tap(); b.progress(); return; }
@@ -58,7 +62,7 @@ export const locksmith: Tool = {
       const put = () => {
         const n = Math.floor(at + 0.01), cut = closing ? [...Array.from({ length: n }, () => 1.6), ...teeth.slice(n)] : [...teeth.slice(0, n)], w = 264, s = w / 12;
         const shape = closing ? blade(cut, w) : n ? `${blade(cut, n * s)}M${n * s} 34V2H${w}V34z` : `M0 34V2H${w}V34z`;
-        slide.replaceChildren(draw('-52 -10 320 58', `<path fill-rule="evenodd" d="M-46 24a20 20 0 1 1 40 0 20 20 0 0 1-40 0zm9 0a8 8 0 1 0 16 0 8 8 0 0 0-16 0z"/><path d="M-10 14H0v20h-10z"/><path d="${shape}"/>`)); slide.style.transform = `translateX(${(0.5 - at / 12) * (track.clientWidth * 0.62)}px)`; slide.setAttribute('aria-valuenow', String(n)); wheel.style.transform = `rotate(${at * 70}deg)`;
+        if (!slide.firstElementChild) slide.append(draw('-52 -10 320 58', metal(shape, w))); slide.querySelectorAll('.cut').forEach((x) => x.setAttribute('d', shape)); slide.style.transform = `translateX(${(0.5 - at / 12) * (track.clientWidth * 0.62)}px)`; slide.setAttribute('aria-valuenow', String(n)); wheel.style.transform = `rotate(${at * 70}deg)`;
         strength.textContent = closing ? (n < 12 ? 'Teeth are left' : 'This key opens nothing now') : n < 5 ? 'Too short. Guessed in an hour' : n < 9 ? 'Better. Guessed in a year' : n < 12 ? 'Strong. Nearly there' : 'Long and random. Nobody guesses this';
       };
       const move = (v: number) => { const old = Math.floor(at); at = clamp(v, at, 12); if (at > 11.4) at = 12; if (Math.floor(at) > old) { job.sound.tap(); b.progress(); } put(); if (at >= 12) finish(); };
@@ -76,7 +80,7 @@ export const locksmith: Tool = {
     /** A punch that cuts where it lands. The player gives the strength, the machine the chance. */
     const stamp = () => {
       const r = dice(job.seed ^ 771), teeth: number[] = [], many = 6; b.say(`Now punch ${many} teeth into the new key. The machine moves the punch, so not even you can guess the cuts.`); const line = h('p', { class: 'l-long', role: 'status' }), view = h('div', { class: 'l-press' }), hit = h('button', { class: 'k-key b-main l-punch', onclick: () => punch() }, 'Punch');
-      const put = () => { const n = teeth.length, w = 264, s = w / many; view.replaceChildren(draw('-52 -30 320 78', `<path fill-rule="evenodd" d="M-46 24a20 20 0 1 1 40 0 20 20 0 0 1-40 0zm9 0a8 8 0 1 0 16 0 8 8 0 0 0-16 0z"/><path d="M-10 14H0v20h-10z"/><path d="${n ? `${blade(teeth, n * s)}M${n * s} 34V2H${w}V34z` : `M0 34V2H${w}V34z`}"/>${n < many ? `<path class="punch" d="M${(n + 0.5) * s - 12}-28h24v16l-12 10-12-10z"/>` : ''}`)); line.textContent = n < many ? `${many - n} ${many - n === 1 ? 'tooth' : 'teeth'} to go` : 'Long and random. Nobody guesses this'; };
+      const put = () => { const n = teeth.length, w = 264, s = w / many; const shape = n ? `${blade(teeth, n * s)}M${n * s} 34V2H${w}V34z` : `M0 34V2H${w}V34z`; if (!view.firstElementChild) view.append(draw('-52 -44 320 92', `${metal(shape, w)}<g class="punch">${photo('lock-punch', -14, -44, 28, 42)}</g>`)); view.querySelectorAll('.cut').forEach((x) => x.setAttribute('d', shape)); view.querySelector('.punch')?.setAttribute('transform', `translate(${Math.min(n + 0.5, many - 0.5) * s} ${n < many ? 0 : -14})`); line.textContent = n < many ? `${many - n} ${many - n === 1 ? 'tooth' : 'teeth'} to go` : 'Long and random. Nobody guesses this'; };
       const punch = () => { if (b.over || teeth.length >= many) return; teeth.push(Math.floor(r() * 4)); job.sound.tap(); b.progress(); view.classList.remove('bang'); void view.offsetWidth; view.classList.add('bang'); put(); if (teeth.length === many) finish(); };
       wall.replaceWith(h('div', { class: 'l-stamp' }, view, hit)); hooks.replaceWith(line); key.remove(); put(); hit.focus({ preventScroll: true }); b.help(() => ({ say: 'Press the button once for each tooth.', ring: hit }), () => ({ say: 'Keep pressing until no tooth is left to cut.', ring: hit }));
     };

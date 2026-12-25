@@ -1,11 +1,12 @@
 import { h } from '../../ui/dom';
 import { dice, shuffle } from '../kit';
 import type { Habits } from '../types';
+import { photo } from './art';
 import { openCopy } from './copycat';
 import { openHiding } from './hiding';
 import { family, kindOf, redTool } from './match';
 import { habitsOf, personOf, portrait } from './people';
-import { bench, clamp, cap, drag, hint, rank, stopper, svg, variant, type Open, type Tool } from './shared';
+import { bench, clamp, cap, drag, hint, rank, stopper, variant, type Open, type Tool } from './shared';
 
 /**
  * Three ways to make a message, because not every message is the same work. This file: look around on somebody's desk, take what you find,
@@ -49,10 +50,7 @@ export function judge(d: Desk, x: Draft, name: string): Verdict[] {
 }
 export const letterSkill = (v: Verdict[]) => clamp((v.reduce((a, q) => a + q.fit, 0) / v.length) * 0.55 + Math.min(...v.map((q) => q.fit)) * 0.45);
 
-const ART: Record<string, [name: string, d: string]> = {
-  tray: ['Mail tray', 'M4 22h40v14H4zM8 22l4-9h24l4 9M14 17h20M16 13V8h16v5'], notes: ['Notebook', 'M10 5h28v38H10zM16 5v38M21 14h12M21 21h12M21 28h8M7 11h6M7 20h6M7 29h6M7 38h6'],
-  asks: ['Pinned notes', 'M6 8h16v16H6zM26 12h16v16H26zM12 28h18v14H12zM14 6v5M34 10v5M21 26v5'], day: ['Day planner', 'M5 9h38v32H5zM5 17h38M14 5v8M34 5v8M12 35v-7M19 35V23M26 35v-4M33 35v-10'],
-};
+const ART: Record<string, string> = { tray: 'Mail tray', notes: 'Notebook', asks: 'Pinned notes', day: 'Day planner' };
 const TITLE: Record<Part, string> = { who: 'From', about: 'About', hurry: 'Needed', at: 'Arrives' }, TRAP: Record<Part, string> = { who: 'Made by', about: 'File', hurry: 'Note', at: 'Placed at' };
 const FIND: Record<Part, string> = { who: 'tray', about: 'notes', hurry: 'asks', at: 'day' };
 const NO_ENTRY = { opened: 'opened', closed: 'never opened', binned: 'in the bin', checked: 'asked the boss first', done: 'done', later: 'forgotten for days' };
@@ -71,7 +69,7 @@ const openDesk: Open = (job, stage, done) => {
   const piece = (part: Part, value: string, label: string, extra = '', cls = '') => { const el = h('button', { class: `r-piece ${cls}`, type: 'button', 'data-value': value, 'aria-label': `${label}${extra ? `, ${extra}` : ''}. Use it.` }, h('span', {}, label), extra && h('i', {}, extra)); let x = 0, y = 0, far = 0; drag(life, el, { start(_, e) { x = e.clientX; y = e.clientY; far = 0; }, move(_, e) { far = Math.hypot(e.clientX - x, e.clientY - y); el.style.transform = `translate(${e.clientX - x}px, ${e.clientY - y}px)`; el.setAttribute('data-up', ''); }, end() { const a = el.getBoundingClientRect(), z = paper.getBoundingClientRect(), hit = a.top < z.bottom && a.bottom > z.top && a.left < z.right && a.right > z.left; el.style.transform = ''; el.removeAttribute('data-up'); if (far > 10 && hit) take(part, value); } }); el.addEventListener('click', () => { if (far <= 10) take(part, value); far = 0; }); return el; };
   function show(next: string) {
     view = next; desk.dataset.view = next || 'all'; const back = h('button', { class: 'r-back', type: 'button', onclick: () => show('') }, 'Back to the desk');
-    if (!next) desk.replaceChildren(...Object.entries(ART).map(([k, [name, path]]) => h('button', { class: 'r-thing', type: 'button', onclick: () => show(k) }, svg('svg', { viewBox: '0 0 48 48', 'aria-hidden': 'true' }, svg('path', { d: path })), h('span', {}, name))));
+    if (!next) desk.replaceChildren(...Object.entries(ART).map(([k, name]) => h('button', { class: 'r-thing', type: 'button', onclick: () => show(k) }, photo(`letterbox-${k}`), h('span', {}, name))));
     else if (next === 'tray') desk.replaceChildren(back, h('div', { class: 'r-pile' }, ...d.tray.map((t) => piece('who', t.name, t.name, NO_ENTRY[t.end], `mail ${t.end}`))));
     else if (next === 'notes') desk.replaceChildren(back, h('div', { class: 'r-pile lined' }, ...d.notes.map((n) => piece('about', n.text, n.text, '', n.open ? 'todo' : 'todo crossed'))));
     else if (next === 'asks') desk.replaceChildren(back, h('div', { class: 'r-pile pins' }, ...d.asks.map((a) => piece('hurry', a.way, `"${a.text}"`, NO_ENTRY[a.end], a.end))));

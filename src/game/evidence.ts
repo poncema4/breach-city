@@ -64,7 +64,7 @@ function look(s: State, a: Act): Evidence | undefined {
     const alert = s.alerts.find((x) => x.id === a.id.slice(6))!, x = after(alert), k = byKind(alert), tr = TRACES[alert.kind as AlertKind], letter = letterFor(s, alert), lines = [...k.ordinary];
     if (!alert.real) lines.push({ ...k.odd, because: said(harmlessFor(s, alert).why, alert), ...(x.beside ? { plain: true } : {}) });
     else lines.push({ ...k.odd, because: alert.stopped || x.state === 'closed' ? (alert.stopped ? 'It was a real attempt, and it was stopped before anyone got in.' : 'It was real, and the way in is closed by now.') : tr.bad });
-    if (s.day.marks?.includes(alert.kind)) lines.unshift({ what: DAY_LINE[s.day.id] ?? s.day.title.toLowerCase(), usual: 'only today' });
+    if (s.day.marks?.includes(alert.kind)) lines.unshift({ what: `note for today: ${DAY_LINE[s.day.id] ?? s.day.title.toLowerCase()}`, usual: 'only today' });
     const intruder = x.state === 'confirmed' || wasIn(alert.host);
     if (intruder && s.infected.has(alert.host)) lines.push(...spots(s, alert.host));
     if (intruder && !alert.real && !spots(s, alert.host).length) lines.push(STRANGER);
