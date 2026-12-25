@@ -79,6 +79,7 @@ function look(s: State, a: Act): Evidence | undefined {
     if (found) lines.push(STRANGER, ...spots(s, to));
     // A clean machine can still hold a real alert, and the search says what the check would say.
     const was = found || gap ? [] : s.alerts.filter((x) => x.host === to && x.state === 'new' && x.real), leads = was.some((x) => after(x).state === 'confirmed'), over = !leads && was.some((x) => !x.stopped);
+    for (const there of new Set(was.map((x) => after(x).about))) if (there && s.infected.has(there)) lines.push(...spots(s, there));
     if (gap) lines.push({ who: cap(the(to)), what: 'some pages of the diary are missing', usual: 'the diary has no gaps', odd: true, because: 'Somebody or something erased them. That proves nothing yet.' });
     return { kind: 'search', where, ...(who ? { who } : {}), lines, ...(over ? { over: true } : {}), leads: found || leads ? 'intruder' : gap ? 'unclear' : was.length ? 'tried' : 'harmless', says: told.detail };
   }
