@@ -9,7 +9,7 @@ import type { GameView } from '../types';
  * and the only locks that count are habits: calling back, asking a second person, taking a minute.
  */
 
-const GRACE = whoLong('fin-01'), WARY = (s: State) => (s.facts.has('warned') ? 0.95 : 0) + (s.tries.get('exposed') ?? 0) * 0.08;
+const GRACE = whoLong('fin-01'), WARY = (s: State) => (s.facts.has('warned') ? 1.03 : 0) + (s.tries.get('exposed') ?? 0) * 0.08;
 /** The stranger may have picked the day of Margot's flight. She lands at one certain minute, and until then nobody reaches her. */
 const lands = (s: State) => (s.events.find((e) => e.side === 'attacker' && e.title === 'The front desk is helpful')?.at ?? 0) + (s.side === 'attacker' ? 330 : 270);
 const flies = (s: State) => s.facts.has('away') && s.minute < lands(s);

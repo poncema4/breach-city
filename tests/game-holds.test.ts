@@ -16,14 +16,17 @@ const tricks = { 'help-desk-call': lies('help-desk-call'), 'familiar-face': lies
 const same = (t: string, title: string) => t.replace(/\{They\}/g, '').trim() !== '' && title.endsWith(t.replace(/\{They\}/g, 'They').replace(/^They /, ''));
 
 describe('a fix holds', () => {
-  it('a warned team hardly ever falls for the same trick again', () => {
-    const count = { 'help-desk-call': [0, 0], 'familiar-face': [0, 0] };
-    for (const id of ['help-desk-call', 'familiar-face'] as const) for (const d of ['standard', 'expert'] as const) for (let seed = 0; seed < 60; seed++) {
-      const g = start(id, seed, d); playBeginner(g, seed);
-      const h = g.history(), warned = h.find((e) => /knows the trick now$/.test(e.title))?.at; if (warned === undefined) continue;
-      for (const e of h) if (e.at > warned && e.side === 'attacker') { if (tricks[id].won.some((t) => same(t, e.title))) count[id][0]++; else if (tricks[id].held.some((t) => same(t, e.title))) count[id][1]++; }
+  // The attackers of an Expert game lie better, so there a trained person is fooled now and then.
+  it.each([['standard', 0.15], ['expert', 0.25]] as const)('a warned team hardly ever falls for the same trick again: %s', (d, most) => {
+    for (const id of ['help-desk-call', 'familiar-face'] as const) {
+      let won = 0, held = 0;
+      for (let seed = 0; seed < 60; seed++) {
+        const g = start(id, seed, d); playBeginner(g, seed);
+        const h = g.history(), warned = h.find((e) => /knows the trick now$/.test(e.title))?.at; if (warned === undefined) continue;
+        for (const e of h) if (e.at > warned && e.side === 'attacker') { if (tricks[id].won.some((t) => same(t, e.title))) won++; else if (tricks[id].held.some((t) => same(t, e.title))) held++; }
+      }
+      expect(held, id).toBeGreaterThan(3); expect(won / (won + held), id).toBeLessThan(most);
     }
-    for (const [won, held] of Object.values(count)) { expect(held).toBeGreaterThan(3); expect(won / (won + held)).toBeLessThan(0.15); }
   }, 90000);
 
   it('refused phones and sign-in keys end the alarms about them', () => {

@@ -68,7 +68,7 @@ export const FOE: Record<ScenarioId, Record<Difficulty, { loud: number; entries:
   'helpful-assistant': { guided: { loud: 1.4, entries: 3 }, standard: { loud: 0.85, entries: 5 }, expert: { loud: 0.75, entries: 5 } },
   'cold-port': { guided: { loud: 0.9, entries: 3 }, standard: { loud: 1.15, entries: 6, haste: 1.15 }, expert: { loud: 1.2, entries: 8 } },
   'help-desk-call': { guided: { loud: 0.9, entries: 4 }, standard: { loud: 0.05, entries: 14, haste: 0.18, charm: 0.35, think: 0.35 }, expert: { loud: 0, entries: 14, haste: 0.3, charm: 0.45, think: 0.9 } },
-  'familiar-face': { guided: { loud: 0.9, entries: 5, haste: 0.7 }, standard: { loud: 0.3, entries: 12, haste: 0.18, charm: 0.3 }, expert: { loud: 0.17, entries: 14, haste: 0.14, charm: 0.4 } },
+  'familiar-face': { guided: { loud: 0.4, entries: 14, haste: 0.15, charm: 0.4 }, standard: { loud: 0.15, entries: 14, haste: 0.12, charm: 0.3, think: 0.3 }, expert: { loud: 0.17, entries: 14, haste: 0.14, charm: 0.4 } },
   'unlocked-window': { guided: { loud: 0.9, entries: 4 }, standard: { loud: 0.17, entries: 7, haste: 0.38, think: 0.3, charm: 0.12 }, expert: { loud: 0.15, entries: 7, haste: 0.35, think: 0.45, charm: 0.17 } },
 };
 
