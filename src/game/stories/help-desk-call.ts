@@ -11,10 +11,10 @@ import type { GameView } from '../types';
 
 const THEO = whoLong('itd-01'), RUBEN = whoLong('itd-02');
 const ASKS: Wall = { by: 'desk-checks', title: 'Theo asks for proof', detail: 'The rule is short: Theo rings back on the number on file, or he wants to see a badge. {They} mumble something and hang up.', known: 'The help desk proves who is calling before it resets anything.', alert: 'desk', at: 'itd-01' };
-const KEYS_ONLY: Wall = { by: 'phishing-resistant', title: 'There is nothing to approve and nothing to type', detail: 'Sign-in here works with a key that checks the real address. It ignores fake pages, and it sends no questions to a tired person.', known: 'Sign-in works with physical keys here. There is no code to steal and no button to press.', alert: 'push', at: 'itd-02' };
+const KEYS_ONLY: Wall = { by: 'phishing-resistant', title: 'There is nothing to approve and nothing to type', detail: 'Sign-in here works with a key that checks the real address. It ignores fake pages, and it sends no questions to a tired person.', known: 'Sign-in works with physical keys here. There is no code to steal and no button to press.', alert: 'login', at: 'itd-02' };
 const FAKE = 'Someone else controls';
 /** People who have heard about the trick ask one more question. */
-const ALERT = (s: State) => (s.facts.has('warned-it') ? 1 : 0);
+const ALERT = (s: State) => (s.facts.has('warned-it') ? 1.3 : 0);
 /** How the stranger got the name the last time, and what Ruben remembers of it. */
 const lastWay = (s: State) => s.events.filter((x) => x.side === 'attacker' && x.outcome === 'success' && WAYS[x.title]).at(-1)?.title;
 /** Alerts that are about somebody's name, and the people beside Ruben whose names come up. */
@@ -116,7 +116,7 @@ export const helpDeskCall: Story = {
       },
       want: (v) => (v.alerts.some((a) => a.state === 'new' && /security key by phone|new sign-in phone|sign-in requests|highest role/i.test(a.title)) ? 935 : 10),
       words: { ask: 'Somebody says that Ruben lost his phone. How do you know that it was Ruben?', hint: 'Ring Ruben on the number you have always used. It takes five minutes.', good: ['The real person is the best proof there is.', 'You checked the person and not the story.'], weak: ['Ruben has nothing to do with this one.', 'A friendly call without a question.'], because: 'only Ruben knows if it was him' } },
-    { id: 'signout:admins', family: 'reset-passwords', group: 'contain', to: 'vault', label: 'Sign every administrator out and start fresh', why: 'New passwords, new proofs, in person at the desk. It costs the IT team an afternoon.', lesson: 'password-reset', minutes: 20, disruption: 2, spot: ['vault', 'door'], shown: () => true,
+    { id: 'signout:admins', family: 'reset-passwords', group: 'contain', to: 'vault', label: 'Sign every administrator out and start fresh', why: 'All sessions end at once, and new keys are handed out in person. The IT team loses an afternoon.', lesson: 'password-reset', minutes: 10, disruption: 2, spot: ['vault', 'door'], shown: () => true,
       run: (s, say) => { const had = ['admin', 'device', 'top', 'clerk'].some((f) => s.facts.has(f)); for (const f of ['admin', 'device', 'top', 'clerk', 'ears', 'insider', 'bundle', 'seen-admin']) s.facts.delete(f); s.deskFooled = false; s.lostWork += 3; s.suspected.delete('vault'); for (const a of s.alerts) if (a.state === 'confirmed' && a.finding?.includes('login')) { a.state = 'closed'; a.finding += ' You signed everyone out and handed out new keys in person.'; } if (had) { s.facts.add('thrown-out'); if (s.side === 'defender') s.attackIdleUntil = Math.max(s.attackIdleUntil, s.minute + 10); if (s.facts.has('warned-it')) for (const x of helpDeskCall.steps) if (x.entry) s.tries.set(x.id, Math.max(0, (s.tries.get(x.id) ?? 0) - 1)); } // whoever was thrown out needs a moment for a new plan, and does not give up at the first no
          const way = WAYS[lastWay(s) ?? '']; say('Every administrator starts fresh', `All sessions end at once. Each administrator walks to the desk, shows a badge and gets new keys.${had && way && !s.facts.has('warned-it') ? ` The stranger came in through ${way[0]} and can try again, so tell the IT team about the trick.` : ''}`); },
       want: (v) => (borrowed(v) ? 985 : 8),
@@ -168,7 +168,7 @@ export const helpDeskCall: Story = {
   },
   overlooked: (s) => {
     const knew = s.facts.has('admin') && s.facts.has('seen-admin') ? s.alerts.filter((a) => a.cure === 'signout:admins' && a.finding?.startsWith(STOLEN)).sort((a, b) => (a.handled ?? 0) - (b.handled ?? 0)).at(-1) : undefined;
-    if (knew) return { minute: knew.handled ?? knew.minute, title: 'You knew, and the login still worked', learn: 'password-reset', lesson: 'From this minute you knew that a stranger used Ruben\'s login. Signing out every administrator takes 20 minutes and ends it. If they are already at the admin jump server, cut that off first, because it takes only a few minutes.' };
+    if (knew) return { minute: knew.handled ?? knew.minute, title: 'You knew, and the login still worked', learn: 'password-reset', lesson: 'From this minute you knew that a stranger used Ruben\'s login. Signing out every administrator takes ten minutes and ends it. If they are already at the admin jump server, cut that off first, because it takes only a few minutes.' };
     const e = s.facts.has('admin') && !s.facts.has('seen-admin') ? s.events.filter((x) => x.side === 'attacker' && OPENS.includes(x.title)).at(-1) : undefined;
     return e && { minute: e.at, title: 'Nobody rang Ruben', learn: 'desk-checks', lesson: 'From this minute a stranger worked under Ruben\'s name, and nobody found out in time. One call to the number you know takes five minutes and would have shown it. Signing out every administrator would have thrown the stranger out.' };
   },
@@ -191,4 +191,4 @@ const RUBENS: Record<string, string> = { 'itd-01': 'I got a very tired call from
 const YUSUFS: Record<string, string> = { 'itd-01': 'Yusuf rang because he was locked out. He sounded a bit different, now that you say it.', 'itd-02': 'That was not me. Theo says that Yusuf rang him.', 'fin-04': 'I never rang the help desk.' };
 /** The ways to Ruben's login, by the title of the step that worked. */
 const OPENS = helpDeskCall.steps.filter((x) => x.gives.includes('admin')).map((x) => x.title);
-const STOLEN = `${FAKE} Ruben's administrator login. The help desk or a tired tap gave it away.`;
+const STOLEN = `${FAKE} Ruben's administrator login. Somebody was tricked into giving it away.`;

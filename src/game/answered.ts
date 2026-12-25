@@ -7,6 +7,6 @@ const THING: Record<string, string> = { desk: 'the call to the help desk', push:
 export function answered(s: State, kinds: string[], text: { mine: (a: TrueAlert) => string; tried: (a: TrueAlert) => string; over: (a: TrueAlert) => string }): { honest: string; false: string; over: boolean; count: number } {
   const open = s.alerts.filter((a) => a.state === 'new' && kinds.includes(a.kind));
   for (const a of open) { a.state = a.real ? 'closed' : 'false-alarm'; a.handled = s.minute; a.finding = (a.real ? (a.stopped ? text.tried(a) : text.over(a)) : text.mine(a)).replace('{t}', clock(a.minute)); }
-  const said = (xs: TrueAlert[]) => listed(xs.map((a) => `${(THING[a.kind] ?? 'that').replace('{p}', personAt(a.host) ?? the(a.host))} at ${clock(a.minute)}`));
+  const said = (xs: TrueAlert[]) => listed(xs.map((a) => `${(a.kind === 'desk' && a.host === 'partner' ? 'the call to the night desk' : THING[a.kind] ?? 'that').replace('{p}', personAt(a.host) ?? the(a.host))} at ${clock(a.minute)}`));
   return { honest: said(open.filter((a) => !a.real)), false: said(open.filter((a) => a.real)), over: open.some((a) => a.real && !a.stopped), count: open.length };
 }

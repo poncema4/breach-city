@@ -36,7 +36,7 @@ export function call(seed: number, level: 0 | 1 | 2, name: string, bank = false,
   return { list, right: list.findIndex((x) => x.name === name), ...(level > 0 ? { note: fresh(level === 2 ? target : undefined) } : {}), said, heads: real ? real.map((_, i) => `Answer ${i + 1}`) : (bank ? BANK : FACTS).map(([k]) => k), bank };
 }
 /** The words of the person, sentence by sentence. A question belongs to what was said before it. Nothing when nobody picks up. */
-export const spokenBy = (ev: Evidence): string[] => (ev.says && !ev.says.includes('"') ? [] : (ev.lines.at(-1)?.what ?? '').match(/[^.!?]+[.!?]+/g)?.map((x) => x.trim()).filter(Boolean).reduce<string[]>((all, x) => { if (all.length && (x.endsWith('?') || /^[^.!]*\?$/.test(all[all.length - 1]))) all[all.length - 1] += ` ${x}`; else all.push(x); return all; }, []).slice(0, 4) ?? []);
+export const spokenBy = (ev: Evidence): string[] => (ev.says && !ev.says.includes('"') ? [] : (ev.lines.at(-1)?.what ?? '').match(/[^.!?]+[.!?]+/g)?.map((x) => x.trim()).filter((x) => x && !/^"?Thank you for asking/.test(x)).reduce<string[]>((all, x) => { if (all.length && (x.endsWith('?') || /^[^.!]*\?$/.test(all[all.length - 1]))) all[all.length - 1] += ` ${x}`; else all.push(x); return all; }, []).slice(0, 4) ?? []);
 /** What the person really says keeps its order. Small talk falls between. */
 function weave(facts: Said[], talk: Said[], r: () => number): Said[] { const out = [...facts]; for (const t of talk) out.splice(Math.floor(r() * (out.length + 1)), 0, t); return out; }
 export const phoneSkill = (wrong: number, misdialed: number, trap: boolean, again: number) => clamp(1 - wrong * 0.12 - misdialed * 0.06 - (trap ? 0.25 : 0) - Math.min(0.2, Math.max(0, again - 1) * 0.04), 0.2);

@@ -9,7 +9,7 @@ import type { GameView } from '../types';
  * and the only locks that count are habits: calling back, asking a second person, taking a minute.
  */
 
-const GRACE = whoLong('fin-01'), WARY = (s: State) => (s.facts.has('warned') ? 0.25 : 0) + (s.tries.get('exposed') ?? 0) * 0.08;
+const GRACE = whoLong('fin-01'), WARY = (s: State) => (s.facts.has('warned') ? 0.95 : 0) + (s.tries.get('exposed') ?? 0) * 0.08;
 /** The stranger may have picked the day of Margot's flight. She lands at one certain minute, and until then nobody reaches her. */
 const lands = (s: State) => (s.events.find((e) => e.side === 'attacker' && e.title === 'The front desk is helpful')?.at ?? 0) + (s.side === 'attacker' ? 330 : 270);
 const flies = (s: State) => s.facts.has('away') && s.minute < lands(s);
@@ -115,7 +115,7 @@ export const familiarFace: Story = {
       run: (s, say) => {
         // Whoever found out when Margot travels has bought a few hours in which nobody can ask her.
         const flying = flies(s); if (flying) s.facts.add('heard-flying');
-        if (inTouch(s) && !flying) { expose(s); for (const a of s.alerts) if (a.real && a.state === 'new') { a.state = 'confirmed'; a.handled = s.minute; a.finding = `${FAKE} The real Margot has never heard of any secret deal.`; a.cure = cureFor(s); } const more = margotExplains(s).honest; say('The real Margot has no idea', `"What secret deal? I have not written to Grace all week." ${FAKE}${more ? ` She does know about ${more}, and that was really her.` : ''}`, 'call'); }
+        if (inTouch(s) && !flying) { expose(s); for (const a of s.alerts) if (a.real && a.state === 'new') { a.state = 'confirmed'; a.handled = s.minute; a.finding = `${FAKE} The real Margot has never heard of any secret deal.`; a.cure = cureFor(s); } const more = margotExplains(s).honest; say('The real Margot has no idea', `"What secret deal? That is not me." ${FAKE}${more ? ` About ${more}, she says: "Those were really mine."` : ''}`, 'call'); }
         else if (flying) say('Margot does not pick up', `She is on a plane and lands at about ${at(Math.ceil(lands(s) / 10) * 10)}. Until then, check each alert yourself or call the person it is about. You can also pause the payments until she lands.`, 'call');
         else {
           const r = margotExplains(s), end = r.over ? 'It was a stranger, and nobody here trusts that voice any more.' : 'Somebody tried to use her name, and it did not work.';
@@ -163,6 +163,7 @@ export const familiarFace: Story = {
       if (a.cure === 'warn:finance' && s.facts.has('warned')) { a.state = 'closed'; a.finding += ' Everyone in finance knows the trick now, so there is nothing left to do here.'; }
     }
   },
+  absent: (s, h) => (h === 'fin-05' && flies(s) ? { title: 'Margot does not pick up', detail: `She is on a plane and lands at about ${at(Math.ceil(lands(s) / 10) * 10)}. Until then, check the alert itself.`, fact: 'heard-flying' } : undefined),
   // Paused payments are the right answer while nobody can ask her.
   advised: (s) => s.paymentsHeld && s.facts.has('heard-flying') && flies(s),
   ring: { off: (s) => s.facts.has('heard-flying') && flies(s), move: 'ring:margot', kinds: ['odd-request', 'new-number', 'new-payee', 'big-pay', 'split-pay'] },

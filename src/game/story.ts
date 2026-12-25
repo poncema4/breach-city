@@ -125,6 +125,8 @@ export interface Story {
   losses?: Record<string, { title: string; text: string }>;
   /** What an alert about a person or an account turns out to be. */
   verdict?: (s: State, a: TrueAlert) => { finding: string; said?: string; /** The machine that has to be dealt with, when it is not the one in the alert. */ about?: string; /** What to call the trouble, when it is not a machine. */ name?: string; /** The defender move that ends it. */ cure?: string; then?: () => void } | undefined;
+  /** Somebody who cannot pick up right now, and what is heard instead. */
+  absent?: (s: State, host: string) => { title: string; detail: string; fact: string } | undefined;
   /** Who to ask about which alerts: the person whose name was used. */
   ring?: { move: string; kinds: AlertKind[]; /** The player knows that nobody would pick up right now. */ off?: (s: State) => boolean };
   falseAlarms?: [AlertKind, string[]][];

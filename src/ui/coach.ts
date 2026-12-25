@@ -11,7 +11,7 @@ export const TIPS: Record<'attacker' | 'prepare' | 'alert', Tip[]> = {
     { at: '#ui .right', tab: 'moves', title: 'Get ready first', text: 'Spend your points on protection. The marked one is a good start. Then press the button at the bottom, and the day begins.' },
   ],
   alert: [
-    { at: '#ui .left .alert', tab: 'story', title: 'Your first alert', text: 'A tool noticed something. It may be real or a false alarm. You can look into it or cut the machine off right here, and sometimes you can call the person.' },
+    { at: '#ui .left .alert', tab: 'story', title: 'Your first alert', text: 'A tool noticed something. It may be real or a false alarm. You can look into it right here, and sometimes you can call the person.' },
     { at: '#ui .speeds', title: 'You control time', text: 'The game paused for you. Decide first, then let time run again. The last button skips ahead until something happens.' },
   ],
 };

@@ -39,7 +39,7 @@ describe('what the work leaves behind', () => {
     let finds = 0;
     for (const s of SCENARIOS) for (let seed = 0; seed < 8; seed++) {
       const g = newGame({ scenario: s.id, side: 'defender', difficulty: 'standard', seed });
-      playDefense(withHands(g, 0.95, (events) => { for (const e of events) if (e.detail.includes('one more line catches your eye')) { finds++; expect(g.view().alerts.some((a) => a.minute === e.at)).toBe(true); } }));
+      playDefense(withHands(g, 0.95, (events) => { for (const e of events) if (e.detail.includes('one more thing catches your eye')) { finds++; expect(g.view().alerts.some((a) => a.minute === e.at)).toBe(true); } }));
     }
     expect(finds).toBeGreaterThan(5);
   });

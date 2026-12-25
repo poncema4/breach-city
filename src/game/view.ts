@@ -31,7 +31,7 @@ export function viewFor(s: State, side: Side, rooms = false): GameView {
     // A full bar means caught, so it never looks full a moment too early.
     heat: attacker ? Math.min(Math.round(s.heat), over || s.heat >= 100 ? 100 : 99) : 0,
     alerts: attacker ? [] : s.alerts.map((a) => ({
-      id: a.id, minute: a.minute, host: a.host, title: a.title, raw: a.raw, plain: a.plain, severity: a.severity, state: a.state, ...(a.urgent ? { urgent: true } : {}), ...(a.ask ? { ask: true } : {}), ...(a.finding ? { finding: a.finding } : {}), ...(a.about ? { about: a.about } : {}), ...(a.beside ? { beside: true } : {}), ...(a.cure ? { cure: a.cure } : {}), ...(a.state === 'new' && ring?.kinds.includes(a.kind as never) && !ring.off?.(s) ? { ring: ring.move } : {}), ...(rooms ? { mentions: mentionsIn(a.title, a.raw, a.plain, a.finding) } : {}) })),
+      id: a.id, minute: a.minute, host: a.host, title: a.title, raw: a.raw, plain: a.plain, severity: a.severity, state: a.state, ...(a.urgent ? { urgent: true } : {}), ...(a.ask && !(attacker ? undefined : storyOf(s)?.absent?.(s, a.host) && s.facts.has('heard-flying')) ? { ask: true } : {}), ...(a.finding ? { finding: a.finding } : {}), ...(a.about ? { about: a.about } : {}), ...(a.beside ? { beside: true } : {}), ...(a.cure ? { cure: a.cure } : {}), ...(a.state === 'new' && ring?.kinds.includes(a.kind as never) && !ring.off?.(s) ? { ring: ring.move } : {}), ...(rooms ? { mentions: mentionsIn(a.title, a.raw, a.plain, a.finding) } : {}) })),
     budget: attacker ? 0 : s.budget,
     uptime: uptime(s),
     ...(toll ? { toll } : {}),

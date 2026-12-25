@@ -359,6 +359,7 @@ export function newGame(options: Parameters<CreateGame>[0], over: Overrides = {}
           const known = new Set(s.knewAt.keys());
           s.glimpses.delete(act.id); finishDefend(s, act); run(s, minutes);
           for (const h of s.knewAt.keys()) if (!known.has(h)) s.knewAt.set(h, s.minute);
+          for (const a of s.alerts) if (a.state === 'confirmed' && a.handled === s.turnAt) a.handled = s.minute; // proof counts from the minute in which it is read
         }
         else { s.atWork = act; run(s, minutes); s.atWork = undefined; if (s.phase === 'live') { finishDefend(s, act); if (s.side === 'defender') storyOf(s)?.settle?.(s); } }
       }
