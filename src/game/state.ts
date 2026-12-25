@@ -237,10 +237,6 @@ export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n ==
 export const held = (s: State): string[] => [...s.infected.keys()].filter((id) => s.status[id] === 'compromised' && commandable(s, id));
 /** Blocking the outside cuts the strings to everything except the cloud, which has its own door to the internet. */
 export const commandable = (s: State, id: string) => !(id === 'partner' && s.facts.has('shielded')) && !(s.portUp && host(id).segment === 'port') && !(s.now?.id === 'restart' && s.now.host === id) && (!s.outsideBlocked || host(id).segment === 'cloud');
-/** One call can explain several alarms at once. This closes the ones it explains. {t} becomes the time of each. */
-export function explain(s: State, kinds: string[], innocent: string, stopped: string): void {
-  for (const a of s.alerts) if (a.state === 'new' && kinds.includes(a.kind)) { a.state = a.real ? 'closed' : 'false-alarm'; a.handled = s.minute; a.finding = a.real ? stopped : innocent.replace('{t}', clock(a.minute)); }
-}
 /** How somebody on the phone names the thing an alert is about. */
 const THING: Record<string, string> = { desk: 'the call to the help desk', push: 'the sign-in requests', 'new-phone': 'the new sign-in phone', role: 'the higher role', account: 'the new account', login: 'the login', 'odd-request': 'the odd message', 'new-number': 'the new number', 'new-payee': 'the new bank account', 'big-pay': 'the large payment', 'split-pay': 'the small payments' };
 /** Settles every open question about somebody's name in one call. Each record gets its own answer, and what is said aloud covers all of them. */

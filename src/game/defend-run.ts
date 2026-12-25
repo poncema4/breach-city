@@ -32,7 +32,7 @@ function confirm(s: State, h: string): void {
   if (!s.knewAt.has(h)) s.knewAt.set(h, s.minute);
   s.cutAt.delete(h);
   if (!hidden(s, h)) s.proven.set(h, [...(s.stolen.get(h) ?? [])]);
-  for (const a of s.alerts) if (a.host === h && a.state === 'new' && a.real) { a.state = 'confirmed'; a.handled ??= s.minute; a.finding ??= `${a.stopped ? 'This try was stopped. Somebody got in another way since then. ' : ''}${story(s, h)}`; }
+  for (const a of s.alerts) if (a.host === h && a.state === 'new' && a.real) { a.state = 'confirmed'; a.handled ??= s.minute; a.finding ??= `${a.stopped ? 'This try was stopped, and somebody got in another way. ' : ''}${story(s, h)}`; }
 }
 
 /** Whether the records of a machine say where somebody went next. */
@@ -162,27 +162,30 @@ export function carryOut(s: State, a: Act): void {
       }
       s.suspected.delete(to);
       note(s, to, missed ? 'Nothing found, but the records have holes' : 'Clean', !missed);
-      s.alerts.filter((x) => x.host === to && x.state === 'new' && !infected).forEach((x) => { x.state = x.real ? 'closed' : 'false-alarm'; x.handled = s.minute; x.finding = x.real ? pastText(s, x) : innocentReason(s, x); });
+      const here = infected ? [] : s.alerts.filter((x) => x.host === to && x.state === 'new'), real = here.filter((x) => x.real), open = real.filter((x) => settleReal(s, x));
+      for (const x of here) if (!x.real) { x.state = 'false-alarm'; x.handled = s.minute; x.finding = innocentReason(s, x); }
       if (!mine) return say(`Security searches ${the(to)} and misses you`, 'They went through every corner that they could think of. Your traces were not in any of them.', visible(s, to));
+      if (open.length) return say(`Nobody is on ${the(to)}, and the alert is real`, [...new Set(open.map((x) => x.finding))].join(' '), visible(s, to));
+      if (real.length) return say(`${cap(the(to))} looks clean`, `Every corner was searched. ${[...new Set(real.map((x) => x.finding))].join(' ')}`, visible(s, to));
       return say(`${cap(the(to))} looks clean`, missed ? 'Nothing found. Part of the diary on this machine is missing, which is strange.' : 'Every corner was searched. Nobody is hiding here.', visible(s, to));
     }
     case 'call': {
       for (const x of s.alerts) if (x.host === to && x.state === 'new') { const v = storyOf(s)?.verdict?.(s, x); if (v?.said) {
         s.staffSaid.set(to, v.said); prove(s, x, v);
         // One call is enough for everything this person was asked about.
-        for (const y of s.alerts) if (y !== x && y.host === to && y.state === 'new' && y.ask) { const w = storyOf(s)?.verdict?.(s, y); if (w) prove(s, y, w); else { y.state = y.real ? 'closed' : 'false-alarm'; y.handled = s.minute; y.finding = y.real ? pastText(s, y) : innocentReason(s, y); } }
+        for (const y of s.alerts) if (y !== x && y.host === to && y.state === 'new' && y.ask) { const w = storyOf(s)?.verdict?.(s, y); if (w) prove(s, y, w); else if (y.real) settleReal(s, y); else { y.state = 'false-alarm'; y.handled = s.minute; y.finding = innocentReason(s, y); } }
         return say(`${personAt(to) ? whoLong(to) : cap(the(to))} answers the phone`, `"${v.said}"`, mine); } }
       const odd = s.alerts.filter((x) => x.host === to && x.state === 'new' && x.ask);
       if (odd.length) {
         // The alarm is about something this person did or saw, so the answer is worth more than a guess.
         const inside = s.infected.has(to) && s.status[to] === 'compromised', failed = odd.find((x) => x.real && x.stopped);
-        const said = inside ? (odd.some((x) => x.kind === 'login') ? 'No, that was not me. I was at lunch.' : 'I opened a document this morning. It was blank, so I closed it. Is that bad?')
-          : failed ? 'I did not trust that email, so I sent it to you. I never opened it.' : odd[0].real ? sorry(odd[0]) : ownsUp(s, odd[0]);
+        const said = inside ? (odd.some((x) => x.kind === 'login') ? 'No, that was not me. I was at lunch.' : s.hops.some((x) => x.to === to) ? 'The mouse moved by itself for a second. I thought it was the battery.' : 'I opened a document this morning. It was blank, so I closed it. Is that bad?')
+          : failed ? REFUSED[failed.kind] ?? 'That was not me, and nothing came of it.' : odd[0].real ? sorry(odd[0]) : ownsUp(s, odd[0]);
         s.staffSaid.set(to, said);
-        if (inside) { confirm(s, to); note(s, to, 'Intruder found', false); for (const x of odd) if (x.state === 'new') { x.state = 'confirmed'; x.handled = s.minute; x.finding = story(s, to); } }
-        else for (const x of odd) { x.state = x.real ? 'closed' : 'false-alarm'; x.handled = s.minute; x.finding = x.real ? pastText(s, x) : x === odd[0] && !failed ? `${personAt(to) ?? 'The person at the desk'} explained it. "${said}"` : innocentReason(s, x); }
+        if (inside) { confirm(s, to); note(s, to, 'Intruder found', false); for (const x of odd) if (x.state === 'new') { x.state = 'confirmed'; x.handled = s.minute; if (x.real) x.finding = story(s, to); else { x.beside = true; x.finding = `The alert itself was harmless. ${innocentReason(s, x)} But you found something else there. ${story(s, to)}`; } } }
+        else for (const x of odd) if (x.real) settleReal(s, x); else { x.state = 'false-alarm'; x.handled = s.minute; x.finding = x === odd[0] && !failed ? `${personAt(to) ?? 'The person at the desk'} explained it. "${said}"` : innocentReason(s, x); }
         if (!inside) note(s, to, 'The person explained the alert', true);
-        return say(`${personAt(to) ? whoLong(to) : cap(the(to)).replace(' laptop', '')} answers the phone`, `"${said}"`, mine);
+        return say(`${personAt(to) ? whoLong(to) : cap(the(to)).replace(' laptop', '')} answers the phone`, `"${said}"${odd.length > 1 ? ` That call settles all ${odd.length} questions about ${the(to)}.` : ''}`, mine);
       }
       const bad = s.infected.has(to) && s.status[to] === 'compromised', first = !s.hops.some((h) => h.to === to), tells = bad && (first || luck(s, a.id) < 0.5);
       // Somebody who has already told everything does not say that nothing ever happened.
@@ -274,7 +277,7 @@ export function carryOut(s: State, a: Act): void {
 }
 
 const note = (s: State, h: string, text: string, good: boolean) => s.checked.set(h, { minute: s.minute, note: text, good });
-const stoppedText = (s: State, a: TrueAlert) => (s.side === 'attacker' ? 'They found traces of your attempt. It got you nowhere, and now they know that somebody tried.' : a.kind === 'report' ? `The letter said "${letterFor(s, a)?.from}", and somebody else had sent it. A person stopped it, and nobody got in this way.` : a.kind === 'desk' ? 'A real attack, and a person stopped it. Nobody got in this way.' : 'A real attack, and your defenses stopped it. Nobody got in this way. They may try another.');
+const stoppedText = (s: State, a: TrueAlert) => (s.side === 'attacker' ? 'They found traces of your attempt. It got you nowhere, and now they know that somebody tried.' : a.kind === 'report' ? `The letter said "${letterFor(s, a)?.from}", and somebody else had sent it. A person stopped it, and nobody got in this way.` : a.kind === 'desk' ? 'A real attack, and a person stopped it. Nobody got in this way.' : 'A real attack, and it did not work. Nobody got in this way. They may try another.');
 /** A real alert whose cause is gone was still real, and nobody may call it stopped or harmless. */
 const pastText = (s: State, a: TrueAlert) => (s.side === 'attacker' || a.stopped ? stoppedText(s, a) : inside(s) ? `It was real. Nobody is on ${the(a.host)} now, and whoever did it may still be somewhere else.` : 'It was real, and nobody is inside because of it now.');
 /** Whether the attackers hold anything at all, a machine or somebody's trust. */
@@ -304,7 +307,8 @@ const asSecurity = (t: string) => t.replace(/^You (\w+)/, (_, w: string) => `Sec
 /** Closes every alert about a machine that has been dealt with, and says so. */
 function settleAlerts(s: State, h: string, what: string): void {
   // Switching a machine off does not end a stolen login, so that alert stays open until the login is dealt with.
-  for (const x of s.alerts) if ((x.host === h && !x.about || x.about === h) && (x.state === 'new' || x.state === 'confirmed' && (!x.cure || x.kind === 'notice'))) {
+  const named = (x: TrueAlert) => s.side === 'defender' && x.state === 'new' && x.real && !x.stopped && x.kind !== 'notice' && !!storyOf(s)?.verdict?.(s, x);
+  for (const x of s.alerts) if ((x.host === h && !x.about || x.about === h) && !named(x) && (x.state === 'new' || x.state === 'confirmed' && (!x.cure || x.kind === 'notice'))) {
     x.finding = x.finding ? `${x.finding} ${x.about ? what.replace('this machine', the(h)) : what}` : `${what} ${s.glimpses.has(`check:${x.id}`) ? 'You had looked at this alert, and you were not sure.' : 'Nobody had looked at this alert before that.'}`;
     x.state = 'closed'; x.handled ??= s.minute;
   }
@@ -312,6 +316,23 @@ function settleAlerts(s: State, h: string, what: string): void {
 
 /** What the attacker can tell from a machine they still control. */
 const NOTICED = 'Someone from security just looked through this machine. Expect them to cut it off soon.';
+/**
+ * The one judgment about a real alert whose own machine is clean. A check, a search and a call all end here, so they can never disagree.
+ * True when something still has to be done: a stolen name, or the machine that the alert came from.
+ */
+function settleReal(s: State, x: TrueAlert): boolean {
+  x.handled = s.minute;
+  const mine = s.side === 'defender', own = mine ? storyOf(s)?.verdict?.(s, x) : undefined;
+  if (own) { prove(s, x, own); return true; }
+  const from = x.stopped || !mine ? undefined : x.source;
+  if (from && s.infected.has(from) && s.status[from] === 'compromised') {
+    x.finding = `Nobody is on ${the(x.host)}. It came from ${the(from)}. ${story(s, from)}`; x.state = 'confirmed'; x.about = from;
+    confirm(s, from); note(s, from, 'Intruder found', false); return true;
+  }
+  x.state = 'closed'; x.finding = pastText(s, x); return false;
+}
+/** What people say about a trick that they did not fall for. */
+const REFUSED: Record<string, string> = { report: 'I did not trust that email, so I sent it to you. I never opened it.', script: 'A document wanted something from me, and I closed it.', login: 'That was not me. My screen asked for a second proof, and I said no.', desk: 'Somebody rang and wanted a new key. I asked for proof, and they hung up.', push: 'My phone asked me to say yes, again and again. I never did.', 'new-phone': 'I have only one phone, and it is here. I did not add another.', 'new-number': 'Somebody sent me a new number for a manager. I did not save it.', 'odd-request': 'Somebody asked me for something strange, and I said no.', 'new-payee': 'Somebody sent me a new bank account. I did not use it.', 'big-pay': 'Somebody wanted a lot of money at once. I asked first, and I did not pay.', 'split-pay': 'Somebody wanted many small payments. I asked first, and I did not pay.' };
 type Say = (title: string, detail: string, seen?: boolean) => void;
 
 function killKeys(s: State, keys: KeyId[], say: Say, title: string, detail: string): void {
@@ -326,7 +347,12 @@ function killKeys(s: State, keys: KeyId[], say: Say, title: string, detail: stri
 function verdict(s: State, alert: TrueAlert, say: Say): void {
   const mine = s.side === 'defender';
   const own = storyOf(s)?.verdict?.(s, alert);
-  if (own) { prove(s, alert, own); return say(mine ? (alert.kind === 'notice' ? 'The warning is about your program' : `The alert is real: ${own.name ?? the(alert.host)}`) : alert.kind === 'notice' ? 'Security read about the hole' : 'Security is onto your story', mine ? own.finding : 'They asked the right person the right question. Expect them to act.', true); }
+  if (own) {
+    prove(s, alert, own);
+    // A stolen name and a taken machine are two problems, and each needs its own answer.
+    if (mine && s.infected.has(alert.host) && s.status[alert.host] === 'compromised') { const more = `The machine itself is taken as well. ${story(s, alert.host)}`; confirm(s, alert.host); note(s, alert.host, 'Intruder found', false); alert.finding += ` ${more}`; own.finding = alert.finding!; }
+    return say(mine ? (alert.kind === 'notice' ? 'The warning is about your program' : `The alert is real: ${own.name ?? the(alert.host)}`) : alert.kind === 'notice' ? 'Security read about the hole' : 'Security is onto your story', mine ? own.finding : 'They asked the right person the right question. Expect them to act.', true);
+  }
   const h = alert.host, inside = s.infected.has(h) && s.status[h] === 'compromised', seen = visible(s, h);
   const beside = !alert.real && inside;
   if (beside) { alert.beside = true; alert.finding = `The alert itself was harmless. ${innocentReason(s, alert)} But you found something else there. ${story(s, h)}`; }
@@ -337,7 +363,7 @@ function verdict(s: State, alert: TrueAlert, say: Say): void {
     return say('A false alarm', alert.finding, s.side === 'defender');
   }
   if (inside) {
-    alert.finding ??= `${alert.real && alert.stopped ? 'This try was stopped. Somebody got in another way since then. ' : ''}${story(s, h)}`;
+    alert.finding ??= `${alert.real && alert.stopped ? 'This try was stopped, and somebody got in another way. ' : ''}${story(s, h)}`;
     alert.state = 'confirmed';
     confirm(s, h);
     note(s, h, 'Intruder found', false);
@@ -345,14 +371,7 @@ function verdict(s: State, alert: TrueAlert, say: Say): void {
     return say(mine ? (beside ? `You find an intruder on ${the(h)}` : `The alert is real: ${the(h)}`) : `Security finds you on ${the(h)}`, mine ? alert.finding! : NOTICED, seen);
   }
   // The records name the machine it came from, and somebody may still be sitting there.
-  const from = alert.stopped || !mine ? undefined : alert.source;
-  if (from && s.infected.has(from) && s.status[from] === 'compromised') {
-    alert.finding = `Nobody is on ${the(h)}. It came from ${the(from)}. ${story(s, from)}`; alert.state = 'confirmed'; alert.about = from;
-    confirm(s, from); note(s, from, 'Intruder found', false);
-    return say(`The alert is real, and it leads to ${the(from)}`, alert.finding, seen);
-  }
-  alert.state = 'closed';
-  alert.finding = pastText(s, alert);
+  if (settleReal(s, alert)) return say(`The alert is real, and it leads to ${the(alert.about!)}`, alert.finding!, seen);
   if (s.side === 'attacker') alarm(s, 2, `security followed an alert about ${the(h)}`); else addHeat(s, 3 * s.tuning.heat);
-  return say(`Someone tried ${the(h)}`, alert.finding, s.side === 'defender');
+  return say(`Someone tried ${the(h)}`, alert.finding!, s.side === 'defender');
 }

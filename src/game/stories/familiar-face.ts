@@ -1,4 +1,4 @@
-import { clock as at, answered, explain, moment, span as clock, type State } from '../state';
+import { clock as at, answered, moment, span as clock, type State } from '../state';
 import { whoLong } from '../names';
 import type { Story } from '../story';
 import type { GameView } from '../types';
@@ -133,7 +133,10 @@ export const familiarFace: Story = {
     { id: 'recall:bank', family: 'recall-money', group: 'recover', to: 'fin-01', label: 'Ask the bank to call the money back', why: 'Banks can often stop a fresh payment. Every minute lowers the chance.', lesson: 'T1657', minutes: 12, disruption: 0, spot: ['fin-01', 'person'], shown: (s) => s.alerts.some((a) => a.kind === 'big-pay' || a.kind === 'split-pay'),
       run: (s, say) => {
         if (s.facts.has('paid') && !s.facts.has('gone')) { for (const f of ['paid', 'big', 'parts', 'calm']) s.facts.delete(f); expose(s); s.facts.add('saved'); for (const a of s.alerts) if (a.real && a.state === 'new') { a.state = 'confirmed'; a.handled = s.minute; a.finding = `${FAKE} The bank stopped the payment in time.`; a.cure = 'warn:finance'; } say('The bank stops the payment', `The money was still on its way, and it is coming home. ${FAKE}`, 'money-back'); }
-        else { explain(s, ['big-pay', 'split-pay', 'new-payee'], 'The bank checked the payment from {t}, and it belongs to somebody real.', 'The payment never left. Somebody said no in time.'); say('The bank finds nothing to stop', 'Every payment of the last hours belongs to somebody real.'); }
+        else {
+          const gone = s.facts.has('gone'), r = answered(s, PAID, { mine: () => 'The bank checked the payment from {t}, and it belongs to somebody real.', tried: () => 'The payment never left. Somebody said no in time.', over: () => (gone ? 'The money went through other accounts, and no bank can call it back.' : 'That was the stranger, and no money is on its way any more.') });
+          say(gone && r.over ? 'The bank is too late' : 'The bank finds nothing to stop', [r.honest && `The bank checked ${r.honest}, and that belongs to somebody real.`, r.false && (r.over ? `As for ${r.false}, ${gone ? 'the money is gone for good' : 'no money is on its way any more'}.` : `As for ${r.false}, nothing ever left.`)].filter(Boolean).join(' ') || 'Every payment of the last hours belongs to somebody real.');
+        }
       },
       want: (v) => { const pay = v.alerts.find((a) => a.state === 'new' && MONEY.test(a.title)); return pay ? 960 : 5; },
       words: { ask: 'A payment looks wrong, and it already left. What do you do?', hint: 'The bank can still stop a fresh payment. Ring them before you do anything else.', good: ['The first hour is when banks can still help.', 'You went for the money and not for the blame.'], weak: ['The bank needs a payment to stop, and you do not know of one.', 'It costs goodwill when nothing is wrong.'], because: 'a fresh payment can still be stopped' } },
@@ -150,6 +153,9 @@ export const familiarFace: Story = {
   settle: (s) => {
     for (const a of s.alerts) if (a.state === 'confirmed' && a.cure) {
       a.cure = cureFor(s);
+      // What the card says about the money keeps up with the money.
+      const money = s.facts.has('gone') ? 'The money is gone.' : s.facts.has('paid') ? 'A payment has already been made.' : s.facts.has('saved') ? 'The bank sent the money back.' : 'No money has left yet.';
+      a.finding = a.finding?.replace(/No money has left yet\.|A payment has already been made\.|The bank sent the money back\.|The money is gone\./, money);
       if (a.cure === 'warn:finance' && s.facts.has('warned')) { a.state = 'closed'; a.finding += ' Everyone in finance knows the trick now, so there is nothing left to do here.'; }
     }
   },

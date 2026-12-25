@@ -63,7 +63,7 @@ function look(s: State, a: Act): Evidence | undefined {
   if (a.kind === 'check') {
     const alert = s.alerts.find((x) => x.id === a.id.slice(6))!, x = after(alert), k = byKind(alert), tr = TRACES[alert.kind as AlertKind], letter = letterFor(s, alert), lines = [...k.ordinary];
     if (!alert.real) lines.push({ ...k.odd, because: said(harmlessFor(s, alert).why, alert), ...(x.beside ? { plain: true } : {}) });
-    else lines.push({ ...k.odd, because: alert.stopped && x.state === 'confirmed' ? 'This try was stopped. Somebody got in another way since then.' : alert.stopped || x.state === 'closed' ? (alert.stopped ? 'It was a real attempt, and it was stopped before anyone got in.' : 'It was real, and nobody is on this machine now.') : tr.bad });
+    else lines.push({ ...k.odd, because: alert.stopped && x.state === 'confirmed' ? 'This try was stopped, and somebody got in another way.' : alert.stopped || x.state === 'closed' ? (alert.stopped ? 'It was a real attempt, and it was stopped before anyone got in.' : 'It was real, and nobody is on this machine now.') : tr.bad });
     if (s.day.marks?.includes(alert.kind)) lines.unshift({ what: `note for today: ${DAY_LINE[s.day.id] ?? s.day.title.toLowerCase()}`, usual: 'only today' });
     const intruder = x.state === 'confirmed' || wasIn(alert.host);
     // The trail can lead to another machine, and then its records are the ones that tell the story.
@@ -77,8 +77,10 @@ function look(s: State, a: Act): Evidence | undefined {
     const lines: Line[] = [0, 1, 2, 3].map((i) => STARTERS[(pick + i) % STARTERS.length]).map(([what, usual]) => ({ who: cap(the(to)), what, usual }));
     for (const x of s.alerts) if (x.host === to && x.state === 'new' && !found && !gap) lines.push({ ...byKind(x).odd, because: after(x).finding ?? 'Nothing came of it.' });
     if (found) lines.push(STRANGER, ...spots(s, to));
+    // A clean machine can still hold a real alert, and the search says what the check would say.
+    const was = found || gap ? [] : s.alerts.filter((x) => x.host === to && x.state === 'new' && x.real), leads = was.some((x) => after(x).state === 'confirmed'), over = !leads && was.some((x) => !x.stopped);
     if (gap) lines.push({ who: cap(the(to)), what: 'some pages of the diary are missing', usual: 'the diary has no gaps', odd: true, because: 'Somebody or something erased them. That proves nothing yet.' });
-    return { kind: 'search', where, ...(who ? { who } : {}), lines, leads: found ? 'intruder' : gap ? 'unclear' : 'harmless', says: told.detail };
+    return { kind: 'search', where, ...(who ? { who } : {}), lines, ...(over ? { over: true } : {}), leads: found || leads ? 'intruder' : gap ? 'unclear' : was.length ? 'tried' : 'harmless', says: told.detail };
   }
   if (a.kind === 'hunt') {
     const zone = a.id.slice(5), found = alive(s).filter((h) => host(h).segment === zone && wasIn(h)), quiet = Object.keys(s.status).filter((h) => host(h).segment === zone && !found.includes(h) && !['isolated', 'encrypted'].includes(s.status[h])).slice(0, 6);

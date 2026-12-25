@@ -193,7 +193,7 @@ function backups(s: State): string {
 
 function defenderMoments(s: State, winner: Side, work: number, reason: Reason): void {
   // Knowing and not acting costs more than never having seen it, so say which one it was.
-  const known = [...s.knewAt].filter(([h, at]) => s.infected.has(h) && !s.cutAt.has(h) && s.minute - at >= 10)
+  const known = [...s.knewAt].filter(([h, at]) => s.infected.has(h) && !s.cutAt.has(h) && s.minute - at >= 10 && !cuts(s).some((e) => e.effects[0].host === h))
     .map(([h, at]) => ({ h, at, since: new Set(s.hops.filter((x) => x.from === h && x.minute > at).map((x) => x.to)).size })).sort((a, b) => b.since - a.since);
   for (const { h, at, since } of known.slice(0, 2)) moment(s, { minute: at, title: `You knew about ${the(h)}, and left it connected`, learn: 'network-isolation', good: false, weight: 10 + since, tag: `knew:${h}`,
     lesson: `At ${clock(at)} you had proof of an intruder on ${the(h)}. It was still connected ${span(s.minute - at)} later. ${since ? `From there they reached ${plural(since, 'more machine')}.` : 'Cutting it off takes a few minutes.'}` });

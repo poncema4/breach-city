@@ -127,12 +127,16 @@ export const helpDeskCall: Story = {
   },
   verdict: (s, a) => {
     if (!a.real || a.stopped || !['desk', 'push', 'new-phone', 'role', 'login', 'copy', 'bulk', 'account'].includes(a.kind)) return undefined;
-    if (s.facts.has('admin') && ['itd-01', 'itd-02', 'vault', 'data', 'partner', 'jump'].includes(a.host)) return { finding: STOLEN, name: 'a stolen login', cure: 'signout:admins', said: 'I got a very tired call from Ruben, so I gave him new keys. That was Ruben, right?', then: () => s.facts.add('seen-admin') };
-    if (s.facts.has('clerk')) return { finding: `${FAKE} Yusuf's login. Somebody asked the help desk for it on the phone.`, name: 'a stolen login', cure: 'signout:admins', said: 'Yusuf rang because he was locked out. He sounded a bit different, now that you say it.' };
+    if (s.facts.has('admin') && ['itd-01', 'itd-02', 'vault', 'data', 'partner', 'jump'].includes(a.host)) return { finding: STOLEN, name: 'a stolen login', cure: 'signout:admins', said: RUBENS[a.host], then: () => s.facts.add('seen-admin') };
+    if (s.facts.has('clerk')) return { finding: `${FAKE} Yusuf's login. Somebody asked the help desk for it on the phone.`, name: 'a stolen login', cure: 'signout:admins', said: YUSUFS[a.host] };
     return undefined;
   },
   ring: { move: 'ring:ruben', kinds: ['desk', 'push', 'new-phone', 'role', 'account'] },
   proven: (s) => (s.facts.has('admin') && s.facts.has('seen-admin') ? { kind: 'login', host: 'vault', finding: STOLEN, cure: 'signout:admins' } : undefined),
+  settle: (s) => {
+    if (!s.facts.has('admin')) s.facts.delete('seen-admin');
+    for (const a of s.alerts) if (a.state === 'confirmed' && a.cure === 'signout:admins' && !s.facts.has(a.finding?.startsWith(STOLEN) ? 'admin' : 'clerk')) { a.state = 'closed'; a.finding += ' That login is dead by now.'; }
+  },
   stolen: ['itd-02', 'vault'],
   falseAlarms: [['desk', ['itd-01']], ['push', ['itd-02', 'itd-03', 'fin-04']], ['new-phone', ['itd-02', 'itd-03']], ['login', ['itd-03', 'fin-04', 'jump']], ['copy', ['data', 'files']], ['role', ['vault']], ['report', ['itd-02', 'fin-04']], ['cloudkey', ['data', 'build']], ['web', ['itd-01', 'itd-03']]],
   outage: (s) => (s.phonesFrozen ? 1 : 0),
@@ -164,6 +168,9 @@ export const helpDeskCall: Story = {
     { id: 'cloud-permissions', text: 'One account should never be able to crown itself.', because: 'one stolen login should not reach everything' }],
   fits: ['desk-checks', 'phishing-resistant', 'cloud-permissions', 'segmentation', 'logging', 'incident-response', 'immutable-backups', 'edr'],
 };
+/** What each of them says when a stranger has used the name of Ruben or Yusuf. */
+const RUBENS: Record<string, string> = { 'itd-01': 'I got a very tired call from Ruben, so I gave him new keys. That was Ruben, right?', 'itd-02': 'My phone is right here, and I never asked for any of this.', partner: 'Ruben rang us at night, and he knew every answer. Was that not Ruben?' };
+const YUSUFS: Record<string, string> = { 'itd-01': 'Yusuf rang because he was locked out. He sounded a bit different, now that you say it.', 'itd-02': 'That was not me. Theo says that Yusuf rang him.', 'fin-04': 'I never rang the help desk.' };
 /** The ways to Ruben's login, by the title of the step that worked. */
 const OPENS = helpDeskCall.steps.filter((x) => x.gives.includes('admin')).map((x) => x.title);
 const STOLEN = `${FAKE} Ruben's administrator login. The help desk or a tired tap gave it away.`;
