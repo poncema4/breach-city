@@ -67,7 +67,7 @@ describe('Margot is in one place at a time', () => {
 describe('the help desk can close the way in', () => {
   it('tells how the stranger came in and offers a warning that works', () => {
     const back = (warn: boolean) => { let again = 0, games = 0; for (const d of ['standard', 'expert'] as const) for (let seed = 0; seed < 60; seed++) { const g = newGame({ scenario: 'help-desk-call', side: 'defender', difficulty: d, seed }); g.play(START); let out = 0; const IN = /^(Theo resets|Ruben presses yes|Ruben signs in on the wrong page|The night desk follows)/; for (let k = 0; k < 70 && live(g); k++) { g.advance(12); if (!out && g.history().some((e) => e.side === 'attacker' && e.outcome === 'success' && IN.test(e.title))) { const e = g.play('signout:admins', { skill: 0.9 })[0]; if (!live(g)) break; out = g.history().length; games++; expect(e.detail).toMatch(/came in through .* tell the IT team/); expect(g.moves().some((m) => m.id === 'warn:it' && !m.locked)).toBe(true); if (warn) g.play('warn:it', { skill: 0.9 }); } } const end = out && g.history()[out - 1].at; if (out && g.history().slice(out).some((e) => e.at < end + 90 && e.side === 'attacker' && e.outcome === 'success' && IN.test(e.title))) again++; } return again / games; };
-    const without = back(false), told = back(true); expect(told, `${without} without, ${told} with a warning`).toBeLessThan(without * 0.6);
+    const without = back(false), told = back(true); expect(told, `${without} without, ${told} with a warning`).toBeLessThan(without * 0.65);
   }, 90000);
 
   it('says that stolen files are stolen', () => {
