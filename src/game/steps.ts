@@ -81,8 +81,8 @@ export function finishStep(s: State, a: Act): void {
   emit(s, 'attacker', x.outcome ?? 'success', { title: say(s, x.title), detail: doubt(s, a) + say(s, x.detail), from: a.from, to: a.to, lesson: x.lesson, show: x.show, effects, ...(effects.some((e) => e.status !== 'compromised') ? { seen: true } : {}) });
   if (x.missing) worked(s, x.missing.by, x.missing.title, say(s, x.missing.what), x.missing.weight);
   if (x.heat) addHeat(s, x.heat);
-  // Beginners get a sign of every step that counts. What they make of it is up to them.
-  if (x.alert) noticed(s, a, x.alert.kind, x.alert.at, s.side === 'defender' && s.difficulty === 'guided' && x.noise > 0); else if (s.side === 'attacker') rise(s, x.noise, dayHeat(s, a), a.label, a.from === 'internet'); else addHeat(s, [0.5, 3, 7, 14][x.noise] * s.tuning.heat * dayHeat(s, a));
+  // Beginners get a sign of every step that counts. What they make of it is up to them. After a stranger was thrown out once, everybody looks twice.
+  if (x.alert) noticed(s, a, x.alert.kind, x.alert.at, s.side === 'defender' && (s.difficulty === 'guided' && x.noise > 0 || !!x.entry && s.facts.has('thrown-out'))); else if (s.side === 'attacker') rise(s, x.noise, dayHeat(s, a), a.label, a.from === 'internet'); else addHeat(s, [0.5, 3, 7, 14][x.noise] * s.tuning.heat * dayHeat(s, a));
 }
 
 /** Clean work makes less noise, clumsy work makes a lot more. At 0.5 nothing changes. */

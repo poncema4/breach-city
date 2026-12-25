@@ -33,7 +33,7 @@ const PAGES: Page[] = [
     h('p', { class: 'lead' }, 'You are the blue team. Find the intruder and push them out while the company keeps working.'),
     steps([
       ['Spend your points', 'Before anything happens you buy a few defenses. You cannot afford them all, so think about where this attack would go.'],
-      ['Let time run', 'Use the buttons at the top to run, speed up or pause. The game stops by itself when something important happens.'],
+      ['Let time run', 'Use the buttons at the top to run, speed up or pause. On Guided the game pauses at every alert, and on the other levels at the serious ones.'],
       ['Work the alerts', 'Some are real and some are false alarms. Read the records, search with the torch, or call the person. Cut a machine off at once when it is urgent.'],
       ['Clean up', 'Rebuild what was taken, change the stolen passwords, and make sure nobody is left inside.'],
       ['Hold out', 'You win when the attackers give up, or when outside experts arrive at the hour beside the clock. You lose when the attackers reach their goal, or when too much work is lost. The game warns you twice before that.'],

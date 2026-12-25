@@ -15,6 +15,8 @@ export interface TutorialStage {
   /** Selects the building where it begins, with its panel. */
   open(): void;
   begin(side: 'attacker' | 'defender'): void;
+  /** Told at every step, so that the page can go on from there after it was loaded again. */
+  step?(n: number): void;
   tab(t: 'story' | 'moves'): void;
   end(next: 'attack' | 'defend' | 'look' | 'stop'): void;
 }
@@ -76,7 +78,7 @@ export function createTutorial(root: HTMLElement) {
   function close() { at = -1; stage = undefined; host = null; el.remove(); card.remove(); el.append(card); root.removeAttribute('data-tutorial'); root.removeAttribute('data-bare'); back?.focus({ preventScroll: true }); }
   function go(n: number) {
     if (!stage) return; if (n >= list.length) { finish('stop'); return; }
-    at = n; const s = list[n], last = n === list.length - 1; since = performance.now(); s.enter?.(stage); if (at !== n) return; then = stage.probe(); if (s.tab) stage.tab(s.tab); root.toggleAttribute('data-bare', !!s.bare);
+    at = n; const s = list[n], last = n === list.length - 1; since = performance.now(); stage.step?.(n); s.enter?.(stage); if (at !== n) return; then = stage.probe(); if (s.tab) stage.tab(s.tab); root.toggleAttribute('data-bare', !!s.bare);
     const say = (w: Words) => (typeof w === 'string' ? w : w(then!)); title.textContent = say(s.title); text.textContent = say(s.text); next.textContent = say(s.next ?? 'Next'); card.toggleAttribute('data-quiet', !!s.quiet); next.hidden = !!s.until || last; wait.hidden = !s.until; ends.hidden = !last; skip.hidden = last; count.textContent = `${n + 1} of ${list.length}`; card.classList.remove('in'); void card.offsetWidth; card.classList.add('in');
     // Longer words make a taller card. It slides to its new place from inside the screen, never from below the edge.
     const m = /translate\((-?\d+)px, ?(-?\d+)px\)/.exec(card.style.transform), over = m && !card.hasAttribute('data-inline') ? Number(m[2]) + card.offsetHeight - (innerHeight - 8) : 0;
@@ -90,7 +92,7 @@ export function createTutorial(root: HTMLElement) {
   }
   return {
     get on() { return at >= 0; },
-    start(s: TutorialStage) { if (at >= 0) return; list = STEPS(); stage = s; back = document.activeElement as HTMLElement | null; root.append(el); root.toggleAttribute('data-tutorial', true); go(0); this.place(); },
+    start(s: TutorialStage, from = 0) { if (at >= 0) return; list = STEPS(); stage = s; back = document.activeElement as HTMLElement | null; root.append(el); root.toggleAttribute('data-tutorial', true); go(Math.max(0, Math.min(from, list.length - 1))); this.place(); },
     stop() { if (at >= 0) close(); },
     /** Called on every frame: goes on when the visitor has done it, and keeps the card next to what it is about. */
     place() {

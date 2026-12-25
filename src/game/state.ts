@@ -108,7 +108,7 @@ export interface State {
   /** Machines that were entered from outside, in order. */
   doors: string[];
   /** Minutes with a big lever pulled: in a row, and in the whole game. */
-  shutFor: number; shutAll: number; /** How often the company has warned that too much work is lost. */ workTold: number;
+  shutFor: number; shutAll: number; /** How often the company has warned that too much work is lost. */ workTold: number; /** A big door is shut in this minute. */ shutNow?: boolean;
   /** The job that the defender is doing while time runs. */
   atWork?: Act;
   wiped: Set<string>;

@@ -196,7 +196,8 @@ function run(s: State, minutes: number, stop: () => boolean = () => false): void
     if (s.side === 'defender') {
       tellWork(s);
       const big = s.bridgeUp || s.outsideBlocked || s.portUp || s.paymentsHeld, own = !!storyOf(s)?.held?.(s);
-      if (big || own) s.deadline++;
+      s.shutNow = big || own;
+      if (s.shutNow) s.deadline++;
       // A door that has to stay shut until a fix is out is good work, and nobody is told off for it.
       if (big || own && !storyOf(s)?.advised?.(s)) tellShut(s); else s.shutFor = 0;
     }
@@ -209,7 +210,8 @@ function run(s: State, minutes: number, stop: () => boolean = () => false): void
     // Alarms like company, so a real one sometimes arrives beside one that means nothing.
     for (const a of s.arriving.filter((x) => x.minute <= s.minute)) { deliver(s, a); if (s.side === 'defender' && s.roll() < 0.3) falseAlarm(s); }
     s.arriving = s.arriving.filter((x) => x.minute > s.minute);
-    const quiet = s.defenses.has('logging') ? 0.45 : 1;
+    // Fewer people are at work behind shut doors, so fewer harmless things happen.
+    const quiet = (s.defenses.has('logging') ? 0.45 : 1) * (s.side === 'defender' && s.shutNow ? 0.45 : 1);
     if (s.roll() < (s.tuning.noise * quiet) / 60) { falseAlarm(s); if (s.side === 'defender' && s.roll() < 0.15) falseAlarm(s); }
     if (s.side === 'defender') computerAttacks(s); else { computerDefends(s); tellBar(s); }
     if (s.side === 'defender') storyOf(s)?.settle?.(s);

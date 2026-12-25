@@ -14,6 +14,11 @@ export const reopens = (m: Move) => m.side === 'defender' && /^unshield/.test(m.
 /** Roads close by hand. Updates, phones and everything that opens again need a rule. */
 export const byHand = (m: Move) => m.group === 'contain' && !['updates', 'phones'].includes(roadOf(m));
 
+/** What a card of a rule shows: the thing it talks about, and its size when that is a word on the card. */
+const THING: Record<string, string> = { Van: 'gate-truck-2', Truck: 'gate-truck-1', Cart: 'rule-cart', Cabin: 'gate-cabin-1', Basket: 'rule-basket', Bench: 'rule-bench', Ferry: 'gate-boat-3', Tug: 'gate-boat-1', Raft: 'rule-raft', bridge: 'gate-truck-1', cables: 'gate-cabin-1', outside: 'gate-boat-2', money: 'gate-pay-1', updates: 'rule-parcel', phones: 'rule-phone' };
+const SIZE: Record<string, number> = { Small: 0.55, Medium: 0.78, Large: 1 };
+const looksLike = (tags: string[], road: Road) => `--pic:url("${PICS[`../art/${THING[tags.find((t) => THING[t]) ?? road]}.webp`] ?? ''}");--big:${SIZE[tags.find((t) => SIZE[t]) ?? ''] ?? 1}`;
+
 /* Closing: a barrier, traffic with gaps, and a span that must be empty before it moves. */
 export const SPAN = { gate: 178, from: 190, to: 410, end: 660 }, HALF = 21;
 /** Gaps between vehicles in units of road. Some are always wide enough to drop the barrier. */
@@ -50,7 +55,7 @@ export const ruleRight = (p: Rule, set: number[]) => p.carts.every((c) => fitsRu
 export const ruleSkill = (tries: number) => [1, 0.72, 0.5, 0.3][Math.min(3, tries)];
 
 /* Everything you see here is a picture of a Blender model, made by art/tools/gate.py. The numbers are the places in the drawing that each one was photographed for. */
-const PICS = import.meta.glob<string>('../art/gate-*.webp', { eager: true, query: '?url', import: 'default' });
+const PICS = import.meta.glob<string>('../art/{gate,rule}-*.webp', { eager: true, query: '?url', import: 'default' });
 const pic = (name: string, x: number, y: number, w: number, z: number) => `<image href="${PICS[`../art/gate-${name}.webp`] ?? ''}" x="${x}" y="${y}" width="${w}" height="${z}" preserveAspectRatio="none"/>`;
 const CAR = {
   bridge: (i: number) => pic(`truck-${i}`, -30, -44, 60, 49), cables: (i: number) => pic(`cabin-${i}`, -30, -64, 60, 70),
@@ -137,7 +142,7 @@ export function dryRun(seed: number, level: 0 | 1 | 2, road: Road): Rule { retur
 function open(job: ToolJob, stage: HTMLElement, done: Parameters<Tool['open']>[2], road: Road) {
   const face = RULES[turn('rule', job.seed, 3)], stops = job.move.group === 'contain'; if (face === 'dry') return dry(job, stage, done, road);
   const p = rule(job.seed, LEVELS[job.level], road), live = job.level !== 'expert', set = p.wheels.map(() => 0); let tries = 0;
-  const b = bench(job, stage, done, `rule b-${face}`, `${face === 'plates' ? SAY[road][1].replace('Set the wheels so that', 'Choose words so that') : SAY[road][1]} "Any" lets everything through that line.`.replace('lets everything through that line', 'means that it does not matter')), carts = p.carts.map((c) => h('li', { class: 'c-cart', 'data-flag': c.good }, h('i', { class: 'c-flag' }), ...c.tags.map((t, i) => h(i ? 'span' : 'b', {}, t)), h('span', { class: 'sr' }))), list = h('ul', { class: 'c-carts', 'data-live': live, 'data-hold': stops, 'aria-label': SAY[road][0] }, ...carts);
+  const b = bench(job, stage, done, `rule b-${face}`, `${face === 'plates' ? SAY[road][1].replace('Set the wheels so that', 'Choose words so that') : SAY[road][1]} "Any" lets everything through that line.`.replace('lets everything through that line', 'means that it does not matter')), carts = p.carts.map((c) => h('li', { class: 'c-cart', style: looksLike(c.tags, road), 'data-flag': c.good }, h('i', { class: 'c-flag' }), ...c.tags.map((t, i) => h(i ? 'span' : 'b', {}, t)), h('span', { class: 'sr' }))), list = h('ul', { class: 'c-carts', 'data-live': live, 'data-hold': stops, 'aria-label': SAY[road][0] }, ...carts);
   const pull = (i: number, v: number) => { if (b.over || v === set[i]) return; const before = score(); set[i] = v; job.sound.tap(); shows[i](); update(); if (live && score() > before) b.progress(); }, score = () => p.carts.filter((c) => fitsRule(c, p, set) === c.good).length, shows: (() => void)[] = [];
   const wheels = p.wheels.map((w, i) => {
     if (face === 'plates') { const chips = w.values.map((v, k) => h('button', { class: 'c-chip', role: 'radio', 'aria-checked': 'false', 'aria-label': `${w.name}: ${v}`, onclick: () => pull(i, k) }, v)); shows[i] = () => chips.forEach((c, k) => c.setAttribute('aria-checked', String(k === set[i]))); return h('div', { class: 'c-col', role: 'radiogroup', 'aria-label': w.name }, h('b', {}, w.name), ...chips); }
@@ -162,7 +167,7 @@ function open(job: ToolJob, stage: HTMLElement, done: Parameters<Tool['open']>[2
 /** The rule is written already. Before it goes live, somebody has to say what it will catch. */
 function dry(job: ToolJob, stage: HTMLElement, done: Parameters<Tool['open']>[2], road: Road) {
   const p = dryRun(job.seed, LEVELS[job.level], road), stops = job.move.group === 'contain', b = bench(job, stage, done, 'rule b-dry', `Try the rule on paper first. Touch every ${SAY[road][0].toLowerCase().replace(/s$/, '')} that it will ${stops ? 'stop' : 'let through'}, and no other. Then switch it on.`), got = p.carts.map(() => false); let tries = 0;
-  const carts = p.carts.map((c, i) => h('button', { class: 'c-cart', 'aria-pressed': 'false', 'aria-label': c.tags.join(', '), onclick: () => { if (b.over) return; got[i] = !got[i]; carts[i].setAttribute('aria-pressed', String(got[i])); carts[i].classList.toggle('in', got[i]); carts[i].classList.remove('fine'); job.sound.tap(); if (got[i] === p.carts[i].good) b.progress(); tell(); } }, ...c.tags.map((t, k) => h(k ? 'span' : 'b', {}, t)))), list = h('div', { class: 'c-carts' }, ...carts);
+  const carts = p.carts.map((c, i) => h('button', { class: 'c-cart', style: looksLike(c.tags, road), 'aria-pressed': 'false', 'aria-label': c.tags.join(', '), onclick: () => { if (b.over) return; got[i] = !got[i]; carts[i].setAttribute('aria-pressed', String(got[i])); carts[i].classList.toggle('in', got[i]); carts[i].classList.remove('fine'); job.sound.tap(); if (got[i] === p.carts[i].good) b.progress(); tell(); } }, ...c.tags.map((t, k) => h(k ? 'span' : 'b', {}, t)))), list = h('div', { class: 'c-carts' }, ...carts);
   const words = p.wheels.map((w, i) => h('div', { class: 'c-word', 'data-any': p.answer[i] === 0 }, h('b', {}, w.name), h('span', {}, p.answer[i] ? w.values[p.answer[i]] : 'does not matter'))), state = h('p', { class: 'c-state', role: 'status' }), go = h('button', { class: 'k-key b-main', onclick: () => commit() }, 'Switch it on'), tell = () => { const n = got.filter(Boolean).length; state.textContent = n ? `${n} marked` : 'Nothing marked yet'; go.disabled = !n; };
   const commit = () => { if (b.over) return; const wrong = p.carts.findIndex((c, i) => c.good !== got[i]); if (wrong >= 0) { tries++; job.sound.bad(); shake(b, list); b.say(got[wrong] ? `One marked card does not fit the rule. Every word of the rule has to be on the card.` : 'The rule catches one more that you did not mark.'); if (tries >= 3) b.after(900, () => b.stuck()); return; } list.classList.add('sent'); b.end(b.grade(ruleSkill(tries)), 'You knew what the rule does before it was live. Most trouble with new rules comes from what they catch by accident.', 1100); };
   b.root.append(h('div', { class: 'c-rule' }, ...words), list, h('div', { class: 'k-row b-foot' }, state, go)); tell(); guide(b, list, [18, 30], 'press'); carts[0].focus({ preventScroll: true });
