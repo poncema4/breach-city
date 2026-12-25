@@ -124,7 +124,7 @@ export const familiarFace: Story = {
           else say('Margot is busy, and all is well', r.count ? `"Yes, I know about ${r.honest}. Thank you for asking." She means it.` : '"No, nothing unusual from my side. Thank you for asking." She means it.', 'call');
         }
       },
-      want: (v) => { const odd = v.alerts.filter((a) => a.state === 'new' && /request|new number|payment|bank account/i.test(a.title)); return odd.length ? 930 : 20; },
+      want: (v) => { const odd = v.alerts.filter((a) => a.state === 'new' && /request|new number|payment|bank account/i.test(a.title)); return odd.some((a) => a.ring) ? 930 : odd.length ? 5 : 20; }, // nobody rings a plane twice
       words: { ask: 'Somebody is writing in Margot\'s name. How do you find out if it is her?', hint: 'Only one person knows if Margot really asked for this. Ring her on the number you already have.', good: ['You asked the only person who could know.', 'One call beat a whole afternoon of guessing.'], weak: ['Margot is busy, and nothing pointed at her.', 'A good habit without a reason today.'], because: 'she can settle it in one minute' } },
     { id: 'hold:payments', family: 'hold-payments', group: 'contain', to: 'fin-01', label: 'Pause all outgoing payments', why: 'Nothing leaves until you say so. Suppliers and drivers wait for their money too.', lesson: 'two-approvers', minutes: 3, disruption: 2, spot: ['fin-01', 'person'], shown: (s) => !s.paymentsHeld,
       run: (s, say) => { s.paymentsHeld = true; say('You pause every payment', 'Money stays in the company for now. Finance starts to get phone calls.'); },
@@ -147,7 +147,7 @@ export const familiarFace: Story = {
     { id: 'warn:finance', family: 'warn-people', group: 'contain', to: 'fin-05', label: 'Tell finance about fake voices and faces', why: 'People who know the trick ask one more question. It takes a short meeting.', lesson: 'deepfakes', minutes: 20, disruption: 1, spot: ['fin-05', 'person'], shown: (s) => !s.facts.has('warned'),
       run: (s, say) => { s.facts.add('warned'); say('Finance knows the trick now', 'You show them a fake video of yourself. The room goes very quiet, and everyone writes down the call-back number.'); },
       want: (v) => (v.alerts.some((a) => a.finding?.includes(FAKE)) ? 760 : v.minute < 60 ? 110 : 60),
-      words: { ask: 'The trick may come back with a new name. How do you prepare people?', hint: 'Tell finance what happened. People who know the trick ask one more question.', good: ['The next fake Margot meets people who know.', 'Ten minutes of talking protects better than a new program.'], weak: ['Always useful, and something was more urgent.', 'Good advice at a busy moment.'], because: 'the same trick will come again' } },
+      words: { ask: 'Voices and faces can be faked, and that can come at any time. How do you prepare people?', hint: 'Tell finance about fake voices and faces. People who know the trick ask one more question.', good: ['A fake Margot meets people who know.', 'Ten minutes of talking protects better than a new program.'], weak: ['Always useful, and something was more urgent.', 'Good advice at a busy moment.'], because: 'that trick can come at any time' } },
   ],
   verdict: (s, a) => {
     if (!['odd-request', 'new-number', 'new-payee', 'big-pay', 'split-pay'].includes(a.kind) || !a.real || a.stopped || !inTouch(s) && !['exe-01', 'itd-01'].includes(a.host)) return undefined;

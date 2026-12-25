@@ -27,6 +27,7 @@ export function takenAway(s: State, m: Act): string | undefined {
   if (m.from && m.from !== 'internet' && s.status[m.from] === 'isolated') return `Security cut off ${the(m.from)}, so you cannot do this from there any more.`;
   if (m.from && m.from !== 'internet' && !s.infected.has(m.from) && s.everInfected.has(m.from)) return `Security rebuilt ${the(m.from)}, and your way in went with it.`;
   if (m.to && s.status[m.to] === 'isolated') return `${cap(the(m.to))} was taken off the network.`;
+  if (m.key && !s.keys.has(m.key) && m.key === s.ended) return `Old passwords ended today, so ${small(KEYS[m.key].name)} opens nothing now.`;
   if (m.key && !s.keys.has(m.key)) return `Security changed the password, so ${small(KEYS[m.key].name)} opens nothing now.`;
   return undefined;
 }
@@ -50,7 +51,7 @@ export function newsFor(s: State, b: Before, now: Act[]): News[] {
     if (s.facts.has('public') && !b.facts.includes('public')) out.push({ title: 'The hole is in the news', text: 'The supplier warned everyone. A fix will follow in a few hours, and then your window closes.' });
     if (s.facts.has('fix-out') && !b.facts.includes('fix-out')) out.push({ title: 'The fix is out', text: 'The supplier published it. As soon as they install it, the window is a wall.' });
     const dead = b.keys.filter((k) => !s.keys.has(k));
-    if (dead.length) out.push({ title: dead.includes('spare') || dead.includes('contractor') ? 'Security closed an account you used' : 'Security changed the locks', text: `${cap(listed(dead.map((k) => small(KEYS[k].name))))} ${dead.length === 1 ? 'opens' : 'open'} nothing now. Machines you already hold stay yours.`, ...labels((m) => !!m.key && dead.includes(m.key)) });
+    if (dead.length) out.push({ title: dead.includes('spare') || dead.includes('contractor') ? 'Security closed an account you used' : dead.every((k) => k === s.ended) ? 'Old passwords ended today' : 'Security changed the locks', text: `${cap(listed(dead.map((k) => small(KEYS[k].name))))} ${dead.length === 1 ? 'opens' : 'open'} nothing now. Machines you already hold stay yours.`, ...labels((m) => !!m.key && dead.includes(m.key)) });
     if (s.bridgeUp && !b.bridge) out.push({ title: 'The server bridge is up', text: 'Nothing crosses between the offices and the servers until they lower it.', ...labels((m) => m.group === 'spread') });
     if (!s.bridgeUp && b.bridge) out.push({ title: 'The server bridge is down again', text: 'You can cross to the servers once more.' });
     if (s.outsideBlocked && !b.outside) out.push({ title: 'The way outside is blocked', text: 'Your orders reach nothing except the cloud until they open it again.' });
