@@ -87,6 +87,9 @@ function computerDefends(s: State): void {
   if (!s.portUp) s.portUntil = undefined; else s.portUntil ??= s.minute + 150;
   const lower = s.portUntil !== undefined && s.minute >= s.portUntil && defendMoves(s).find((m) => m.id === 'lower-port');
   if (lower) { s.defendJob = { act: lower, doneAt: s.minute + lower.minutes }; return; }
+  // Customs waits at the partner door as well. Once the hole is closed there is no reason left to keep it shut.
+  const open = s.facts.has('shielded') && s.facts.has('fixed') && defendMoves(s).find((m) => m.id === 'unshield:partner');
+  if (open && !open.locked && s.minute >= s.defendIdleUntil) { s.defendJob = { act: open, doneAt: s.minute + open.minutes }; return; }
   // The same goes for a server that everybody needs. After two hours somebody sets it up again.
   if (varied(s) && s.minute >= s.defendIdleUntil) {
     const needed = Object.keys(s.status).find((h) => s.status[h] === 'isolated' && disruptionOf(h) >= 2 && s.minute - (s.cutAt.get(h) ?? s.minute) > 120), rebuild = needed && defendMoves(s).find((m) => m.id === `restore:${needed}`);

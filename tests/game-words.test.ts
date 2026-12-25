@@ -40,6 +40,7 @@ const words = (g: Game, name: string): string[] => {
   say(/The window is closed/, !defender || did(g, /You install the fix/));
   say(/They cut you off|the last machine was cut off/, did(g, /^Security cuts off/));
   say(/[Nn]obody ever cut you off/, !did(g, /^Security (cuts off|has every administrator|signs? out)|Every administrator starts fresh/));
+  say(/took something back from you/, did(g, /^Security (cuts off|has every administrator|signs? out|changes|closes|rebuilds|wipes|rings)|starts fresh|Grace knows|no idea|password/i, 'defender'));
   say(/\b0 machines|trying to try|undefined| {2}|\bnull\b/, false);
   const titles = e.turningPoints.map((t) => t.title); if (new Set(titles).size !== titles.length) bad.push(`${name}: the same headline twice: ${titles.join(' / ')}`);
   return bad;
@@ -75,5 +76,16 @@ describe('a goal never closes without a word', () => {
       const e = g.view().ending!; if (e.title === 'One step short' || /The hole is closed for good/.test(e.summary)) closed++; expect(g.view().minute).toBeLessThan(1500);
     }
     expect(closed).toBeGreaterThan(10);
+  }, 60000);
+});
+
+describe('the partner door', () => {
+  it('opens again soon after the hole is closed', () => {
+    let shut = 0; const late: string[] = [];
+    for (const d of LEVELS) for (let seed = 0; seed < 20; seed++) {
+      const g = newGame({ scenario: 'unlocked-window', side: 'attacker', difficulty: d, seed }); let since = 0;
+      for (let n = 0; live(g) && n < 200; n++) { const m = n < 3 && g.moves().find((x) => /^(who:|climb:|page:)/.test(x.id) && !x.locked); g.play(m ? m.id : 'lay-low', { skill: 0.9 }); const h = g.history(), at = (re: RegExp) => h.filter((e) => re.test(e.title)).at(-1)?.at ?? -1, closed = at(/shuts? the partner door/i), open = at(/partner door (opens|again)|opens the partner door/i), fixed = at(/installs? the fix/i); if (closed < 0 || fixed < 0) continue; shut++; since = open > closed ? 0 : g.view().minute - Math.max(fixed, closed); if (since > 150) { late.push(`${d} ${seed} shut for ${since} minutes after the fix`); break; } }
+    }
+    expect(shut).toBeGreaterThan(20); expect(late).toEqual([]);
   }, 60000);
 });

@@ -9,7 +9,7 @@ import type { Story, Wall } from '../story';
 /** Days on which the borrowed login belongs to a bigger partner, who may see two folders. */
 const BIG = new Set(['leak', 'visit', 'customer', 'audit']);
 const KINDS = ['pay', 'customs', 'quotes'];
-const sentKinds = (s: State) => KINDS.filter((k) => s.ever.has(`sent-${k}`)).length;
+const sentKinds = (s: State) => KINDS.filter((k) => s.done.has(`sent-${k}`)).length;
 const taken = (s: State) => KINDS.filter((k) => s.facts.has(`got-${k}`)).length;
 const shut = (s: State) => (s.facts.has('shielded') ? 'They shut the partner door. Nothing goes in or out until they open it.' : undefined);
 /** New logins for every partner, handed out by somebody who rings them first. */
@@ -37,7 +37,7 @@ export const unlockedWindow: Story = {
   tools: ['check', 'look', 'call', 'isolate', 'reconnect', 'restore', 'hunt', 'outside'],
   update: (s) => {
     if (taken(s) >= 2) s.facts.add('two');
-    if (s.facts.has('out') && !s.ever.has('packed')) { s.ever.add('packed'); for (const k of KINDS) if (s.facts.has(`got-${k}`)) s.ever.add(`sent-${k}`); }
+    if (s.facts.has('out') && !s.done.has('sent')) { s.done.add('sent'); for (const k of KINDS) if (s.facts.has(`got-${k}`)) s.done.add(`sent-${k}`); }
   },
   dead: (s) => {
     const f = s.facts, gone = f.has('fixed') || fixed(s) || s.defenses.has('emergency-patching') && f.has('public'), full = f.has('inside') || f.has('page') || !gone && (s.tries.get('climb:partner') ?? 0) < 4;
@@ -150,8 +150,8 @@ export const unlockedWindow: Story = {
     { value: String(lost), label: lost === 1 ? 'machine in their hands' : 'machines in their hands' }, { value: `${work}%`, label: 'work kept running' }],
   ending: (s, won, reason) => {
     if (reason === 'goal') return { title: 'Everything works, and everything is out', summary: `${s.side === 'attacker' ? `It took ${span(s.minute)}.` : `It was over in ${span(s.minute)}.`} No machine was locked and nothing is broken. The files are simply no longer secret, and nobody can change that. ${s.defenses.has('data-cleanup') ? '' : 'Most of them should have been deleted long ago.'}`.trim() };
-    const end = s.facts.has('out') ? 'Two kinds of files are out, though, and nothing brings them back.' : '';
-    if (won && s.side === 'defender') return s.facts.has('fixed') ? { title: 'The window is closed', summary: `You could not know about the hole before anyone else did. You could decide what stood behind it and how fast you moved${end ? '.' : ', and that was enough.'} ${end}`.trim() } : { title: 'You got through the day', summary: `The hole in your program is still waiting for its fix, so install it first thing tomorrow. ${end}`.trim() };
+    const end = s.facts.has('out') ? `${sentKinds(s) > 2 ? 'Three' : 'Two'} kinds of files are out, though, and nothing brings them back.` : '';
+    if (won && s.side === 'defender') return s.facts.has('fixed') ? { title: 'The window is closed', summary: `You could not know about the hole before anyone else did. You could decide what stood behind it and how fast you moved${end ? '.' : ', and that was enough.'} ${end}`.trim() } : { title: 'You got through the day', summary: `${s.facts.has('fix-out') ? 'The fix for the hole in your program is out, so install it first thing tomorrow.' : s.facts.has('public') ? 'The hole in your program is still open, so install the fix on the day it comes out.' : 'What the strangers used was a hole that nobody has written about yet.'} ${end}`.trim() };
     if (reason === 'locked-out') return { title: 'Every door is closed', summary: `You lost the gateway, and the way in is shut. ${end ? 'The files you sent are yours, and the rest of the job was not done.' : 'The files you wanted are still theirs.'}` };
     return undefined;
   },
