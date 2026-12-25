@@ -330,8 +330,8 @@ class Model:
                 p = a.lerp(b, i / n)
                 self.tube([p, p + Z * h], r, mat, 3, False)
 
-    def ladder(self, base, out, z1, mat, cage=2.2, w=0.42):
-        """Caged ladder standing off a wall; out points away from the wall."""
+    def ladder(self, base, out, z1, mat, cage=2.2, w=0.42, hold=0.3):
+        """Caged ladder standing off a wall; out points away from the wall. `hold` is how far its brackets reach back into the wall."""
         b, out = V(base), V(out).normalized()
         s = Z.cross(out)
         for k in (-1, 1):
@@ -341,11 +341,17 @@ class Model:
             p = V((b.x, b.y, z))
             self.tube([p - s * w / 2, p + s * w / 2], 0.024, mat, 3, False)
             z += 0.42
+        # Something has to carry it: a pair of brackets every two and a half meters, and one at each end.
+        n = max(1, round((z1 - b.z) / 2.5))
+        for i in range(n + 1):
+            q = b.z + 0.18 + (z1 - b.z - 0.36) * i / n
+            for k in (-1, 1): p = V((b.x, b.y, q)) + s * k * w / 2; self.tube([p, p - out * hold], 0.03, mat, 3, False)
         R, seg = 0.42, 4
         hoop = [out * (R * math.sin(math.pi * i / seg)) * 1.5 + s * (R * math.cos(math.pi * i / seg)) for i in range(seg + 1)]
+        rim = [s * w / 2, *hoop, -s * w / 2]  # every hoop starts and ends on the rails
         z = b.z + cage
         while z < z1 + 0.4:
-            self.strip([V((b.x, b.y, z)) + h for h in hoop], 0.07, mat)
+            self.strip([V((b.x, b.y, z)) + h for h in rim], 0.07, mat)
             z += 1.15
         for i in (1, 2, 3):
             p = V((b.x, b.y, 0)) + hoop[i]

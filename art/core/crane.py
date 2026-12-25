@@ -54,7 +54,8 @@ for x in (-XL, XL):
 q = Frame((-XL, YF - .35, 0), (1, 0, 0))
 for u in (1.6, 3.7, 6.9, 9.0): m.fbox(q, u - .3, u + .3, ZP - .3, ZP + .05, 0, .16, D); m.fbox(q, u - .24, u + .24, ZP - .25, ZP, .16, .18, 'Light', 'lrtb')
 c = V((-XL + .5, 0, 3.0)); X_ = V((1, 0, 0))
-m.tube([(-XL, -1.0, .72), (-XL + .55, 0, 3.0), (-XL, 1.0, .72)], .12, ST, 5)
+for x in (-XL + .38, -XL + 1.16): m.tube([(x, -1.25, .14), (x, 0, 3.0), (x, 1.25, .14)], .12, ST, 5); [m.box(x - .24, x + .24, y - .22, y + .22, .14, .24, D) for y in (-1.25, 1.25)]
+m.tube([(-XL + .3, 0, 3.0), (-XL + 1.24, 0, 3.0)], .13, D, 6)  # the drum turns on an axle between two frames that stand on the ground
 m.lathe(c, [(1.25, 0), (1.3, .06), (1.25, .12), (.95, .12), (.95, .42), (1.25, .42), (1.3, .48), (1.25, .54), (0, .54)], 22, O, X_); m.disc(c, 1.25, 22, O, -X_)
 m.lathe(c + X_ * .54, [(.3, 0), (.3, .14), (0, .18)], 10, D, X_)
 for k in range(6):
