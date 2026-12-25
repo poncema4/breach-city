@@ -274,7 +274,9 @@ export function carryOut(s: State, a: Act): void {
 const note = (s: State, h: string, text: string, good: boolean) => s.checked.set(h, { minute: s.minute, note: text, good });
 const stoppedText = (s: State, a: TrueAlert) => (s.side === 'attacker' ? 'They found traces of your attempt. It got you nowhere, and now they know that somebody tried.' : a.kind === 'report' ? `The letter said "${letterFor(s, a)?.from}", and somebody else had sent it. A person stopped it, and nobody got in this way.` : a.kind === 'desk' ? 'A real attack, and a person stopped it. Nobody got in this way.' : 'A real attack, and your defenses stopped it. Nobody got in this way. They may try another.');
 /** A real alert whose cause is gone was still real, and nobody may call it stopped or harmless. */
-const pastText = (s: State, a: TrueAlert) => (s.side === 'attacker' || a.stopped ? stoppedText(s, a) : 'It was real, and the trouble behind it has been dealt with since.');
+const pastText = (s: State, a: TrueAlert) => (s.side === 'attacker' || a.stopped ? stoppedText(s, a) : inside(s) ? `It was real. Nobody is on ${the(a.host)} now, and whoever did it may still be somewhere else.` : 'It was real, and nobody is inside because of it now.');
+/** Whether the attackers hold anything at all, a machine or somebody's trust. */
+const inside = (s: State) => alive(s).length > 0 || !!storyOf(s)?.foothold?.(s);
 const sorry = (a: TrueAlert) => (['odd-request', 'new-number', 'desk', 'new-payee', 'split-pay', 'big-pay'].includes(a.kind) ? 'Somebody asked me for something, and I helped. Now I think it was a stranger.' : 'That was not me. It has not happened again since.');
 
 /** A person or an account turned out to be the way in. There is no machine to cut off, and the story decides what follows. */
@@ -301,7 +303,7 @@ const asSecurity = (t: string) => t.replace(/^You (\w+)/, (_, w: string) => `Sec
 function settleAlerts(s: State, h: string, what: string): void {
   // Switching a machine off does not end a stolen login, so that alert stays open until the login is dealt with.
   for (const x of s.alerts) if ((x.host === h && !x.about || x.about === h) && (x.state === 'new' || x.state === 'confirmed' && (!x.cure || x.kind === 'notice'))) {
-    x.finding = x.finding ? `${x.finding} ${x.about ? what.replace('this machine', the(h)) : what}` : `${what} Nobody had looked at this alert before that.`;
+    x.finding = x.finding ? `${x.finding} ${x.about ? what.replace('this machine', the(h)) : what}` : `${what} ${s.glimpses.has(`check:${x.id}`) ? 'You had looked at this alert, and you were not sure.' : 'Nobody had looked at this alert before that.'}`;
     x.state = 'closed'; x.handled ??= s.minute;
   }
 }
@@ -340,9 +342,15 @@ function verdict(s: State, alert: TrueAlert, say: Say): void {
     if (h === 'vpn' && s.scenario.id === 'forgotten-login' && !s.closed.has('contractor')) { s.oldLoginFound = true; alert.finding += ' They used the login of a contractor who left two years ago.'; }
     return say(mine ? (beside ? `You find an intruder on ${the(h)}` : `The alert is real: ${the(h)}`) : `Security finds you on ${the(h)}`, mine ? alert.finding! : NOTICED, seen);
   }
+  // The records name the machine it came from, and somebody may still be sitting there.
+  const from = alert.stopped || !mine ? undefined : alert.source;
+  if (from && s.infected.has(from) && s.status[from] === 'compromised') {
+    alert.finding = `Nobody is on ${the(h)}. It came from ${the(from)}. ${story(s, from)}`; alert.state = 'confirmed'; alert.about = from;
+    confirm(s, from); note(s, from, 'Intruder found', false);
+    return say(`The alert is real, and it leads to ${the(from)}`, alert.finding, seen);
+  }
   alert.state = 'closed';
-  alert.finding = stoppedText(s, alert);
-  if (!alert.stopped) alert.finding = 'It was real, and the trouble behind it has been dealt with since.';
+  alert.finding = pastText(s, alert);
   if (s.side === 'attacker') alarm(s, 2, `security followed an alert about ${the(h)}`); else addHeat(s, 3 * s.tuning.heat);
   return say(`Someone tried ${the(h)}`, alert.finding, s.side === 'defender');
 }

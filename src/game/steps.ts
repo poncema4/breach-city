@@ -73,7 +73,7 @@ export function finishStep(s: State, a: Act): void {
   // Somebody who was thrown out and got in again is the turn of the day, and the report has to tell it.
   if (s.side === 'defender' && x.host && s.everInfected.has(x.host[0]) && !s.infected.has(x.host[0])) moment(s, { title: `They came back to ${the(x.host[0])}`, learn: 'incident-response', good: false, weight: 12, tag: `back:${x.host[0]}`, lesson: `At ${clock(s.minute)} they got in again. ${say(s, x.title)}. Cleaning a machine throws them out, and the way they came in needs closing too.` });
   const effects = [...(x.host ? infect(s, x.host[0], x.host[1], a.from && a.from !== 'internet' ? a.from : undefined) : []), ...(x.effects?.(s) ?? [])];
-  x.gives.forEach((f) => s.facts.add(f));
+  x.gives.forEach((f) => { s.facts.add(f); s.ever.add(f); });
   storyOf(s)?.update?.(s);
   if (x.keys) gain(s, x.keys);
   x.maps?.forEach((h) => s.known.add(h));
